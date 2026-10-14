@@ -103,7 +103,7 @@ public class ${domainName}ServiceImpl extends BaseServiceImpl<${entityName}Mappe
         if (b2) {
             query.eq(IS_DELETED, IS_DELETED_VALID[0]);
         }
-        parseKeysToQuery(keys, objectEQueryWrapper);
+        parseKeysToQuery(keys, query);
         List<${entityName}> domainList = this.getBaseMapper().selectList(query);
         return list${entityName}ToDto(domainList,true);
     }
