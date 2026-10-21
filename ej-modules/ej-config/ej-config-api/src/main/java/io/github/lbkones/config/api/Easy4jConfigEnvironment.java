@@ -27,6 +27,8 @@ import org.springframework.core.annotation.Order;
 import org.springframework.core.env.*;
 
 import java.util.Map;
+import java.util.HashSet;
+import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 
@@ -88,29 +90,36 @@ public class Easy4jConfigEnvironment extends AbstractEasy4jEnvironment {
                 try {
                     ccSpi.start();
                     ccSpi.subscribe((key, properties) -> {
-                        if (StrUtil.isBlank(key) || properties == null || properties.isEmpty()) return;
-                        boolean refresh = SpringCloudContextRefresher.refresh();
-                        // 没有springcloud环境需要手动刷新
-                        if(!refresh){
-                            ConfigurableEnvironment environment1 = (ConfigurableEnvironment) Easy4j.environment;
-                            MutablePropertySources propertySources = environment1.getPropertySources();
-                            String s = E_NAME_2 + key;
-                            boolean contains = propertySources.contains(s);
-                            if (contains) {
-                                Map<String, Object> mapProperties = Maps.newHashMap();
-                                for (String keyStr : properties.keySet()) {
-                                    Object vp = properties.get(keyStr);
-                                    if (null != vp) {
-                                        String value = environment.resolvePlaceholders(vp.toString());
-                                        mapProperties.put(keyStr, value);
-                                    }
-                                }
-                                // fix: 这里也需要转换 不然和启动的时候参数对应不上
-                                BootStrapSpecialVsResolve bootStrapSpecialVsResolve = new BootStrapSpecialVsResolve();
-                                bootStrapSpecialVsResolve.handler(mapProperties, null);
-                                MapPropertySource mapPropertySource = new MapPropertySource(s, properties);
-                                propertySources.replace(s, mapPropertySource);
+                        if (StrUtil.isBlank(key) || properties == null) return;
+                        ConfigurableEnvironment currentEnvironment = (ConfigurableEnvironment) Easy4j.environment;
+                        MutablePropertySources propertySources = currentEnvironment.getPropertySources();
+                        String sourceName = E_NAME_2 + key;
+                        Map<String, Object> mapProperties = Maps.newHashMap();
+                        for (String keyStr : properties.keySet()) {
+                            Object value = properties.get(keyStr);
+                            if (value != null) {
+                                mapProperties.put(keyStr, currentEnvironment.resolvePlaceholders(value.toString()));
                             }
+                        }
+                        new BootStrapSpecialVsResolve().handler(mapProperties, null);
+                        Set<String> changedKeys;
+                        synchronized (propertySources) {
+                            Map<String, String> previous = PropertySourceConverter.toMap(propertySources.get(sourceName));
+                            changedKeys = new HashSet<>(previous.keySet());
+                            changedKeys.addAll(mapProperties.keySet());
+                            changedKeys.removeIf(name -> Objects.equals(previous.get(name),
+                                    mapProperties.get(name) == null ? null : mapProperties.get(name).toString()));
+                            MapPropertySource updated = new MapPropertySource(sourceName, mapProperties);
+                            if (propertySources.contains(sourceName)) {
+                                propertySources.replace(sourceName, updated);
+                            } else if (propertySources.contains(FIRST_ENV_NAME)) {
+                                propertySources.addBefore(FIRST_ENV_NAME, updated);
+                            } else {
+                                propertySources.addLast(updated);
+                            }
+                        }
+                        if (!changedKeys.isEmpty()) {
+                            SpringCloudContextRefresher.refresh(changedKeys);
                         }
                     });
                     Runtime.getRuntime().addShutdownHook(new Thread(ccSpi::destroy));

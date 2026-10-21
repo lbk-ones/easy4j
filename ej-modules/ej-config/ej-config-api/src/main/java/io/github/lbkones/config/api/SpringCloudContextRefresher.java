@@ -4,6 +4,10 @@ import cn.hutool.core.util.ReflectUtil;
 import cn.hutool.extra.spring.SpringUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
+import org.springframework.context.ApplicationContext;
+
+import java.util.Collections;
+import java.util.Set;
 
 /**
  * 兼容springcloud 配置中心体系
@@ -16,34 +20,51 @@ public class SpringCloudContextRefresher {
 
 
     private static Class<?> aClass;
+    private static Class<?> eventClass;
 
     static {
         try {
-            aClass = SpringCloudContextRefresher.class.getClassLoader().loadClass("org.springframework.cloud.context.refresh.ContextRefresher");
+            aClass = SpringCloudContextRefresher.class.getClassLoader().loadClass("org.springframework.cloud.context.scope.refresh.RefreshScope");
+            eventClass = SpringCloudContextRefresher.class.getClassLoader().loadClass("org.springframework.cloud.context.environment.EnvironmentChangeEvent");
             hasSpringCloudEnvironment = true;
         } catch (ClassNotFoundException ignored) {
         }
     }
 
     /**
-     * 如果有springcloud环境那么直接刷新，否则返回false
-     * @return boolean
+     * Notify Spring Cloud after the caller has updated the current Environment.
+     * Retained for callers that do not have a set of changed keys.
      */
-    public static boolean refresh(){
-        if (hasSpringCloudEnvironment) {
-            try {
-                log.info("-------------begin refresh keys------------- ,{}",(aClass!=null?aClass.getName():""));
-                Object bean = SpringUtil.getBean(aClass);
-                Object refresh = ReflectUtil.invoke(bean, "refresh");
-                log.info("-------------already refresh keys------------- {}", refresh);
-            } catch (NoSuchBeanDefinitionException ignored) {
-                return false;
-            } catch (Exception ignored){
-            }
-            return true;
-        }
-        return false;
-
+    public static boolean refresh() {
+        return refresh(Collections.emptySet());
     }
 
+    /**
+     * Rebind configuration properties, then invalidate RefreshScope bean instances.
+     * Does not reload configuration or run EnvironmentPostProcessors.
+     * @return true only when both notification and scope refresh succeed
+     */
+    public static boolean refresh(Set<String> keys) {
+        if (!hasSpringCloudEnvironment) return false;
+        Set<String> changedKeys = keys == null ? Collections.emptySet() : keys;
+        try {
+            ApplicationContext context = SpringUtil.getApplicationContext();
+            if (context == null) {
+                log.warn("Cannot refresh Spring Cloud configuration: application context is unavailable");
+                return false;
+            }
+            Object scope = context.getBean(aClass);
+            log.info("Begin refreshing Spring Cloud configuration, keys={}", changedKeys);
+            Object event = eventClass.getConstructor(Object.class, Set.class).newInstance(context, changedKeys);
+            context.publishEvent(event);
+            ReflectUtil.invoke(scope, "refreshAll");
+            log.info("Spring Cloud configuration refreshed, keys={}", changedKeys);
+            return true;
+        } catch (NoSuchBeanDefinitionException e) {
+            log.warn("Cannot refresh Spring Cloud configuration: RefreshScope bean is unavailable", e);
+        } catch (Exception e) {
+            log.error("Failed to refresh Spring Cloud configuration, keys={}", changedKeys, e);
+        }
+        return false;
+    }
 }
