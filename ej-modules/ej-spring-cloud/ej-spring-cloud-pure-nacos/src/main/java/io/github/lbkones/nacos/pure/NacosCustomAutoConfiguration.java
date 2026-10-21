@@ -14,8 +14,10 @@ public class NacosCustomAutoConfiguration {
     }
 
     @Bean
-    public CloudPropertiesRefreshHolder propertiesRefreshHolder(){
-        return new CloudPropertiesRefreshHolder();
+    public CloudPropertiesRefreshHolder propertiesRefreshHolder(CloudPropertiesRefresh propertiesRefresh){
+        CloudPropertiesRefreshHolder holder = new CloudPropertiesRefreshHolder();
+        holder.setPropertiesRefresh(propertiesRefresh);
+        return holder;
     }
 
 }

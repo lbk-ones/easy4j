@@ -74,7 +74,7 @@ public class SCPropertySourceUtils {
             if (load.size() == 1) {
                 return load.get(0);
             } else if (load.isEmpty()) {
-                return null;
+                return new MapPropertySource(sourceName, Collections.emptyMap());
             }
             CompositePropertySource composite = new CompositePropertySource(sourceName);
             for (PropertySource<?> source : load) {
@@ -94,6 +94,9 @@ public class SCPropertySourceUtils {
      * @return
      */
     public static PropertySource<?> autoParse(String sourceName, String str) {
+        if (str == null || str.trim().isEmpty()) {
+            return new MapPropertySource(sourceName, Collections.emptyMap());
+        }
         PropertySource<?> source = null;
         String detect = ConfigFormatDetector.detect(str);
         if (StrUtil.equals(detect, "properties")) {
@@ -114,6 +117,14 @@ public class SCPropertySourceUtils {
     public static Map<String, Object> toMap(PropertySource<?> propertySource) {
         Map<String, Object> res = new HashMap<>();
         if (null == propertySource) return res;
+        if (propertySource instanceof CompositePropertySource) {
+            List<PropertySource<?>> sources = new ArrayList<>(((CompositePropertySource) propertySource).getPropertySources());
+            Collections.reverse(sources);
+            for (PropertySource<?> child : sources) {
+                res.putAll(toMap(child));
+            }
+            return res;
+        }
         Object source = propertySource.getSource();
         if (propertySource instanceof EnumerablePropertySource) {
             EnumerablePropertySource<?> source1 = (EnumerablePropertySource<?>) propertySource;

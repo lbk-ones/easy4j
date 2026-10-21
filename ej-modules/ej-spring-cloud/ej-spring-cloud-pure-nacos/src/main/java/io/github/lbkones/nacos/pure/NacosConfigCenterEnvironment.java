@@ -6,7 +6,6 @@ import com.alibaba.nacos.api.NacosFactory;
 import com.alibaba.nacos.api.config.ConfigService;
 import com.alibaba.nacos.api.config.listener.Listener;
 import com.alibaba.nacos.api.exception.NacosException;
-import com.alibaba.nacos.common.utils.MD5Utils;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.context.config.ConfigDataEnvironmentPostProcessor;
 import org.springframework.boot.env.EnvironmentPostProcessor;
@@ -22,7 +21,6 @@ import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -37,7 +35,6 @@ import java.util.concurrent.Executors;
 public class NacosConfigCenterEnvironment implements EnvironmentPostProcessor {
 
     private static ConfigService configService;
-    private static final Map<String, Object> lastKeyMap = new ConcurrentHashMap<>();
     private static final Map<String, Boolean> listenMap = new ConcurrentHashMap<>();
     private static boolean hasStarted = false;
 
@@ -127,7 +124,6 @@ public class NacosConfigCenterEnvironment implements EnvironmentPostProcessor {
                 PropertySource<?> propertySource = SCPropertySourceUtils.autoParse(resourceName, config);
                 MutablePropertySources propertySources = environment.getPropertySources();
                 propertySources.addLast(propertySource);
-                setLastKey(propertySource, null);
 
                 log(false, "begin listener " + resourceName);
                 // 决定是否开启参数刷新
@@ -145,11 +141,7 @@ public class NacosConfigCenterEnvironment implements EnvironmentPostProcessor {
                             @Override
                             public void receiveConfigInfo(String configInfo) {
                                 log(false, "nacos client receive config ===> " + configInfo);
-                                String trim = configInfo.trim();
-                                if (!StringUtils.hasText(trim)) return;
-                                Set<String> keys = new HashSet<>();
-                                PropertySource<?> propertySource = SCPropertySourceUtils.autoParse(resourceName, configInfo);
-                                setLastKey(propertySource, keys);
+                                Set<String> keys = updatePropertySource(environment, resourceName, configInfo);
                                 CloudPropertiesRefresh cloudPropertiesRefresh = CloudPropertiesRefreshHolder.cloudPropertiesRefresh;
                                 if (cloudPropertiesRefresh != null) {
                                     log(false, "begin notify spring cloud context ,the keys size is " + keys.size());
@@ -181,24 +173,25 @@ public class NacosConfigCenterEnvironment implements EnvironmentPostProcessor {
 
     }
 
-    private void setLastKey(PropertySource<?> propertySource, Set<String> keys) {
-        Map<String, Object> map = SCPropertySourceUtils.toMap(propertySource);
-        log(false, "get " + map.size() + " keys ");
-        for (Map.Entry<String, Object> newEntry : map.entrySet()) {
-            String key = newEntry.getKey();
-            Object value = newEntry.getValue();
-            try {
-                // 不处理字符串null
-                String newValue = MD5Utils.md5Hex(String.valueOf(value).getBytes(StandardCharsets.UTF_8));
-                String oldValue = String.valueOf(lastKeyMap.get(key));
-                if (!newValue.equals(oldValue)) {
-                    lastKeyMap.put(key, newValue);
-                    if (keys != null) {
-                        keys.add(key);
-                    }
-                }
-            } catch (NoSuchAlgorithmException ignored) {
+    // Compare within this dataId, including removed keys, and preserve source priority.
+    static Set<String> updatePropertySource(ConfigurableEnvironment environment, String resourceName, String content) {
+        PropertySource<?> updated = SCPropertySourceUtils.autoParse(resourceName, content);
+        if (updated == null) {
+            throw new IllegalArgumentException("Cannot parse Nacos configuration: " + resourceName);
+        }
+        MutablePropertySources sources = environment.getPropertySources();
+        synchronized (sources) {
+            Map<String, Object> previous = SCPropertySourceUtils.toMap(sources.get(resourceName));
+            Map<String, Object> current = SCPropertySourceUtils.toMap(updated);
+            Set<String> keys = new HashSet<>(previous.keySet());
+            keys.addAll(current.keySet());
+            keys.removeIf(key -> Objects.equals(previous.get(key), current.get(key)));
+            if (sources.contains(resourceName)) {
+                sources.replace(resourceName, updated);
+            } else {
+                sources.addLast(updated);
             }
+            return keys;
         }
     }
 

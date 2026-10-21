@@ -42,7 +42,7 @@ public class ConfigFormatDetector {
         }
 
         if (validLines.isEmpty()) {
-            return "unknown"; // 全是注释或空行，无法判断
+            return "properties"; // 空配置（仅注释）
         }
 
         // 检测是否符合yml特征
@@ -66,23 +66,7 @@ public class ConfigFormatDetector {
     private static boolean checkYmlFeatures(List<String> validLines) {
         boolean hasYmlKv = false; // 是否有: 分隔的键值对
         boolean hasYmlList = false; // 是否有- 列表项
-        boolean hasIndentation = false; // 是否有缩进层级
-
-        // 记录每行的前导空格数（用于检测层级）
-        List<Integer> indentCounts = new ArrayList<>();
-
         for (String line : validLines) {
-            // 计算前导空格数（缩进量）
-            int indentCount = 0;
-            for (char c : line.toCharArray()) {
-                if (c == ' ') {
-                    indentCount++;
-                } else {
-                    break;
-                }
-            }
-            indentCounts.add(indentCount);
-
             // 检测是否有yml键值对（: 分隔）
             if (YML_KV_PATTERN.matcher(line).matches()) {
                 hasYmlKv = true;
@@ -94,20 +78,8 @@ public class ConfigFormatDetector {
             }
         }
 
-        // 检测是否有缩进层级（存在不同的缩进量，且非零）
-        if (indentCounts.size() > 1) {
-            int firstIndent = indentCounts.get(0);
-            for (int indent : indentCounts) {
-                if (indent != firstIndent && indent > 0) {
-                    hasIndentation = true;
-                    break;
-                }
-            }
-        }
-
-        // 满足以下任一条件即判定为yml：
-        // 1. 存在列表项；2. 存在: 分隔的键值对且有缩进层级
-        return hasYmlList || (hasYmlKv && hasIndentation);
+        // 单层 YAML 也需要识别，不要求出现缩进。
+        return hasYmlList || hasYmlKv;
     }
 
     /**

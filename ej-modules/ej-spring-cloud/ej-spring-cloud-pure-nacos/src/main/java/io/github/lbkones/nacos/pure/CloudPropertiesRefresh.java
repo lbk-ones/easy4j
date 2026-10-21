@@ -14,10 +14,12 @@ public class CloudPropertiesRefresh implements ApplicationContextAware {
 
 
     private static Class<?> aClass;
+    private static Class<?> eventClass;
 
     static {
         try {
-            aClass = CloudPropertiesRefresh.class.getClassLoader().loadClass("org.springframework.cloud.context.refresh.ContextRefresher");
+            aClass = CloudPropertiesRefresh.class.getClassLoader().loadClass("org.springframework.cloud.context.scope.refresh.RefreshScope");
+            eventClass = CloudPropertiesRefresh.class.getClassLoader().loadClass("org.springframework.cloud.context.environment.EnvironmentChangeEvent");
             hasSpringCloudEnvironment = true;
         } catch (ClassNotFoundException ignored) {
         }
@@ -36,10 +38,13 @@ public class CloudPropertiesRefresh implements ApplicationContextAware {
         if (hasSpringCloudEnvironment) {
             try {
                 log.info("-------------begin refresh keys------------- {},{}", keys,(aClass!=null?aClass.getName():""));
+                Object event = eventClass.getConstructor(Object.class, Set.class).newInstance(applicationContext, keys);
+                applicationContext.publishEvent(event);
                 Object bean = applicationContext.getBean(aClass);
-                Object refresh = ReflectUtil.invoke(bean, "refresh");
-                log.info("-------------already refresh keys------------- {}", refresh);
-            } catch (Exception ignored) {
+                ReflectUtil.invoke(bean, "refreshAll");
+                log.info("-------------already refresh keys------------- {}", keys);
+            } catch (Exception e) {
+                log.error("Failed to refresh Spring Cloud configuration for keys {}", keys, e);
             }
         }
     }
