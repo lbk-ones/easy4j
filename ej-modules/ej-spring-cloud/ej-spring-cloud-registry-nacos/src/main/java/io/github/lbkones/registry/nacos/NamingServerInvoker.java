@@ -166,7 +166,7 @@ public class NamingServerInvoker extends StandAbstractEasy4jResolve implements A
 
     /**
      * 统一返回字符串
-     *
+     * 增加直接指定origin这种情况
      * @param invokeDto
      * @return
      */
@@ -184,13 +184,20 @@ public class NamingServerInvoker extends StandAbstractEasy4jResolve implements A
             if (StrUtil.isBlank(serverName)) {
                 throw new EasyException("serverName is not null");
             }
+            path = StrUtil.addPrefixIfNot(path, SP.SLASH);
             Object body = invokeDto.getBody();
             String accessToken = invokeDto.getAccessToken();
             boolean resetHeader = invokeDto.isResetHeader();
             HttpHeaders httpHeaders = invokeDto.getHttpHeaders();
             Map<String, Object> paramMap = invokeDto.getParamMap();
-            Instance instance = selectInstance(serverName, invokeDto.getGroup());
-            String url = buildUrl(instance, path, paramMap);
+            String origin = StrUtil.removeSuffix(StrUtil.trimToNull(invokeDto.getOrigin()), SP.SLASH);
+            String url = null;
+            if (StrUtil.isBlank(origin)) {
+                Instance instance = selectInstance(serverName, invokeDto.getGroup());
+                url = buildUrl(instance, path, paramMap);
+            } else {
+                url = origin + path;
+            }
             if (httpHeaders == null) {
                 httpHeaders = new HttpHeaders();
             }
@@ -225,16 +232,16 @@ public class NamingServerInvoker extends StandAbstractEasy4jResolve implements A
             );
             HttpHeaders headers = exchange.getHeaders();
             MediaType contentType1 = headers.getContentType();
-            if(log.isDebugEnabled()){
-                log.debug(SysLog.compact("res content type ->"+contentType1));
+            if (log.isDebugEnabled()) {
+                log.debug(SysLog.compact("res content type ->" + contentType1));
             }
             if (contentType1 != MediaType.APPLICATION_OCTET_STREAM) {
                 byte[] body1 = exchange.getBody();
 
                 if (body1 != null) {
                     String s = new String(body1, StandardCharsets.UTF_8);
-                    if(log.isDebugEnabled()){
-                        log.debug(SysLog.compact("res str is ->"+s));
+                    if (log.isDebugEnabled()) {
+                        log.debug(SysLog.compact("res str is ->" + s));
                     }
                     return s;
                 }

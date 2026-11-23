@@ -15,6 +15,7 @@ import lombok.EqualsAndHashCode;
 
 import java.io.*;
 import java.lang.reflect.Field;
+import java.nio.charset.Charset;
 import java.util.Map;
 
 @EqualsAndHashCode(callSuper = true)
@@ -42,6 +43,11 @@ public abstract class AbstractGen extends GenDto implements CodeGen {
 
     // 加载template
     public String loadTemplate(String absoluteFilePath, String templatePath, String templateName, Object params, boolean isPreview) {
+        return loadTemplate(absoluteFilePath, templatePath, templateName, params, isPreview, Charset.defaultCharset());
+    }
+
+    protected String loadTemplate(String absoluteFilePath, String templatePath, String templateName,
+                                  Object params, boolean isPreview, Charset charset) {
         if (!isPreview) {
             File file = new File(absoluteFilePath);
             if (file.exists()) {
@@ -97,7 +103,7 @@ public abstract class AbstractGen extends GenDto implements CodeGen {
                 throw new RuntimeException("模板加载/IO 异常：" + e.getMessage(), e);
             }
         } else {
-            try (Writer out = new FileWriter(absoluteFilePath)) {
+            try (Writer out = new FileWriter(absoluteFilePath, charset)) {
                 Template template = cfg.getTemplate(templateName);
                 template.process(params_, out);
                 out.flush();

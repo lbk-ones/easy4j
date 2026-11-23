@@ -29,6 +29,7 @@ import org.springframework.jdbc.support.JdbcUtils;
 
 import java.io.File;
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.util.*;
 
@@ -360,20 +361,20 @@ public class DbGen extends AbstractGen {
             // gen mapstruct
             if (!entityInfos.isEmpty()) {
                 if (dbGenSetting.isGenMapStruct()) {
-                    Map<String, Object> params = new MSGen(this, dbGenSetting, entityInfos)
-                            .getParams(EntityPInfo);
+                    MSGen msGen = new MSGen(this, dbGenSetting, entityInfos);
+                    Map<String, Object> params = msGen.getParams(EntityPInfo);
                     if (params != null) {
-                        String fileName = this.getMapperStructClassSimpleName() + ".java";
-                        String s1 = joinPath(this.getProjectAbsolutePath(), SRC_MAIN_JAVA
-                                , packageNamePath
-                                , parsePackage(this.getMapperStructPackageName())
-                                , fileName);
+                        File mapperFile = msGen.getMapperFile();
                         boolean deleteIfExists = this.isDeleteIfExists();
                         this.setDeleteIfExists(true);
-                        String s = loadTemplate(s1, "temp", "mapstruct2.ftl", params, isPreview);
-                        this.setDeleteIfExists(deleteIfExists);
-                        finalList.add(s);
-                        MapStruct.add(fileName, s);
+                        try {
+                            String s = loadTemplate(mapperFile.getPath(), "temp", "mapstruct2.ftl", params, isPreview,
+                                    StandardCharsets.UTF_8);
+                            finalList.add(s);
+                            MapStruct.add(mapperFile.getName(), s);
+                        } finally {
+                            this.setDeleteIfExists(deleteIfExists);
+                        }
                     }
                 }
             }

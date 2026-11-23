@@ -1,20 +1,28 @@
 package easy4j.module.mybatisplus.codegen.db;
 
 import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.io.file.FileReader;
 import cn.hutool.core.util.ArrayUtil;
-import cn.hutool.core.util.ReflectUtil;
 import cn.hutool.core.util.StrUtil;
+import com.github.javaparser.JavaParser;
+import com.github.javaparser.ParseProblemException;
+import com.github.javaparser.ParseResult;
+import com.github.javaparser.ParserConfiguration;
+import com.github.javaparser.StaticJavaParser;
+import com.github.javaparser.ast.CompilationUnit;
+import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
+import com.github.javaparser.ast.body.MethodDeclaration;
+import com.github.javaparser.printer.lexicalpreservation.LexicalPreservingPrinter;
 import com.google.common.collect.Maps;
 import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.PackageScanner;
 import easy4j.infra.context.api.gen.JavaBaseMethod;
 import easy4j.module.mybatisplus.codegen.GlobalGenConfig;
 import easy4j.module.mybatisplus.codegen.servlet.PreviewRes;
 import lombok.Data;
 
 import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.*;
+import java.nio.file.Files;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -42,15 +50,13 @@ public class MSGen {
         boolean genEntity = dbGenSetting.isGenEntity();
 
         List<JavaBaseMethod> methods = ListTs.newArrayList();
-        Set<String> importList = new HashSet<>();
+        Set<String> importList = new LinkedHashSet<>();
         importList.add("easy4j.module.mapstruct.TransferMapper");
         importList.add("org.mapstruct.Mapper");
         importList.add("org.mapstruct.factory.Mappers");
-        getOldMethods(importList, methods);
         String parentPackageName = globalGenConfig.getParentPackageName();
         List<ClassInfo> allClassInfo = new ArrayList<>();
-        String abPath = String.join(File.separator, globalGenConfig.getProjectAbsolutePath(), "src", "main", "java", String.join(File.separator, parentPackageName.split("\\.")), globalGenConfig.getEntityPackageName());
-        File file = new File(abPath);
+        File file = getPackageDirectory(globalGenConfig.getEntityPackageName());
         if (file.exists() && file.isDirectory()) {
             File[] files = file.listFiles();
             if (files != null) {
@@ -133,10 +139,15 @@ public class MSGen {
                 }
             }
         }
-        if (CollUtil.isEmpty(methods)) {
+        File mapperFile = getMapperFile();
+        boolean mapperExists = mapperFile.exists();
+        if (!mapperExists && CollUtil.isEmpty(methods)) {
             return null;
         }
         Map<String, Object> params = Maps.newHashMap();
+        if (mapperExists) {
+            params.put("existingSource", mergeMapper(mapperFile, importList, methods));
+        }
         params.put("parentPackageName", globalGenConfig.getParentPackageName());
         params.put("mapperStructPackageName", globalGenConfig.getMapperStructPackageName());
         params.put("importList", importList);
@@ -145,57 +156,67 @@ public class MSGen {
         return params;
     }
 
-    private void getOldMethods(Set<String> importList, List<JavaBaseMethod> methods) {
-        String parentPackageName = globalGenConfig.getParentPackageName();
-        String mapperStructClassSimpleName = globalGenConfig.getMapperStructClassSimpleName();
-        String projectAbsolutePath = globalGenConfig.getProjectAbsolutePath();
-        String filePath = String.join(File.separator, projectAbsolutePath, "src", "main", "java", String.join(File.separator, parentPackageName.split("\\.")), globalGenConfig.getMapperStructPackageName(), mapperStructClassSimpleName + ".java");
-        // 静态文件解析
-        File file = new File(filePath);
-        if (file.exists()) {
-            List<String> list = FileReader.create(file).readLines();
-            for (String s : list) {
-                s = s.trim();
-                if (StrUtil.isBlank(s)) continue;
-                if (s.startsWith("import") && s.endsWith(";")) {
-                    int i = s.indexOf("import");
-                    String substring = s.substring(i + "import".length() + 1, s.length() - 1);
-                    importList.add(substring.trim());
-                }
-                if (
-                        s.endsWith(";") &&
-                                !s.startsWith("package") &&
-                                !s.startsWith("import") &&
-                                !s.contains("Mappers.getMapper(MapperStruct.class)") &&
-                                !s.startsWith("//") &&
-                                !s.startsWith("*") &&
-                                !s.startsWith("default") &&
-                                !s.startsWith("static") &&
-                                !s.startsWith("/*")
-                ) {
-                    // SysKeyIdempotentDto toTest333(SysKeyIdempotent sysKeyIdempotent);
-                    int i1 = s.indexOf(" ");
-                    int i2 = s.indexOf("(");
-                    int i3 = s.indexOf(")");
-                    String methodName = StrUtil.trim(StrUtil.sub(s, i1, i2));      // toTest333
-                    String returnTypeName = StrUtil.trim(StrUtil.sub(s, 0, i1));   // SysKeyIdempotentDto
-                    String params = StrUtil.trim(StrUtil.sub(s, i2 + 1, i3)); // SysKeyIdempotent sysKeyIdempotent
-                    if (StrUtil.hasBlank(returnTypeName, methodName, params)) {
-                        continue;
-                    }
-                    JavaBaseMethod javaBaseMethod = new JavaBaseMethod();
-                    javaBaseMethod.setMethodName(methodName);
-                    javaBaseMethod.setParams(params);
-                    javaBaseMethod.setReturnTypeName(returnTypeName);
-                    if (!methods.contains(javaBaseMethod)) {
-                        methods.add(javaBaseMethod);
-                    }
-                }
-            }
-        }
-
+    File getMapperFile() {
+        return new File(getPackageDirectory(globalGenConfig.getMapperStructPackageName()),
+                globalGenConfig.getMapperStructClassSimpleName() + ".java");
     }
 
+    private File getPackageDirectory(String packageName) {
+        String parentPath = globalGenConfig.getParentPackageName().replace('.', File.separatorChar);
+        String packagePath = packageName.replace('.', File.separatorChar);
+        return new File(String.join(File.separator, globalGenConfig.getProjectAbsolutePath(),
+                "src", "main", "java", parentPath, packagePath));
+    }
+
+    private String mergeMapper(File file, Set<String> generatedImports, List<JavaBaseMethod> methods) throws IOException {
+        String source = Files.readString(file.toPath());
+        JavaParser parser = new JavaParser(new ParserConfiguration()
+                .setLanguageLevel(ParserConfiguration.LanguageLevel.JAVA_17));
+        ParseResult<CompilationUnit> result = parser.parse(source);
+        if (!result.isSuccessful()) {
+            throw new IllegalArgumentException("无法解析 MapStruct 源文件 " + file,
+                    new ParseProblemException(result.getProblems()));
+        }
+        CompilationUnit unit = result.getResult().get();
+        String mapperName = globalGenConfig.getMapperStructClassSimpleName();
+        ClassOrInterfaceDeclaration mapper = unit.getInterfaceByName(mapperName)
+                .orElseThrow(() -> new IllegalArgumentException("未在 " + file + " 中找到接口 " + mapperName));
+        Map<String, String> existingImports = new HashMap<>();
+        unit.getImports().stream().filter(imp -> !imp.isAsterisk())
+                .forEach(imp -> existingImports.put(imp.getName().getIdentifier(), imp.getNameAsString()));
+        Map<String, String> generatedTypes = new HashMap<>();
+        generatedImports.forEach(name -> generatedTypes.put(getLastDotName(name), name));
+
+        LexicalPreservingPrinter.setup(unit);
+        boolean changed = false;
+        for (JavaBaseMethod method : methods) {
+            MethodDeclaration declaration = StaticJavaParser.parseMethodDeclaration(
+                    method.getReturnTypeName() + " " + method.getMethodName() + "(" + method.getParams() + ");");
+            String parameterName = declaration.getParameter(0).getType().asString();
+            String qualifiedParameter = generatedTypes.get(parameterName);
+            boolean exists = mapper.getMethodsByName(method.getMethodName()).stream()
+                    .filter(existing -> existing.getParameters().size() == 1)
+                    .map(existing -> existing.getSignature().getParameterTypes().get(0).asString())
+                    .anyMatch(type -> qualifiedParameter.equals(type) || (parameterName.equals(type)
+                            && qualifiedParameter.equals(existingImports.getOrDefault(type, qualifiedParameter))));
+            if (!exists) {
+                declaration.getParameter(0).setType(addImport(unit, existingImports, parameterName, qualifiedParameter));
+                String returnType = method.getReturnTypeName();
+                declaration.setType(addImport(unit, existingImports, returnType, generatedTypes.get(returnType)));
+                mapper.addMember(declaration);
+                changed = true;
+            }
+        }
+        return changed ? LexicalPreservingPrinter.print(unit) : source;
+    }
+
+    private String addImport(CompilationUnit unit, Map<String, String> existingImports, String simpleName, String qualifiedName) {
+        String existing = existingImports.putIfAbsent(simpleName, qualifiedName);
+        if (existing == null) {
+            unit.addImport(qualifiedName);
+        }
+        return existing == null || existing.equals(qualifiedName) ? simpleName : qualifiedName;
+    }
 
     private final static Pattern pattern = Pattern.compile("^[a-zA-Z_$][a-zA-Z0-9_$]*(?:\\.[a-zA-Z_$][a-zA-Z0-9_$]*)*$");
 

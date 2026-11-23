@@ -1,3 +1,6 @@
+<#if existingSource??>
+${existingSource}<#rt>
+<#else>
 package ${parentPackageName}.${mapperStructPackageName};
 <#list importList as imp>
 import ${imp};
@@ -13,3 +16,4 @@ public interface ${mapperStructClassSimpleName} {
 
 
 }
+</#if>

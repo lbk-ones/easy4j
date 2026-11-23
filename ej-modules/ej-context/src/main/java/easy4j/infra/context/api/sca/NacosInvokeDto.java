@@ -29,6 +29,9 @@ public class NacosInvokeDto {
     // 服务名称
     private String serverName;
 
+    // 地址源 比如 https://www.google.com 没有后面的/
+    private String origin;
+
     private String group;
 
     private String path;
