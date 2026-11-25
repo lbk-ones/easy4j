@@ -550,6 +550,12 @@ public class EjSysProperties {
     private String redisConnectionType = "Single";
 
     /**
+     * Sentinel 自身的认证密码，未配置时使用连接串中的密码。
+     */
+    @SpringVs(desc = "Sentinel 自身的认证密码，未配置时使用连接串中的密码")
+    private String redisSentinelPassword;
+
+    /**
      * Redis连接方式: Single、Sentinel、Cluster
      */
 //    @SpringVs(desc = "Redis连接池类型: LETTUCE、JEDIS", vs = {

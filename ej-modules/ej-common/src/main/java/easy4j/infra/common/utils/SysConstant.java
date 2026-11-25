@@ -176,6 +176,7 @@ public class SysConstant {
     // 代表是否启用了redis模块
     public static final String EASY4J_REDIS_ENABLE = PARAM_PREFIX + StringPool.DOT + "redis-enable";
     public static final String EASY4J_REDIS_CONNECTION_TYPE = PARAM_PREFIX + StringPool.DOT + "redis-connection-type";
+    public static final String EASY4J_REDIS_SENTINEL_PASSWORD = PARAM_PREFIX + StringPool.DOT + "redis-sentinel-password";
     public static final String EASY4J_FLYWAY_ENABLE = PARAM_PREFIX + StringPool.DOT + "flyway-enable";
     public static final String EASY4J_FLYWAY_CHECKSUM_DISABLED = PARAM_PREFIX + SP.DOT + "flyway.checksum.disabled";
     public static final String EASY4J_SEATA_ENABLE = PARAM_PREFIX + StringPool.DOT + "seata-enable";

@@ -29,7 +29,8 @@ import java.util.Map;
  * username可以没有
  * <p>
  * SENTINEL连发(无username)
- * 127.0.0.1:6379,127.0.0.2:6379@mymaster:password
+ * 127.0.0.1:26379,127.0.0.2:26379@mymaster:password
+ * 连接串中的密码用于 Redis 主从节点，可通过 easy4j.redis-sentinel-password 单独配置 Sentinel 密码。
  * <p>
  * 集群模式的差不多也
  * 127.0.0.1:6379,127.0.0.2:6379@password
@@ -64,11 +65,13 @@ public class RedisPropertiesResolve extends ObjectMapStrObjectAbstractResovle {
             case SENTINEL:
                 String mymaster = getUsername(easy4jRedisUrl);
                 String url1 = getUrl(easy4jRedisUrl);
-                String password1 = getPassword(easy4jRedisUrl);
+                String dataNodePassword = getPassword(easy4jRedisUrl);
+                String sentinelPassword = Convert.toStr(map.get(SysConstant.EASY4J_REDIS_SENTINEL_PASSWORD));
                 setSpringProperty(t, SysConstant.SPRING_REDIS_SENTINEL_MASTER, mymaster);
                 setSpringProperty(t, SysConstant.SPRING_REDIS_SENTINEL_NODES, url1);
-                setSpringProperty(t, SysConstant.SPRING_REDIS_SENTINEL_PASSWORD, password1);
-                setSpringProperty(t, SysConstant.SPRING_REDIS_PASSWORD, password1);
+                setSpringProperty(t, SysConstant.SPRING_REDIS_SENTINEL_PASSWORD,
+                        StrUtil.blankToDefault(sentinelPassword, dataNodePassword));
+                setSpringProperty(t, SysConstant.SPRING_REDIS_PASSWORD, dataNodePassword);
                 break;
             case CLUSTER:
                 String url2 = getUrl(easy4jRedisUrl);
