@@ -54,14 +54,11 @@ public class Easy4jSeataEnvironment extends AbstractEasy4jEnvironment {
             }
         } catch (Exception ignored) {
         }
-        //String txGroup = getEnvProperty(SysConstant.EASY4J_SEATA_TX_GROUP);
-        String clusterName = getEnvProperty(SysConstant.EASY4J_SEATA_NACOS_CLUSTER);
         String serverName = getEnvProperty(SysConstant.EASY4J_SERVER_NAME);
         Properties properties = new Properties();
         properties.setProperty("seata.application-id", serverName);
         properties.setProperty("seata.tcc.fence.log-table-name", "sys_tcc_fence_log");
         properties.setProperty("seata.transport.thread-factory.boss-thread-size", String.valueOf(Runtime.getRuntime().availableProcessors()));
-       // properties.setProperty("seata.service.vgroup-mapping." + txServiceGroup, clusterName);
         // linux use epoll modal
         if (SystemUtil.getOsInfo().isLinux()) {
             properties.setProperty("seata.transport.server", "native");
@@ -73,15 +70,14 @@ public class Easy4jSeataEnvironment extends AbstractEasy4jEnvironment {
             properties.setProperty("seata.log.exception-rate", "10");
         }
 
-        if (isSca()) {
+        if (StrUtil.equalsIgnoreCase("nacos", getConfigEnvironment().getProperty("seata.registry.type"))) {
             NacosPropetiesParse build = NacosPropetiesParse.build(this.getConfigEnvironment(), false);
-            properties.setProperty("seata.registry.type", "nacos");
-            properties.setProperty("seata.registry.nacos.cluster", clusterName);
-            properties.setProperty("seata.registry.nacos.group", build.getNacosGroup());
-            properties.setProperty("seata.registry.nacos.server-addr", build.getNacosUrl());
-            properties.setProperty("seata.registry.nacos.username", build.getNacosUsername());
-            properties.setProperty("seata.registry.nacos.password", build.getNacosPassword());
-            properties.setProperty("seata.registry.nacos.namespace", build.getNacosNamespace());
+            setProperties(properties, "seata.registry.nacos.cluster", getEnvProperty(SysConstant.EASY4J_SEATA_NACOS_CLUSTER));
+            setProperties(properties, "seata.registry.nacos.group", build.getNacosGroup());
+            setProperties(properties, "seata.registry.nacos.server-addr", build.getNacosUrl());
+            setProperties(properties, "seata.registry.nacos.username", build.getNacosUsername());
+            setProperties(properties, "seata.registry.nacos.password", build.getNacosPassword());
+            setProperties(properties, "seata.registry.nacos.namespace", build.getNacosNamespace());
             properties.setProperty("seata.registry.nacos.application", "seata-server");
         }
         return properties;
