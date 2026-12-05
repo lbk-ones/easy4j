@@ -1,9 +1,9 @@
 package easy4j.infra.log.operate;
 
 import cn.hutool.core.util.StrUtil;
-import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.utils.SysConstant;
 import easy4j.infra.common.utils.ThreadPoolUtils;
+import easy4j.infra.base.properties.EjLogProperties;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.context.Easy4jContextFactory;
 import jakarta.servlet.ServletContext;
@@ -107,7 +107,7 @@ public class OperationLogAspect {
     @Around("operationLogPointcut()")
     public Object around(ProceedingJoinPoint joinPoint) throws Throwable {
 
-        if (!Easy4j.getProperty(SysConstant.EASY4J_ENABLE_OPERATE_LOG, boolean.class)) {
+        if (!EjLogProperties.isOperateLogEnabled()) {
             return joinPoint.proceed();
         }
 

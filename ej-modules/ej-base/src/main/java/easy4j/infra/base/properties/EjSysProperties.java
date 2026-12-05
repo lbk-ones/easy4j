@@ -515,6 +515,11 @@ public class EjSysProperties {
     @SpringVs(desc = "是否启用@OperateLog注解进行操作日志收集 默认启用,false=关闭")
     private boolean operateLogEnable = true;
 
+    /** 请求日志采集、写入和清理配置。 */
+    @SpringVs(desc = "请求日志相关配置")
+    @NestedConfigurationProperty
+    private EjLogProperties requestLog = new EjLogProperties();
+
     /**
      * 是否开启系统sql日志记录 true 代表开启，默认开启
      */

@@ -1,8 +1,7 @@
 package easy4j.infra.log;
 
-import easy4j.infra.base.starter.env.Easy4j;
+import easy4j.infra.base.properties.EjLogProperties;
 import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SysConstant;
 import easy4j.infra.dbaccess.SqlFileEnums;
 import easy4j.infra.dbaccess.SqlFileSpi;
 
@@ -12,8 +11,7 @@ public class SqlFileSpiCollect implements SqlFileSpi {
 
     @Override
     public List<SqlFileEnums> collect() {
-        Boolean property = Easy4j.getProperty(SysConstant.EASY4J_ENABLE_OPERATE_LOG, Boolean.class);
-        if(property!=null && property){
+        if (EjLogProperties.isOperateLogEnabled()) {
             return ListTs.asList(SqlFileEnums.DB_OPERATE_LOG);
         }
         return List.of();

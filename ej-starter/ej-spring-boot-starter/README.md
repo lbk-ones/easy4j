@@ -1119,3 +1119,54 @@ easy4j.simple-auth-username=admin
 easy4j.simple-auth-password=$AUTH_PASSWORD
 easy4j.simple-auth-register-to-nacos=true
 ```
+### 请求日志配置
+
+配置项定义在 `ej-base` 的 `EjSysProperties.requestLog` 中，具体字段由 `EjLogProperties` 描述。路径规则、写入模式、采样和清理保留天数从当前环境读取。线程池大小、批次队列和清理调度时间在组件创建时生效。
+
+`@RequestLog` 默认写入数据库。`@RequestLog(writeToDb = false)` 在请求结束时输出应用日志。路径规则按配置顺序匹配第一条，建议将具体路径放在通配路径前。规则设置 `include-unannotated: true` 后，也会采集匹配的未标注接口。`OFF` 关闭该接口的请求日志，`PRINT` 只打印，`DB` 写数据库。注解设置 `writeToDb = false` 时不会被路径规则改为写库。`easy4j.db-request-log-enable` 关闭时跳过 `DB` 模式，显式 `PRINT` 不受影响。
+
+```yaml
+easy4j:
+  db-request-log-enable: true
+  cache-http-content-length: 5242880
+  request-log:
+    write-mode: sync
+    sample-rate: 1.0
+    slow-millis: 1000
+    batch:
+      queue-size: 10000
+      size: 100
+      flush-millis: 1000
+    max-parameter-bytes: 16384
+    executor:
+      core-size: 2
+      max-size: 4
+      queue-size: 500
+    rules:
+      - method: GET
+        path: /api/temporary/**
+        include-unannotated: true
+        mode: PRINT
+        sample-rate: 0.1
+      - method: POST
+        path: /api/orders/preview
+        mode: PRINT
+      - path: /api/orders/internal/**
+        mode: OFF
+      - path: /api/orders/**
+        mode: DB
+        sample-rate: 0.2
+    cleanup:
+      enabled: true
+      cron: "0 0 2 * * *"
+      zone: Asia/Shanghai
+      retention-days: 7
+      batch-size: 500
+      max-batches: 20
+```
+
+清理任务默认保留最近七个自然日，每轮持锁分批删除。请求参数分为 query、form 和 body，文件只记录元信息。JSON 请求体缓存大小由 `cache-http-content-length` 控制，文本和未知类型默认只记录长度。参数超过 `max-parameter-bytes` 时保留摘要。密码、token 等常见字段会被遮盖，实际项目仍应根据自身字段检查采集内容。请求日志使用独立的有界线程池，队列满时会记录提交失败，已有的初始数据库记录可能缺少完成状态。
+
+`write-mode: sync` 保持开始时插入、完成后更新的行为。设置为 `async` 时，在请求完成后将完整记录放入批处理队列，请求执行期间不会出现数据库记录。异步模式下 `sample-rate` 控制普通成功请求的保留比例，路径规则中的 `sample-rate` 可覆盖全局值。业务失败、HTTP 失败和超过 `slow-millis` 的请求全部保留。批次等待时间限制在 10 毫秒至 10 秒之间。队列满或关闭期间拒绝新日志并记录警告。进程异常退出、持续数据库故障或关闭等待超时时，未完成写入的记录可能丢失。可通过 `RequestLogBatchWriter.metrics()` 获取队列和写入计数，通过 `LogInterceptor.getWriteMetrics()` 获取采样与同步模式的提交计数。
+
+未标注接口在 `PRINT` 模式和 `DB` 的 `sync` 模式下于请求开始时采样，未命中的请求不会记录，包括之后失败或变慢的请求。`DB` 的 `async` 模式在请求完成后采样，失败和慢请求会保留。采样率未在路径规则中指定时使用全局 `sample-rate`，默认全部保留。

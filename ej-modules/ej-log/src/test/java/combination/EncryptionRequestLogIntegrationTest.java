@@ -1,0 +1,320 @@
+package combination;
+
+import easy4j.infra.base.starter.env.Easy4j;
+import easy4j.infra.base.properties.EjSysProperties;
+import easy4j.infra.dbaccess.domain.SysLogRecord;
+import easy4j.infra.log.DbLog;
+import easy4j.infra.log.LogInterceptor;
+import easy4j.infra.log.RequestLog;
+import easy4j.infra.log.operate.OperateLog;
+import easy4j.infra.log.operate.OperationLogAspect;
+import easy4j.infra.log.operate.DbOperate;
+import easy4j.infra.dbaccess.domain.OperationLogs;
+import easy4j.infra.context.Easy4jContext;
+import easy4j.infra.context.Easy4jContextFactory;
+import easy4j.infra.common.utils.ThreadPoolUtils;
+import easy4j.infra.common.utils.json.JacksonUtil;
+import easy4j.infra.webmvc.filter.RequestWrapperFilter;
+import io.github.lbkones.encryption.advice.EncryptionResponseBodyAdvice;
+import io.github.lbkones.encryption.config.EncryptionProperties;
+import io.github.lbkones.encryption.filter.DecryptionFilter;
+import io.github.lbkones.encryption.provider.EncryptionProviderFactory;
+import io.github.lbkones.encryption.provider.RsaEncryptionProvider;
+import io.github.lbkones.encryption.util.SUtils;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.ServletException;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+import org.mockito.MockedConstruction;
+import org.mockito.ArgumentCaptor;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.core.env.Environment;
+import org.springframework.http.MediaType;
+import org.springframework.mock.env.MockEnvironment;
+import org.springframework.mock.web.MockFilterConfig;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.AsyncHandlerInterceptor;
+import org.springframework.web.servlet.HandlerExecutionChain;
+import org.springframework.web.servlet.ModelAndView;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+
+import javax.crypto.Cipher;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.util.Base64;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.Callable;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+/** 验证真实 RSA 提供者、请求过滤器和日志拦截器的组合。 */
+class EncryptionRequestLogIntegrationTest {
+    private final Environment originalEnvironment = Easy4j.environment;
+    private MockedStatic<DbLog> dbLog;
+    private MockedStatic<SUtils> encryptionUtils;
+    private KeyPair keyPair;
+    private EncryptionProperties properties;
+    private SysLogRecord record;
+    private MockMvc mvc;
+    private Controller controller;
+
+    @RestController
+    static class Controller {
+        volatile Map<String, Object> received;
+
+        @RequestLog(writeToDb = false)
+        @PostMapping("/sync")
+        public Map<String, Object> sync(@RequestBody Map<String, Object> body) {
+            received = body;
+            return Map.of("result", "ok");
+        }
+
+        @RequestLog(writeToDb = false)
+        @PostMapping("/async")
+        public Callable<Map<String, Object>> async(@RequestBody Map<String, Object> body) {
+            received = body;
+            return () -> Map.of("result", "async-ok");
+        }
+
+        @RequestLog(writeToDb = false)
+        @OperateLog(module = "order", action = "create", description = "创建订单", recordResult = true)
+        @PostMapping("/operate")
+        public Map<String, Object> operate(@RequestBody Map<String, Object> body) {
+            received = body;
+            return Map.of("result", "created");
+        }
+
+        @RequestLog(writeToDb = false)
+        @OperateLog(module = "order", action = "fail")
+        @PostMapping("/operate-fail")
+        public Map<String, Object> operateFail(@RequestBody Map<String, Object> body) {
+            received = body;
+            throw new IllegalStateException("订单处理失败");
+        }
+    }
+
+    @BeforeEach
+    void setUp() throws Exception {
+        Easy4j.environment = new MockEnvironment();
+        keyPair = KeyPairGenerator.getInstance("RSA").generateKeyPair();
+        properties = new EncryptionProperties();
+        properties.setEnabled(true);
+        properties.setDisabledApiEnc(false);
+        properties.setEncryptionType("test-rsa-combination");
+        properties.setRsaBlockSize(((java.security.interfaces.RSAKey) keyPair.getPrivate()).getModulus().bitLength() / 8);
+        RsaEncryptionProvider provider = new RsaEncryptionProvider();
+        provider.setPrivateKey(Base64.getEncoder().encodeToString(keyPair.getPrivate().getEncoded()));
+        EncryptionProviderFactory.register(properties.getEncryptionType(), provider);
+        encryptionUtils = mockStatic(SUtils.class);
+        encryptionUtils.when(SUtils::getEncryptProperties).thenReturn(properties);
+        dbLog = mockStatic(DbLog.class);
+        record = new SysLogRecord();
+        dbLog.when(() -> DbLog.beginRequest(anyString(), anyString(), eq(false))).thenReturn(record);
+        dbLog.when(() -> DbLog.finishRequest(eq(record), any(), anyLong())).thenAnswer(invocation -> record.toNewLogRecord());
+        controller = new Controller();
+        mvc = createMvc(controller);
+    }
+
+    private MockMvc createMvc(Controller handlerController) throws Exception {
+        RequestMappingHandlerMapping mapping = mock(RequestMappingHandlerMapping.class);
+        when(mapping.getHandler(any())).thenAnswer(invocation -> {
+            HttpServletRequest request = invocation.getArgument(0);
+            String method = switch (request.getRequestURI()) {
+                case "/async" -> "async";
+                case "/operate" -> "operate";
+                case "/operate-fail" -> "operateFail";
+                default -> "sync";
+            };
+            return new HandlerExecutionChain(new HandlerMethod(handlerController, Controller.class.getMethod(method, Map.class)));
+        });
+        RequestWrapperFilter cache = new RequestWrapperFilter();
+        MockFilterConfig filterConfig = new MockFilterConfig();
+        filterConfig.addInitParameter("easy4j.cache-http-content-length", "128");
+        cache.init(filterConfig);
+        LogInterceptor logInterceptor = new LogInterceptor();
+        AsyncHandlerInterceptor adapter = new AsyncHandlerInterceptor() {
+            @Override
+            public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+                return logInterceptor.preHandle(request, response, (HandlerMethod) handler);
+            }
+            @Override
+            public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) {
+                logInterceptor.afterCompletion(request, response, ex, (HandlerMethod) handler);
+            }
+            @Override
+            public void afterConcurrentHandlingStarted(HttpServletRequest request, HttpServletResponse response, Object handler) {
+                logInterceptor.afterConcurrentHandlingStarted(request, response, (HandlerMethod) handler);
+            }
+        };
+        return MockMvcBuilders.standaloneSetup(handlerController)
+                .addFilters(new DecryptionFilter(properties, mapping), cache)
+                .addInterceptors(adapter)
+                .setControllerAdvice(new EncryptionResponseBodyAdvice(properties))
+                .build();
+    }
+
+    @AfterEach
+    void tearDown() {
+        dbLog.close();
+        encryptionUtils.close();
+        EncryptionProviderFactory.remove(properties.getEncryptionType());
+        Easy4j.environment = originalEnvironment;
+    }
+
+    private String encryptedRequest(String json) throws Exception {
+        Cipher cipher = Cipher.getInstance("RSA/ECB/PKCS1Padding");
+        cipher.init(Cipher.ENCRYPT_MODE, keyPair.getPublic());
+        byte[] data = json.getBytes(StandardCharsets.UTF_8);
+        int blockSize = properties.getRsaBlockSize() - 11;
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        for (int offset = 0; offset < data.length; offset += blockSize) {
+            output.write(cipher.doFinal(data, offset, Math.min(blockSize, data.length - offset)));
+        }
+        return "{\"data\":\"" + Base64.getEncoder().encodeToString(output.toByteArray()) + "\"}";
+    }
+
+    private String decryptResponse(String json) throws Exception {
+        String data = JacksonUtil.getMapper().readTree(json).get("data").asText();
+        byte[] ciphertext = Base64.getDecoder().decode(data);
+        Cipher cipher = Cipher.getInstance("RSA/ECB/PKCS1Padding");
+        cipher.init(Cipher.DECRYPT_MODE, keyPair.getPublic());
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        int blockSize = properties.getRsaBlockSize();
+        for (int offset = 0; offset < ciphertext.length; offset += blockSize) {
+            output.write(cipher.doFinal(ciphertext, offset, Math.min(blockSize, ciphertext.length - offset)));
+        }
+        return output.toString(StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void decryptedBodyReachesControllerAndLogAndResponseIsEncrypted() throws Exception {
+        MvcResult result = mvc.perform(post("/sync").contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                .content(encryptedRequest("{\"name\":\"alice\",\"password\":\"secret\"}")))
+                .andExpect(status().isOk()).andReturn();
+        assertEquals("alice", controller.received.get("name"));
+        assertTrue(record.getParams().contains("alice"));
+        assertFalse(record.getParams().contains("secret"));
+        assertTrue(result.getResponse().getContentAsString().contains("data"));
+        assertFalse(result.getResponse().getContentAsString().contains("ok"));
+        assertEquals("ok", JacksonUtil.getMapper().readTree(decryptResponse(result.getResponse().getContentAsString())).get("result").asText());
+    }
+
+    @Test
+    void largeDecryptedBodyReachesControllerAndLogIsTruncated() throws Exception {
+        String payload = "a".repeat(400);
+        mvc.perform(post("/sync").contentType(MediaType.APPLICATION_JSON)
+                .content(encryptedRequest("{\"name\":\"" + payload + "\"}")))
+                .andExpect(status().isOk());
+        assertEquals(payload, controller.received.get("name"));
+        assertTrue(record.getParams().contains("\"truncated\":true"));
+        assertTrue(record.getParams().contains("invalid-or-truncated"));
+    }
+
+    @Test
+    void invalidCiphertextStopsBeforeController() {
+        ServletException exception = assertThrows(ServletException.class, () -> mvc.perform(post("/sync").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"data\":\"invalid\"}")));
+        assertEquals("Decryption failed", exception.getMessage());
+        assertNull(controller.received);
+        assertNull(record.getParams());
+    }
+
+    @Test
+    void asyncDispatchKeepsDecryptedBodyAvailableToLog() throws Exception {
+        MvcResult initial = mvc.perform(post("/async").contentType(MediaType.APPLICATION_JSON)
+                .content(encryptedRequest("{\"name\":\"alice\"}")))
+                .andExpect(request().asyncStarted()).andReturn();
+        mvc.perform(asyncDispatch(initial)).andExpect(status().isOk());
+        assertEquals("alice", controller.received.get("name"));
+        assertTrue(record.getParams().contains("alice"));
+    }
+
+    @Test
+    void encryptedRequestProducesBothRequestAndOperationLogs() throws Exception {
+        verifyOperationLog(false);
+    }
+
+    @Test
+    void failedBusinessMethodProducesFailureOperationLog() throws Exception {
+        verifyOperationLog(true);
+    }
+
+    private void verifyOperationLog(boolean fail) throws Exception {
+        Easy4j.environment = new MockEnvironment().withProperty("easy4j.operate-log-enable", "true");
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(1);
+        executor.initialize();
+        Easy4jContext context = mock(Easy4jContext.class);
+        when(context.getThreadHashValue(anyString(), anyString())).thenReturn(Optional.of("test-trace"));
+        EjSysProperties sysProperties = Easy4j.getEjSysProperties();
+        try (MockedStatic<Easy4jContextFactory> contexts = mockStatic(Easy4jContextFactory.class);
+             MockedStatic<Easy4j> easy4j = mockStatic(Easy4j.class);
+             MockedStatic<ThreadPoolUtils> pools = mockStatic(ThreadPoolUtils.class);
+             MockedConstruction<DbOperate> repositories = mockConstruction(DbOperate.class)) {
+            contexts.when(Easy4jContextFactory::getContext).thenReturn(context);
+            easy4j.when(Easy4j::getContext).thenReturn(context);
+            easy4j.when(Easy4j::getEjSysProperties).thenReturn(sysProperties);
+            easy4j.when(() -> Easy4j.getProperty("easy4j.operate-log-enable", Boolean.class)).thenReturn(true);
+            pools.when(() -> ThreadPoolUtils.getThreadPoolTaskExecutor(anyString(), anyInt(), anyInt(), anyInt()))
+                    .thenReturn(executor);
+            OperationLogAspect aspect = new OperationLogAspect();
+            DbOperate repository = repositories.constructed().get(0);
+            AspectJProxyFactory factory = new AspectJProxyFactory(controller);
+            factory.setProxyTargetClass(true);
+            factory.addAspect(aspect);
+            MockMvc combined = createMvc(factory.getProxy());
+            String path = fail ? "/operate-fail" : "/operate";
+            if (fail) {
+                ServletException exception = assertThrows(ServletException.class, () -> combined.perform(
+                        post(path).contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                                .content(encryptedRequest("{\"name\":\"alice\"}"))));
+                assertNotEquals("Decryption failed", exception.getMessage());
+                assertEquals("订单处理失败", exception.getCause().getMessage());
+            } else {
+                MvcResult result = combined.perform(post(path).contentType(MediaType.APPLICATION_JSON)
+                                .accept(MediaType.APPLICATION_JSON)
+                                .content(encryptedRequest("{\"name\":\"alice\"}")))
+                        .andExpect(status().isOk()).andReturn();
+                assertEquals("created", JacksonUtil.getMapper().readTree(
+                        decryptResponse(result.getResponse().getContentAsString())).get("result").asText());
+            }
+            assertEquals("alice", controller.received.get("name"));
+            assertTrue(record.getParams().contains("alice"));
+            if (fail) {
+                dbLog.verify(() -> DbLog.finishRequest(eq(record), any(IllegalStateException.class), anyLong()));
+            } else {
+                dbLog.verify(() -> DbLog.finishRequest(eq(record), isNull(), anyLong()));
+            }
+            ArgumentCaptor<OperationLogs> captured = ArgumentCaptor.forClass(OperationLogs.class);
+            verify(repository, timeout(5000)).save(captured.capture());
+            assertEquals("order", captured.getValue().getModule());
+            assertEquals(fail ? "fail" : "create", captured.getValue().getAction());
+            assertEquals(fail ? 0 : 1, captured.getValue().getSuccess());
+            if (fail) {
+                assertEquals("订单处理失败", captured.getValue().getErrorMsg());
+            } else {
+                assertTrue(captured.getValue().getResponseData().contains("created"));
+            }
+        } finally {
+            executor.shutdown();
+        }
+    }
+}

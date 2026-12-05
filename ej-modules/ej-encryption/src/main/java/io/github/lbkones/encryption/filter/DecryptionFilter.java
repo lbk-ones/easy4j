@@ -49,24 +49,21 @@ public class DecryptionFilter implements Filter {
             return;
         }
 
+        ServletRequest downstreamRequest = request;
         try {
             // 读取请求体
             String requestBody = ReplacedBodyRequestWrapper.readRequestBody(httpRequest);
 
-            if (requestBody.isEmpty()) {
-                chain.doFilter(request, response);
-                return;
+            if (!requestBody.isEmpty()) {
+                // 仅包装读取、解密和构造请求的异常。
+                String decryptedBody = decryptRequestBody(requestBody);
+                downstreamRequest = wrapRequest(httpRequest, decryptedBody);
             }
-
-            // 解密请求体
-            String decryptedBody = decryptRequestBody(requestBody);
-
-            // 包装请求
-            HttpServletRequest wrappedRequest = wrapRequest(httpRequest, decryptedBody);
-            chain.doFilter(wrappedRequest, response);
         } catch (Exception e) {
             throw new ServletException("Decryption failed", e);
         }
+        // 后续过滤器和业务代码的异常应保留原有类型和堆栈。
+        chain.doFilter(downstreamRequest, response);
     }
 
     /**

@@ -16,10 +16,10 @@ package easy4j.infra.log;
 
 
 import cn.hutool.core.bean.BeanUtil;
-import cn.hutool.core.date.DateUtil;
 import cn.hutool.core.util.StrUtil;
 import com.alibaba.ttl.TransmittableThreadLocal;
 import easy4j.infra.base.starter.env.Easy4j;
+import easy4j.infra.base.properties.EjLogProperties;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.header.EasyResult;
 import easy4j.infra.common.utils.EStopWatch;
@@ -31,6 +31,7 @@ import easy4j.infra.context.api.lock.DbLock;
 import easy4j.infra.context.api.seed.DefaultEasy4jSeed;
 import easy4j.infra.context.api.seed.Easy4jSeed;
 import easy4j.infra.dbaccess.OrmInternal;
+import easy4j.infra.dbaccess.domain.PageRes;
 import easy4j.infra.dbaccess.domain.SysLogRecord;
 import easy4j.infra.dbaccess.orm.IDBAccess;
 import easy4j.infra.dbaccess.orm.conditions.FWhereBuild;
@@ -42,8 +43,6 @@ import org.springframework.dao.DuplicateKeyException;
 import java.util.*;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -62,7 +61,14 @@ public class DbLog implements Easy4jDbLog {
 
     public static final String DB_LOCK_ID = "delete-sys-log-record-lock";
     public static final String DB_LOCK_ID_INIT = "delete-sys-log-record-lock-init";
-    private static final IDBAccess dbAccess = OrmInternal.getNoTransactionOrm();
+    // 按需初始化数据库访问，纯打印模式不依赖日志数据库。
+    private static class DbAccessHolder {
+        private static final IDBAccess INSTANCE = OrmInternal.getNoTransactionOrm();
+    }
+
+    private static IDBAccess dbAccess() {
+        return DbAccessHolder.INSTANCE;
+    }
 
     private static final ThreadLocal<Deque<SysLogRecord>> threadLocalMap = new TransmittableThreadLocal<>();
 
@@ -78,15 +84,6 @@ public class DbLog implements Easy4jDbLog {
     }
 
     private DbLog() {
-        synchronized (DbLog.class) {
-            AtomicBoolean orDefault = Easy4j.isInitPreLoadApplication.getOrDefault(DB_LOCK_ID_INIT, new AtomicBoolean(false));
-            if (!orDefault.get()) {
-                init();
-                if (orDefault.compareAndSet(false, true)) {
-                    Easy4j.isInitPreLoadApplication.put(DB_LOCK_ID_INIT, orDefault);
-                }
-            }
-        }
     }
 
     private static class DbLogHolder {
@@ -277,7 +274,7 @@ public class DbLog implements Easy4jDbLog {
             if (StrUtil.isBlank(s) && StrUtil.isNotBlank(_id)) {
                 SysLogRecord logRecord1 = new SysLogRecord();
                 logRecord1.setId(_id);
-                last = dbAccess.queryById(logRecord1, SysLogRecord.class);
+                last = dbAccess().queryById(logRecord1, SysLogRecord.class);
             }
             if (Objects.isNull(last) || StrUtil.isBlank(last.getId())) {
                 return;
@@ -310,7 +307,7 @@ public class DbLog implements Easy4jDbLog {
             } else {
                 logRecord.setStatus(_status);
             }
-            dbAccess.updateById(logRecord,true, SysLogRecord.class);
+            dbAccess().updateById(logRecord,true, SysLogRecord.class);
         } catch (Throwable e) {
             log.error("日志完成写入失败", e);
         } finally {
@@ -325,7 +322,7 @@ public class DbLog implements Easy4jDbLog {
     }
 
 
-    private static String insertDomain(SysLogRecord logRecord) {
+    private static String nextLogId() {
         Easy4jContext context = Easy4j.getContext();
         Easy4jSeed easy4jSeed = null;
         try {
@@ -335,103 +332,156 @@ public class DbLog implements Easy4jDbLog {
             easy4jSeed = new DefaultEasy4jSeed();
         }
 
-        String id = easy4jSeed.nextIdStr();
-        logRecord.setId(id);
+        return easy4jSeed.nextIdStr();
+    }
+
+    private static String insertDomain(SysLogRecord logRecord) {
+        logRecord.setId(nextLogId());
         try {
-            dbAccess.save(logRecord, SysLogRecord.class);
+            dbAccess().save(logRecord, SysLogRecord.class);
         } catch (DuplicateKeyException exception) {
-            logRecord.setId(easy4jSeed.nextIdStr());
-            dbAccess.save(logRecord, SysLogRecord.class);
+            logRecord.setId(nextLogId());
+            dbAccess().save(logRecord, SysLogRecord.class);
         }
-        return id;
+        return logRecord.getId();
     }
 
-    // 上一次执行时间
-    private static final AtomicLong lastExeTime = new AtomicLong(0);
-
-    // 第一次执行之后 默认一天执行一次
-    private static final long limitHours = 24 * 60 * 60 * 1000;
-
-    // 服务启动之后第一次执行 默认一个小时
-//    private static final long initlimitHours = 60 * 60 * 1000;
-    private static final long initlimitHours = 10;
-
-    // 第一次执行过没有
-    private static volatile boolean firstEd = false;
-
-
-    private void init() {
-        Thread thread = new Thread(() -> {
-            while (true) {
-                try {
-                    long time = new Date().getTime();
-                    if (lastExeTime.get() == 0) {
-                        lastExeTime.addAndGet(time);
-                    }
-                    long lastTime = lastExeTime.get();
-
-                    // 默认保留7天的日志
-                    Date startTime = DateUtil.endOfDay(DateUtil.offsetDay(new Date(), -7));
-                    if (!firstEd) {
-                        if (time > lastTime && (time - lastTime) >= initlimitHours) {
-                            clearLog(startTime);
-                        }
-                    } else {
-                        if (time > lastTime && (time - lastTime) >= limitHours) {
-                            clearLog(startTime);
-                        }
-                    }
-                    try {
-                        TimeUnit.SECONDS.sleep(10L);
-                    } catch (InterruptedException e) {
-                        throw new RuntimeException(e);
-                    }
-                } catch (Exception e) {
-                    log.error(DateUtil.formatDateTime(new Date()) + "日志清除失败", e);
-                }
-            }
-        });
-        thread.setName("日志守护线程");
-        thread.setDaemon(true);
-        thread.start();
+    /** 异步模式提前分配主键，使请求期间仍可读取日志 ID。 */
+    public static void assignRequestId(SysLogRecord record) {
+        record.setId(nextLogId());
     }
 
-    public void clearLog(Date startTime) {
+    static void insertRequestBatch(List<SysLogRecord> records) {
+        dbAccess().batchSave(records, SysLogRecord.class, records.size());
+    }
 
-        DbLock dbLock;
+    static void insertRequestIfMissing(SysLogRecord record) {
         try {
-            dbLock = Easy4jContextFactory.sysLock();
-            dbLock.lock(DB_LOCK_ID, 5, "to delete log record");
+            dbAccess().save(record, SysLogRecord.class);
+        } catch (DuplicateKeyException ignored) {
+            // 批次可能部分成功，重试时保留已经插入的记录。
+        }
+    }
+
+    /** 创建请求上下文，供业务代码继续补充备注和目标对象。 */
+    public static SysLogRecord beginRequest(String tag, String tagDesc, boolean writeToDb) {
+        SysLogRecord record = new SysLogRecord();
+        record.setTag(tag);
+        record.setTagDesc(tagDesc);
+        record.setCreateDate(new Date());
+        record.setTraceId(Easy4jContextFactory.getContext()
+                .getThreadHashValue(SysConstant.TRACE_ID_NAME, SysConstant.TRACE_ID_NAME)
+                .map(Object::toString).orElse(""));
+        if (writeToDb) {
+            try {
+                insertDomain(record);
+            } catch (Exception e) {
+                log.error("请求日志开始写入失败", e);
+                return null;
+            }
+        }
+        append(record);
+        return record;
+    }
+
+    /** 在请求线程冻结记录，异步任务不再读取线程本地变量。 */
+    public static SysLogRecord finishRequest(SysLogRecord record, Throwable throwable, long durationMillis) {
+        detachRequest(record);
+        SysLogRecord snapshot = record.toNewLogRecord();
+        snapshot.setProcessTime(Long.toString(durationMillis));
+        Throwable failure = throwable != null ? throwable : snapshot.getThrowable();
+        snapshot.setStatus(failure == null ? "1" : "0");
+        if (failure != null) {
+            snapshot.setErrorInfo(failure instanceof EasyException
+                    ? EasyResult.toI18n(failure).getMessage()
+                    : ExceptionUtil.exceptionChainToString(failure));
+        }
+        snapshot.setThrowable(null);
+        return snapshot;
+    }
+
+    /** 异步请求释放原请求线程的引用，日志对象仍保存在请求属性中。 */
+    public static void detachRequest(SysLogRecord record) {
+        Deque<SysLogRecord> records = threadLocalMap.get();
+        if (records != null) {
+            records.removeLastOccurrence(record);
+            if (records.isEmpty()) {
+                threadLocalMap.remove();
+            }
+        }
+    }
+
+    public static void updateRequest(SysLogRecord record) {
+        try {
+            dbAccess().updateById(record, true, SysLogRecord.class);
         } catch (Exception e) {
-            // 没抢到这一次就跳过
-            lastExeTime.addAndGet(new Date().getTime());
+            log.error("请求日志完成写入失败，id={}", record.getId(), e);
+        }
+    }
+
+    /** 按链路和时间范围分页查询，调用方应控制查询接口的访问权限。 */
+    public static PageRes queryByTraceId(
+            String traceId, Date from, Date to, int pageNo, int pageSize) {
+        if (StrUtil.isBlank(traceId) || from == null || to == null || from.after(to)) {
+            throw new IllegalArgumentException("链路 ID 和有效的时间范围不能为空");
+        }
+        int size = Math.min(200, Math.max(1, pageSize));
+
+        IFWhereBuild<SysLogRecord> where = FWhereBuild.get(SysLogRecord.class)
+                .eq(SysLogRecord::getTraceId, traceId)
+                .gte(SysLogRecord::getCreateDate, from)
+                .lte(SysLogRecord::getCreateDate, to)
+                .asc(SysLogRecord::getCreateDate, SysLogRecord::getId);
+        return dbAccess().queryPage(where,
+                new easy4j.infra.dbaccess.Page<SysLogRecord>(Math.max(1, pageNo), size), SysLogRecord.class);
+    }
+
+    /** 单轮限制批次，剩余过期数据由下一轮继续清理。 */
+    public void clearLog(Date cutoff) {
+        EjLogProperties.Cleanup cleanup = EjLogProperties.current().getCleanup();
+        int batchSize = Math.max(1, cleanup.getBatchSize());
+        int maxBatches = Math.max(1, cleanup.getMaxBatches());
+        DbLock lock;
+        try {
+            lock = Easy4jContextFactory.sysLock();
+            lock.lock(DB_LOCK_ID, 5, "to delete log record");
+        } catch (Exception e) {
+            log.debug("未获取日志清理锁，本轮跳过", e);
             return;
         }
-
+        long started = System.nanoTime();
+        int deleted = 0;
         try {
-            long beginTime = System.currentTimeMillis();
-            SysLogRecord logRecord = new SysLogRecord();
-            logRecord.setCreateDate(new Date());
-            logRecord.setTag("日志定时清除");
-
-            IFWhereBuild lte1 = FWhereBuild.get(SysLogRecord.class)
-                    .lte(SysLogRecord::getCreateDate, startTime);
-
-            long i = dbAccess.count(lte1, SysLogRecord.class);
-
-            dbAccess.delete(lte1, SysLogRecord.class);
-            logRecord.setRemark("日志定时删除" + i + "条");
-            log.info("日志定时删除" + i + "条");
-            long endTime = System.currentTimeMillis();
-            logRecord.setProcessTime((endTime - beginTime) + "");
-            insertDomain(logRecord);
-            lastExeTime.addAndGet(new Date().getTime());
-            firstEd = true;
+            for (int i = 0; i < maxBatches; i++) {
+                // 锁租期为五分钟，提前停止后续批次。
+                if (System.nanoTime() - started >= TimeUnit.MINUTES.toNanos(4)) {
+                    break;
+                }
+                IFWhereBuild<SysLogRecord> where = FWhereBuild.get(SysLogRecord.class)
+                        .select(SysLogRecord::getId)
+                        .lte(SysLogRecord::getCreateDate, cutoff)
+                        .asc(SysLogRecord::getCreateDate, SysLogRecord::getId);
+                List<SysLogRecord> records = dbAccess().queryPage(where,
+                        new easy4j.infra.dbaccess.Page<SysLogRecord>(1, batchSize), SysLogRecord.class)
+                        .getRecords(SysLogRecord.class);
+                if (records.isEmpty()) {
+                    break;
+                }
+                List<String> ids = records.stream().map(SysLogRecord::getId).toList();
+                // 删除时再次检查截止时间，避免并发更新后误删。
+                IFWhereBuild<SysLogRecord> deleteWhere = FWhereBuild.get(SysLogRecord.class)
+                        .in(SysLogRecord::getId, ids).lte(SysLogRecord::getCreateDate, cutoff);
+                deleted += dbAccess().delete(deleteWhere, SysLogRecord.class);
+                if (records.size() < batchSize) {
+                    break;
+                }
+            }
+            log.info("日志清理完成，删除 {} 条，耗时 {} 毫秒", deleted,
+                    TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
         } catch (Exception e) {
-            lastExeTime.addAndGet(new Date().getTime());
+            log.error("日志清理失败，已删除 {} 条", deleted, e);
         } finally {
-            dbLock.unLock(DB_LOCK_ID);
+            lock.unLock(DB_LOCK_ID);
         }
-
     }
 }

@@ -25,7 +25,7 @@ import easy4j.infra.context.THConstant;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.web.method.HandlerMethod;
-import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.AsyncHandlerInterceptor;
 import org.springframework.web.servlet.ModelAndView;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -46,7 +46,7 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 //@Component
-public class PerRequestInterceptor implements HandlerInterceptor {
+public class PerRequestInterceptor implements AsyncHandlerInterceptor {
     public static final String PRE_HANDLER = "preHandle";
     public static final String POST_HANDLE = "postHandle";
 
@@ -57,6 +57,20 @@ public class PerRequestInterceptor implements HandlerInterceptor {
     public static final String REQUEST_PRINT_LOG = SysConstant.PARAM_PREFIX.toLowerCase() + "_is_print_log";
     public static final String REQUEST_IP_ADDR = SysConstant.PARAM_PREFIX.toLowerCase() + "_ip_addr";
     private final List<Easy4JWebMvcHandler> easy4JWebMvcHandlers = ServiceLoaderUtils.load(Easy4JWebMvcHandler.class).stream().sorted(Comparator.comparing(Easy4JWebMvcHandler::getOrder)).collect(Collectors.toList());
+
+    @Override
+    public void afterConcurrentHandlingStarted(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        try {
+            if (handler instanceof HandlerMethod handlerMethod) {
+                for (Easy4JWebMvcHandler mvcHandler : easy4JWebMvcHandlers) {
+                    mvcHandler.afterConcurrentHandlingStarted(request, response, handlerMethod);
+                }
+            }
+        } finally {
+            MDC.remove(SysConstant.TRACE_ID_NAME);
+            Easy4jContextFactory.getContext().clearHash();
+        }
+    }
 
 
     /**
@@ -72,6 +86,16 @@ public class PerRequestInterceptor implements HandlerInterceptor {
 
         // 检查是否已拦截（防止转发/包含重复执行）
         if (request.getAttribute(INTERCEPTOR_MARK) != null) {
+            if (request.getDispatcherType() == jakarta.servlet.DispatcherType.ASYNC && handler instanceof HandlerMethod handlerMethod) {
+                String requestId = response.getHeader(SysConstant.TRACE_ID_NAME);
+                if (requestId != null) {
+                    MDC.put(SysConstant.TRACE_ID_NAME, "[" + requestId + "]");
+                    Easy4jContextFactory.getContext().registerThreadHash(SysConstant.TRACE_ID_NAME, SysConstant.TRACE_ID_NAME, requestId);
+                }
+                for (Easy4JWebMvcHandler mvcHandler : easy4JWebMvcHandlers) {
+                    mvcHandler.afterAsyncDispatch(request, response, handlerMethod);
+                }
+            }
             return true;
         }
         setAttribute(request, response);

@@ -14,9 +14,22 @@
  */
 package easy4j.infra.log;
 
+import easy4j.infra.base.properties.EjLogProperties;
 import easy4j.infra.context.AutoRegisterContext;
 import easy4j.infra.context.Easy4jContext;
+import org.springframework.beans.factory.SmartInitializingSingleton;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import org.springframework.scheduling.support.CronTrigger;
+
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Date;
+import java.util.TimeZone;
+import java.util.concurrent.ThreadPoolExecutor;
 
 /**
  * Config
@@ -26,6 +39,57 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration(proxyBeanMethods = false)
 public class Config implements AutoRegisterContext {
+
+    @Bean(destroyMethod = "close")
+    public RequestLogBatchWriter requestLogBatchWriter() {
+        return new RequestLogBatchWriter();
+    }
+
+    @Bean
+    public ThreadPoolTaskExecutor requestLogExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        EjLogProperties.Executor properties = EjLogProperties.current().getExecutor();
+        int coreSize = Math.max(1, properties.getCoreSize());
+        int maxSize = Math.max(coreSize, properties.getMaxSize());
+        int queueSize = Math.max(1, properties.getQueueSize());
+        executor.setCorePoolSize(coreSize);
+        executor.setMaxPoolSize(maxSize);
+        executor.setQueueCapacity(queueSize);
+        executor.setThreadNamePrefix("easy4j-request-log-");
+        // 队列满时显式拒绝，避免数据库故障拖慢业务请求线程。
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(30);
+        return executor;
+    }
+
+    @Bean
+    public ThreadPoolTaskScheduler requestLogCleanupScheduler() {
+        ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setPoolSize(1);
+        scheduler.setThreadNamePrefix("easy4j-log-cleanup-");
+        return scheduler;
+    }
+
+    @Bean
+    public SmartInitializingSingleton requestLogCleanupRegistration(
+            @Qualifier("requestLogCleanupScheduler") ThreadPoolTaskScheduler requestLogCleanupScheduler) {
+        return () -> {
+            EjLogProperties.Cleanup cleanup = EjLogProperties.current().getCleanup();
+            if (!cleanup.isEnabled()) {
+                return;
+            }
+            String cron = cleanup.getCron();
+            String zoneName = cleanup.getZone();
+            ZoneId zone = ZoneId.of(zoneName);
+            requestLogCleanupScheduler.schedule(() -> {
+                int days = Math.max(1, EjLogProperties.current().getCleanup().getRetentionDays());
+                // 使用自然日作为边界，避免清理仍在保留期内的数据。
+                Date cutoff = Date.from(LocalDate.now(zone).minusDays(days).atStartOfDay(zone).toInstant().minusMillis(1));
+                DbLog.getDbLog().clearLog(cutoff);
+            }, new CronTrigger(cron, TimeZone.getTimeZone(zone)));
+        };
+    }
 
     @Override
     public void registerToContext(Easy4jContext easy4jContext) {

@@ -1,0 +1,138 @@
+package easy4j.infra.log;
+
+import easy4j.infra.base.properties.EjLogProperties;
+import easy4j.infra.dbaccess.domain.SysLogRecord;
+import lombok.extern.slf4j.Slf4j;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.LongAdder;
+import java.util.function.Consumer;
+
+/** 有界队列中的完成日志由单个线程批量写入。 */
+@Slf4j
+public class RequestLogBatchWriter implements AutoCloseable {
+    private final ArrayBlockingQueue<SysLogRecord> queue;
+    private final int batchSize;
+    private final long flushMillis;
+    private final Thread worker;
+    private final AtomicBoolean accepting = new AtomicBoolean(true);
+    private final LongAdder accepted = new LongAdder();
+    private final LongAdder rejected = new LongAdder();
+    private final LongAdder written = new LongAdder();
+    private final LongAdder failed = new LongAdder();
+    private final LongAdder batches = new LongAdder();
+    private final LongAdder writeNanos = new LongAdder();
+    private final Consumer<List<SysLogRecord>> batchInsert;
+    private final Consumer<SysLogRecord> singleInsert;
+
+    public RequestLogBatchWriter() {
+        this(EjLogProperties.current().getBatch());
+    }
+
+    private RequestLogBatchWriter(EjLogProperties.Batch batch) {
+        this(batch.getQueueSize(), batch.getSize(), batch.getFlushMillis(),
+                DbLog::insertRequestBatch, DbLog::insertRequestIfMissing);
+    }
+
+    RequestLogBatchWriter(int capacity, int batchSize, long flushMillis,
+                          Consumer<List<SysLogRecord>> batchInsert, Consumer<SysLogRecord> singleInsert) {
+        this.batchSize = Math.max(1, batchSize);
+        this.flushMillis = Math.min(10_000, Math.max(10, flushMillis));
+        this.batchInsert = batchInsert;
+        this.singleInsert = singleInsert;
+        queue = new ArrayBlockingQueue<>(Math.max(1, capacity));
+        worker = new Thread(this::run, "easy4j-request-log-batch");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    /** 提交与关闭串行化，保证关闭后不会遗留新入队的数据。 */
+    public synchronized boolean submit(SysLogRecord record) {
+        if (!accepting.get() || !queue.offer(record)) {
+            rejected.increment();
+            return false;
+        }
+        accepted.increment();
+        return true;
+    }
+
+    public Map<String, Long> metrics() {
+        return Map.of("queued", (long) queue.size(), "accepted", accepted.sum(), "rejected", rejected.sum(),
+                "written", written.sum(), "failed", failed.sum(), "batches", batches.sum(),
+                "writeNanos", writeNanos.sum());
+    }
+
+    private void run() {
+        while (accepting.get() || !queue.isEmpty()) {
+            try {
+                SysLogRecord first = queue.poll(flushMillis, TimeUnit.MILLISECONDS);
+                if (first == null) {
+                    continue;
+                }
+                List<SysLogRecord> records = new ArrayList<>(batchSize);
+                records.add(first);
+                long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(flushMillis);
+                // 数量不足时短暂等待，将连续到达的请求合并成批次。
+                while (records.size() < batchSize) {
+                    queue.drainTo(records, batchSize - records.size());
+                    long remaining = deadline - System.nanoTime();
+                    if (records.size() >= batchSize || remaining <= 0 || !accepting.get()) {
+                        break;
+                    }
+                    SysLogRecord next = queue.poll(remaining, TimeUnit.NANOSECONDS);
+                    if (next == null) {
+                        break;
+                    }
+                    records.add(next);
+                }
+                write(records);
+            } catch (InterruptedException e) {
+                // 关闭时唤醒线程，继续处理队列中已接收的记录。
+            } catch (Throwable e) {
+                log.error("请求日志批处理线程异常", e);
+            }
+        }
+    }
+
+    private void write(List<SysLogRecord> records) {
+        long started = System.nanoTime();
+        batches.increment();
+        try {
+            batchInsert.accept(records);
+            written.add(records.size());
+        } catch (Exception e) {
+            log.warn("请求日志批量写入失败，逐条重试", e);
+            for (SysLogRecord record : records) {
+                try {
+                    singleInsert.accept(record);
+                    written.increment();
+                } catch (Exception failure) {
+                    failed.increment();
+                    log.error("请求日志写入失败，id={}", record.getId(), failure);
+                }
+            }
+        } finally {
+            writeNanos.add(System.nanoTime() - started);
+        }
+    }
+
+    @Override
+    public void close() {
+        synchronized (this) {
+            accepting.set(false);
+        }
+        try {
+            worker.join(TimeUnit.SECONDS.toMillis(30));
+            if (worker.isAlive()) {
+                log.warn("请求日志线程在关闭等待时间内未结束，队列剩余 {} 条", queue.size());
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}

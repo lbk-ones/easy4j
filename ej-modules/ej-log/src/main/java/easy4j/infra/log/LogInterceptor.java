@@ -1,87 +1,304 @@
 package easy4j.infra.log;
 
 import cn.hutool.core.util.StrUtil;
-import easy4j.infra.common.exception.EasyException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.BusCode;
+import easy4j.infra.base.properties.EjLogProperties;
 import easy4j.infra.common.utils.SysConstant;
-import easy4j.infra.common.utils.ThreadPoolUtils;
 import easy4j.infra.common.utils.json.JacksonUtil;
-import easy4j.infra.log.operate.OperationLogAspect;
+import easy4j.infra.dbaccess.domain.SysLogRecord;
 import easy4j.infra.webmvc.AbstractEasy4JWebMvcHandler;
-import io.github.lbkones.pure.ReplacedBodyRequestWrapper;
-import jakarta.servlet.ServletRequest;
-import jakarta.servlet.http.HttpServletRequestWrapper;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.MediaType;
-import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
-import org.springframework.web.method.HandlerMethod;
-import org.springframework.web.util.ContentCachingRequestWrapper;
-
-import jakarta.servlet.ServletInputStream;
+import easy4j.infra.webmvc.CommonResponseBodyAdvice;
+import easy4j.infra.webmvc.filter.RequestWrapperFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.util.AntPathMatcher;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.multipart.MultipartHttpServletRequest;
+import org.springframework.web.util.ContentCachingRequestWrapper;
+import org.springframework.web.util.UriComponentsBuilder;
+import org.springframework.web.util.WebUtils;
+import org.springframework.web.servlet.HandlerMapping;
 
-import java.io.*;
 import java.lang.reflect.Method;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
+import java.util.*;
+import java.util.concurrent.atomic.LongAdder;
+import java.util.concurrent.ThreadLocalRandom;
 
 @Slf4j
 public class LogInterceptor extends AbstractEasy4JWebMvcHandler {
-    @Override
-    public Integer getOrder() {
-        return super.getOrder();
+    private static final String CONTEXT = LogInterceptor.class.getName() + ".context";
+    private static final String ASYNC_BODY = LogInterceptor.class.getName() + ".asyncBody";
+    private static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();
+    private static final Set<String> SENSITIVE = Set.of("password", "passwd", "token", "authorization", "secret");
+    private static final LongAdder SUBMITTED = new LongAdder();
+    private static final LongAdder REJECTED = new LongAdder();
+    private static final LongAdder SAMPLED_OUT = new LongAdder();
+
+    /** 返回本进程的日志任务计数，便于监控线程池是否持续拒绝任务。 */
+    public static Map<String, Long> getWriteMetrics() {
+        return Map.of("submitted", SUBMITTED.sum(), "rejected", REJECTED.sum(), "sampledOut", SAMPLED_OUT.sum());
     }
+
+    private record RequestContext(SysLogRecord record, boolean database, boolean async, long started) { }
+
+    private record CachedBody(ContentCachingRequestWrapper request, long contentLength) { }
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, HandlerMethod handlerMethod) {
         Method method = handlerMethod.getMethod();
-        if (method.isAnnotationPresent(RequestLog.class)) {
-            if (!Easy4j.getProperty(SysConstant.EASY4J_ENABLE_DB_REQUEST_LOG, boolean.class)) {
-                return true;
-            }
-            RequestLog annotation = method.getAnnotation(RequestLog.class);
-            String tag = annotation.tag();
-            String tagDesc = annotation.tagDesc();
-            String requestBody = "";
-            if (request instanceof HttpServletRequestWrapper request1) {
-                ServletRequest request2 = request1.getRequest();
-                if (request2 instanceof ReplacedBodyRequestWrapper request3) {
-                    requestBody = request3.getOriginBody();
-                } else {
-                    try {
-                        requestBody = ReplacedBodyRequestWrapper.readRequestBody(request);
-                    } catch (IOException ignored) {
-                    }
+        RequestLog annotation = method.getAnnotation(RequestLog.class);
+        if (request.getAttribute(CONTEXT) != null) {
+            return true;
+        }
+        String mode = resolveMode(request, annotation);
+        if ("OFF".equals(mode)) {
+            return true;
+        }
+        boolean database = "DB".equals(mode);
+        String writeMode = EjLogProperties.current().getWriteMode();
+        if (!"sync".equalsIgnoreCase(writeMode) && !"async".equalsIgnoreCase(writeMode)) {
+            log.error("请求日志写入模式无效：{}，使用 sync", writeMode);
+            writeMode = "sync";
+        }
+        boolean async = database && "async".equalsIgnoreCase(writeMode);
+        // 同步写库和打印需要在请求开始前采样，避免未命中的请求产生写入。
+        if (annotation == null && !async
+                && ThreadLocalRandom.current().nextDouble() >= samplingRate(request, EjLogProperties.current())) {
+            SAMPLED_OUT.increment();
+            return true;
+        }
+        String tag = StrUtil.blankToDefault(annotation == null ? null : annotation.tag(), request.getRequestURI());
+        String description = StrUtil.blankToDefault(annotation == null ? null : annotation.tagDesc(),
+                method.getDeclaringClass().getName() + "#" + method.getName());
+        SysLogRecord record = DbLog.beginRequest(tag, description, database && !async);
+        if (record != null) {
+            if (async) {
+                try {
+                    DbLog.assignRequestId(record);
+                } catch (Exception e) {
+                    DbLog.detachRequest(record);
+                    log.error("请求日志生成主键失败", e);
+                    return true;
                 }
-            } else {
-                Map<String, String[]> parameterMap = request.getParameterMap();
-                requestBody = JacksonUtil.toJson(parameterMap);
             }
-            if (StrUtil.isBlank(tag)) {
-                tag = request.getRequestURI();
-            }
-            if (StrUtil.isBlank(tagDesc)) {
-                tagDesc = method.getDeclaringClass().getName() + "#" + method.getName();
-            }
-            DbLog.beginLog(tag, tagDesc, JacksonUtil.compress(requestBody));
+            request.setAttribute(CONTEXT, new RequestContext(record, database, async, System.nanoTime()));
         }
         return true;
     }
 
-    @Override
-    public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Exception ex, HandlerMethod handlerMethod) {
-        // 改为异步写入 和操作日志共用一个线程池
-        OperationLogAspect.getThreadPool()
-                .submit(() -> {
-                    try {
-                        DbLog.endLog(ex);
-                    } finally {
-                        DbLog.removeThread();
-                    }
-                });
-
+    private String resolveMode(HttpServletRequest request, RequestLog annotation) {
+        Map<String, String> rule = matchingRule(request);
+        // 仅显式启用的路径可以采集未标注的接口。
+        if (annotation == null && !Boolean.parseBoolean(rule.get("include-unannotated"))) {
+            return "OFF";
+        }
+        String mode = annotation == null || annotation.writeToDb() ? "DB" : "PRINT";
+        mode = rule.getOrDefault("mode", mode).toUpperCase(Locale.ROOT);
+        // YAML 中未加引号的 OFF 可能被解析成布尔值。
+        if ("FALSE".equals(mode)) {
+            mode = "OFF";
+        }
+        if (annotation != null && !annotation.writeToDb() && "DB".equals(mode)) {
+            mode = "PRINT";
+        }
+        if ("DB".equals(mode) && !EjLogProperties.isDbRequestLogEnabled()) {
+            mode = "OFF";
+        }
+        return Set.of("OFF", "PRINT", "DB").contains(mode) ? mode : "OFF";
     }
 
+    private Map<String, String> matchingRule(HttpServletRequest request) {
+        // 配置顺序决定匹配优先级，具体路径应放在通配规则前。
+        List<Map<String, String>> rules = EjLogProperties.current().getRules();
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        for (Map<String, String> rule : rules) {
+            String pattern = rule.get("path");
+            String method = rule.get("method");
+            if (pattern != null && PATH_MATCHER.match(pattern, path)
+                    && (StrUtil.isBlank(method) || method.equalsIgnoreCase(request.getMethod()))) {
+                return rule;
+            }
+        }
+        return Collections.emptyMap();
+    }
+
+    @Override
+    public void afterAsyncDispatch(HttpServletRequest request, HttpServletResponse response, HandlerMethod handlerMethod) {
+        Object value = request.getAttribute(CONTEXT);
+        if (value instanceof RequestContext context) {
+            DbLog.append(context.record());
+        }
+    }
+
+    @Override
+    public void afterConcurrentHandlingStarted(HttpServletRequest request, HttpServletResponse response, HandlerMethod handlerMethod) {
+        Object value = request.getAttribute(CONTEXT);
+        if (value instanceof RequestContext context) {
+            // 异步重新派发可能丢失包装器，先保存本次实际读取的缓存。
+            ContentCachingRequestWrapper cached = WebUtils.getNativeRequest(request, ContentCachingRequestWrapper.class);
+            if (cached != null && request.getAttribute(ASYNC_BODY) == null) {
+                request.setAttribute(ASYNC_BODY, new CachedBody(cached, request.getContentLengthLong()));
+            }
+            DbLog.detachRequest(context.record());
+        }
+    }
+
+    @Override
+    public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Exception ex, HandlerMethod handlerMethod) {
+        Object value = request.getAttribute(CONTEXT);
+        if (!(value instanceof RequestContext context)) {
+            return;
+        }
+        // 先移除标记，避免异步派发重复完成同一条日志。
+        request.removeAttribute(CONTEXT);
+        try {
+            String collected = collectParameters(request, response);
+            String extra = context.record().getParams();
+            context.record().setParams(StrUtil.isBlank(extra) ? collected : collected + "\n" + extra);
+        } catch (Exception e) {
+            log.warn("请求日志参数采集失败", e);
+        } finally {
+            request.removeAttribute(ASYNC_BODY);
+        }
+        SysLogRecord snapshot = DbLog.finishRequest(context.record(), ex,
+                java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - context.started()));
+        Object businessCode = request.getAttribute(CommonResponseBodyAdvice.BUSINESS_CODE_ATTRIBUTE);
+        if (response.getStatus() >= 400 || (businessCode != null
+                && !String.valueOf(SysConstant.SUCCESS_CODE).equals(businessCode.toString()))) {
+            snapshot.setStatus("0");
+        }
+        if (context.database()) {
+            if (context.async()) {
+                EjLogProperties properties = EjLogProperties.current();
+                double rate = samplingRate(request, properties);
+                long slowMillis = properties.getSlowMillis();
+                long elapsed = Long.parseLong(snapshot.getProcessTime());
+                // 异常和慢请求始终保留，普通成功请求按比例采样。
+                if (shouldSampleOut(snapshot, elapsed, slowMillis, rate, ThreadLocalRandom.current().nextDouble())) {
+                    SAMPLED_OUT.increment();
+                    return;
+                }
+                RequestLogBatchWriter writer = Easy4j.applicationContext.getBean(RequestLogBatchWriter.class);
+                if (!writer.submit(snapshot)) {
+                    log.warn("请求日志队列已满或正在关闭，丢弃日志 id={}", snapshot.getId());
+                }
+                return;
+            }
+            try {
+                Easy4j.applicationContext.getBean("requestLogExecutor", ThreadPoolTaskExecutor.class)
+                        .execute(() -> DbLog.updateRequest(snapshot));
+                SUBMITTED.increment();
+            } catch (RuntimeException e) {
+                REJECTED.increment();
+                log.error("请求日志提交失败，id={}", snapshot.getId(), e);
+            }
+        } else {
+            log.info("请求日志 {}", JacksonUtil.toJson(snapshot));
+        }
+    }
+
+    private double samplingRate(HttpServletRequest request, EjLogProperties properties) {
+        double rate = properties.getSampleRate();
+        String routeRate = matchingRule(request).get("sample-rate");
+        if (StrUtil.isNotBlank(routeRate)) {
+            try {
+                rate = Double.parseDouble(routeRate);
+            } catch (NumberFormatException e) {
+                log.warn("请求日志路径采样率无效：{}", routeRate);
+            }
+        }
+        return Math.max(0, Math.min(1, rate));
+    }
+
+    /** 失败和慢请求完整保留，其余成功请求按比例采样。 */
+    static boolean shouldSampleOut(SysLogRecord record, long elapsed, long slowMillis, double rate, double random) {
+        return "1".equals(record.getStatus()) && elapsed < slowMillis
+                && random >= Math.max(0, Math.min(1, rate));
+    }
+
+    private String collectParameters(HttpServletRequest request, HttpServletResponse response) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("method", request.getMethod());
+        result.put("route", request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
+        result.put("httpStatus", response.getStatus());
+        result.put("businessCode", request.getAttribute(CommonResponseBodyAdvice.BUSINESS_CODE_ATTRIBUTE));
+        result.put("contentType", request.getContentType());
+        if (request.getQueryString() != null) {
+            result.put("query", mask(UriComponentsBuilder.fromUriString("/?" + request.getQueryString())
+                    .build().getQueryParams()));
+        }
+        String contentType = Optional.ofNullable(request.getContentType()).orElse("").toLowerCase(Locale.ROOT);
+        if (contentType.startsWith("application/x-www-form-urlencoded") || contentType.startsWith("multipart/form-data")) {
+            result.put("form", mask(request.getParameterMap()));
+            MultipartHttpServletRequest multipart = WebUtils.getNativeRequest(request, MultipartHttpServletRequest.class);
+            if (multipart != null) {
+                List<Map<String, Object>> files = new ArrayList<>();
+                multipart.getMultiFileMap().forEach((name, values) -> {
+                    for (MultipartFile file : values) {
+                        Map<String, Object> item = new LinkedHashMap<>();
+                        item.put("field", name);
+                        item.put("filename", file.getOriginalFilename());
+                        item.put("size", file.getSize());
+                        item.put("contentType", file.getContentType());
+                        files.add(item);
+                    }
+                });
+                result.put("files", files);
+            }
+        } else if (contentType.contains("json")) {
+            ContentCachingRequestWrapper cached = WebUtils.getNativeRequest(request, ContentCachingRequestWrapper.class);
+            CachedBody saved = (CachedBody) request.getAttribute(ASYNC_BODY);
+            if (cached != null || saved != null) {
+                byte[] body = saved != null ? saved.request().getContentAsByteArray() : cached.getContentAsByteArray();
+                result.put("capturedBytes", body.length);
+                result.put("contentLength", saved != null ? saved.contentLength() : request.getContentLengthLong());
+                result.put("truncated", saved != null ? Boolean.TRUE.equals(saved.request().getAttribute(RequestWrapperFilter.CONTENT_TRUNCATED))
+                        : Boolean.TRUE.equals(request.getAttribute(RequestWrapperFilter.CONTENT_TRUNCATED)));
+                if (body.length > 0) {
+                    try {
+                        result.put("body", mask(JacksonUtil.getMapper().readValue(body, Object.class)));
+                    } catch (Exception e) {
+                        // 不输出无法解析的原文，避免泄露敏感字段。
+                        result.put("bodyStatus", "invalid-or-truncated");
+                    }
+                }
+            }
+        } else {
+            result.put("contentLength", request.getContentLengthLong());
+        }
+        String json = JacksonUtil.toJson(result);
+        int maxBytes = Math.max(1024, EjLogProperties.current().getMaxParameterBytes());
+        if (json.getBytes(StandardCharsets.UTF_8).length > maxBytes) {
+            // 超限时保留摘要，避免写入超过数据库字段容量或截断 JSON。
+            result.remove("query");
+            result.remove("form");
+            result.remove("body");
+            result.remove("files");
+            result.put("parametersTruncated", true);
+            json = JacksonUtil.toJson(result);
+        }
+        return json;
+    }
+
+    private Object mask(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> masked = new LinkedHashMap<>();
+            map.forEach((key, item) -> {
+                String name = String.valueOf(key);
+                String decoded = URLDecoder.decode(name, StandardCharsets.UTF_8);
+                masked.put(name, SENSITIVE.contains(decoded.toLowerCase(Locale.ROOT)) ? "***" : mask(item));
+            });
+            return masked;
+        }
+        if (value instanceof Collection<?> items) {
+            return items.stream().map(this::mask).toList();
+        }
+        return value;
+    }
 }

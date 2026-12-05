@@ -15,16 +15,12 @@
 package easy4j.infra.webmvc.filter;
 
 import easy4j.infra.common.utils.SysConstant;
-import io.github.lbkones.pure.ReplacedBodyRequestWrapper;
-import jakarta.servlet.http.HttpServletRequestWrapper;
-import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.web.util.ContentCachingRequestWrapper;
 
 import jakarta.servlet.*;
 import jakarta.servlet.http.HttpServletRequest;
 
 import java.io.IOException;
-import java.util.Map;
 
 
 /**
@@ -35,39 +31,34 @@ import java.util.Map;
  */
 //@WebFilter(urlPatterns = "/*")
 public class RequestWrapperFilter implements Filter {
-    private static Integer LENGTH = 1024 * 1024 * 10;
+    public static final String CONTENT_TRUNCATED = RequestWrapperFilter.class.getName() + ".truncated";
+    private int cacheLimit = 5 * 1024 * 1024;
 
     @Override
-    public void init(FilterConfig filterConfig) throws ServletException {
-        Filter.super.init(filterConfig);
-        FilterRegistrationBean<RequestWrapperFilter> bean = new FilterRegistrationBean<>();
-        Map<String, String> initParameters = bean.getInitParameters();
-        String s = initParameters.get(SysConstant.EASY4J_CACHE_CONTENT_LENGTH);
-
+    public void init(FilterConfig filterConfig) {
+        String value = filterConfig.getInitParameter(SysConstant.EASY4J_CACHE_CONTENT_LENGTH);
         try {
-            LENGTH = Integer.parseInt(s);
-        } catch (Exception ignored) {
+            if (value != null) {
+                cacheLimit = Math.max(1, Integer.parseInt(value));
+            }
+        } catch (NumberFormatException ignored) {
+            // 配置无效时使用默认大小。
         }
-
     }
 
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
             throws IOException, ServletException {
-        if (request instanceof HttpServletRequest) {
-            HttpServletRequest request1 = (HttpServletRequest) request;
-            if (hasRequestBody(request1)) {
-                // 包装请求，缓存请求体
-                //ContentCachingRequestWrapper wrappedRequest = new ContentCachingRequestWrapper((HttpServletRequest) request, LENGTH);
-                if(request1 instanceof HttpServletRequestWrapper){
-                    chain.doFilter(request1, response);
-                }else{
-                    ReplacedBodyRequestWrapper replacedBodyRequestWrapper = new ReplacedBodyRequestWrapper(request1, ReplacedBodyRequestWrapper.readRequestBody(request1));
-                    chain.doFilter(replacedBodyRequestWrapper, response);
+        if (request instanceof HttpServletRequest httpRequest
+                && !(request instanceof ContentCachingRequestWrapper)) {
+            // 跟随业务读取，避免提前消费请求流。
+            ContentCachingRequestWrapper cached = new ContentCachingRequestWrapper(httpRequest, cacheLimit) {
+                @Override
+                protected void handleContentOverflow(int contentCacheLimit) {
+                    httpRequest.setAttribute(CONTENT_TRUNCATED, true);
                 }
-            } else {
-                chain.doFilter(request, response);
-            }
+            };
+            chain.doFilter(cached, response);
         } else {
             chain.doFilter(request, response);
         }
