@@ -276,7 +276,7 @@ public class Easy4jServlet extends HttpServlet {
     /**
      * 设置响应头：Content-Type + 缓存 + 字符编码
      */
-    private void setResponseHeaders(HttpServletResponse response, String resourcePath) {
+    protected void setResponseHeaders(HttpServletResponse response, String resourcePath) {
         // 1. 获取文件后缀，匹配 Content-Type
         String fileExt = getFileExtension(resourcePath);
         String fullMimeTypeWithUtf8 = MimeType.fromFileExtension(fileExt).getFullMimeTypeWithUtf8();

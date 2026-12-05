@@ -1,0 +1,46 @@
+import React, { Suspense, lazy, useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { HashRouter, Link, Route, Routes } from 'react-router-dom';
+import { Alert, ConfigProvider, Empty, Spin } from 'antd';
+import { api } from './shared';
+const Logs = lazy(() => import('./Logs'));
+const Snapshot = lazy(() => import('./Snapshot'));
+const Management = lazy(() => import('./Management'));
+import { ApiOutlined, AppstoreOutlined, ClockCircleOutlined, CodeOutlined, DatabaseOutlined, FileTextOutlined, LockOutlined, SafetyCertificateOutlined, ToolOutlined } from '@ant-design/icons';
+import zhCN from 'antd/locale/zh_CN';
+import 'dayjs/locale/zh-cn';
+import 'uno.css';
+import './style.less';
+
+type Module = { id: string; label: string; installed: boolean; reason?: string };
+type Tool = { id: string; label: string; url: string; available: boolean };
+const info: Record<string, { icon: React.ReactNode; description: string }> = {
+  logs: { icon: <FileTextOutlined />, description: '查询请求日志与操作记录' },
+  idempotency: { icon: <SafetyCertificateOutlined />, description: '查看数据库幂等记录' },
+  locks: { icon: <LockOutlined />, description: '查看数据库锁及到期时间' },
+  quartz: { icon: <ClockCircleOutlined />, description: '查看调度任务与运行状态' },
+  rpc: { icon: <ApiOutlined />, description: '查看 JDBC 注册中心节点' },
+  redis: { icon: <DatabaseOutlined />, description: '查看连接状态与运行指标' },
+  datasources: { icon: <DatabaseOutlined />, description: '查看已注册的多数据源' },
+  metrics: { icon: <AppstoreOutlined />, description: '查询应用指标及当前测量值' },
+  security: { icon: <SafetyCertificateOutlined />, description: '查看用户和会话' },
+  flyway: { icon: <CodeOutlined />, description: '查看数据库迁移脚本与状态' },
+  codegen: { icon: <CodeOutlined />, description: '生成数据库业务代码' },
+  druid: { icon: <DatabaseOutlined />, description: '查看数据源运行状态' },
+  knife4j: { icon: <ToolOutlined />, description: '查看与调试接口文档' },
+};
+function Home() {
+  const [data, setData] = useState<{records: Module[]; tools: Tool[]} | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => { api('modules').then(setData).catch(e => setError(e.message)); }, []);
+  return <div className="home mx-auto"><div className="intro"><div className="eyebrow">EASY4J CONSOLE</div><h1>运维工作台</h1><p>应用运行状态与开发工具，一处掌握。</p></div>
+    {error && <Alert type="error" showIcon message={error} />}
+    {!data && !error && <Spin />}
+    {data && <><h2>运维管理</h2><div className="card-grid">{data.records.map(item => <Link className={'portal-card' + (!item.installed ? ' unavailable' : '')} to={item.installed ? '/' + item.id : '#'} key={item.id} onClick={e => { if (!item.installed) e.preventDefault(); }}><div className="icon">{info[item.id]?.icon}</div><div><strong>{item.label}</strong><p>{info[item.id]?.description}</p>{!item.installed && <small>{item.reason || '模块未安装'}</small>}</div><span className="arrow">→</span></Link>)}</div>
+    <h2>开发工具</h2><div className="card-grid">{(data.tools || []).map(item => <a className={'portal-card' + (!item.available ? ' unavailable' : '')} href={item.available ? item.url : undefined} target="_blank" rel="noopener noreferrer" key={item.id}><div className="icon">{info[item.id]?.icon}</div><div><strong>{item.label}</strong><p>{info[item.id]?.description}</p>{!item.available && <small>功能未启用</small>}</div><span className="arrow">↗</span></a>)}</div></>}
+  </div>;
+}
+function App() { return <ConfigProvider locale={zhCN} theme={{token: {colorPrimary:'#722ed1', borderRadius: 10, fontFamily:'Microsoft YaHei, sans-serif'}}}><HashRouter><header className="header"><Link to="/" className="brand"><span><AppstoreOutlined /></span> Easy4j <small>运维工作台</small></Link></header><main><Suspense fallback={<Spin />}><Routes><Route path="/" element={<Home />} /><Route path="/logs/*" element={<div className="page"><Link className="back" to="/">← 返回工作台</Link><Logs /></div>} />{['datasources', 'metrics', 'security', 'flyway'].map(section => <Route key={section} path={'/' + section} element={<div className="page"><Link className="back" to="/">← 返回工作台</Link><Management section={section} /></div>} />)}<Route path="/:section" element={<div className="page"><Link className="back" to="/">← 返回工作台</Link><Snapshot /></div>} /><Route path="*" element={<Empty description="页面不存在" />} /></Routes></Suspense></main></HashRouter></ConfigProvider>; }
+createRoot(document.getElementById('root')!).render(<App />);
+
+

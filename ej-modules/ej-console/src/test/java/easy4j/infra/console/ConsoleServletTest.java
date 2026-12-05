@@ -29,7 +29,8 @@ class ConsoleServletTest {
         response = new MockHttpServletResponse();
         servlet.service(request, response);
         assertEquals(200, response.getStatus());
-        assertTrue(response.getContentAsString().contains("日志中心"));
+        assertTrue(response.getContentAsString().contains("Easy4j 运维工作台"));
+        assertEquals("no-cache", response.getHeader("Cache-Control"));
     }
 
     @Test
