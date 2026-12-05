@@ -800,6 +800,11 @@ public class EjSysProperties {
     @NestedConfigurationProperty
     private CodeGenProperties codeGen = new CodeGenProperties();
 
+    /** 内嵌运维控制台配置。 */
+    @SpringVs(desc = "内嵌运维控制台配置")
+    @NestedConfigurationProperty
+    private ConsoleProperties console = new ConsoleProperties();
+
     /**
      * 根据常量获取 对应的springboot变量
      *

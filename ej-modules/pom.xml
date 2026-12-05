@@ -37,6 +37,7 @@
         <module>ej-context</module>
         <module>ej-common</module>
         <module>ej-log</module>
+        <module>ej-console</module>
         <module>ej-db-access</module>
         <module>ej-webmvc</module>
         <module>ej-knife4j</module>

@@ -1,0 +1,34 @@
+# ej-console
+
+`ej-console` 将运维查询页面嵌入当前 Spring Boot 应用。引入模块后，通过配置显式启用，并设置访问凭据。
+
+```xml
+<dependency>
+    <groupId>io.github.lbk-ones</groupId>
+    <artifactId>ej-console</artifactId>
+</dependency>
+```
+
+```yaml
+easy4j:
+  console:
+    enabled: true
+    username: ${CONSOLE_USERNAME}
+    password: ${CONSOLE_PASSWORD}
+    max-page-size: 200
+```
+
+```properties
+easy4j.console.enabled=true
+easy4j.console.username=${CONSOLE_USERNAME}
+easy4j.console.password=${CONSOLE_PASSWORD}
+easy4j.console.max-page-size=200
+```
+
+访问 `应用地址/context-path/e4j/console/`。页面和接口使用同一组 HTTP Basic 认证凭据。建议通过 HTTPS 或受信任的反向代理访问。服务启动后修改凭据需要重启应用。
+
+目前实现只读查询，包含请求日志和操作日志列表、详情、时间范围及状态筛选，请求日志支持 Trace ID、标签精确查询，操作日志支持模块、动作、操作人和业务主键精确查询。幂等页面显示数据库当前记录的键摘要，数据库锁页面显示当前锁记录，两者最多读取 `max-page-size` 条且不超过 200 条。Quartz 页面调用当前应用的调度器查看任务和运行数量。RPC 页面通过已配置的 JDBC 注册库连接查看最多 200 条注册数据，展示注册键、节点类型及更新时间。Redis 页面检测当前应用连接的 PING 状态，并在权限允许时读取内存、客户端、命中、未命中和淘汰累计值。
+
+当相关模块没有安装或组件没有启用时，页面会显示不可用。数据库幂等记录不能代表 Redis 存储或历史拒绝次数。Quartz 运行数量只代表当前实例。RPC 页面展示注册快照，节点心跳状态需要进一步结合服务配置判断。Redis 页面暂未提供命中率趋势或各节点详情。
+
+日志与操作日志依赖应用已有的数据源与表。控制台使用独立 Servlet，未自动接入应用现有的 Spring MVC 登录与角色权限。请求日志和操作日志的详情可能含业务数据，应只向受授权人员开放凭据。

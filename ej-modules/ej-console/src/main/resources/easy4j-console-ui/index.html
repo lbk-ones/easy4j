@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Easy4j 运维控制台</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:#f5f7fb;color:#17283a;font:14px/1.5 system-ui,sans-serif}header{padding:18px 24px;background:#fff;border-bottom:1px solid #dce4ed}h1{font-size:20px;margin:0}.layout{display:flex;min-height:90vh}nav{width:180px;background:#fff;padding:18px;border-right:1px solid #dce4ed}nav a{display:block;color:#275391;padding:9px 12px;text-decoration:none;background:#e7f0ff;border-radius:6px}main{padding:24px;flex:1;min-width:0}h2{font-size:19px;margin:0 0 16px}.tabs,.filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}button,input,select{font:inherit;padding:8px 11px;border:1px solid #cbd7e4;border-radius:6px;background:#fff;color:#17283a}button{cursor:pointer}button.active{background:#184f94;color:white}.content{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);gap:16px}.panel{background:#fff;border:1px solid #dce4ed;border-radius:8px;padding:14px;overflow:auto}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:10px 8px;border-bottom:1px solid #e8edf3;white-space:nowrap}th{color:#586d82;font-weight:500}.error{color:#a02e38}pre{white-space:pre-wrap;word-break:break-all}#message{color:#9f2b36}small{color:#66788c}@media(max-width:800px){nav{width:auto}nav a{white-space:nowrap}.content{grid-template-columns:1fr}}@media(max-width:550px){.layout{display:block}nav{border-right:0;padding:8px 18px}main{padding:16px}}
+</style>
+</head>
+<body>
+<header><h1>Easy4j 运维控制台</h1></header>
+<div class="layout"><nav><a href="#modules" data-page="modules">总览</a><a href="#logs" data-page="logs">日志中心</a><a href="#idempotency" data-page="idempotency">幂等</a><a href="#locks" data-page="locks">数据库锁</a><a href="#quartz" data-page="quartz">Quartz</a><a href="#rpc" data-page="rpc">RPC 注册中心</a><a href="#redis" data-page="redis">Redis</a></nav><main>
+<h2 id="title">日志中心</h2><div class="tabs" id="tabs"><button id="requests" class="active">请求日志</button><button id="operations">操作日志</button></div>
+<div class="filters" id="filters"><label>开始 <input id="from" type="datetime-local"></label><label>结束 <input id="to" type="datetime-local"></label><label>结果 <select id="status"><option value="">全部</option><option value="1">成功</option><option value="0">失败</option></select></label><label id="traceLabel">Trace ID <input id="traceId" placeholder="精确匹配"></label><label id="tagLabel">标签 <input id="tag" placeholder="精确匹配"></label><label class="operation-filter" hidden>模块 <input id="module"></label><label class="operation-filter" hidden>动作 <input id="action"></label><label class="operation-filter" hidden>操作人 <input id="operator"></label><label class="operation-filter" hidden>业务主键 <input id="businessId"></label><button id="search">查询</button><button id="previous">上一页</button><button id="next">下一页</button><small id="pageInfo"></small></div>
+<p id="message" role="alert"></p><div class="content"><section class="panel"><table id="logTable"><thead><tr><th>时间</th><th>标签 / 操作</th><th>结果</th><th>耗时</th><th>详情</th></tr></thead><tbody id="rows"></tbody></table><div id="snapshot" hidden></div></section><aside class="panel"><h3>日志详情</h3><pre id="detail">选择一条记录查看详情</pre></aside></div>
+</main></div>
+<script>
+const state = { type: 'requests', page: 1, total: 0, pageSize: 50, section: 'logs' };
+const element = id => document.getElementById(id);
+const message = element('message');
+
+async function api(path) {
+    const response = await fetch(path, { credentials: 'same-origin' });
+    if (!response.ok) throw new Error('请求失败：' + response.status);
+    const data = await response.json();
+    if (data && data.status === 0 && data.message) throw new Error(data.message);
+    return data;
+}
+
+function renderSnapshot(data) {
+    const target = element('snapshot');
+    target.replaceChildren();
+    if (data.available === false) {
+        target.textContent = data.message;
+        return;
+    }
+    const heading = document.createElement('p');
+    heading.textContent = data.scope || '';
+    target.append(heading);
+    if (data.hasMore) {
+        const truncated = document.createElement('p');
+        truncated.textContent = '仅展示前 ' + data.limit + ' 条记录';
+        target.append(truncated);
+    }
+    if (state.section === 'redis') {
+        const value = document.createElement('p');
+        value.textContent = '连通性 ' + data.reply + ' · 耗时 ' + data.elapsedMillis + ' ms · ' + data.observedAt;
+        target.append(value);
+        if (data.metricsUnavailable) {
+            const note = document.createElement('p');
+            note.textContent = 'Redis 统计信息不可用';
+            target.append(note);
+        }
+        for (const [name, metric] of Object.entries(data.metrics || {})) {
+            const line = document.createElement('p');
+            line.textContent = name + '：' + metric;
+            target.append(line);
+        }
+        return;
+    }
+    if (state.section === 'quartz') {
+        const running = document.createElement('p');
+        running.textContent = '当前实例运行中 ' + data.runningCount + ' 个任务';
+        target.append(running);
+    }
+    if (state.section === 'modules') {
+        for (const item of data.records || []) {
+            const line = document.createElement('p');
+            line.textContent = item.label + '：' + (item.installed ? '已安装，状态待检查' : '未安装');
+            target.append(line);
+        }
+        return;
+    }
+    for (const item of data.records || []) {
+        const line = document.createElement('p');
+        let values;
+        if (state.section === 'quartz') {
+            values = [item.group, item.name, item.status, item.cron, item.nextFireTime];
+        } else if (state.section === 'rpc') {
+            const nodeType = item.type === '0' ? '临时节点' : item.type === '1' ? '持久节点' : '类型未知';
+            values = [item.key, nodeType, item.lastUpdate];
+        } else {
+            values = [item.key, item.status, item.expireDate || '—', item.remark || ''];
+        }
+        line.textContent = values.filter(value => value !== null && value !== undefined && value !== '').join(' · ');
+        target.append(line);
+    }
+    if (!(data.records || []).length) {
+        const empty = document.createElement('p');
+        empty.textContent = '当前没有记录';
+        target.append(empty);
+    }
+}
+
+function renderLogs(data) {
+    state.total = data.total || 0;
+    state.pageSize = data.pageSize || 50;
+    element('pageInfo').textContent = '第 ' + state.page + ' 页 · ' + state.total + ' 条';
+    const rows = element('rows');
+    rows.replaceChildren();
+    for (const item of data.records || []) {
+        const row = rows.insertRow();
+        const isRequest = state.type === 'requests';
+        const status = String(isRequest ? item.status : item.success);
+        const duration = isRequest ? item.processTime : item.costTime;
+        const values = [isRequest ? item.createDate : item.createdAt,
+            isRequest ? item.tag : [item.module, item.action].filter(Boolean).join(' / '),
+            status === '1' ? '成功' : status === '0' ? '失败' : '未结算',
+            duration == null ? '—' : duration + ' ms'];
+        for (const value of values) row.insertCell().textContent = value ?? '—';
+        const action = document.createElement('button');
+        action.textContent = '查看';
+        action.addEventListener('click', () => show(item.id));
+        row.insertCell().append(action);
+    }
+}
+
+async function load() {
+    message.textContent = '';
+    try {
+        if (state.section !== 'logs') {
+            renderSnapshot(await api('api/' + state.section));
+            return;
+        }
+        const query = new URLSearchParams({ page: state.page, status: element('status').value });
+        const fields = state.type === 'requests' ? ['traceId', 'tag'] : ['module', 'action', 'operator', 'businessId'];
+        for (const field of fields) {
+            if (element(field).value) query.set(field, element(field).value);
+        }
+        if (element('from').value) query.set('from', new Date(element('from').value).toISOString());
+        if (element('to').value) query.set('to', new Date(element('to').value).toISOString());
+        renderLogs(await api('api/logs/' + state.type + '?' + query));
+    } catch (error) {
+        message.textContent = error.message;
+    }
+}
+
+async function show(id) {
+    try {
+        const name = state.type === 'requests' ? 'request-detail' : 'operation-detail';
+        const data = await api('api/logs/' + name + '?' + new URLSearchParams({ id }));
+        element('detail').textContent = JSON.stringify(data, null, 2);
+    } catch (error) {
+        message.textContent = error.message;
+    }
+}
+
+document.querySelectorAll('[data-page]').forEach(link => link.addEventListener('click', event => {
+    event.preventDefault();
+    state.section = link.dataset.page;
+    element('title').textContent = link.textContent;
+    for (const id of ['tabs', 'filters', 'logTable']) element(id).hidden = state.section !== 'logs';
+    element('snapshot').hidden = state.section === 'logs';
+    element('detail').textContent = '选择一条记录查看详情';
+    load();
+}));
+for (const type of ['requests', 'operations']) {
+    element(type).addEventListener('click', () => {
+        state.type = type;
+        state.page = 1;
+        element('requests').classList.toggle('active', type === 'requests');
+        element('operations').classList.toggle('active', type === 'operations');
+        element('traceLabel').hidden = type !== 'requests';
+        element('tagLabel').hidden = type !== 'requests';
+        document.querySelectorAll('.operation-filter').forEach(field => { field.hidden = type !== 'operations'; });
+        element('detail').textContent = '选择一条记录查看详情';
+        load();
+    });
+}
+element('search').addEventListener('click', () => { state.page = 1; load(); });
+element('previous').addEventListener('click', () => { if (state.page > 1) { state.page--; load(); } });
+element('next').addEventListener('click', () => { if (state.page * state.pageSize < state.total) { state.page++; load(); } });
+load();
+</script></body></html>
