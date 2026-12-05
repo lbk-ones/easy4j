@@ -138,7 +138,7 @@ public class CommonKey implements SnowSeed {
             Random random = new Random();
             workerId = random.nextInt(31);
         }
-        log.info(SysLog.compact("服务取到雪花算法的工作ID为{}", String.valueOf(workerId)));
+        log.info(SysLog.compact("服务降级取到雪花算法的工作ID为{}", String.valueOf(workerId)));
         return workerId;
     }
 

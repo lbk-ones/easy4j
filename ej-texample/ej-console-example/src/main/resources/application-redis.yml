@@ -1,0 +1,4 @@
+easy4j:
+  redis-enable: true
+  redis-connection-type: Single
+  redis-server-url: 127.0.0.1:16379

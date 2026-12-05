@@ -4,12 +4,38 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Easy4j 运维控制台</title>
 <style>
-*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:#f5f7fb;color:#17283a;font:14px/1.5 system-ui,sans-serif}header{padding:18px 24px;background:#fff;border-bottom:1px solid #dce4ed}h1{font-size:20px;margin:0}.layout{display:flex;min-height:90vh}nav{width:180px;background:#fff;padding:18px;border-right:1px solid #dce4ed}nav a{display:block;color:#275391;padding:9px 12px;text-decoration:none;background:#e7f0ff;border-radius:6px}main{padding:24px;flex:1;min-width:0}h2{font-size:19px;margin:0 0 16px}.tabs,.filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}button,input,select{font:inherit;padding:8px 11px;border:1px solid #cbd7e4;border-radius:6px;background:#fff;color:#17283a}button{cursor:pointer}button.active{background:#184f94;color:white}.content{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);gap:16px}.panel{background:#fff;border:1px solid #dce4ed;border-radius:8px;padding:14px;overflow:auto}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:10px 8px;border-bottom:1px solid #e8edf3;white-space:nowrap}th{color:#586d82;font-weight:500}.error{color:#a02e38}pre{white-space:pre-wrap;word-break:break-all}#message{color:#9f2b36}small{color:#66788c}@media(max-width:800px){nav{width:auto}nav a{white-space:nowrap}.content{grid-template-columns:1fr}}@media(max-width:550px){.layout{display:block}nav{border-right:0;padding:8px 18px}main{padding:16px}}
+:root { color-scheme: light; font-family: "Microsoft YaHei", "Segoe UI", sans-serif; color: #24374b; background: #f3f6fa; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font-size: 14px; line-height: 1.5; }
+header { padding: 20px 28px; background: #fff; border-bottom: 1px solid #e4eaf2; }
+h1 { margin: 0; font-size: 19px; letter-spacing: .01em; color: #172e4b; }
+.layout { display: flex; min-height: calc(100vh - 70px); }
+nav { flex: 0 0 200px; padding: 24px 14px; background: #142b47; }
+nav a { display: block; padding: 11px 15px; margin-bottom: 5px; color: #cad8e8; text-decoration: none; border-radius: 8px; transition: background .15s; }
+nav a:hover, nav a.active { color: #fff; background: #29496f; }
+main { min-width: 0; flex: 1; padding: 30px; }
+h2 { margin: 0 0 20px; color: #162e4a; font-size: 22px; }
+h3 { margin: 0 0 12px; font-size: 16px; }
+.tabs { display: flex; gap: 6px; margin-bottom: 18px; border-bottom: 1px solid #dbe4ee; }
+button, input, select { font: inherit; color: #263d56; border: 1px solid #d3deea; border-radius: 7px; background: #fff; padding: 9px 11px; }
+button { cursor: pointer; } button:hover { border-color: #7a9cca; } button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid #9bc2f2; outline-offset: 2px; }
+.tabs button { border: 0; border-radius: 7px 7px 0 0; color: #60748a; }
+.tabs button.active { background: #e5efff; color: #1555a2; font-weight: 600; }
+.filters { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; padding: 18px; margin-bottom: 16px; background: #fff; border: 1px solid #e1e8f1; border-radius: 10px; }
+.filters label { display: grid; gap: 5px; color: #64788d; font-size: 12px; }
+.filters input { max-width: 190px; } #search { background: #245ca7; color: #fff; border-color: #245ca7; } #pageInfo { color: #708297; margin-left: auto; align-self: center; }
+.content { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 16px; }
+.panel { min-width: 0; padding: 18px; overflow: auto; background: #fff; border: 1px solid #e1e8f1; border-radius: 10px; box-shadow: 0 4px 16px #153b6510; }
+table { width: 100%; border-collapse: collapse; text-align: left; } th, td { padding: 12px 9px; border-bottom: 1px solid #edf1f6; white-space: nowrap; } th { color: #78899b; font-weight: 500; font-size: 12px; } tbody tr:hover { background: #f7faff; }
+pre { white-space: pre-wrap; word-break: break-word; color: #344d68; background: #f6f8fb; border-radius: 8px; padding: 14px; } #message { color: #a53242; } #snapshot p { padding: 10px 0; border-bottom: 1px solid #edf1f6; }
+@media(max-width: 850px) { nav { flex-basis: 150px; } main { padding: 20px; } .content { grid-template-columns: 1fr; } }
+@media(max-width: 600px) { .layout { display: block; } nav { display: flex; overflow-x: auto; padding: 8px; } nav a { white-space: nowrap; margin: 0; } main { padding: 16px; } }
 </style>
 </head>
 <body>
 <header><h1>Easy4j 运维控制台</h1></header>
-<div class="layout"><nav><a href="#modules" data-page="modules">总览</a><a href="#logs" data-page="logs">日志中心</a><a href="#idempotency" data-page="idempotency">幂等</a><a href="#locks" data-page="locks">数据库锁</a><a href="#quartz" data-page="quartz">Quartz</a><a href="#rpc" data-page="rpc">RPC 注册中心</a><a href="#redis" data-page="redis">Redis</a></nav><main>
+<div class="layout"><nav><a href="#modules" data-page="modules">总览</a><a href="#logs" data-page="logs" class="active">日志中心</a><a href="#idempotency" data-page="idempotency">幂等</a><a href="#locks" data-page="locks">数据库锁</a><a href="#quartz" data-page="quartz">Quartz</a><a href="#rpc" data-page="rpc">RPC 注册中心</a><a href="#redis" data-page="redis">Redis</a></nav><main>
 <h2 id="title">日志中心</h2><div class="tabs" id="tabs"><button id="requests" class="active">请求日志</button><button id="operations">操作日志</button></div>
 <div class="filters" id="filters"><label>开始 <input id="from" type="datetime-local"></label><label>结束 <input id="to" type="datetime-local"></label><label>结果 <select id="status"><option value="">全部</option><option value="1">成功</option><option value="0">失败</option></select></label><label id="traceLabel">Trace ID <input id="traceId" placeholder="精确匹配"></label><label id="tagLabel">标签 <input id="tag" placeholder="精确匹配"></label><label class="operation-filter" hidden>模块 <input id="module"></label><label class="operation-filter" hidden>动作 <input id="action"></label><label class="operation-filter" hidden>操作人 <input id="operator"></label><label class="operation-filter" hidden>业务主键 <input id="businessId"></label><button id="search">查询</button><button id="previous">上一页</button><button id="next">下一页</button><small id="pageInfo"></small></div>
 <p id="message" role="alert"></p><div class="content"><section class="panel"><table id="logTable"><thead><tr><th>时间</th><th>标签 / 操作</th><th>结果</th><th>耗时</th><th>详情</th></tr></thead><tbody id="rows"></tbody></table><div id="snapshot" hidden></div></section><aside class="panel"><h3>日志详情</h3><pre id="detail">选择一条记录查看详情</pre></aside></div>
@@ -148,6 +174,7 @@ async function show(id) {
 document.querySelectorAll('[data-page]').forEach(link => link.addEventListener('click', event => {
     event.preventDefault();
     state.section = link.dataset.page;
+    document.querySelectorAll('[data-page]').forEach(item => item.classList.toggle('active', item === link));
     element('title').textContent = link.textContent;
     for (const id of ['tabs', 'filters', 'logTable']) element(id).hidden = state.section !== 'logs';
     element('snapshot').hidden = state.section === 'logs';

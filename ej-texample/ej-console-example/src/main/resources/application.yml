@@ -1,0 +1,18 @@
+easy4j:
+  console:
+    enabled: true
+    username: example
+    password: example-password
+  operate-log-enable: true
+  db-request-log-enable: true
+  # 本地示例使用 Kiri 容器中的 MySQL 与单节点 Redis。
+  data-source-url: jdbc:mysql://127.0.0.1:13306/console_example?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai@console:console-password
+  redis-enable: true
+  # 应用运行在宿主机上，直接连接 Kiri 映射到本机的端口。
+  redis-server-url: 127.0.0.1:16379
+  redis-connection-type: Single
+spring:
+  quartz:
+    job-store-type: jdbc
+  profiles:
+    include: rpc

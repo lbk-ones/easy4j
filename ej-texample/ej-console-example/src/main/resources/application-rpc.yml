@@ -1,0 +1,8 @@
+easy4j:
+  rpc:
+    register-type: JDBC
+    registry-jdbc-url: jdbc:mysql://127.0.0.1:13306/console_example?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    registry-jdbc-username: console
+    registry-jdbc-password: console-password
+    server:
+      port: 19088

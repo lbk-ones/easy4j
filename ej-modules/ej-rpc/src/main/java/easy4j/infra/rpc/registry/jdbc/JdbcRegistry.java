@@ -130,7 +130,8 @@ public class JdbcRegistry implements Registry {
                 sysE4jJdbcRegData.setDataType("1");
             }
             Object insert = jdbcOperate.insert(sysE4jJdbcRegData);
-            id = ((Long) insert);
+            // 不同 JDBC 驱动返回的自增主键类型可能是 Long 或 BigInteger。
+            id = insert == null ? null : ((Number) insert).longValue();
         }
         if (deleteOnDisconnect && id != null) {
             ephemeralDataManager.addEphemeralId(id);

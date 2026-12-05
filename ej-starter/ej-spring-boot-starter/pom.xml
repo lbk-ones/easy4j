@@ -99,6 +99,13 @@
 
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-console</artifactId>
+            <version>${revision}</version>
+        </dependency>
+
+
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-lock</artifactId>
             <version>${revision}</version>
         </dependency>

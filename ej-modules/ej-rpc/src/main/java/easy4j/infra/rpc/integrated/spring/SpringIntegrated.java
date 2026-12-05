@@ -214,6 +214,11 @@ public class SpringIntegrated implements ApplicationListener<ContextRefreshedEve
     private static void startServer(E4jRpcConfig config) {
         RegisterType registerType = config.getRegisterType();
         if (!config.getServer().isDisabled() || registerType == RegisterType.NONE) {
+            // 在线程启动前校验端口，避免后台线程只报空指针而主应用仍显示启动成功。
+            Integer port = config.getServer().getPort();
+            if (port == null || port < 1 || port > 65535) {
+                throw new IllegalStateException("RPC 服务端端口无效，请配置 easy4j.rpc.server.port（1-65535），并确认对应 profile 已激活");
+            }
             ExecutorService executorService = Executors.newSingleThreadExecutor(new NamedThreadFactory("e4j-rpc-server-main-thread", true));
             executorService.execute(() -> {
                 RpcServer rpcServer = new RpcServer(config);

@@ -54,6 +54,7 @@ class ConsoleDatabaseTest {
                 statement.execute("insert into sys_lock values ('lock-1', CURRENT_TIMESTAMP(), NULL, 'test')");
                 statement.execute("create table sys_operation_logs (id bigint primary key, response_code int, response_data clob, error_msg varchar(1024), operator_id bigint, module varchar(64), business_no varchar(128), description varchar(512), request_params clob, created_at timestamp, request_method varchar(8), request_url varchar(1024), operator_name varchar(512), operator_ip varchar(64), request_body clob, updated_at timestamp, success int, cost_time int, operator_ua varchar(512), business_type varchar(64), action varchar(64), business_id varchar(128))");
                 statement.execute("insert into sys_operation_logs (id, module, action, success, created_at, operator_name) values (1, 'order', 'create', 1, CURRENT_TIMESTAMP(), 'alice')");
+                statement.execute("insert into sys_operation_logs (id, module, action, success, created_at, operator_name) values (2, 'other', 'update', 0, CURRENT_TIMESTAMP(), 'bob')");
             }
         }
     }
@@ -94,6 +95,10 @@ class ConsoleDatabaseTest {
             response = new MockHttpServletResponse();
             new LogController().requestDetail(handler(request, response));
             assertEquals("trace-test", JacksonUtil.getMapper().readTree(response.getContentAsString()).get("traceId").asText());
+            request.setParameter("id", "old");
+            response = new MockHttpServletResponse();
+            new LogController().requestDetail(handler(request, response));
+            assertEquals("old", JacksonUtil.getMapper().readTree(response.getContentAsString()).get("id").asText());
         }
     }
 
@@ -129,6 +134,10 @@ class ConsoleDatabaseTest {
             response = new MockHttpServletResponse();
             new LogController().operationDetail(handler(request, response));
             assertEquals("alice", JacksonUtil.getMapper().readTree(response.getContentAsString()).get("operatorName").asText());
+            request.setParameter("id", "2");
+            response = new MockHttpServletResponse();
+            new LogController().operationDetail(handler(request, response));
+            assertEquals("bob", JacksonUtil.getMapper().readTree(response.getContentAsString()).get("operatorName").asText());
         }
     }
 

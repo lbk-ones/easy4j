@@ -5,7 +5,6 @@ import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.enums.RegisterType;
 import easy4j.infra.rpc.exception.RpcException;
 import easy4j.infra.rpc.heart.NodeHeartbeatManager;
-import easy4j.infra.rpc.integrated.IntegratedFactory;
 import easy4j.infra.rpc.integrated.spring.annotations.EnableEasy4jRpc;
 import easy4j.infra.rpc.integrated.spring.annotations.RpcService;
 import easy4j.infra.rpc.server.DefaultServerNode;
@@ -14,6 +13,9 @@ import org.springframework.beans.factory.support.BeanDefinitionBuilder;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.context.annotation.ImportBeanDefinitionRegistrar;
+import org.springframework.context.EnvironmentAware;
+import org.springframework.core.env.Environment;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.type.AnnotationMetadata;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.stereotype.Component;
@@ -31,13 +33,21 @@ import java.util.Set;
  * @author bokun
  * @since 2.0.1
  */
-public class SpringRpcServiceProcessor implements ImportBeanDefinitionRegistrar {
+public class SpringRpcServiceProcessor implements ImportBeanDefinitionRegistrar, EnvironmentAware {
+
+    private Environment environment;
+
+    @Override
+    public void setEnvironment(Environment environment) {
+        this.environment = environment;
+    }
 
     @Override
     public void registerBeanDefinitions(AnnotationMetadata importingClassMetadata, BeanDefinitionRegistry registry) {
         Map<String, Object> annotationAttributes = importingClassMetadata.getAnnotationAttributes(EnableEasy4jRpc.class.getName());
-        // 无注册中心则不执行任务注册动作
-        E4jRpcConfig config = IntegratedFactory.getConfig();
+        // 此时 Spring 集成尚未注册到工厂，直接从当前环境读取已激活的配置。
+        E4jRpcConfig config = Binder.get(environment).bind("easy4j.rpc", E4jRpcConfig.class)
+                .orElseGet(E4jRpcConfig::new);
         if (config.getServer().isDisabled() ||  config.getRegisterType() == RegisterType.NONE) {
             return;
         }
@@ -84,6 +94,10 @@ public class SpringRpcServiceProcessor implements ImportBeanDefinitionRegistrar 
                         String serviceName = annotation.serviceName();
                         if(StrUtil.isBlank(serviceName)){
                             serviceName = config.getServer().getServerName();
+                        }
+                        if (StrUtil.isBlank(serviceName)) {
+                            // 注册阶段不能依赖尚未初始化的 Spring RPC 配置适配器。
+                            serviceName = environment.getProperty("spring.application.name");
                         }
                         if(StrUtil.isNotBlank(serviceName)){
                             DefaultServerNode.INSTANCE.registry(new NodeHeartbeatManager(), serviceName);

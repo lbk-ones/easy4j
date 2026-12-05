@@ -438,7 +438,7 @@ public interface IDBAccess {
     <T> PageRes queryPage(IWhere whereBuild, Page<T> page, Class<T> clazz);
 
     /**
-     * 根据ID查询
+     * 根据ID查询，传入对象，不能传入主键
      *
      * @param param
      * @param clazz

@@ -59,16 +59,15 @@ public class LogController {
 
     @UrlMap(url = "/api/logs/request-detail", method = MethodType.GET)
     public void requestDetail(ServletHandler handler) {
-        SysLogRecord key = new SysLogRecord();
-        key.setId(handler.getRequest().getParameter("id"));
-        handler.responseJson(OrmInternal.getNoTransactionOrm().queryById(key, SysLogRecord.class));
+        // 按传入的主键查询，避免无条件查询返回第一条记录。
+        String id = handler.getRequest().getParameter("id");
+        handler.responseJson(OrmInternal.getNoTransactionOrm().queryByPrimaryKey(id, SysLogRecord.class));
     }
 
     @UrlMap(url = "/api/logs/operation-detail", method = MethodType.GET)
     public void operationDetail(ServletHandler handler) {
-        OperationLogs key = new OperationLogs();
-        key.setId(Long.valueOf(handler.getRequest().getParameter("id")));
-        handler.responseJson(OrmInternal.getNoTransactionOrm().queryById(key, OperationLogs.class));
+        Long id = Long.valueOf(handler.getRequest().getParameter("id"));
+        handler.responseJson(OrmInternal.getNoTransactionOrm().queryByPrimaryKey(id, OperationLogs.class));
     }
 
     private <T> Page<T> page(ServletHandler handler) {
