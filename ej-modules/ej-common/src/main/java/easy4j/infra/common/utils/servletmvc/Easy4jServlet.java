@@ -1,66 +1,73 @@
 package easy4j.infra.common.utils.servletmvc;
 
-import cn.hutool.core.bean.BeanUtil;
-import cn.hutool.core.bean.copier.CopyOptions;
-import cn.hutool.core.exceptions.InvocationTargetRuntimeException;
+import cn.hutool.core.exceptions.UtilException;
 import cn.hutool.core.util.ReflectUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.extra.spring.SpringUtil;
-import com.google.common.collect.Maps;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.TypeUtils;
-import easy4j.infra.common.utils.SP;
 import easy4j.infra.common.utils.json.JacksonUtil;
-import jodd.exception.ExceptionUtil;
-import org.jetbrains.annotations.NotNull;
-import org.springframework.beans.factory.ListableBeanFactory;
-import org.springframework.util.ClassUtils;
-
 import jakarta.servlet.ServletConfig;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
-import java.io.*;
-import java.lang.reflect.Method;
+import org.springframework.aop.support.AopUtils;
+import org.springframework.beans.factory.NoSuchBeanDefinitionException;
+import org.springframework.beans.factory.NoUniqueBeanDefinitionException;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.util.StreamUtils;
+import org.springframework.web.util.UriUtils;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Modifier;
-import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
-import java.util.*;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /**
- * 从 ClassPath 加载静态资源的 Servlet
- * 映射路径：/resources/*
- * 示例：请求 /resources/css/style.css → 读取 classpath:css/style.css
- * 鉴权，静态资源返回，模板引擎，mvc处理器（springmvc的简化版）
+ * 提供基于注解的 Servlet 接口、ClassPath 静态资源和模板渲染。
  *
  * @author bokun
  * @since 2.0.1
  */
 public class Easy4jServlet extends HttpServlet {
 
-    public Easy4jServlet(String classPath) {
-        this.classPath = classPath;
-    }
+    private static final int CACHE_SECONDS = 86400 * 7;
+    private static final String REALM = "Easy-CodeGen";
+    private static final String BASIC = "Basic ";
 
-    public Map<Class<?>, Object> CACHE_OBJECT = Maps.newConcurrentMap();
-    public Map<String, Boolean> CLASS_MAP_BOOL = Maps.newConcurrentMap();
+    public Map<Class<?>, Object> CACHE_OBJECT = new ConcurrentHashMap<>();
+
+    /** @deprecated 路由查找已改用控制器的声明映射。 */
+    @Deprecated
+    public Map<String, Boolean> CLASS_MAP_BOOL = new ConcurrentHashMap<>();
+
     public String classPath;
-    // 缓存时间（秒）：可选，静态资源建议添加缓存提升性能
-    private static final int CACHE_SECONDS = 86400 * 7; // 7天
+
+    private final ConcurrentMap<Class<?>, ServletRoutes> controllerRoutes = new ConcurrentHashMap<>();
+    private final ModalViewExe viewRenderer = new ModalViewExe(getClass().getClassLoader());
     private boolean enableCrossOrigin;
-    // 拦截所有静态资源和接口
     private boolean enableBasicAuth;
     private String username;
     private String password;
-    private String redirectHome;
-    private Class<?>[] obtainClasses;
-    private ViewEngine viewEngine;
-    // 保护域（弹窗提示用）
-    private static final String REALM = "Easy-CodeGen";
-    private static final String BASIC_AUTH_HEADER = "Authorization";
-    private static final String BASIC = "Basic ";
+    private volatile String redirectHome;
+    private volatile Class<?>[] obtainClasses = new Class<?>[0];
+    private ViewEngine viewEngine = ViewEngine.THYMELEAF;
+
+    public Easy4jServlet(String classPath) {
+        this.classPath = classPath;
+    }
 
     @Override
     public void init(ServletConfig config) throws ServletException {
@@ -69,45 +76,32 @@ public class Easy4jServlet extends HttpServlet {
         enableBasicAuth = "true".equalsIgnoreCase(config.getInitParameter("enableBasicAuth"));
         username = StrUtil.blankToDefault(config.getInitParameter("username"), "easy4j");
         password = StrUtil.blankToDefault(config.getInitParameter("password"), "easy@123456");
-        viewEngine = ViewEngine.of(StrUtil.blankToDefault(config.getInitParameter("viewEngine"), "THYMELEAF"));
+        try {
+            viewEngine = ViewEngine.of(StrUtil.blankToDefault(config.getInitParameter("viewEngine"), "THYMELEAF"));
+        } catch (IllegalArgumentException e) {
+            throw new ServletException(e.getMessage(), e);
+        }
     }
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
-        //  解析请求路径，提取 ClassPath 中的资源路径
-        String resourcePath = getClassPathResourcePath(request);
-        if (resourcePath == null || resourcePath.isEmpty()) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND, "资源路径为空");
+        String path = getPath(request);
+        String resourcePath = path != null && path.startsWith("/") ? path.substring(1) : path;
+        if (!isResourcePath(resourcePath)) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;
         }
 
-        // 从 ClassPath 加载资源（核心：ClassLoader 读取）
-        ClassLoader classLoader = getClass().getClassLoader();
-        try (InputStream resourceStream = classLoader.getResourceAsStream((StrUtil.isBlank(classPath) ? "" : classPath + "/") + resourcePath)) {
-            //  处理资源不存在的情况
-            if (resourceStream == null) {
-                response.sendError(HttpServletResponse.SC_NOT_FOUND, "ClassPath 中未找到资源：" + resourcePath);
-                return;
-            }
+        ClassPathResource resource = new ClassPathResource(classPathPrefix(classPath) + resourcePath,
+                getClass().getClassLoader());
+        if (!resource.isReadable()) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
 
-            // 设置响应头（Content-Type + 缓存 + 编码）
+        try (InputStream stream = resource.getInputStream()) {
             setResponseHeaders(response, resourcePath);
-
-            //  输出资源到响应流（字节流适配所有类型：文本/二进制）
-            try (BufferedInputStream bis = new BufferedInputStream(resourceStream);
-                 BufferedOutputStream bos = new BufferedOutputStream(response.getOutputStream())) {
-
-                byte[] buffer = new byte[4096]; // 4KB 缓冲，提升读写效率
-                int bytesRead;
-                while ((bytesRead = bis.read(buffer)) != -1) {
-                    bos.write(buffer, 0, bytesRead);
-                }
-                bos.flush(); // 确保所有数据输出
-            }
-
-        } catch (IOException e) {
-            e.printStackTrace();
-            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "读取资源失败：" + e.getMessage());
+            StreamUtils.copy(stream, response.getOutputStream());
         }
     }
 
@@ -116,436 +110,345 @@ public class Easy4jServlet extends HttpServlet {
     }
 
     public void setObtainClasses(Class<?>[] obtainClasses) {
-        this.obtainClasses = obtainClasses;
+        this.obtainClasses = obtainClasses == null ? new Class<?>[0] : obtainClasses.clone();
+        controllerRoutes.clear();
     }
 
-    /**
-     * 获取handler
-     *
-     * @return Class<?>[]
-     */
-    private Class<?>[] obtainHandler() {
-        return obtainClasses;
-    }
-
-    /**
-     * 重定向到主页
-     *
-     * @return String
-     */
-    private String redirectHome() {
-        return redirectHome;
-    }
-
-
-    /**
-     * 拦截器
-     *
-     * @param request  request
-     * @param response response
-     * @return boolean
-     */
     public boolean intercept(HttpServletRequest request, HttpServletResponse response) {
         return true;
     }
 
     public void crossOrigin(HttpServletRequest request, HttpServletResponse response) {
         if (enableCrossOrigin) {
-            // 核心跨域配置
             response.setHeader("Access-Control-Allow-Origin", "*");
-            response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+            response.setHeader("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS");
             response.setHeader("Access-Control-Max-Age", "3600");
-            response.setHeader("Access-Control-Allow-Headers", "*");
-            // 允许Cookie（需指定具体域名）
-            //response.setHeader("Access-Control-Allow-Credentials", "true");
-            // resp.setHeader("Access-Control-Allow-Origin", "https://www.example.com");
+            String requestedHeaders = request.getHeader("Access-Control-Request-Headers");
+            response.setHeader("Access-Control-Allow-Headers", StrUtil.blankToDefault(requestedHeaders, "*"));
+            response.addHeader("Vary", "Access-Control-Request-Headers");
         }
-    }
-
-    // 封装401响应（触发认证弹窗）
-    private void sendUnauthorizedResponse(HttpServletResponse resp) {
-        try {
-            resp.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            resp.setContentType(MimeType.TEXT_HTML.getFullMimeTypeWithUtf8());
-            resp.setHeader("WWW-Authenticate", "Basic realm=\"" + REALM + "\"");
-            resp.getWriter().write("<h1 style=\"color:red\">请输入正确的用户名密码!</h1>");
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
-
     }
 
     public boolean authentication(HttpServletRequest request, HttpServletResponse response) {
-        if (enableBasicAuth) {
-            String authHeader = request.getHeader(BASIC_AUTH_HEADER);
-            // 校验认证头是否存在且格式正确
-            if (authHeader == null || !authHeader.startsWith(BASIC)) {
-                // 认证失败
-                sendUnauthorizedResponse(response);
-                return false;
-            } else {
-                // 解码Base64串，拆分用户名密码
-                String base64Credentials = authHeader.substring(BASIC.length()).trim();
-                String credentials = new String(
-                        Base64.getDecoder().decode(base64Credentials),
-                        StandardCharsets.UTF_8
-                );
-                // 拆分 用户名:密码
-                final String[] values = credentials.split(SP.COLON, 2);
-                if (values.length != 2) {
-                    sendUnauthorizedResponse(response);
-                    return false;
-                }
-                String username_ = values[0];
-                String password_ = values[1];
-                if (StrUtil.equals(username, username_) && StrUtil.equals(password_, password)) {
-                    return true;
+        if (!enableBasicAuth) {
+            return true;
+        }
+        String header = request.getHeader("Authorization");
+        if (header != null && header.regionMatches(true, 0, BASIC, 0, BASIC.length())
+                && matchesCredentials(header.substring(BASIC.length()).trim())) {
+            return true;
+        }
+        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        response.setHeader("WWW-Authenticate", "Basic realm=\"" + REALM + "\", charset=\"UTF-8\"");
+        ServletHandler.writeText(response, MimeType.TEXT_HTML, "<h1 style=\"color:red\">请输入正确的用户名密码!</h1>");
+        return false;
+    }
+
+    private boolean matchesCredentials(String value) {
+        String credentials;
+        try {
+            credentials = new String(Base64.getDecoder().decode(value), StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+        int separator = credentials.indexOf(':');
+        return separator >= 0 && username.equals(credentials.substring(0, separator))
+                && MessageDigest.isEqual(password.getBytes(StandardCharsets.UTF_8),
+                credentials.substring(separator + 1).getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Override
+    protected void service(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+        try {
+            if (!intercept(request, response)) {
+                return;
+            }
+            crossOrigin(request, response);
+            if (enableCrossOrigin && "OPTIONS".equalsIgnoreCase(request.getMethod())
+                    && StrUtil.isNotBlank(request.getHeader("Origin"))
+                    && StrUtil.isNotBlank(request.getHeader("Access-Control-Request-Method"))) {
+                response.setStatus(HttpServletResponse.SC_NO_CONTENT);
+                return;
+            }
+            if (authentication(request, response)) {
+                Class<?>[] classes = obtainClasses;
+                if (classes.length == 0) {
+                    dispatchFallback(request, response, handlerPath(getPath(request)));
                 } else {
-                    sendUnauthorizedResponse(response);
-                    return false;
+                    selectAndInvokeHandler(request, response, classes);
                 }
+            }
+        } catch (ServletHandler.BadRequestException e) {
+            writeError(request, response, HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
+        } catch (UncheckedIOException e) {
+            throw e.getCause();
+        } catch (ServletException | RuntimeException e) {
+            if (response.isCommitted()) {
+                throw e;
+            }
+            if (getServletConfig() != null) {
+                log("Servlet 请求处理失败", e);
+            }
+            writeError(request, response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "系统错误");
+        }
+    }
+
+    private void writeError(HttpServletRequest request, HttpServletResponse response, int status, String message) {
+        if (!response.isCommitted() && response.getStatus() != HttpServletResponse.SC_UNAUTHORIZED) {
+            response.reset();
+            crossOrigin(request, response);
+            response.setStatus(status);
+            response.setHeader("Cache-Control", "no-store");
+            if (!"HEAD".equalsIgnoreCase(request.getMethod())) {
+                ServletHandler.writeText(response, MimeType.APPLICATION_JSON, SRes.error(message).toString());
+            }
+        }
+    }
+
+    /**
+     * 返回 Servlet 映射之后的请求路径，例如 /css/style.css。
+     */
+    public String getPath(HttpServletRequest request) {
+        String pathInfo = request.getPathInfo();
+        if (pathInfo != null) {
+            return pathInfo;
+        }
+        return rawServletPath(request);
+    }
+
+    private String rawServletPath(HttpServletRequest request) {
+        String prefix = StrUtil.nullToEmpty(request.getContextPath()) + StrUtil.nullToEmpty(request.getServletPath());
+        String uri = request.getRequestURI();
+        return uri != null && uri.startsWith(prefix + "/") ? uri.substring(prefix.length()) : null;
+    }
+
+    private String[] templateSegments(HttpServletRequest request, String decodedPath) {
+        String rawPath = rawServletPath(request);
+        if (rawPath == null) {
+            return decodedPath.split("/", -1);
+        }
+        // 先分段再解码，编码后的分隔符只属于原来的路径段。
+        String[] segments = handlerPath(rawPath).split("/", -1);
+        try {
+            for (int i = 0; i < segments.length; i++) {
+                String segment = segments[i];
+                int matrixStart = segment.indexOf(';');
+                if (matrixStart >= 0) {
+                    segment = segment.substring(0, matrixStart);
+                }
+                segments[i] = UriUtils.decode(segment, StandardCharsets.UTF_8);
+            }
+        } catch (IllegalArgumentException e) {
+            throw new ServletHandler.BadRequestException("请求路径编码不正确", e);
+        }
+        return segments;
+    }
+
+    private static boolean isResourcePath(String path) {
+        if (StrUtil.isBlank(path) || path.indexOf('\\') >= 0 || path.indexOf(':') >= 0
+                || path.chars().anyMatch(Character::isISOControl)) {
+            return false;
+        }
+        for (String segment : path.split("/", -1)) {
+            if (segment.isEmpty() || segment.equals(".") || segment.equals("..")) {
+                return false;
             }
         }
         return true;
     }
 
-    /**
-     * 优先匹配 handler 然后再去匹配静态资源，静态资源只能是get请求
-     *
-     * @param request  the {@link HttpServletRequest} object that contains the request the client made of the servlet
-     * @param response the {@link HttpServletResponse} object that contains the response the servlet returns to the client
-     * @throws ServletException ServletException
-     * @throws IOException      IOException
-     */
-    @Override
-    protected void service(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
-
-        try {
-            if (!intercept(request, response)) return;
-
-            crossOrigin(request, response);
-
-            if (!authentication(request, response)) return;
-
-            Class<?>[] aClass = obtainHandler();
-
-            if (aClass != null && aClass.length > 0) {
-
-                selectAndInvokeHandler(request, response, aClass);
-
-            } else {
-                super.service(request, response);
-            }
-        } catch (Throwable e) {
-            int status = response.getStatus();
-            if (status != HttpServletResponse.SC_UNAUTHORIZED) {
-                response(response, SRes.error(e.getMessage()).toString());
-            }
+    static String classPathPrefix(String classPath) {
+        if (StrUtil.isBlank(classPath)) {
+            return "";
         }
-
+        String path = classPath.trim().replaceAll("^/+|/+$", "");
+        return path.isEmpty() ? "" : path + "/";
     }
 
-    // 得到请求路径 比如 /css/style.css  /api/test.json
-    public String getPath(HttpServletRequest request) {
-        String contextPath = request.getContextPath(); // 应用上下文（如 /myapp）
-        String requestURI = request.getRequestURI();   // 完整请求URI（如 /myapp/resources/css/style.css）
-        String servletPath = request.getServletPath(); // Servlet匹配路径（/resources）
-
-        // 剥离 上下文路径 + Servlet路径，得到资源相对路径
-        int startIndex = (contextPath == null ? 0 : contextPath.length()) + servletPath.length();
-        if (startIndex >= requestURI.length()) {
-            return null; // 无资源路径（如仅请求 /resources）
-        }
-        // 提取资源路径
-        return requestURI.substring(startIndex);
-    }
-
-    /**
-     * 解析请求路径，提取 ClassPath 中的资源路径
-     * 示例：请求 /resources/css/style.css → css/style.css
-     */
-    private String getClassPathResourcePath(HttpServletRequest request) {
-        String resourcePath = getPath(request);
-        // 提取资源路径（如 /css/style.css → 去掉开头的/ → css/style.css，适配ClassPath读取规则）
-        if (resourcePath != null && resourcePath.startsWith("/")) {
-            resourcePath = resourcePath.substring(1);
-        }
-        return resourcePath;
-    }
-
-    /**
-     * 设置响应头：Content-Type + 缓存 + 字符编码
-     */
     protected void setResponseHeaders(HttpServletResponse response, String resourcePath) {
-        // 1. 获取文件后缀，匹配 Content-Type
-        String fileExt = getFileExtension(resourcePath);
-        String fullMimeTypeWithUtf8 = MimeType.fromFileExtension(fileExt).getFullMimeTypeWithUtf8();
-        response.setContentType(fullMimeTypeWithUtf8);
-
-        // 2. 设置缓存（可选，静态资源建议开启）
-        response.setHeader("Cache-Control", "public, max-age=" + CACHE_SECONDS);
+        response.setContentType(MimeType.fromFileName(resourcePath).getFullMimeTypeWithUtf8());
+        response.setHeader("Cache-Control", (enableBasicAuth ? "private" : "public") + ", max-age=" + CACHE_SECONDS);
         response.setDateHeader("Expires", System.currentTimeMillis() + CACHE_SECONDS * 1000L);
 
-        // 3. 禁用缓存（如需实时更新资源，注释上面两行，打开下面一行）
-        // response.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+        String filename = resourcePath.substring(resourcePath.lastIndexOf('/') + 1);
+        response.setHeader("Content-Disposition", ContentDisposition.inline()
+                .filename(filename, StandardCharsets.UTF_8).build().toString());
+    }
 
-        // 4. 防止中文文件名乱码（可选）
-        response.setHeader("Content-Disposition", "inline; filename*=UTF-8''" + resourcePath);
+    public boolean isSkipClass(Class<?> type) {
+        return type.isEnum() || type.isArray() || type.isInterface() || type.isPrimitive()
+                || Modifier.isAbstract(type.getModifiers()) || type == Object.class;
     }
 
     /**
-     * 提取文件后缀（小写）
-     * 示例：style.css → .css；logo.png → .png
+     * 优先查找控制器，路径没有匹配时再交给首页重定向或 HttpServlet。
      */
-    private String getFileExtension(String fileName) {
-        int lastDotIndex = fileName.lastIndexOf(".");
-        if (lastDotIndex == -1 || lastDotIndex == fileName.length() - 1) {
-            return ""; // 无后缀
-        }
-        return fileName.substring(lastDotIndex).toLowerCase();
-    }
-
-    /**
-     * 不能实例化的class对象
-     *
-     * @param classFromType
-     * @return
-     */
-    public boolean isSkipClass(Class<?> classFromType) {
-
-        return classFromType.isEnum() ||
-                classFromType.isArray() ||
-                classFromType.isInterface() ||
-                classFromType.isPrimitive() ||
-                classFromType.getName().equals(Object.class.getName());
-
-    }
-
-    /**
-     * 调用 handler
-     * 先匹配handler再匹配静态资源
-     *
-     * @param request  req
-     * @param response res
-     * @param aClazz_  clazz 可以是接口类的class
-     */
-    public void selectAndInvokeHandler(HttpServletRequest request, HttpServletResponse response, Class<?>... aClazz_) throws ServletException, IOException {
-
+    public void selectAndInvokeHandler(HttpServletRequest request, HttpServletResponse response, Class<?>... classes)
+            throws ServletException, IOException {
         String path = handlerPath(getPath(request));
-        String reqMethod = request.getMethod();
-        List<Object> args = ListTs.newList();
-        Object targetObject = null;
-        Method method_ = null;
-        UrlMap annotation = null;
-        lbk:
-        for (Class<?> aClazz : aClazz_) {
-            String cacheClassKey = reqMethod + aClazz.getName() + path;
-            Boolean b = CLASS_MAP_BOOL.get(cacheClassKey);
-            if (b != null && !b) {
+        String requestMethod = request.getMethod().toUpperCase(Locale.ROOT);
+        String routeMethod = "HEAD".equals(requestMethod) ? "GET" : requestMethod;
+        Set<String> allowedMethods = new TreeSet<>();
+        List<TemplateController> templateControllers = new ArrayList<>();
+        ServletRoutes.Route fallbackRoute = null;
+        Object fallbackController = null;
+        for (Class<?> controllerClass : classes) {
+            Object controller = CACHE_OBJECT.computeIfAbsent(controllerClass, this::resolveController);
+            if (controller == null) {
                 continue;
             }
-            Method[] methods = ReflectUtil.getMethods(aClazz);
-            if (methods == null || methods.length == 0) {
-                CLASS_MAP_BOOL.put(cacheClassKey, false);
-                continue;
-            }
-            targetObject = CACHE_OBJECT.get(aClazz);
-            if (targetObject == null) {
-                Object bean = null;
-                // 小小的整合一下spring ，呃 当然没有也没有关系
-                try {
-                    ListableBeanFactory beanFactory = SpringUtil.getBeanFactory();
-                    bean = beanFactory.getBean(aClazz);
-                } catch (Exception ignored) {
+            ServletRoutes routes = routesFor(controllerClass, controller);
+            Map<String, ServletRoutes.Route> methods = routes.at(path);
+            ServletRoutes.Route route = ServletRoutes.matchMethod(methods, routeMethod);
+            if (route != null) {
+                if (!route.acceptsAnyMethod()) {
+                    invoke(request, response, path, controller, route, Map.of());
+                    return;
                 }
-                if (bean == null) {
-                    if (isSkipClass(aClazz)) {
-                        CLASS_MAP_BOOL.put(cacheClassKey, false);
-                        continue;
-                    }
-                    CACHE_OBJECT.put(aClazz, ReflectUtil.newInstance(aClazz));
-                } else {
-                    CACHE_OBJECT.put(aClazz, bean);
-                }
-                targetObject = CACHE_OBJECT.get(aClazz);
-            }
-
-            String urlPrefix = "";
-            if (aClazz.isAnnotationPresent(UrlMap.class)) {
-                UrlMap annotation1 = aClazz.getAnnotation(UrlMap.class);
-                urlPrefix = annotation1.url();
-            }
-            for (Method method : methods) {
-                method = ClassUtils.getMostSpecificMethod(method, targetObject.getClass());
-                if (
-                        !method.isBridge() &&
-                                method.isAnnotationPresent(UrlMap.class) &&
-                                Modifier.isPublic(method.getModifiers()) &&
-                                !method.isDefault() &&
-                                !Modifier.isStatic(method.getModifiers())
-                ) {
-                    annotation = method.getAnnotation(UrlMap.class);
-                    MethodType method2 = annotation.method();
-                    String url = handlerPath(urlPrefix + SP.SLASH + annotation.url());
-                    String name = method2.name();
-                    if (StrUtil.equalsIgnoreCase(reqMethod, name) && StrUtil.equals(url, path)) {
-                        method_ = method;
-                        Enumeration<String> parameterNames = request.getParameterNames();
-                        Map<String, String> params = Maps.newHashMap();
-                        while (parameterNames.hasMoreElements()) {
-                            String s = parameterNames.nextElement();
-                            String parameter = request.getParameter(s);
-                            params.put(s, parameter);
-                        }
-                        ServletHandler servletHandler = new ServletHandler();
-                        servletHandler.setFormDataMap(params);
-                        servletHandler.setRequest(request);
-                        servletHandler.setResponse(response);
-                        servletHandler.setMethod(method);
-                        servletHandler.setUrl(path);
-                        handlerParameters(args, servletHandler);
-                        // 跳出大循环 代表找到了
-                        break lbk;
-                    }
+                if (fallbackRoute == null) {
+                    fallbackRoute = route;
+                    fallbackController = controller;
                 }
             }
-            CLASS_MAP_BOOL.put(cacheClassKey, false);
+            ServletRoutes.allow(methods, allowedMethods);
+            if (routes.hasTemplates()) {
+                templateControllers.add(new TemplateController(controller, routes));
+            }
         }
-        if (targetObject != null && method_ != null) {
-            invoke(response, args, targetObject, method_, annotation);
-        } else {
-            String redirect = redirectHome();
-            if ("get".equalsIgnoreCase(reqMethod) && "/".equals(path) && StrUtil.isNotBlank(redirect)) {
-                response.sendRedirect(redirect);
+        if (fallbackRoute != null) {
+            invoke(request, response, path, fallbackController, fallbackRoute, Map.of());
+            return;
+        }
+        if (!templateControllers.isEmpty()) {
+            String[] segments = templateSegments(request, path);
+            ServletRoutes.Match best = null;
+            Object controller = null;
+            for (TemplateController candidate : templateControllers) {
+                ServletRoutes.Match match = candidate.routes().matchTemplate(segments, routeMethod, allowedMethods);
+                if (match != null && match.preferredTo(best)) {
+                    best = match;
+                    controller = candidate.instance();
+                }
+            }
+            if (best != null) {
+                invoke(request, response, path, controller, best.route(), best.variables());
                 return;
             }
+        }
+        if (!allowedMethods.isEmpty()) {
+            if (allowedMethods.contains("GET")) {
+                allowedMethods.add("HEAD");
+            }
+            allowedMethods.add("OPTIONS");
+            response.setHeader("Allow", String.join(", ", allowedMethods));
+            response.setStatus("OPTIONS".equals(requestMethod)
+                    ? HttpServletResponse.SC_NO_CONTENT : HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return;
+        }
+        dispatchFallback(request, response, path);
+    }
+
+    private record TemplateController(Object instance, ServletRoutes routes) {
+    }
+
+    private void dispatchFallback(HttpServletRequest request, HttpServletResponse response, String path)
+            throws IOException, ServletException {
+        String redirect = redirectHome;
+        if (("GET".equalsIgnoreCase(request.getMethod()) || "HEAD".equalsIgnoreCase(request.getMethod()))
+                && "/".equals(path) && StrUtil.isNotBlank(redirect)) {
+            response.sendRedirect(redirect);
+        } else {
             super.service(request, response);
         }
-
     }
 
-    /**
-     * 处理方法参数
-     *
-     * @param args           args
-     * @param servletHandler shandler
-     */
-    private void handlerParameters(List<Object> args, ServletHandler servletHandler) {
-        Method method = servletHandler.getMethod();
-        HttpServletRequest request = servletHandler.getRequest();
-        Map<String, String> formDataMap = servletHandler.getFormDataMap();
-        HttpServletResponse response = servletHandler.getResponse();
-        Type[] genericParameterTypes = method.getGenericParameterTypes();
-        if (ListTs.isNotEmpty(genericParameterTypes)) {
-            for (Type parameterType : genericParameterTypes) {
-                Class<?> classFromType = TypeUtils.getClassFromType(parameterType);
-                if (HttpServletRequest.class.isAssignableFrom(classFromType)) {
-                    args.add(request);
-                } else if (HttpServletResponse.class.isAssignableFrom(classFromType)) {
-                    args.add(response);
-                } else if (ServletHandler.class.isAssignableFrom(classFromType)) {
-                    args.add(servletHandler);
-                } else if (classFromType.isAnnotationPresent(URequestBody.class)) {
-                    Object body = servletHandler.getBody(parameterType);
-                    args.add(body);
-                } else if (classFromType.isAnnotationPresent(URequestAttr.class) && !Objects.equals(classFromType.getAnnotation(URequestAttr.class).value(), "")) {
-                    Object body = request.getAttribute(classFromType.getAnnotation(URequestAttr.class).value());
-                    args.add(body);
-                } else if (classFromType.isAnnotationPresent(USession.class) && !Objects.equals(classFromType.getAnnotation(USession.class).value(), "")) {
-                    HttpSession session = request.getSession();
-                    Object attribute = session.getAttribute(classFromType.getAnnotation(USession.class).value());
-                    args.add(attribute);
-                } else if (classFromType.isAnnotationPresent(URequestParam.class) && !Objects.equals(classFromType.getAnnotation(URequestParam.class).value(), "")) {
-                    Object attribute = formDataMap.get(classFromType.getAnnotation(URequestParam.class).value());
-                    args.add(attribute);
-                } else {
-                    if (isSkipClass(classFromType)) {
-                        args.add(null);
-                    } else {
-                        Object o = null;
-                        try {
-                            o = BeanUtil.toBean(formDataMap, classFromType, CopyOptions.create().setAutoTransCamelCase(true).ignoreNullValue().ignoreError());
-                        } catch (Exception ignored) {
-                        }
-                        args.add(o);
-                    }
-                }
+    private Object resolveController(Class<?> type) {
+        try {
+            return SpringUtil.getBean(type);
+        } catch (NoUniqueBeanDefinitionException e) {
+            throw e;
+        } catch (NoSuchBeanDefinitionException | UtilException ignored) {
+            // 没有对应的 Spring Bean 时使用普通控制器。
+        }
+        return isSkipClass(type) ? null : ReflectUtil.newInstance(type);
+    }
+
+    private ServletRoutes routesFor(Class<?> controllerClass, Object controller) {
+        Class<?> targetClass = AopUtils.getTargetClass(controller);
+        Class<?> invocableClass = controller.getClass();
+        ServletRoutes routes = controllerRoutes.get(controllerClass);
+        if (routes == null || !routes.matches(targetClass, invocableClass)) {
+            routes = controllerRoutes.compute(controllerClass, (type, existing) ->
+                    existing != null && existing.matches(targetClass, invocableClass)
+                            ? existing : new ServletRoutes(type, targetClass, invocableClass));
+        }
+        return routes;
+    }
+
+    static String handlerPath(String path) {
+        if (path == null || path.isEmpty()) {
+            return "/";
+        }
+        StringBuilder normalized = new StringBuilder(path.length() + 1).append('/');
+        for (int i = 0; i < path.length(); i++) {
+            char current = path.charAt(i);
+            if (current != '/' || normalized.charAt(normalized.length() - 1) != '/') {
+                normalized.append(current);
             }
         }
+        return normalized.toString();
     }
 
-    @NotNull
-    private static String handlerPath(String path) {
-        path = path == null ? "/" : path;
-        if (!path.startsWith(SP.SLASH)) path = SP.SLASH + path;
-        path = path.replaceAll("/+", "/");
-        return path;
-    }
-
-    /**
-     * 反射调用 并响应结果
-     *
-     * @param response
-     * @param args
-     * @param targetObject
-     * @param method_
-     * @param annotation
-     * @throws IOException
-     */
-    private void invoke(HttpServletResponse response, List<Object> args, Object targetObject, Method method_, UrlMap annotation) throws IOException {
+    private void invoke(HttpServletRequest request, HttpServletResponse response, String path,
+                        Object controller, ServletRoutes.Route route, Map<String, String> pathVariables)
+            throws IOException, ServletException {
+        ServletHandler handler = new ServletHandler();
+        handler.setRequest(request);
+        handler.setResponse(response);
+        handler.setMethod(route.bindingMethod());
+        handler.setUrl(path);
+        handler.setPathVariables(pathVariables);
+        Object[] arguments = route.arguments().resolve(handler, this::isSkipClass);
+        Object result;
         try {
-            Object invokeRes = null;
-            if (args.isEmpty()) {
-                invokeRes = ReflectUtil.invoke(targetObject, method_);
-            } else {
-                invokeRes = ReflectUtil.invoke(targetObject, method_, args.toArray(new Object[]{}));
+            result = route.invocableMethod().invoke(controller, arguments);
+        } catch (InvocationTargetException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof RuntimeException) {
+                throw (RuntimeException) cause;
             }
-            if (invokeRes != null) {
-                if (invokeRes instanceof ModalView) {
-                    ModalView mv = (ModalView) invokeRes;
-                    if (mv.getViewEngine() == null) {
-                        mv.setViewEngine(viewEngine);
-                    }
-                    ModalViewExe.exe(mv, response, this.classPath);
-                } else {
-                    Class<?> aClass = invokeRes.getClass();
-                    if (!Objects.equals(aClass.getName(), Object.class.getName())) {
-                        response.setContentType(annotation.returnContentType().getFullMimeTypeWithUtf8());
-                        PrintWriter writer = response.getWriter();
-                        if (invokeRes instanceof CharSequence) {
-                            String resString = invokeRes.toString();
-                            writer.write(resString, 0, resString.length());
-                        } else if (aClass == byte[].class) {
-                            byte[] aClass1 = (byte[]) invokeRes;
-                            String resString = new String(aClass1, StandardCharsets.UTF_8);
-                            writer.write(resString, 0, resString.length());
-                        } else {
-                            String resString = JacksonUtil.toJsonContainNull(invokeRes);
-                            writer.write(resString, 0, resString.length());
-                        }
-                        writer.flush();
-                    }
-                }
+            if (cause instanceof Error) {
+                throw (Error) cause;
             }
-        } catch (InvocationTargetRuntimeException e) {
-            response.setContentType(annotation.returnContentType().getFullMimeTypeWithUtf8());
-            Throwable cause = e;
-            while (cause.getCause() != null) {
-                cause = cause.getCause();
+            throw new ServletException("控制器处理失败", cause);
+        } catch (IllegalAccessException e) {
+            throw new ServletException("无法调用 Servlet 控制器", e);
+        }
+        if (result == null || result.getClass() == Object.class || response.isCommitted()) {
+            return;
+        }
+        if (result instanceof ModalView) {
+            try {
+                viewRenderer.render((ModalView) result, response, classPath, viewEngine);
+            } catch (IOException e) {
+                throw new ServletException("无法渲染 Servlet 视图", e);
             }
-            String message = ExceptionUtil.exceptionChainToString(cause);
-            throw new RuntimeException(message);
+        } else if (result instanceof byte[]) {
+            response.setContentType(route.mapping().returnContentType().getFullMimeTypeWithUtf8());
+            response.getOutputStream().write((byte[]) result);
+            response.flushBuffer();
+        } else {
+            String content = result instanceof CharSequence ? result.toString() : JacksonUtil.toJsonContainNull(result);
+            ServletHandler.writeText(response, route.mapping().returnContentType(), content);
         }
     }
 
     public void response(HttpServletResponse response, String data) {
-        PrintWriter writer = null;
         try {
-            writer = response.getWriter();
+            response.getWriter().write(data);
+            response.flushBuffer();
         } catch (IOException e) {
-            throw new RuntimeException(e);
+            throw new UncheckedIOException(e);
         }
-        writer.write(data, 0, data.length());
-        writer.flush();
     }
 }

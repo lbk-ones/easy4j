@@ -1,85 +1,99 @@
 package easy4j.infra.common.utils.servletmvc;
 
-import cn.hutool.core.util.StrUtil;
 import freemarker.cache.ClassTemplateLoader;
 import freemarker.template.Configuration;
-import freemarker.template.Template;
 import freemarker.template.TemplateException;
-import jodd.util.StringPool;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.util.ConcurrentLruCache;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
 import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
 
-import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.io.PrintWriter;
 import java.io.StringWriter;
-import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.Locale;
 import java.util.Map;
 
 public class ModalViewExe {
 
+    private static final String UTF_8 = StandardCharsets.UTF_8.name();
+    private static final ModalViewExe DEFAULT_RENDERER = new ModalViewExe();
 
-    /**
-     * 模板引擎执行
-     *
-     * @param modalView
-     * @param response
-     * @param classPath
-     * @throws IOException
-     */
-    public static void exe(ModalView modalView, HttpServletResponse response, String classPath) throws IOException {
-        ViewEngine viewEngine = modalView.getViewEngine();
-        if (classPath.startsWith("/")) {
-            classPath = StrUtil.replaceFirst(classPath, "/", "");
-        }
-        if (classPath.endsWith("/")) {
-            classPath = StrUtil.replaceLast(classPath, "/", "");
-        }
-        String view = modalView.getView();
-        int i = view.lastIndexOf(".");
-        if (i > 0) view = view.substring(0, i);
-        Map<String, Object> params = modalView.getModal();
-        if (viewEngine == ViewEngine.THYMELEAF) {
-            // 1. 创建模板解析器（类路径加载，最常用）
-            ClassLoaderTemplateResolver resolver = new ClassLoaderTemplateResolver();
-            resolver.setPrefix(classPath + "/"); // 模板文件在类路径的 templates/ 目录下
-            resolver.setSuffix(".html");     // 模板文件后缀
-            resolver.setTemplateMode("HTML");// 模板模式（HTML/TEXT/XML 等）
-            resolver.setCharacterEncoding("UTF-8"); // 编码（必须，避免中文乱码）
-            resolver.setCacheable(true);    // 开发环境关闭缓存（生产环境设为 true）
-            // 2. 创建模板引擎，绑定解析器
-            TemplateEngine templateEngine = new TemplateEngine();
-            templateEngine.setTemplateResolver(resolver);
-            // 3. 创建上下文（传递变量）
-            Context context = new Context();
+    private final ClassLoader classLoader;
+    private final ConcurrentLruCache<String, TemplateEngine> thymeleaf = new ConcurrentLruCache<>(8, this::newThymeleaf);
+    private final ConcurrentLruCache<String, Configuration> freemarker = new ConcurrentLruCache<>(8, this::newFreemarker);
 
-            context.setVariables(params);
-
-            // 4. 渲染模板（参数1：模板文件名，参数2：上下文）
-            String renderedHtml = templateEngine.process(view, context);
-            response.setContentType(modalView.getMimeType().getFullMimeTypeWithUtf8());
-            PrintWriter writer = response.getWriter();
-            writer.write(renderedHtml, 0, renderedHtml.length());
-            writer.flush();
-        } else if (viewEngine == ViewEngine.FREEMARKER) {
-            Configuration cfg = new Configuration(Configuration.VERSION_2_3_31);
-            cfg.setTemplateLoader(new ClassTemplateLoader(ModalViewExe.class, StringPool.SLASH + classPath));
-            try (Writer writer = new StringWriter()) {
-                Template template = cfg.getTemplate(view + ".ftl");
-                template.process(params, writer);
-                String renderedHtml = writer.toString();
-                response.setContentType(modalView.getMimeType().getFullMimeTypeWithUtf8());
-                PrintWriter writer2 = response.getWriter();
-                writer2.write(renderedHtml, 0, renderedHtml.length());
-                writer2.flush();
-            } catch (TemplateException e) {
-                throw new RuntimeException("模板渲染失败：" + e.getMessage(), e);
-            } catch (Exception e) {
-                throw new RuntimeException("模板加载/IO 异常：" + e.getMessage(), e);
-            }
-        }
+    public ModalViewExe() {
+        this(ModalViewExe.class.getClassLoader());
     }
 
+    ModalViewExe(ClassLoader classLoader) {
+        this.classLoader = classLoader;
+    }
 
+    public static void exe(ModalView modalView, HttpServletResponse response, String classPath) throws IOException {
+        DEFAULT_RENDERER.render(modalView, response, classPath, ViewEngine.THYMELEAF);
+    }
+
+    void render(ModalView modalView, HttpServletResponse response, String classPath, ViewEngine defaultEngine)
+            throws IOException {
+        ViewEngine engine = modalView.getViewEngine() == null ? defaultEngine : modalView.getViewEngine();
+        String prefix = Easy4jServlet.classPathPrefix(classPath);
+        String view = viewName(modalView.getView());
+        Map<String, Object> model = modalView.getModal();
+        String html;
+        if (engine == ViewEngine.FREEMARKER) {
+            try (StringWriter output = new StringWriter()) {
+                freemarker.get(prefix).getTemplate(view + ".ftl").process(
+                        model == null ? Collections.emptyMap() : model, output);
+                html = output.toString();
+            } catch (TemplateException | IOException e) {
+                throw new IOException("FreeMarker 模板渲染失败", e);
+            }
+        } else {
+            Context context = new Context();
+            if (model != null) {
+                context.setVariables(model);
+            }
+            html = thymeleaf.get(prefix).process(view, context);
+        }
+        ServletHandler.writeText(response, modalView.getMimeType() == null ? MimeType.TEXT_HTML : modalView.getMimeType(), html);
+    }
+
+    private TemplateEngine newThymeleaf(String prefix) {
+        ClassLoaderTemplateResolver resolver = new ClassLoaderTemplateResolver(classLoader);
+        resolver.setPrefix(prefix);
+        resolver.setSuffix(".html");
+        resolver.setForceSuffix(true);
+        resolver.setTemplateMode("HTML");
+        resolver.setCharacterEncoding(UTF_8);
+        TemplateEngine engine = new TemplateEngine();
+        engine.setTemplateResolver(resolver);
+        return engine;
+    }
+
+    private Configuration newFreemarker(String prefix) {
+        Configuration configuration = new Configuration(Configuration.VERSION_2_3_31);
+        configuration.setTemplateLoader(new ClassTemplateLoader(classLoader, prefix));
+        configuration.setDefaultEncoding(UTF_8);
+        configuration.setLogTemplateExceptions(false);
+        return configuration;
+    }
+
+    private static String viewName(String view) {
+        if (view == null || view.trim().isEmpty()) {
+            throw new IllegalArgumentException("模板名称不能为空");
+        }
+        String name = view.startsWith("/") ? view.substring(1) : view;
+        int dot = name.lastIndexOf('.');
+        if (dot > name.lastIndexOf('/')) {
+            String suffix = name.substring(dot).toLowerCase(Locale.ROOT);
+            if (suffix.equals(".html") || suffix.equals(".htm") || suffix.equals(".ftl")) {
+                return name.substring(0, dot);
+            }
+        }
+        return name;
+    }
 }

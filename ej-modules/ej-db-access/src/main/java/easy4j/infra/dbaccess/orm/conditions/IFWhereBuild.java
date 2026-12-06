@@ -15,10 +15,21 @@
 package easy4j.infra.dbaccess.orm.conditions;
 
 import cn.hutool.core.lang.func.Func1;
-
 public interface IFWhereBuild<T> extends IWhere, StCondition<IFWhereBuild<T>, Func1<T, ?>> {
 
     IFWhereBuild<T> withLogicOperator(LogicOperator operator);
+
+    /**
+     * 构造可传给 select、groupBy、asc 或 desc 的字段引用数组。
+     */
+    @SafeVarargs
+    static <T> Func1<T, ?>[] columns(Func1<T, ?>... columns) {
+        // 新数组只接收本次调用中已按 T 校验的字段引用。
+        @SuppressWarnings("unchecked")
+        Func1<T, ?>[] copy = (Func1<T, ?>[]) new Func1<?, ?>[columns.length];
+        System.arraycopy(columns, 0, copy, 0, columns.length);
+        return copy;
+    }
 
     @Override
     default IFWhereBuild<T> optionDo(boolean option, VoidFunc func) {

@@ -10,7 +10,6 @@ import java.sql.SQLException;
 import java.util.*;
 
 import cn.hutool.core.convert.Convert;
-import cn.hutool.core.lang.func.LambdaUtil;
 import cn.hutool.core.util.ArrayUtil;
 import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.ReflectUtil;
@@ -25,8 +24,8 @@ import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.utils.*;
 import easy4j.infra.common.utils.servletmvc.MethodType;
 import easy4j.infra.common.utils.servletmvc.SRes;
-import easy4j.infra.common.utils.servletmvc.ServletHandler;
-import easy4j.infra.common.utils.servletmvc.UrlMap;
+import easy4j.infra.common.utils.servletmvc.UMapping;
+import easy4j.infra.common.utils.servletmvc.UParam;
 import easy4j.infra.dbaccess.TempDataSource;
 import easy4j.infra.dbaccess.dialect.DialectFactory;
 import easy4j.infra.dbaccess.dialect.Dialect;
@@ -45,6 +44,7 @@ import easy4j.module.mybatisplus.codegen.servlet.ast.ClassParseResult;
 import easy4j.module.mybatisplus.codegen.servlet.ast.JavaClassParser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Data;
 import org.springframework.core.annotation.AnnotationUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -57,22 +57,17 @@ public class E4jCgController {
 
     /**
      * 获取基础信息
-     *
-     * @param servletHandler
      */
-    @UrlMap(url = "/init", method = MethodType.POST)
-    public void init(ServletHandler servletHandler) {
+    @UMapping(url = "/init", method = MethodType.POST)
+    public SRes init(@UParam String dbUrlStr, @UParam String dbUrlUserName,
+                     @UParam String dbUrlPassword) {
         StandRes standRes = new StandRes();
         String dbUrl = Easy4j.getProperty(SysConstant.DB_URL_STR);
         String userName = Easy4j.getProperty(SysConstant.DB_USER_NAME);
         String password = Easy4j.getProperty(SysConstant.DB_USER_PASSWORD);
-        Map<String, String> formDataMap = servletHandler.getFormDataMap();
-        String dbUrlStr = formDataMap.get("dbUrlStr");
         boolean externalUrl = false;
         if (StrUtil.isNotBlank(dbUrlStr)) {
             externalUrl = true;
-            String dbUrlUserName = formDataMap.get("dbUrlUserName");
-            String dbUrlPassword = formDataMap.get("dbUrlPassword");
             dbUrl = AbstractEasy4jResolve.getUrl(dbUrlStr);
             if (StrUtil.isNotBlank(dbUrlUserName)) userName = dbUrlUserName;
             if (StrUtil.isNotBlank(dbUrlPassword)) password = dbUrlPassword;
@@ -108,158 +103,132 @@ public class E4jCgController {
         } finally {
             JdbcHelper.close(connection);
         }
-        servletHandler.responseJson(SRes.success(standRes));
+        return SRes.success(standRes);
     }
 
     /**
      * 预览
-     *
-     * @param servletHandler handler
      */
-    @UrlMap(url = "/db/preview", method = MethodType.POST)
-    public void preview(ServletHandler servletHandler) {
-        genOrPreview(servletHandler, true);
-
+    @UMapping(url = "/db/preview", method = MethodType.POST)
+    public SRes preview(StandRes form) {
+        return genOrPreview(form, true);
     }
 
-    private void genOrPreview(ServletHandler servletHandler, boolean isPreview) {
-        Optional<StandRes> formOrQuery = servletHandler.getFormOrQuery(StandRes.class);
-        if (checkNotNullR(servletHandler,
-                servletHandler.getFormDataMap(),
-                ListTs.asList("url", "username", "password")
-        )) {
-            return;
+    private SRes genOrPreview(StandRes standRes, boolean isPreview) {
+        SRes error = validateRequired(
+                new RequiredField("url", standRes.getUrl()),
+                new RequiredField("username", standRes.getUsername()),
+                new RequiredField("password", standRes.getPassword()));
+        if (error != null) {
+            return error;
         }
-        formOrQuery.ifPresent(standRes -> {
-            String url = standRes.getUrl();
-            String username = standRes.getUsername();
-            String password = standRes.getPassword();
-            String tablePrefix = standRes.getTablePrefix();
-            List<String> exclude = ListTs.asList(standRes.getExclude().split(SP.COMMA));
-            String removeTablePrefix = standRes.getRemoveTablePrefix();
-            String parentPackageName = standRes.getParentPackageName();
-            String projectAbsolutePath = standRes.getProjectAbsolutePath();
-            String urlPrefix = standRes.getUrlPrefix();
-            boolean isDeleteIfExists = standRes.isDeleteIfExists();
-            String headerDesc = standRes.getHeaderDesc();
-            String author = standRes.getAuthor();
-            boolean isForceDelete = standRes.isForceDelete();
-            String entityPackageName = standRes.getEntityPackageName();
-            String controllerPackageName = standRes.getControllerPackageName();
-            String controllerReqPackageName = standRes.getControllerReqPackageName();
-            String dtoPackageName = standRes.getDtoPackageName();
-            String mapperPackageName = standRes.getMapperPackageName();
-            String mapperXmlPackageName = standRes.getMapperXmlPackageName();
-            String serviceInterfacePackageName = standRes.getServiceInterfacePackageName();
-            String serviceImplPackageName = standRes.getServiceImplPackageName();
-            List<String> allTables = standRes.getAllTables();
-            boolean isGenMapperXml = standRes.isGenMapperXml();
-            boolean isGenMapper = standRes.isGenMapper();
-            boolean isGenEntity = standRes.isGenEntity();
-            boolean isGenService = standRes.isGenService();
-            boolean isGenServiceImpl = standRes.isGenServiceImpl();
-            boolean isGenController = standRes.isGenController();
-            boolean isGenControllerReq = standRes.isGenControllerReq();
-            boolean isGenMapStruct = standRes.isGenMapStruct();
-            boolean isGenDto = standRes.isGenDto();
-            if (isGenController && StrUtil.isBlank(urlPrefix)) {
-                servletHandler.responseJson(SRes.error("urlPrefix is not null "));
-                return;
-            }
-            GenDto globalGenConfig1 = new GenDto()
-                    .setAuthor(author)
-                    .setHeaderDesc(headerDesc)
-                    .setParentPackageName(parentPackageName)
-                    .setProjectAbsolutePath(projectAbsolutePath)
-                    .setUrlPrefix(urlPrefix)
-                    .setDeleteIfExists(isDeleteIfExists)
-                    .setEntityPackageName(entityPackageName)
-                    .setControllerPackageName(controllerPackageName)
-                    .setControllerReqPackageName(controllerReqPackageName)
-                    .setDtoPackageName(dtoPackageName)
-                    .setMapperPackageName(mapperPackageName)
-                    .setMapperXmlPackageName(mapperXmlPackageName)
-                    .setServiceInterfacePackageName(serviceInterfacePackageName)
-                    .setMapperStructClassSimpleName(standRes.getMapperStructClassSimpleName())
-                    .setMapperStructPackageName(standRes.getMapperStructPackageName())
-                    .setServiceImplPackageName(serviceImplPackageName)
-                    .setCreateTimeName(StrUtil.toCamelCase(StrUtil.toUnderlineCase(standRes.getCreateTimeName())))
-                    .setIsDeletedName(StrUtil.toCamelCase(StrUtil.toUnderlineCase(standRes.getIsDeletedName())))
-                    .setIsEnabledName(StrUtil.toCamelCase(StrUtil.toUnderlineCase(standRes.getIsEnabledName())))
-                    .setIsDeletedValid(standRes.getIsDeletedValid())
-                    .setIsDeletedNotValid(standRes.getIsDeletedNotValid())
-                    .setIsEnabledValid(standRes.getIsEnabledValid())
-                    .setIsEnabledNotValid(standRes.getIsEnabledNotValid());
+        String url = standRes.getUrl();
+        String username = standRes.getUsername();
+        String password = standRes.getPassword();
+        String tablePrefix = standRes.getTablePrefix();
+        List<String> exclude = ListTs.asList(standRes.getExclude().split(SP.COMMA));
+        String removeTablePrefix = standRes.getRemoveTablePrefix();
+        String parentPackageName = standRes.getParentPackageName();
+        String projectAbsolutePath = standRes.getProjectAbsolutePath();
+        String urlPrefix = standRes.getUrlPrefix();
+        boolean isDeleteIfExists = standRes.isDeleteIfExists();
+        String headerDesc = standRes.getHeaderDesc();
+        String author = standRes.getAuthor();
+        String entityPackageName = standRes.getEntityPackageName();
+        String controllerPackageName = standRes.getControllerPackageName();
+        String controllerReqPackageName = standRes.getControllerReqPackageName();
+        String dtoPackageName = standRes.getDtoPackageName();
+        String mapperPackageName = standRes.getMapperPackageName();
+        String mapperXmlPackageName = standRes.getMapperXmlPackageName();
+        String serviceInterfacePackageName = standRes.getServiceInterfacePackageName();
+        String serviceImplPackageName = standRes.getServiceImplPackageName();
+        boolean isGenMapperXml = standRes.isGenMapperXml();
+        boolean isGenMapper = standRes.isGenMapper();
+        boolean isGenEntity = standRes.isGenEntity();
+        boolean isGenService = standRes.isGenService();
+        boolean isGenServiceImpl = standRes.isGenServiceImpl();
+        boolean isGenController = standRes.isGenController();
+        boolean isGenControllerReq = standRes.isGenControllerReq();
+        boolean isGenMapStruct = standRes.isGenMapStruct();
+        boolean isGenDto = standRes.isGenDto();
+        if (isGenController && StrUtil.isBlank(urlPrefix)) {
+            return SRes.error("urlPrefix is not null ");
+        }
+        GenDto globalGenConfig1 = new GenDto()
+                .setAuthor(author)
+                .setHeaderDesc(headerDesc)
+                .setParentPackageName(parentPackageName)
+                .setProjectAbsolutePath(projectAbsolutePath)
+                .setUrlPrefix(urlPrefix)
+                .setDeleteIfExists(isDeleteIfExists)
+                .setEntityPackageName(entityPackageName)
+                .setControllerPackageName(controllerPackageName)
+                .setControllerReqPackageName(controllerReqPackageName)
+                .setDtoPackageName(dtoPackageName)
+                .setMapperPackageName(mapperPackageName)
+                .setMapperXmlPackageName(mapperXmlPackageName)
+                .setServiceInterfacePackageName(serviceInterfacePackageName)
+                .setMapperStructClassSimpleName(standRes.getMapperStructClassSimpleName())
+                .setMapperStructPackageName(standRes.getMapperStructPackageName())
+                .setServiceImplPackageName(serviceImplPackageName)
+                .setCreateTimeName(StrUtil.toCamelCase(StrUtil.toUnderlineCase(standRes.getCreateTimeName())))
+                .setIsDeletedName(StrUtil.toCamelCase(StrUtil.toUnderlineCase(standRes.getIsDeletedName())))
+                .setIsEnabledName(StrUtil.toCamelCase(StrUtil.toUnderlineCase(standRes.getIsEnabledName())))
+                .setIsDeletedValid(standRes.getIsDeletedValid())
+                .setIsDeletedNotValid(standRes.getIsDeletedNotValid())
+                .setIsEnabledValid(standRes.getIsEnabledValid())
+                .setIsEnabledNotValid(standRes.getIsEnabledNotValid());
 
-            PreviewRes res = AutoGen.build(globalGenConfig1)
-                    .fromDbGen(new DbGenSetting()
-                            .setUrl(url)
-                            .setUsername(username)
-                            .setPassword(password)
-                            .setTablePrefix(tablePrefix)
-                            .setRemoveTablePrefix(removeTablePrefix)
-                            .setGenEntity(isGenEntity)
-                            .setGenMapperXml(isGenMapperXml)
-                            .setGenMapper(isGenMapper)
-                            .setGenDto(isGenDto)
-                            .setGenService(isGenService)
-                            .setGenServiceImpl(isGenServiceImpl)
-                            .setGenController(isGenController)
-                            .setGenControllerReq(isGenControllerReq)
-                            .setGenMapStruct(isGenMapStruct)
-                            .setExclude(exclude)
-                    )
-                    .auto(isPreview, true);
-            servletHandler.responseJson(SRes.success(res));
-        });
-        if (!formOrQuery.isPresent()) {
-            servletHandler.responseJson(SRes.error("no query"));
-        }
+        PreviewRes res = AutoGen.build(globalGenConfig1)
+                .fromDbGen(new DbGenSetting()
+                        .setUrl(url)
+                        .setUsername(username)
+                        .setPassword(password)
+                        .setTablePrefix(tablePrefix)
+                        .setRemoveTablePrefix(removeTablePrefix)
+                        .setGenEntity(isGenEntity)
+                        .setGenMapperXml(isGenMapperXml)
+                        .setGenMapper(isGenMapper)
+                        .setGenDto(isGenDto)
+                        .setGenService(isGenService)
+                        .setGenServiceImpl(isGenServiceImpl)
+                        .setGenController(isGenController)
+                        .setGenControllerReq(isGenControllerReq)
+                        .setGenMapStruct(isGenMapStruct)
+                        .setExclude(exclude)
+                )
+                .auto(isPreview, true);
+        return SRes.success(res);
     }
 
-    private boolean checkNotNullR(ServletHandler servletHandler, Map<String, String> formDataMap, List<String> nameList) {
-        Set<String> objects = new HashSet<>();
-        if (formDataMap != null) {
-            for (String s : nameList) {
-                String s2 = formDataMap.get(s);
-                if (StrUtil.isBlank(s2)) {
-                    objects.add(s);
-                }
-            }
-        }
-        if (!objects.isEmpty()) {
-            servletHandler.responseJson(SRes.error(String.join(",", objects) + " is not null "));
-            return true;
-        }
-        return false;
+    private static SRes validateRequired(RequiredField... fields) {
+        String missing = Arrays.stream(fields)
+                .filter(field -> StrUtil.isBlank(field.value()))
+                .map(RequiredField::name)
+                .collect(Collectors.joining(","));
+        return missing.isEmpty() ? null : SRes.error(missing + " is not null ");
+    }
 
+    private record RequiredField(String name, String value) {
     }
 
     /**
      * 生成代码
-     *
-     * @param servletHandler handler
      */
-    @UrlMap(url = "/db/gen", method = MethodType.POST)
-    public void gen(ServletHandler servletHandler) {
-        genOrPreview(servletHandler, false);
+    @UMapping(url = "/db/gen", method = MethodType.POST)
+    public SRes gen(StandRes form) {
+        return genOrPreview(form, false);
     }
 
     /**
      * 包扫描
-     *
-     * @param servletHandler handler
      */
-    @UrlMap(url = "/db/scanPackage", method = MethodType.POST)
-    public SRes scanPackage(ServletHandler servletHandler) {
+    @UMapping(url = "/db/scanPackage", method = MethodType.POST)
+    public SRes scanPackage(@UParam String parentPackageName, @UParam String projectAbsolutePath,
+                            @UParam String dtoPackageName, @UParam String entityPackageName,
+                            @UParam String controllerPackageName) {
         PackageRes packageRes = new PackageRes();
-        Map<String, String> formDataMap = servletHandler.getFormDataMap();
-        String parentPackageName = formDataMap.get("parentPackageName");
-        String projectAbsolutePath = formDataMap.get("projectAbsolutePath");
         if (StrUtil.isBlank(parentPackageName)) parentPackageName = Easy4j.mainClassPath;
-        String dtoPackageName = formDataMap.get("dtoPackageName");
-        String entityPackageName = formDataMap.get("entityPackageName");
-        String controllerPackageName = formDataMap.get("controllerPackageName");
         String abPath = projectAbsolutePath + SP.SLASH + "src/main/java";
         if (StrUtil.isNotBlank(dtoPackageName)) {
             String dtoPackage = String.join(".", ListTs.asList(
@@ -345,44 +314,43 @@ public class E4jCgController {
 
     /**
      * 自定义生成代码
-     *
-     * @param servletHandler handler
      */
-    @UrlMap(url = "/custom/gen", method = MethodType.POST)
-    public SRes customGen(ServletHandler servletHandler) {
-        Map<String, String> formDataMap = servletHandler.getFormDataMap();
-        if (checkNotNullR(servletHandler,
-                formDataMap,
-                ListTs.asList("domainName", "cnDesc", "returnDtoName", "entityName")
-        )) {
-            return null;
+    @UMapping(url = "/custom/gen", method = MethodType.POST)
+    public SRes customGen(CustomGenForm form) {
+        SRes error = validateRequired(
+                new RequiredField("domainName", form.getDomainName()),
+                new RequiredField("cnDesc", form.getCnDesc()),
+                new RequiredField("returnDtoName", form.getReturnDtoName()),
+                new RequiredField("entityName", form.getEntityName()));
+        if (error != null) {
+            return error;
         }
-        String domainName = formDataMap.get("domainName");
-        String parentPackageName = formDataMap.get("parentPackageName");
-        String projectAbsolutePath = formDataMap.get("projectAbsolutePath");
-        String urlPrefix = formDataMap.get("urlPrefix");
-        boolean deleteIfExists = "true".equals(formDataMap.get("deleteIfExists"));
-        String cnDesc = formDataMap.get("cnDesc");
-        String returnDtoName = formDataMap.get("returnDtoName");
-        String entityName = formDataMap.get("entityName");
-        boolean isPreview = "true".equals(formDataMap.get("isPreview"));
-        String entityPackageName = formDataMap.get("entityPackageName");
-        String controllerPackageName = formDataMap.get("controllerPackageName");
-        String controllerReqPackageName = formDataMap.get("controllerReqPackageName");
-        String dtoPackageName = formDataMap.get("dtoPackageName");
-        String mapperPackageName = formDataMap.get("mapperPackageName");
-        String mapperXmlPackageName = formDataMap.get("mapperXmlPackageName");
-        String serviceInterfacePackageName = formDataMap.get("serviceInterfacePackageName");
-        String serviceImplPackageName = formDataMap.get("serviceImplPackageName");
-        String createTimeName = StrUtil.toCamelCase(StrUtil.toUnderlineCase(formDataMap.get("createTimeName")));
-        String isDeletedName = StrUtil.toCamelCase(StrUtil.toUnderlineCase(formDataMap.get("isDeletedName")));
-        String isEnabledName = StrUtil.toCamelCase(StrUtil.toUnderlineCase(formDataMap.get("isEnabledName")));
-        String isDeletedValid = formDataMap.get("isDeletedValid");
-        String isDeletedNotValid = formDataMap.get("isDeletedNotValid");
-        String isEnabledValid = formDataMap.get("isEnabledValid");
-        String isEnabledNotValid = formDataMap.get("isEnabledNotValid");
-        String author = formDataMap.get("author");
-        String headerDesc = formDataMap.get("headerDesc");
+        String domainName = form.getDomainName();
+        String parentPackageName = form.getParentPackageName();
+        String projectAbsolutePath = form.getProjectAbsolutePath();
+        String urlPrefix = form.getUrlPrefix();
+        boolean deleteIfExists = "true".equals(form.getDeleteIfExists());
+        String cnDesc = form.getCnDesc();
+        String returnDtoName = form.getReturnDtoName();
+        String entityName = form.getEntityName();
+        boolean isPreview = "true".equals(form.getIsPreview());
+        String entityPackageName = form.getEntityPackageName();
+        String controllerPackageName = form.getControllerPackageName();
+        String controllerReqPackageName = form.getControllerReqPackageName();
+        String dtoPackageName = form.getDtoPackageName();
+        String mapperPackageName = form.getMapperPackageName();
+        String mapperXmlPackageName = form.getMapperXmlPackageName();
+        String serviceInterfacePackageName = form.getServiceInterfacePackageName();
+        String serviceImplPackageName = form.getServiceImplPackageName();
+        String createTimeName = StrUtil.toCamelCase(StrUtil.toUnderlineCase(form.getCreateTimeName()));
+        String isDeletedName = StrUtil.toCamelCase(StrUtil.toUnderlineCase(form.getIsDeletedName()));
+        String isEnabledName = StrUtil.toCamelCase(StrUtil.toUnderlineCase(form.getIsEnabledName()));
+        String isDeletedValid = form.getIsDeletedValid();
+        String isDeletedNotValid = form.getIsDeletedNotValid();
+        String isEnabledValid = form.getIsEnabledValid();
+        String isEnabledNotValid = form.getIsEnabledNotValid();
+        String author = form.getAuthor();
+        String headerDesc = form.getHeaderDesc();
         AutoGen build = AutoGen.build(MultiGenDto.build(
                         new GlobalGenConfig()
                                 .setAuthor(author)
@@ -410,11 +378,11 @@ public class E4jCgController {
                 .multiGen(
                         domainName + "-" + returnDtoName + "-" + cnDesc + "-" + entityName
                 ));
-        boolean genMapper = "true".equals(formDataMap.get(LambdaUtil.getFieldName(StandRes::isGenMapper)));
-        boolean isGenController = "true".equals(formDataMap.get(LambdaUtil.getFieldName(StandRes::isGenController)));
-        boolean isGenControllerReq = "true".equals(formDataMap.get(LambdaUtil.getFieldName(StandRes::isGenControllerReq)));
-        boolean isGenService = "true".equals(formDataMap.get(LambdaUtil.getFieldName(StandRes::isGenService)));
-        boolean isGenServiceImpl = "true".equals(formDataMap.get(LambdaUtil.getFieldName(StandRes::isGenServiceImpl)));
+        boolean genMapper = "true".equals(form.getGenMapper());
+        boolean isGenController = "true".equals(form.getGenController());
+        boolean isGenControllerReq = "true".equals(form.getGenControllerReq());
+        boolean isGenService = "true".equals(form.getGenService());
+        boolean isGenServiceImpl = "true".equals(form.getGenServiceImpl());
         if (genMapper) build.genMapper(); // 外围的这几个是配合multiGen使用的
         if (isGenController) build.genController();
         if (isGenControllerReq) build.genControllerReq();
@@ -430,30 +398,35 @@ public class E4jCgController {
     /**
      * 前端配置生成前的初始化 基于 arco-design-vue3组件库的arco-vue3-supertable
      */
-    @UrlMap(url = "/pageGenInit")
-    public SRes pageGenInit(ServletHandler servletHandler) {
+    @UMapping(url = "/pageGenInit", method = MethodType.POST)
+    public SRes pageGenInit(PageGenForm request) {
         PageViewRes pageViewRes = new PageViewRes();
-        Map<String, String> formDataMap = servletHandler.getFormDataMap();
-        String parentPackageName = formDataMap.get("parentPackageName");
-        String controllerPackageName = formDataMap.get("controllerPackageName");
-        String projectAbsolutePath = formDataMap.get("projectAbsolutePath");
+        String parentPackageName = request.getParentPackageName();
+        String controllerPackageName = request.getControllerPackageName();
+        String projectAbsolutePath = request.getProjectAbsolutePath();
         if (StrUtil.isBlank(parentPackageName)) parentPackageName = Easy4j.mainClassPath;
-        String dtoPackageName = formDataMap.get("dtoPackageName");
-        String entityPackageName = formDataMap.get("entityPackageName");
-        String dtoName_ = formDataMap.get("dtoName");
-        String domainName_ = formDataMap.get("domainName");
-        String dbUrl_ = formDataMap.get("dbUrl");
-        String controllerName = formDataMap.get("controllerName");
-        String isEnabledName = StrUtil.toCamelCase(StrUtil.toUnderlineCase(formDataMap.get("isEnabledName")));
-        String isDeletedName = StrUtil.toCamelCase(StrUtil.toUnderlineCase(formDataMap.get("isDeletedName")));
-        String isEnabledValid = formDataMap.get("isEnabledValid");
-        String isEnabledNotValid = formDataMap.get("isEnabledNotValid");
-        String isEnabledIsNumber = formDataMap.get("isEnabledIsNumber");
-        if (checkNotNullR(servletHandler,
-                formDataMap,
-                ListTs.asList("dtoName", "domainName", "dbUrl", "controllerName", "isEnabledName", "isDeletedName", "isEnabledValid", "isEnabledNotValid")
-        )) {
-            return null;
+        String dtoPackageName = request.getDtoPackageName();
+        String entityPackageName = request.getEntityPackageName();
+        String dtoName_ = request.getDtoName();
+        String domainName_ = request.getDomainName();
+        String dbUrl_ = request.getDbUrl();
+        String controllerName = request.getControllerName();
+        String isEnabledName = StrUtil.toCamelCase(StrUtil.toUnderlineCase(request.getIsEnabledName()));
+        String isDeletedName = StrUtil.toCamelCase(StrUtil.toUnderlineCase(request.getIsDeletedName()));
+        String isEnabledValid = request.getIsEnabledValid();
+        String isEnabledNotValid = request.getIsEnabledNotValid();
+        String isEnabledIsNumber = request.getIsEnabledIsNumber();
+        SRes error = validateRequired(
+                new RequiredField("dtoName", request.getDtoName()),
+                new RequiredField("domainName", request.getDomainName()),
+                new RequiredField("dbUrl", request.getDbUrl()),
+                new RequiredField("controllerName", request.getControllerName()),
+                new RequiredField("isEnabledName", request.getIsEnabledName()),
+                new RequiredField("isDeletedName", request.getIsDeletedName()),
+                new RequiredField("isEnabledValid", request.getIsEnabledValid()),
+                new RequiredField("isEnabledNotValid", request.getIsEnabledNotValid()));
+        if (error != null) {
+            return error;
         }
 
         String abPath = projectAbsolutePath +
@@ -598,6 +571,59 @@ public class E4jCgController {
             throw new RuntimeException("出现异常:" + e.getMessage());
         }
         return SRes.success(pageViewRes);
+    }
+
+    @Data
+    public static class CustomGenForm {
+        private String domainName;
+        private String parentPackageName;
+        private String projectAbsolutePath;
+        private String urlPrefix;
+        private String deleteIfExists;
+        private String cnDesc;
+        private String returnDtoName;
+        private String entityName;
+        private String isPreview;
+        private String entityPackageName;
+        private String controllerPackageName;
+        private String controllerReqPackageName;
+        private String dtoPackageName;
+        private String mapperPackageName;
+        private String mapperXmlPackageName;
+        private String serviceInterfacePackageName;
+        private String serviceImplPackageName;
+        private String createTimeName;
+        private String isDeletedName;
+        private String isEnabledName;
+        private String isDeletedValid;
+        private String isDeletedNotValid;
+        private String isEnabledValid;
+        private String isEnabledNotValid;
+        private String author;
+        private String headerDesc;
+        private String genMapper;
+        private String genController;
+        private String genControllerReq;
+        private String genService;
+        private String genServiceImpl;
+    }
+
+    @Data
+    public static class PageGenForm {
+        private String parentPackageName;
+        private String controllerPackageName;
+        private String projectAbsolutePath;
+        private String dtoPackageName;
+        private String entityPackageName;
+        private String dtoName;
+        private String domainName;
+        private String dbUrl;
+        private String controllerName;
+        private String isEnabledName;
+        private String isDeletedName;
+        private String isEnabledValid;
+        private String isEnabledNotValid;
+        private String isEnabledIsNumber;
     }
 
     private static Map<String, DatabaseColumnMetadata> getDatabaseColumnMetadataMap(String dbUrl_, String tableName) throws SQLException {

@@ -46,6 +46,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
+import static easy4j.infra.dbaccess.orm.conditions.IFWhereBuild.columns;
+
 /**
  * 日志写入工具类
  * 单例
@@ -61,6 +63,7 @@ public class DbLog implements Easy4jDbLog {
 
     public static final String DB_LOCK_ID = "delete-sys-log-record-lock";
     public static final String DB_LOCK_ID_INIT = "delete-sys-log-record-lock-init";
+
     // 按需初始化数据库访问，纯打印模式不依赖日志数据库。
     private static class DbAccessHolder {
         private static final IDBAccess INSTANCE = OrmInternal.getNoTransactionOrm();
@@ -307,7 +310,7 @@ public class DbLog implements Easy4jDbLog {
             } else {
                 logRecord.setStatus(_status);
             }
-            dbAccess().updateById(logRecord,true, SysLogRecord.class);
+            dbAccess().updateById(logRecord, true, SysLogRecord.class);
         } catch (Throwable e) {
             log.error("日志完成写入失败", e);
         } finally {
@@ -346,7 +349,9 @@ public class DbLog implements Easy4jDbLog {
         return logRecord.getId();
     }
 
-    /** 异步模式提前分配主键，使请求期间仍可读取日志 ID。 */
+    /**
+     * 异步模式提前分配主键，使请求期间仍可读取日志 ID。
+     */
     public static void assignRequestId(SysLogRecord record) {
         record.setId(nextLogId());
     }
@@ -363,7 +368,9 @@ public class DbLog implements Easy4jDbLog {
         }
     }
 
-    /** 创建请求上下文，供业务代码继续补充备注和目标对象。 */
+    /**
+     * 创建请求上下文，供业务代码继续补充备注和目标对象。
+     */
     public static SysLogRecord beginRequest(String tag, String tagDesc, boolean writeToDb) {
         SysLogRecord record = new SysLogRecord();
         record.setTag(tag);
@@ -384,7 +391,9 @@ public class DbLog implements Easy4jDbLog {
         return record;
     }
 
-    /** 在请求线程冻结记录，异步任务不再读取线程本地变量。 */
+    /**
+     * 在请求线程冻结记录，异步任务不再读取线程本地变量。
+     */
     public static SysLogRecord finishRequest(SysLogRecord record, Throwable throwable, long durationMillis) {
         detachRequest(record);
         SysLogRecord snapshot = record.toNewLogRecord();
@@ -400,7 +409,9 @@ public class DbLog implements Easy4jDbLog {
         return snapshot;
     }
 
-    /** 异步请求释放原请求线程的引用，日志对象仍保存在请求属性中。 */
+    /**
+     * 异步请求释放原请求线程的引用，日志对象仍保存在请求属性中。
+     */
     public static void detachRequest(SysLogRecord record) {
         Deque<SysLogRecord> records = threadLocalMap.get();
         if (records != null) {
@@ -419,7 +430,9 @@ public class DbLog implements Easy4jDbLog {
         }
     }
 
-    /** 按链路和时间范围分页查询，调用方应控制查询接口的访问权限。 */
+    /**
+     * 按链路和时间范围分页查询，调用方应控制查询接口的访问权限。
+     */
     public static PageRes queryByTraceId(
             String traceId, Date from, Date to, int pageNo, int pageSize) {
         if (StrUtil.isBlank(traceId) || from == null || to == null || from.after(to)) {
@@ -436,7 +449,9 @@ public class DbLog implements Easy4jDbLog {
                 new easy4j.infra.dbaccess.Page<SysLogRecord>(Math.max(1, pageNo), size), SysLogRecord.class);
     }
 
-    /** 单轮限制批次，剩余过期数据由下一轮继续清理。 */
+    /**
+     * 单轮限制批次，剩余过期数据由下一轮继续清理。
+     */
     public void clearLog(Date cutoff) {
         EjLogProperties.Cleanup cleanup = EjLogProperties.current().getCleanup();
         int batchSize = Math.max(1, cleanup.getBatchSize());
@@ -457,12 +472,14 @@ public class DbLog implements Easy4jDbLog {
                 if (System.nanoTime() - started >= TimeUnit.MINUTES.toNanos(4)) {
                     break;
                 }
-                IFWhereBuild<SysLogRecord> where = FWhereBuild.get(SysLogRecord.class)
+
+
+                IFWhereBuild<SysLogRecord> asc = FWhereBuild.get(SysLogRecord.class)
                         .select(SysLogRecord::getId)
                         .lte(SysLogRecord::getCreateDate, cutoff)
-                        .asc(SysLogRecord::getCreateDate, SysLogRecord::getId);
-                List<SysLogRecord> records = dbAccess().queryPage(where,
-                        new easy4j.infra.dbaccess.Page<SysLogRecord>(1, batchSize), SysLogRecord.class)
+                        .asc(columns(SysLogRecord::getCreateDate, SysLogRecord::getId));
+                List<SysLogRecord> records = dbAccess().queryPage(asc,
+                                new easy4j.infra.dbaccess.Page<SysLogRecord>(1, batchSize), SysLogRecord.class)
                         .getRecords(SysLogRecord.class);
                 if (records.isEmpty()) {
                     break;

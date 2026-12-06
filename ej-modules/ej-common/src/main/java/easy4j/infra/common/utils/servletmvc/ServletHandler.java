@@ -1,112 +1,161 @@
 package easy4j.infra.common.utils.servletmvc;
 
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.TypeUtils;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.exc.InvalidDefinitionException;
 import easy4j.infra.common.utils.json.JacksonUtil;
-import lombok.Data;
-
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
+import lombok.AccessLevel;
+import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
+import org.springframework.util.StreamUtils;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Type;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
-import java.util.*;
+import java.util.Enumeration;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 
 @Data
 public class ServletHandler {
 
     private Method method;
-
     private String url;
-
     private Map<String, String> formDataMap;
-
+    @Setter(AccessLevel.NONE)
+    private Map<String, String> pathVariables = Map.of();
     HttpServletRequest request;
-
     HttpServletResponse response;
-
     Object body;
 
-    public Object getBody(Type tClass) {
-        if (body != null) return body;
-        StringBuilder sb = new StringBuilder();
-        try (
-                BufferedReader br = new BufferedReader(
-                        new InputStreamReader(request.getInputStream(), StandardCharsets.UTF_8)
-                )
-        ) {
-            String line;
-            while ((line = br.readLine()) != null) {
-                sb.append(line);
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private String bodyText;
+
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private Type bodyType;
+
+    public void setRequest(HttpServletRequest request) {
+        if (this.request != request) {
+            if (this.request != null) {
+                formDataMap = null;
+                pathVariables = Map.of();
+                setBody(null);
             }
-            String string = sb.toString();
-            Class<?> classFromType = TypeUtils.getClassFromType(tClass);
-            if (Map.class.isAssignableFrom(classFromType)) {
-                Class<?>[] mapKeyAndValueType = TypeUtils.getMapKeyAndValueType(tClass);
-                if (mapKeyAndValueType != null) {
-                    body = JacksonUtil.toMap(string, ListTs.get(mapKeyAndValueType, 0), ListTs.get(mapKeyAndValueType, 1));
-                } else {
-                    body = JacksonUtil.toMap(string, String.class, Object.class);
-                }
-            } else if (Set.class.isAssignableFrom(classFromType)) {
-                Class<?> setType = TypeUtils.getSetType(tClass);
-                if (setType != null) {
-                    body = JacksonUtil.toSet(string, setType);
-                } else {
-                    body = JacksonUtil.toSet(string, Object.class);
-                }
-            } else if (Collection.class.isAssignableFrom(classFromType)) {
-                Class<?> collectionType = TypeUtils.getCollectionType(tClass);
-                if (collectionType != null) {
-                    body = JacksonUtil.toList(string, collectionType);
-                } else {
-                    body = JacksonUtil.toList(string, Object.class);
-                }
-            } else {
-                body = JacksonUtil.toObject(string, classFromType);
-            }
-        } catch (Exception e) {
-            StringBuilder sbf = new StringBuilder(e.getMessage());
-            Throwable cause1 = e.getCause();
-            while (cause1 != null) {
-                cause1 = cause1.getCause();
-                sbf.append("  ").append(e);
-            }
-            throw new RuntimeException(sbf.toString());
+            bodyText = null;
+            this.request = request;
         }
-        return body;
     }
 
-    public <T> Optional<T> getFormOrQuery(Class<T> tClass) {
-        if (ListTs.isNotEmpty(formDataMap)) {
-            return Optional.ofNullable(JacksonUtil.toObject(JacksonUtil.toJson(formDataMap), tClass));
+    public Map<String, String> getFormDataMap() {
+        if (formDataMap == null && request != null) {
+            Map<String, String> values = new HashMap<>();
+            try {
+                Enumeration<String> names = request.getParameterNames();
+                while (names.hasMoreElements()) {
+                    String name = names.nextElement();
+                    values.put(name, request.getParameter(name));
+                }
+            } catch (IllegalStateException | IllegalArgumentException e) {
+                throw new BadRequestException("无法读取表单或查询参数", e);
+            }
+            formDataMap = values;
         }
-        return Optional.empty();
+        return formDataMap;
+    }
+
+    void setPathVariables(Map<String, String> pathVariables) {
+        this.pathVariables = Map.copyOf(pathVariables);
+    }
+
+    public void setBody(Object body) {
+        this.body = body;
+        bodyType = null;
     }
 
     /**
-     * 返回json
-     *
-     * @param object 传参
+     * 按传入的类型解析 JSON 请求体。空请求体返回 null。
      */
-    public void responseJson(Object object) {
-        if (object == null) return;
-        String json;
-        if (object instanceof CharSequence) {
-            json = object.toString();
-        } else {
-            json = JacksonUtil.toJsonContainNull(object);
+    public Object getBody(Type type) {
+        Objects.requireNonNull(type, "请求体类型不能为空");
+        if (type.equals(bodyType) || (bodyType == null && body != null)) {
+            return body;
         }
-        response.setContentType(MimeType.APPLICATION_JSON.getFullMimeTypeWithUtf8());
-        PrintWriter writer;
         try {
-            writer = response.getWriter();
-        } catch (IOException e) {
-            throw new RuntimeException(e);
+            if (bodyText == null) {
+                String encoding = request.getCharacterEncoding();
+                bodyText = StreamUtils.copyToString(request.getInputStream(),
+                        encoding == null ? StandardCharsets.UTF_8 : Charset.forName(encoding));
+            }
+        } catch (IOException | IllegalArgumentException e) {
+            throw new BadRequestException("无法读取请求体", e);
         }
-        writer.write(json, 0, json.length());
-        writer.flush();
+        if (bodyText.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            ObjectMapper mapper = JacksonUtil.getMapper();
+            body = mapper.readerFor(mapper.constructType(type))
+                    .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                    .readValue(bodyText);
+            bodyType = type;
+            return body;
+        } catch (InvalidDefinitionException e) {
+            throw new IllegalStateException("JSON 请求体绑定类型无效 " + type.getTypeName(), e);
+        } catch (IOException e) {
+            throw new BadRequestException("JSON 请求体格式不正确", e);
+        }
     }
 
+    public <T> Optional<T> getFormOrQuery(Class<T> type) {
+        Map<String, String> values = getFormDataMap();
+        if (values == null || values.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.ofNullable(JacksonUtil.getMapper().convertValue(values, type));
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("表单或查询参数格式不正确", e);
+        }
+    }
+
+    /**
+     * 返回 JSON。字符序列可以传入已序列化的 JSON。
+     */
+    public void responseJson(Object object) {
+        if (object != null) {
+            String json = object instanceof CharSequence ? object.toString() : JacksonUtil.toJsonContainNull(object);
+            writeText(response, MimeType.APPLICATION_JSON, json);
+        }
+    }
+
+    static void writeText(HttpServletResponse response, MimeType mimeType, String content) {
+        response.setContentType(mimeType.getFullMimeTypeWithUtf8());
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        try {
+            response.getWriter().write(content);
+            response.flushBuffer();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    static final class BadRequestException extends RuntimeException {
+        BadRequestException(String message) {
+            super(message);
+        }
+
+        BadRequestException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
 }

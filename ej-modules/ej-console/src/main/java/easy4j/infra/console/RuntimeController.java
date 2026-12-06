@@ -2,8 +2,7 @@ package easy4j.infra.console;
 
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.utils.servletmvc.MethodType;
-import easy4j.infra.common.utils.servletmvc.ServletHandler;
-import easy4j.infra.common.utils.servletmvc.UrlMap;
+import easy4j.infra.common.utils.servletmvc.UMapping;
 import org.springframework.util.ClassUtils;
 import lombok.extern.slf4j.Slf4j;
 
@@ -20,17 +19,16 @@ import java.util.Properties;
 /** 可选模块的只读状态接口，未引入模块时不触发其初始化。 */
 @Slf4j
 public class RuntimeController {
-    @UrlMap(url = "/api/quartz", method = MethodType.GET)
-    public void quartz(ServletHandler handler) {
-        execute(handler, "Quartz", () -> readQuartz(handler));
+    @UMapping(url = "/api/quartz", method = MethodType.GET)
+    public Map<String, Object> quartz() {
+        return execute("Quartz", this::readQuartz);
     }
 
-    private void readQuartz(ServletHandler handler) throws Exception {
+    private Map<String, Object> readQuartz() throws Exception {
         Class<?> type = optionalClass("easy4j.infra.quartz.Easy4jQzScheduler");
         Object scheduler = type == null ? null : Easy4j.applicationContext.getBeanProvider(type).getIfAvailable();
         if (scheduler == null) {
-            unavailable(handler, "Quartz 调度器未启用");
-            return;
+            return unavailable("Quartz 调度器未启用");
         }
         List<?> jobs = (List<?>) type.getMethod("getAllJobs").invoke(scheduler);
         List<?> running = (List<?>) type.getMethod("getRunningJobs").invoke(scheduler);
@@ -45,21 +43,20 @@ public class RuntimeController {
             row.put("nextFireTime", job.getClass().getMethod("getNextState").invoke(job));
             records.add(row);
         }
-        handler.responseJson(Map.of("available", true, "scope", "当前 Scheduler", "records", records,
-                "runningCount", running.size()));
+        return Map.of("available", true, "scope", "当前 Scheduler", "records", records,
+                "runningCount", running.size());
     }
 
-    @UrlMap(url = "/api/redis", method = MethodType.GET)
-    public void redis(ServletHandler handler) {
-        execute(handler, "Redis", () -> readRedis(handler));
+    @UMapping(url = "/api/redis", method = MethodType.GET)
+    public Map<String, Object> redis() {
+        return execute("Redis", this::readRedis);
     }
 
-    private void readRedis(ServletHandler handler) throws Exception {
+    private Map<String, Object> readRedis() throws Exception {
         Class<?> factoryType = optionalClass("org.springframework.data.redis.connection.RedisConnectionFactory");
         Object factory = factoryType == null ? null : Easy4j.applicationContext.getBeanProvider(factoryType).getIfAvailable();
         if (factory == null) {
-            unavailable(handler, "Redis 连接未启用");
-            return;
+            return unavailable("Redis 连接未启用");
         }
         Class<?> connectionType = optionalClass("org.springframework.data.redis.connection.RedisConnection");
         Object connection = factoryType.getMethod("getConnection").invoke(factory);
@@ -89,33 +86,30 @@ public class RuntimeController {
                 log.debug("Redis 指标不可用", e);
                 result.put("metricsUnavailable", true);
             }
-            handler.responseJson(result);
+            return result;
         } finally {
             connectionType.getMethod("close").invoke(connection);
         }
     }
 
-    @UrlMap(url = "/api/rpc", method = MethodType.GET)
-    public void rpc(ServletHandler handler) {
-        execute(handler, "RPC 注册中心", () -> readRpc(handler));
+    @UMapping(url = "/api/rpc", method = MethodType.GET)
+    public Map<String, Object> rpc() {
+        return execute("RPC 注册中心", this::readRpc);
     }
 
-    private void readRpc(ServletHandler handler) throws Exception {
+    private Map<String, Object> readRpc() throws Exception {
         Class<?> factory = optionalClass("easy4j.infra.rpc.integrated.IntegratedFactory");
         if (factory == null) {
-            unavailable(handler, "RPC 模块未安装");
-            return;
+            return unavailable("RPC 模块未安装");
         }
         Class<?> integration = optionalClass("easy4j.infra.rpc.integrated.spring.SpringIntegrated");
         if (integration == null || Easy4j.applicationContext.getBeanNamesForType(integration).length == 0) {
-            unavailable(handler, "RPC 未启用");
-            return;
+            return unavailable("RPC 未启用");
         }
         Object config = factory.getMethod("getConfig").invoke(null);
         Object registerType = config.getClass().getMethod("getRegisterType").invoke(config);
         if (!"JDBC".equals(String.valueOf(registerType))) {
-            unavailable(handler, "当前注册中心不是 JDBC 类型");
-            return;
+            return unavailable("当前注册中心不是 JDBC 类型");
         }
         Class<?> type = ClassUtils.forName("easy4j.infra.rpc.registry.jdbc.JdbcOperate", getClass().getClassLoader());
         Object jdbc = type.getConstructor().newInstance();
@@ -141,8 +135,8 @@ public class RuntimeController {
         if (hasMore) {
             records.remove(records.size() - 1);
         }
-        handler.responseJson(Map.of("available", true, "scope", "RPC JDBC 注册库", "records", records,
-                "limit", limit, "hasMore", hasMore));
+        return Map.of("available", true, "scope", "RPC JDBC 注册库", "records", records,
+                "limit", limit, "hasMore", hasMore);
     }
 
     private Class<?> optionalClass(String name) throws ClassNotFoundException {
@@ -150,22 +144,22 @@ public class RuntimeController {
                 ? ClassUtils.forName(name, getClass().getClassLoader()) : null;
     }
 
-    private void unavailable(ServletHandler handler, String message) {
-        handler.responseJson(Map.of("available", false, "message", message));
+    private Map<String, Object> unavailable(String message) {
+        return Map.of("available", false, "message", message);
     }
 
     /** 将查询失败作为模块状态返回，详细异常仅写入服务端日志。 */
-    private void execute(ServletHandler handler, String module, Query query) {
+    private Map<String, Object> execute(String module, Query query) {
         try {
-            query.run();
+            return query.run();
         } catch (Exception e) {
             log.warn("查询{}失败", module, e);
-            unavailable(handler, module + "查询失败，请检查服务端日志");
+            return unavailable(module + "查询失败，请检查服务端日志");
         }
     }
 
     @FunctionalInterface
     private interface Query {
-        void run() throws Exception;
+        Map<String, Object> run() throws Exception;
     }
 }

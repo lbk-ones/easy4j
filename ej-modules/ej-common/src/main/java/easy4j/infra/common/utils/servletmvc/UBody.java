@@ -5,10 +5,11 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-@Target(value = {ElementType.FIELD})
+/** 按控制器方法参数的类型解析 JSON 请求体。 */
+@Target({ElementType.PARAMETER, ElementType.FIELD})
 @Retention(RetentionPolicy.RUNTIME)
-public @interface URequestBody {
+public @interface UBody {
 
-
-
+    /** 是否要求非空的 JSON 请求体。 */
+    boolean required() default false;
 }

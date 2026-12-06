@@ -2,8 +2,9 @@ package easy4j.infra.common.utils.servletmvc;
 
 import lombok.Getter;
 
+import java.util.HashMap;
 import java.util.Locale;
-import java.util.Objects;
+import java.util.Map;
 
 /**
  * 通用 Content-Type（MIME 类型）枚举类
@@ -164,6 +165,18 @@ public enum MimeType {
     /** EOT 字体（IE 专用） */
     FONT_EOT("application/vnd.ms-fontobject", "eot");
 
+    private static final Map<String, MimeType> BY_EXTENSION = new HashMap<>();
+    private static final Map<String, MimeType> BY_TYPE = new HashMap<>();
+
+    static {
+        for (MimeType type : values()) {
+            BY_TYPE.put(type.baseMimeType, type);
+            for (String extension : type.getExtensions()) {
+                BY_EXTENSION.putIfAbsent(extension, type);
+            }
+        }
+    }
+
     /**
      * -- GETTER --
      *  获取基础 MIME 类型（无编码后缀）
@@ -208,6 +221,7 @@ public enum MimeType {
                 || mimeType.startsWith("application/json")
                 || mimeType.startsWith("application/xml")
                 || mimeType.equals("image/svg+xml")
+                || mimeType.equals("application/x-www-form-urlencoded")
                 || mimeType.equals("application/sql")
                 || mimeType.equals("application/yaml")
                 || mimeType.equals("application/toml");
@@ -237,19 +251,12 @@ public enum MimeType {
         if (extension == null || extension.trim().isEmpty()) {
             return APPLICATION_OCTET_STREAM;
         }
-        String lowerExt = extension.trim().toLowerCase(Locale.ENGLISH);
+        String lowerExt = extension.trim().toLowerCase(Locale.ROOT);
         if (lowerExt.startsWith(".")) {
             lowerExt = lowerExt.substring(1);
         }
 
-        for (MimeType type : values()) {
-            for (String ext : type.getExtensions()) {
-                if (Objects.equals(lowerExt, ext)) {
-                    return type;
-                }
-            }
-        }
-        return APPLICATION_OCTET_STREAM;
+        return BY_EXTENSION.getOrDefault(lowerExt, APPLICATION_OCTET_STREAM);
     }
 
     /**
@@ -262,7 +269,8 @@ public enum MimeType {
             return APPLICATION_OCTET_STREAM;
         }
         int lastDotIndex = fileName.lastIndexOf(".");
-        if (lastDotIndex == -1 || lastDotIndex == fileName.length() - 1) {
+        if (lastDotIndex <= Math.max(fileName.lastIndexOf('/'), fileName.lastIndexOf('\\'))
+                || lastDotIndex == fileName.length() - 1) {
             return APPLICATION_OCTET_STREAM;
         }
         String extension = fileName.substring(lastDotIndex + 1);
@@ -279,14 +287,8 @@ public enum MimeType {
             return null;
         }
         // 去除编码后缀，只保留基础 MIME 部分（如 "application/json;charset=UTF-8" → "application/json"）
-        String baseMime = mimeType.trim().toLowerCase(Locale.ENGLISH)
-                .split(";")[0]
-                .trim();
-        for (MimeType type : values()) {
-            if (type.baseMimeType.equals(baseMime)) {
-                return type;
-            }
-        }
-        return null;
+        int separator = mimeType.indexOf(';');
+        String baseMime = separator < 0 ? mimeType : mimeType.substring(0, separator);
+        return BY_TYPE.get(baseMime.trim().toLowerCase(Locale.ROOT));
     }
 }

@@ -2,8 +2,8 @@ package easy4j.infra.console;
 
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.utils.servletmvc.MethodType;
-import easy4j.infra.common.utils.servletmvc.ServletHandler;
-import easy4j.infra.common.utils.servletmvc.UrlMap;
+import easy4j.infra.common.utils.servletmvc.UParam;
+import easy4j.infra.common.utils.servletmvc.UMapping;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.datasource.lookup.AbstractRoutingDataSource;
 import org.springframework.util.ClassUtils;
@@ -29,30 +29,28 @@ public class ManagementController {
                 && Easy4j.applicationContext.getBeanNamesForType(ClassUtils.resolveClassName(name, ManagementController.class.getClassLoader())).length > 0;
     }
 
-    @UrlMap(url = "/api/datasources", method = MethodType.GET)
-    public void datasources(ServletHandler handler) {
+    @UMapping(url = "/api/datasources", method = MethodType.GET)
+    public Map<String, Object> datasources() {
         try {
             DataSource source = Easy4j.applicationContext.getBean(DataSource.class);
             if (!(source instanceof AbstractRoutingDataSource routing)) {
-                unavailable(handler, "多数据源未启用");
-                return;
+                return unavailable("多数据源未启用");
             }
             List<Map<String, Object>> rows = new ArrayList<>();
             rows.add(Map.of("name", "默认数据源", "type", routing.getResolvedDefaultDataSource().getClass().getSimpleName()));
             routing.getResolvedDataSources().forEach((key, value) -> rows.add(Map.of("name", String.valueOf(key), "type", value.getClass().getSimpleName())));
-            handler.responseJson(Map.of("available", true, "scope", "当前应用已注册数据源", "records", rows));
+            return Map.of("available", true, "scope", "当前应用已注册数据源", "records", rows);
         } catch (Exception e) {
-            failed(handler, "数据源", e);
+            return failed("数据源", e);
         }
     }
 
-    @UrlMap(url = "/api/metrics", method = MethodType.GET)
-    public void metrics(ServletHandler handler) {
+    @UMapping(url = "/api/metrics", method = MethodType.GET)
+    public Map<String, Object> metrics(@UParam("name") String requested, @UParam String page) {
         try {
             String registryName = "io.micrometer.core.instrument.MeterRegistry";
             if (!installed("easy4j.infra.actuator.MetricsProvider") || !hasBean(registryName)) {
-                unavailable(handler, "指标模块或指标注册表未启用");
-                return;
+                return unavailable("指标模块或指标注册表未启用");
             }
             Class<?> registryType = ClassUtils.resolveClassName(registryName, getClass().getClassLoader());
             Class<?> meterType = ClassUtils.resolveClassName("io.micrometer.core.instrument.Meter", getClass().getClassLoader());
@@ -92,10 +90,8 @@ public class ManagementController {
                 try { return String.valueOf(meterType.getMethod("getId").invoke(meter)); }
                 catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
             }));
-            String requested = handler.getRequest().getParameter("name");
-            String pageValue = handler.getRequest().getParameter("page");
-            int page = pageValue == null ? 1 : Integer.parseInt(pageValue);
-            if (page < 1 || page > 100000) throw new IllegalArgumentException("页码无效");
+            int pageNo = page == null ? 1 : Integer.parseInt(page);
+            if (pageNo < 1 || pageNo > 100000) throw new IllegalArgumentException("页码无效");
             int limit = 10;
             Map<String, List<Object>> groupedMeters = new java.util.TreeMap<>();
             for (Object meter : meters) {
@@ -109,7 +105,7 @@ public class ManagementController {
             }
             List<Map<String, Object>> rows = new ArrayList<>();
             List<Map<String, Object>> groups = new ArrayList<>();
-            int start = (int) Math.min((long) (page - 1) * limit, groupedMeters.size());
+            int start = (int) Math.min((long) (pageNo - 1) * limit, groupedMeters.size());
             List<String> prefixes = new ArrayList<>(groupedMeters.keySet());
             for (String prefix : prefixes.subList(start, Math.min(start + limit, prefixes.size()))) {
             List<Map<String, Object>> groupRows = new ArrayList<>();
@@ -156,7 +152,7 @@ public class ManagementController {
             result.put("totalGroups", prefixes.size());
             result.put("limit", limit);
             result.put("hasMore", hasMore);
-            result.put("page", page);
+            result.put("page", pageNo);
             // 系统快照与注册表使用不同的数据源，单独失败时仍保留指标列表。
             try {
                 String providerName = "easy4j.infra.actuator.MetricsProvider";
@@ -169,41 +165,37 @@ public class ManagementController {
                 log.debug("读取系统指标快照失败", e);
                 result.put("systemMetricsUnavailable", true);
             }
-            handler.responseJson(result);
+            return result;
         } catch (Exception e) {
-            failed(handler, "指标", e);
+            return failed("指标", e);
         }
     }
 
-    @UrlMap(url = "/api/security", method = MethodType.GET)
-    public void security(ServletHandler handler) {
+    @UMapping(url = "/api/security", method = MethodType.GET)
+    public Map<String, Object> security(@UParam String kind) {
         try {
             if (!hasBean("easy4j.module.sauth.core.SecurityService")) {
-                unavailable(handler, "认证模块未启用");
-                return;
+                return unavailable("认证模块未启用");
             }
-            String kind = handler.getRequest().getParameter("kind");
             boolean sessions = "sessions".equals(kind);
             if (sessions && hasBean("easy4j.module.sauth.session.RedisSessionStrategy")) {
-                unavailable(handler, "当前使用 Redis 会话存储，暂不支持会话列表");
-                return;
+                return unavailable("当前使用 Redis 会话存储，暂不支持会话列表");
             }
             String sql = sessions
                     ? "select session_id, username, user_id, ip, is_invalid, create_time, last_update_time from sys_security_session order by session_id desc"
                     : "select user_id, username, username_cn, nick_name, is_enabled, is_deleted from sys_security_user order by user_id desc";
-            query(handler, sql, sessions ? "数据库会话" : "数据库用户");
+            return query(sql, sessions ? "数据库会话" : "数据库用户");
         } catch (Exception e) {
-            failed(handler, "权限", e);
+            return failed("权限", e);
         }
     }
 
-    @UrlMap(url = "/api/flyway", method = MethodType.GET)
-    public void flyway(ServletHandler handler) {
+    @UMapping(url = "/api/flyway", method = MethodType.GET)
+    public Map<String, Object> flyway() {
         try {
             String typeName = "org.flywaydb.core.Flyway";
             if (!Boolean.parseBoolean(Easy4j.getProperty("easy4j.flyway-enable")) || !hasBean(typeName)) {
-                unavailable(handler, "Flyway 未启用");
-                return;
+                return unavailable("Flyway 未启用");
             }
             Class<?> type = ClassUtils.resolveClassName(typeName, getClass().getClassLoader());
             Class<?> service = ClassUtils.resolveClassName("org.flywaydb.core.api.MigrationInfoService", getClass().getClassLoader());
@@ -224,13 +216,13 @@ public class ManagementController {
                 }
                 if (rows.size() > limit()) break;
             }
-            respond(handler, "当前 Flyway 迁移记录", rows, limit());
+            return snapshot("当前 Flyway 迁移记录", rows, limit());
         } catch (Exception e) {
-            failed(handler, "Flyway", e);
+            return failed("Flyway", e);
         }
     }
 
-    private void query(ServletHandler handler, String sql, String scope) throws Exception {
+    private Map<String, Object> query(String sql, String scope) throws Exception {
         int limit = limit();
         List<Map<String, Object>> rows = new ArrayList<>();
         try (Connection connection = Easy4j.applicationContext.getBean(DataSource.class).getConnection(); Statement statement = connection.createStatement()) {
@@ -245,25 +237,25 @@ public class ManagementController {
                 }
             }
         }
-        respond(handler, scope, rows, limit);
+        return snapshot(scope, rows, limit);
     }
 
     private int limit() {
         return Math.min(200, Math.max(1, Easy4j.getEjSysProperties().getConsole().getMaxPageSize()));
     }
 
-    private void respond(ServletHandler handler, String scope, List<Map<String, Object>> rows, int limit) {
+    private Map<String, Object> snapshot(String scope, List<Map<String, Object>> rows, int limit) {
         boolean hasMore = rows.size() > limit;
         if (hasMore) rows.remove(rows.size() - 1);
-        handler.responseJson(Map.of("available", true, "scope", scope, "records", rows, "limit", limit, "hasMore", hasMore));
+        return Map.of("available", true, "scope", scope, "records", rows, "limit", limit, "hasMore", hasMore);
     }
 
-    private void unavailable(ServletHandler handler, String message) {
-        handler.responseJson(Map.of("available", false, "message", message));
+    private Map<String, Object> unavailable(String message) {
+        return Map.of("available", false, "message", message);
     }
 
-    private void failed(ServletHandler handler, String module, Exception exception) {
+    private Map<String, Object> failed(String module, Exception exception) {
         log.warn("查询{}失败", module, exception);
-        unavailable(handler, module + "查询失败，请检查服务端日志");
+        return unavailable(module + "查询失败，请检查服务端日志");
     }
 }

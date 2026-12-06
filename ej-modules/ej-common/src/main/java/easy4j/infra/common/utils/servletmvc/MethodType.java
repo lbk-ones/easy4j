@@ -6,5 +6,8 @@ public enum MethodType {
     GET,
     PUT,
     DELETE,
-    OPTIONS
+    OPTIONS,
+    PATCH,
+    /** 仅用于映射，匹配枚举中声明的所有 HTTP 方法。 */
+    ANY
 }
