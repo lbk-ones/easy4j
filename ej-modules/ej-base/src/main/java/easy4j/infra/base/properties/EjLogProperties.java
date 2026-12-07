@@ -13,7 +13,7 @@ import java.util.Map;
 @Data
 public class EjLogProperties {
     /** 写库方式，sync 保留开始时插入，async 在请求完成后批量插入。 */
-    private String writeMode = "sync";
+    private String writeMode = "async";
     /** 异步模式下普通成功请求的保留比例。 */
     private double sampleRate = 1.0;
     /** 慢请求阈值，达到阈值的记录不参与采样。 */

@@ -226,3 +226,25 @@ org.springframework.cache.CacheManager          缓存管理器如果要使用�
 
 ps:
 > 新增的参数是从命令行参数、-D、env中拿取，不进入spring配置文件，优先级：命令行 > -D > env
+
+# **2.1.6** - 2026-12-07
+
+### 新增
+
+- 新增 `ej-console` 嵌入式运维控制台，支持只读查询请求与操作日志、幂等记录、数据库锁、Quartz 任务、RPC 注册信息、Redis 状态、动态数据源、运行指标、权限数据及 Flyway 迁移记录。[使用文档](./ej-modules/ej-console/README.md)
+- `ej-log` 支持请求日志异步批量入库、采样和按规则记录。数据库写入模式默认为 `async`，可通过 `easy4j.request-log.write-mode=sync` 切回同步模式。异步模式下，失败、异常和慢请求记录不参与采样。
+- 扩展 Servlet MVC 的路由、请求参数绑定和视图渲染能力。
+
+### 优化
+
+- 完善 `ej-rpc` 的协议扩展、客户端超时与重试、心跳和服务发现机制，区分请求未发送与调用结果未知的异常。
+- 完善 `ej-db-access` 的条件构造、联表分页和 JDBC 批处理，补充 Oracle 和 DB2 兼容性验证。
+- 调整动态数据源路由与注解拦截逻辑，完善 Redis 配置解析和 Seata 集成。
+- 重构 `EasyResult`，保留 `EasyResultV1`，并补充 SAuth 网关过滤工具。
+- Nacos 服务调用对象增加 `origin` 字段。
+
+### 修复
+
+- 修复数据库批量执行问题。
+- 修复 `ej-config-api` 和 `ej-spring-cloud-pure-nacos` 的配置刷新问题。
+- 修复代码生成问题，包括 MapStruct 模板生成错误。
