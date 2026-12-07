@@ -56,11 +56,7 @@ public abstract class AbstractRpcWrapper {
                     Object fieldValue = ReflectUtil.getFieldValue(rpcFilterContext, e);
                     return fieldValue != null || attachment.get(e) != null;
                 });
-                if (group.length > 0 && strings.length > 0) {
-                    if (sideMatch && valueMatch) flag = true;
-                } else {
-                    if (sideMatch || valueMatch) flag = true;
-                }
+                flag = (group.length == 0 || sideMatch) && valueMatch;
             } else {
                 ExecutorSide executorSide2 = rpcFilter.getExecutorSide();
                 if (executorSide2 == executorSide || executorSide2 == ExecutorSide.ALL) flag = true;

@@ -27,14 +27,18 @@ public class DefaultConnectionManager implements ConnectionManager {
     public DefaultConnectionManager() {
     }
 
+    public DefaultConnectionManager(DataSource dataSource) {
+        this.dataSource = dataSource;
+    }
+
     @Override
-    public DataSource getDataSource() {
+    public synchronized DataSource getDataSource() {
         if (dataSource == null) {
             E4jRpcConfig rpcConfig = IntegratedFactory.getConfig();
             String registryJdbcUrl = rpcConfig.getRegistryJdbcUrl();
             String registryJdbcUsername = rpcConfig.getRegistryJdbcUsername();
             String registryJdbcPassword = rpcConfig.getRegistryJdbcPassword();
-            if (StrUtil.hasBlank(registryJdbcUrl, registryJdbcUsername, registryJdbcPassword)) {
+            if (StrUtil.isBlank(registryJdbcUrl)) {
                 throw new RpcException("RPC not loaded yet, please switch scenarios to call");
             }
             String s = DialectFactory.identifyDriver(registryJdbcUrl);

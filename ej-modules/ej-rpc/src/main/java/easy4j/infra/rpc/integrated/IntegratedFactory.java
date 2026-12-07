@@ -18,17 +18,20 @@ public class IntegratedFactory {
 
     private static final Map<Class<?>, Object> serverInstanceInitCache = new ConcurrentHashMap<>(128);
 
-    public static void register(Object implObject) {
-        if (null != implObject && !implObject.getClass().getName().equals(Object.class.getName())) {
-            Class<?> aClass = implObject.getClass();
-            if (
-                    implObject instanceof ServerInstanceInit ||
-                            implObject instanceof ConnectionManager ||
-                            implObject instanceof IRpcConfig
-            ) {
-                serverInstanceInitCache.put(aClass, implObject);
+    public static void register(Object integration) {
+        if (integration == null) {
+            return;
+        }
+        for (Class<?> contract : new Class<?>[]{ServerInstanceInit.class, ConnectionManager.class, IRpcConfig.class}) {
+            if (contract.isInstance(integration)) {
+                serverInstanceInitCache.put(contract, integration);
+                serverInstanceInitCache.put(integration.getClass(), integration);
             }
         }
+    }
+
+    public static void unregister(Object integration) {
+        serverInstanceInitCache.entrySet().removeIf(entry -> entry.getValue() == integration);
     }
 
     public static <T> T get(Class<T> tClass) {

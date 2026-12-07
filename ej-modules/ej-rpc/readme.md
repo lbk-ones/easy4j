@@ -1,5 +1,7 @@
 # 轻量级rpc调用框架
-## 摆脱对dubbo、openfeign、grpc的依赖，自定义TCP应用层协议，以netty作为底层通讯，支持hession、kryo、jackson协议
+基于 Netty 的轻量 RPC，默认使用 Easy4j 二进制协议。可在同一个端口同时提供 Easy4j 和 HTTP/JSON。Easy4j 二进制协议支持 Kryo、Hessian 和 Jackson 序列化。
+
+Kryo 类型编号按类名生成，使用 Kryo 的提供者和消费者需一起升级。
 
 ### 服务发现
 
@@ -10,7 +12,7 @@
 服务提供者将自身元数据信息定时上报到注册中心去（√）
 - 单服务注册（大粒度）（√）
 - 自定义服务注册（细粒度）（√）
-- 自定义handler调用(以SPI的形式注册，供客户端无接口API调用)（√）
+- [自定义 ServerHandler 调用](#serverhandler-扩展)
 
 ### 服务调用
 
@@ -20,19 +22,78 @@
 - 直连调用（√）
 - spring代理调用（√）
 
-> ps: 直连地址配置方式 可以直接在 @RpcProxy注解的url属性配置，也可以直接在配置文件中配置 easy4j.rpc.reference.服务名称.url=127.0.0.1:9898 不用带协议schema
+直连地址可配置在 `@RpcProxy(url = "...")` 或 `easy4j.rpc.reference.<服务名>.url`。例如 `http://127.0.0.1:9898` 选择 HTTP，`easy4j://127.0.0.1:9898` 选择 Easy4j。旧的 `127.0.0.1:9898` 写法继续使用客户端默认协议。
 
 ### 服务治理
 
-- 热更新以下服务策略（√）
-- 负载均衡：支持，轮询，加权轮询，随机，连接量，服务性能 这几种算法（√）
-- 服务禁用（√）
-- 权重变更（√）
-- 熔断阈值
-- 超时时间(ms)（√）
-- 重试次数（√）
-- 限流策略
-- QPS限制
+服务治理以**服务名和实例地址**为粒度。提供者将心跳、上报的连接数、权重及支持的协议写入节点路径 `/e4j/node/<服务名>/<IP:端口>`。治理策略单独保存到 `/e4j/service/<服务名>/<IP:端口>`，由 JDBC 或 Nacos 持久保存。Nacos 节点位于配置的分组，治理策略位于 `<group>_POLICY`。使用 `register-type=none` 时走直连，不读取注册中心策略。
+
+#### 可配置的策略
+
+| 字段 | 生效方式 |
+| --- | --- |
+| `disabled` | 提供者将禁用状态带入心跳，消费者发现该状态后停止为这个服务选择该实例。显式 URL 直连不经过节点筛选，也不会中断已经发出的请求。 |
+| `weight` | 实例上报的基础权重，至少为 1。未设置实例权重时取 `easy4j.rpc.server.weight`。加权轮询使用上报的权重。 |
+| `lbType` | 通过注册中心选节点时使用的算法。消费者取第一个可用候选实例上的算法配置，缺省使用 `easy4j.rpc.lb-type`。建议对整个服务的实例设置同一种算法，避免候选列表变化时切换算法。 |
+| `invokeTimeOutMillis` | 该实例的传输阶段总超时，单位为毫秒，覆盖代理参数和全局配置。 |
+| `invokeRetryMaxCount` | 该实例允许的额外重试次数，`0` 表示禁用自动重试。 |
+| `retryType` | `BLOCK` 只在确认请求未发送且仍有预算时重试。重试不会切换实例。旧值 `ASYNC` 不再触发后台重放。 |
+
+`qps` 当前仅作为策略字段保存。QPS 限流和熔断需要由应用层实现。
+
+负载均衡在通过注册中心发现并筛出健康、未禁用、支持所选协议的实例之后执行。
+
+| 算法 | 路由依据 |
+| --- | --- |
+| `ROUND_ROBIN` | 默认算法，在候选实例间轮询。 |
+| `WEIGHT_ROUND_BING` | 平滑加权轮询，枚举值按此拼写填写。 |
+| `RANDOM` | 在候选实例间随机选择。 |
+| `LEAST_CONNECTIONS` | 选择最近一次心跳中连接数最少的实例，连接数随心跳刷新。 |
+| `PERFORMANCE_BASED` | 使用平滑加权轮询，提供者根据系统 CPU 使用率调整上报权重。 |
+
+#### 默认配置
+
+`application.properties` 示例：
+
+```properties
+easy4j.rpc.lb-type=WEIGHT_ROUND_BING
+easy4j.rpc.server.weight=1
+easy4j.rpc.server.heart-info-report-fix-rate-milli=5000
+# 可选，显式设置消费者判定心跳过期的阈值（毫秒）
+# easy4j.rpc.server.heart-death-fix-rate-milli=20000
+```
+
+心跳上报间隔默认 5 秒。未设置过期阈值时，消费者使用本地的心跳间隔配置计算阈值。JDBC 模式取两倍心跳间隔加 JDBC 轮询周期，其他模式取三倍心跳间隔。提供者和消费者应使用一致的心跳间隔配置。
+
+#### 动态更新实例策略
+
+在已启动注册中心的应用中，通过 `ServiceControl.INSTANCE.control(服务名, 实例地址, 更新回调)` 更新策略。服务名和地址应使用注册中心里的值，地址格式是 `IP:端口`。
+
+```java
+import easy4j.infra.rpc.enums.LbType;
+import easy4j.infra.rpc.enums.RetryType;
+import easy4j.infra.rpc.registry.ServiceControl;
+import easy4j.infra.rpc.utils.Host;
+
+ServiceControl governance = ServiceControl.INSTANCE;
+Host provider = Host.of("10.0.0.12:9898");
+
+// 暂停向该实例分配这个服务的新请求。恢复时将 disabled 设为 false。
+boolean disabled = governance.control("hello", provider,
+        policy -> policy.setDisabled(true));
+
+// 将算法和客户端策略应用到这个服务当前发现的全部实例。
+boolean updated = governance.control("hello", null, policy -> {
+    policy.setLbType(LbType.WEIGHT_ROUND_BING.name());
+    policy.setInvokeTimeOutMillis(3000L);
+    policy.setInvokeRetryMaxCount(2);
+    policy.setRetryType(RetryType.BLOCK);
+});
+```
+
+`host=null` 会逐个更新当前注册的实例。后续新注册的实例使用自身地址对应的策略或全局默认值。返回 `true` 表示至少更新了一个实例且本次循环无异常。返回 `false` 时应核对匹配实例和服务端日志，批量写入中途失败可能已更新部分实例。
+
+治理策略通过注册中心轮询同步。写入进程会立即更新本地策略缓存，其他应用监听到变化后刷新，单条策略缓存也会在写入约 30 秒后过期。禁用和权重变更还要等待提供者上报新心跳，以及消费者观察到节点更新。用于发布摘流时，应确认消费者已经停止选择该实例，再关闭服务。
 
 ### 服务调用监控（指标暴露）
 
@@ -67,14 +128,14 @@ public class Application {
     }
 }
 
-@RpcService("服务名称（可选如果写了值那么客户端@RpcProxy不用写服务名称）")
+@RpcService(serviceName = "hello")
 public interface IApiService {
     String hello(String name);
 }
 // RpcService 注解在接口和实现类添加都生效，实现类的优先级高于接口
-// 如果他们的服务名称和该服务名称不一样那么会单独再注册一个服务到注册中心上去
+// 服务名与应用名不同时，实例也会以该服务名注册。
 // 不管是接口还是实现类添加了 这个类都会注册到springIOC容器里面去
-@RpcService("一个单独的服务名称")
+@RpcService(serviceName = "hello")
 public class IApiServiceImpl implements IApiService {
     public String hello(String name){
         return "hello" + name + "!";
@@ -91,7 +152,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class Consumer {
 
-    @RpcProxy("指定服务名称，可以不指定，具体看上面服务名称的规则")
+    @RpcProxy("hello")
     IApiService iApiService;
 
     public void hello() {
@@ -102,3 +163,226 @@ public class Consumer {
 
 
 ```
+### 协议配置
+
+服务端通过 `easy4j.rpc.server.protocols` 启用协议，消费者通过 `easy4j.rpc.client.protocol` 选择服务发现时使用的协议。两端默认都是 `easy4j`。开启注册中心时，节点心跳上报所支持的协议，客户端只选择支持所用协议的健康实例。
+
+下面的配置允许用 Easy4j 或 HTTP 直连同一个端口。
+
+```yaml
+spring:
+  application:
+    name: hello
+easy4j:
+  rpc:
+    register-type: none
+    server:
+      port: 9898
+      protocols: [easy4j, http]
+    client:
+      protocol: easy4j
+    reference:
+      hello:
+        url: http://127.0.0.1:9898
+```
+
+对应的 `application.properties`：
+
+```properties
+spring.application.name=hello
+easy4j.rpc.register-type=none
+easy4j.rpc.server.port=9898
+easy4j.rpc.server.protocols[0]=easy4j
+easy4j.rpc.server.protocols[1]=http
+easy4j.rpc.client.protocol=easy4j
+easy4j.rpc.reference.hello.url=http://127.0.0.1:9898
+```
+
+只运行消费端时可设置 `easy4j.rpc.server.disabled=true`。Easy4j 和 HTTP 的普通调用都要求目标方法已导出。Spring 中使用 `@RpcService` 导出契约，独立运行时在 `RpcServer.bind()` 前使用 `server.export("hello", IApiService.class, implementation)` 导出接口。HTTP 服务通过 `POST /rpc` 接收 `application/json`。
+
+```http
+POST /rpc HTTP/1.1
+Host: localhost:9898
+Content-Type: application/json
+
+{
+  "serviceName": "hello",
+  "interfaceIdentify": "com.example.IApiService",
+  "methodName": "hello",
+  "parameterTypes": ["java.lang.String"],
+  "parameters": ["bk"]
+}
+```
+
+响应遵循 `RpcResponse`，其中 `code: 200` 表示 RPC 调用成功，`result` 包含结果。声明 `parameterTypes` 可以精确匹配重载方法。
+
+### RPC 过滤链
+
+过滤器适用于请求检查、链路标识透传和响应处理。通过 `RpcProxyFactory` 创建的代理（包括 `@RpcProxy` 注入的代理）和泛化代理会进入客户端过滤链。直接调用 `RpcClient.sendRequestSync(...)` 或 `sendRequestASync(...)` 会从传输入口发送，请求若需要客户端过滤器，可使用代理或 `RpcClientWrapper`。服务端在业务方法或 `ServerHandler` 执行前后运行服务端过滤器。
+
+- **选择执行端**：使用 `@Activate(group = ExecutorSide.CLIENT)`、`SERVER` 或 `ALL`。未使用注解时，框架读取 `getExecutorSide()`，默认是 `ALL`。可选的 `hasValue` 在选链时检查上下文属性或上下文附件，要求列出的键均有值。如果条件取决于当前链前序过滤器写入的值，在 `invoke` 内判断。
+- **请求阶段**：按 `getPriority()` 从小到大执行。调用 `chain.invoke(context)` 继续下一个过滤器。需要直接返回时，先 `context.setRpcResponse(response)`，再 `context.interrupted()`。这种提前返回会跳过后续请求处理和响应回调。
+- **响应阶段**：通过 `onResponse(...)` 按同样的优先级顺序处理结果。请求阶段的异常进入 `onError(...)`，默认记录到上下文。响应回调抛出异常会结束本阶段。客户端的内置异常过滤器会把失败响应转换为异常。
+- **附件透传**：客户端可用 `context.setAttachment(key, value)` 写入上下文，内置附件过滤器随后合并到 `RpcRequest`。服务端通过 `context.getRpcRequest().takeAttachmentValue(key)` 读取。自定义透传过滤器应在内置附件过滤器之前执行。
+
+示例为每次代理调用添加链路 ID。
+
+```java
+package com.example.rpc;
+
+import easy4j.infra.rpc.enums.ExecutorSide;
+import easy4j.infra.rpc.filter.Activate;
+import easy4j.infra.rpc.filter.RpcFilter;
+import easy4j.infra.rpc.filter.RpcFilterChain;
+import easy4j.infra.rpc.filter.RpcFilterContext;
+
+import java.util.UUID;
+
+@Activate(group = ExecutorSide.CLIENT)
+public class TraceIdFilter implements RpcFilter {
+    @Override
+    public void invoke(RpcFilterContext context, RpcFilterChain chain, ExecutorSide side) {
+        context.setAttachment("traceId", UUID.randomUUID().toString());
+        chain.invoke(context);
+    }
+}
+```
+
+在实现类所在模块创建 `src/main/resources/META-INF/services/easy4j.infra.rpc.filter.RpcFilter`，每行填写一个实现类的全限定名。
+
+```text
+com.example.rpc.TraceIdFilter
+```
+
+### 客户端超时与重试
+
+```yaml
+easy4j:
+  rpc:
+    retry-type: BLOCK
+    invoke-retry-max-count: 2
+    client:
+      connect-time-out-millis: 1000
+      invoke-time-out-millis: 3000
+```
+
+对应的 `application.properties`：
+
+```properties
+easy4j.rpc.retry-type=BLOCK
+easy4j.rpc.invoke-retry-max-count=2
+easy4j.rpc.client.connect-time-out-millis=1000
+easy4j.rpc.client.invoke-time-out-millis=3000
+```
+
+- **参数优先级**：调用超时和最大重试次数依次取实例治理策略、代理参数（如 `@RpcProxy` 的 `timeOut` 和 `invokeRetryMaxCount`）、全局配置。重试模式依次取实例治理策略和全局 `retry-type`。上述配置允许一次初始尝试和最多两次重试，全部受总超时限制。
+- **总预算**：同步调用在选定目标后，为传输阶段分配一份总预算。建连、发送、等待响应和阻塞重试共用这份预算。每次尝试只拿到剩余时间，并继续使用同一个目标实例。建连超时仍受客户端连接配置限制。
+- **允许重试的失败**：仅在 `BLOCK` 下，协议确认请求尚未开始发送并抛出 `RpcNotSentException` 时才重试，例如连接被拒绝。收到业务失败响应、发送后断连、写入结果不明或调用超时均不会触发自动重试。
+- **结果未知**：收到 `RpcOutcomeUnknownException` 或等待响应超时时，服务端可能已经执行完毕。写操作可通过业务单号查询处理状态，或使用服务端认可的幂等键再提交。
+- **异步调用**：`sendRequestASync` 只尝试一次，失败通过返回的 `ChannelFuture` 通知。Easy4j 的 Future 反映写入状态，HTTP 的 Future 等待响应交换结束。旧配置 `ASYNC` 仍可读取，后台重放已停用。
+
+### ServerHandler 扩展
+
+`ServerHandler` 是 Easy4j 二进制协议的自定义处理入口，适合定义不依赖 Java 服务接口的小型命令。调用方通过 `RpcRequest.serverHandler("命令名")` 设置处理器标识。服务端先执行请求过滤器，再按 `getPriority()` 从小到大检查 `support(...)`，由首个匹配的处理器执行 `handler(...)`。返回结果继续进入服务端响应阶段。找不到处理器时返回 `SERVER_HANDLER_NOT_FOUND_ERROR`。HTTP RPC 对处理器请求返回 `UNSUPPORTED_OPERATION`。
+
+```java
+package com.example.rpc;
+
+import easy4j.infra.rpc.domain.RpcRequest;
+import easy4j.infra.rpc.domain.RpcResponse;
+import easy4j.infra.rpc.domain.Transport;
+import easy4j.infra.rpc.server.ServerHandler;
+
+public class PingHandler implements ServerHandler {
+    @Override
+    public boolean support(RpcRequest request, Transport transport) {
+        return request.matchHandler("demo.ping");
+    }
+
+    @Override
+    public RpcResponse handler(RpcRequest request, Transport transport) {
+        return RpcResponse.success(transport.getMsgId(), "pong");
+    }
+}
+```
+
+在服务端创建 `src/main/resources/META-INF/services/easy4j.infra.rpc.server.ServerHandler`，写入实现类全限定名。
+
+```text
+com.example.rpc.PingHandler
+```
+
+客户端用 Easy4j 地址发送命令请求，无需共享服务接口。
+
+```java
+import easy4j.infra.rpc.client.RpcClientFactory;
+import easy4j.infra.rpc.domain.RpcRequest;
+import easy4j.infra.rpc.domain.RpcResponse;
+import easy4j.infra.rpc.utils.Host;
+
+RpcRequest request = new RpcRequest();
+request.serverHandler("demo.ping");
+
+RpcResponse response = RpcClientFactory.getClient()
+        .sendRequestSync(request, Host.of("easy4j://127.0.0.1:9898"));
+```
+
+处理器按 SPI 显式注册，和普通方法使用的 `@RpcService` 导出表是两个入口。处理器标识只用于分发。需要访问控制的命令应在服务端过滤器或处理器中校验调用方权限，并验证参数。
+
+### 注册中心
+
+- **JDBC** 是默认后端。配置 `registry-jdbc-url`、`registry-jdbc-username` 和 `registry-jdbc-password` 可使用独立数据库。也可以复用 Spring `DataSource`。注册表首次启动时自动创建，已有 `sys_e4j_jdbc_reg_data` 表可以继续使用。
+- **Nacos** 使用 Naming 服务。应用需引入 `com.alibaba.nacos:nacos-client`，本模块以 2.5.2 验证。节点注册为临时实例，治理配置写入独立的持久实例分组。
+- **NONE** 用于直连。提供者仍可启用 Easy4j 或 HTTP 监听。
+
+```yaml
+easy4j:
+  rpc:
+    register-type: nacos
+    registry-nacos:
+      server-addr: 127.0.0.1:8848
+      namespace: "项目的命名空间 ID"
+      group: EASY4J_RPC
+      username: ${NACOS_USERNAME:}
+      password: ${NACOS_PASSWORD:}
+    server:
+      port: 9898
+      protocols: [easy4j, http]
+    client:
+      protocol: http
+```
+
+对应的 Nacos `application.properties`：
+
+```properties
+easy4j.rpc.register-type=nacos
+easy4j.rpc.registry-nacos.server-addr=127.0.0.1:8848
+easy4j.rpc.registry-nacos.namespace=项目的命名空间 ID
+easy4j.rpc.registry-nacos.group=EASY4J_RPC
+easy4j.rpc.registry-nacos.username=${NACOS_USERNAME:}
+easy4j.rpc.registry-nacos.password=${NACOS_PASSWORD:}
+easy4j.rpc.server.port=9898
+easy4j.rpc.server.protocols[0]=easy4j
+easy4j.rpc.server.protocols[1]=http
+easy4j.rpc.client.protocol=http
+```
+
+同一个 RPC 应用的提供者和消费者使用相同的 Nacos 命名空间 ID 和分组。治理配置使用 `<group>_POLICY`。
+
+使用独立 JDBC 注册库的 `application.properties`：
+
+```properties
+easy4j.rpc.register-type=jdbc
+easy4j.rpc.registry-jdbc-url=jdbc:mysql://127.0.0.1:3306/easy4j_rpc
+easy4j.rpc.registry-jdbc-username=${RPC_JDBC_USERNAME}
+easy4j.rpc.registry-jdbc-password=${RPC_JDBC_PASSWORD}
+easy4j.rpc.registry-jdbc-check-period=10000
+```
+
+复用 Spring `DataSource` 时，保留 `register-type=jdbc`，通过 `spring.datasource.*` 配置应用数据源即可。
+
+### 扩展协议
+
+实现 `easy4j.infra.rpc.protocol.RpcProtocol` 并在 `META-INF/services/easy4j.infra.rpc.protocol.RpcProtocol` 中声明实现类。用 `name()` 返回唯一协议名，用 `match()` 判断连接首包并处理分段到达，用 `configureServer()` 安装 Netty 编解码器和请求处理器。客户端调用通过 `invoke()` 和 `sendAsync()` 进入协议实现，仍可复用 RPC 代理、注册发现、负载均衡和重试。
+
+在服务端协议列表和消费者协议配置中填入该名称即可启用，也可以通过同名 URL scheme 直连。

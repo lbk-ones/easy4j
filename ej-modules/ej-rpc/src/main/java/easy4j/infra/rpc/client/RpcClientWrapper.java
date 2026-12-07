@@ -8,104 +8,66 @@ import easy4j.infra.rpc.domain.RpcResponse;
 import easy4j.infra.rpc.enums.ExecutorPhase;
 import easy4j.infra.rpc.enums.ExecutorSide;
 import easy4j.infra.rpc.enums.RpcResponseStatus;
+import easy4j.infra.rpc.exception.RpcException;
 import easy4j.infra.rpc.filter.*;
-import easy4j.infra.rpc.integrated.IntegratedFactory;
 import easy4j.infra.rpc.utils.Host;
 
-import java.util.Map;
-import java.util.Optional;
-import java.util.function.Supplier;
-
 /**
- * 客户端包装器
- *
- * @author bokun
- * @since 2.0.1
+ * 在实际发送前后执行客户端过滤器。请求阶段完成后再解析目标地址，使过滤器补全的服务名也能用于查询直连配置。
  */
 public class RpcClientWrapper extends AbstractRpcWrapper {
-
-    RpcFilterChain rpcFilterChain;
-    final RpcClient rpcClient;
+    private final RpcClient rpcClient;
 
     public RpcClientWrapper(RpcClient rpcClient) {
         this.rpcClient = rpcClient;
     }
 
     public RpcResponse sendRequestSync(RpcRequest rpcRequest, FilterAttributes filterAttributes) {
-        return sendRequestSync(rpcRequest, determineHost(rpcRequest, filterAttributes), filterAttributes);
+        return sendRequestSync(rpcRequest, null, filterAttributes);
     }
 
     public RpcResponse sendRequestSync(RpcRequest rpcRequest, Host host, FilterAttributes filterAttributes) {
-        RpcFilterContext rpcContext = new DefaultRpcFilterContext();
-        rpcContext.setExecutorSide(ExecutorSide.CLIENT);
-        rpcContext.setExecutorPhase(ExecutorPhase.REQUEST_BEFORE);
-        rpcContext.setRpcRequest(rpcRequest);
-        rpcContext.setFilterAttributes(filterAttributes);
-        RpcFilterNode firstFilterNode = getFirstFilterNode(rpcContext);
-        this.rpcFilterChain = RpcFilterChain.build(firstFilterNode);
-        this.rpcFilterChain.invoke(rpcContext);
-        if (rpcContext.isInterrupted() && rpcContext.getRpcResponse() != null) {
-            // 链路中断，提前返回
-            return rpcContext.getRpcResponse();
+        RpcFilterContext context = new DefaultRpcFilterContext();
+        context.setExecutorSide(ExecutorSide.CLIENT);
+        context.setExecutorPhase(ExecutorPhase.REQUEST_BEFORE);
+        context.setRpcRequest(rpcRequest);
+        context.setFilterAttributes(filterAttributes);
+        RpcFilterNode firstFilterNode = getFirstFilterNode(context);
+        RpcFilterChain chain = RpcFilterChain.build(firstFilterNode);
+        chain.invoke(context);
+        if (context.isInterrupted() && context.getRpcResponse() != null) {
+            return context.getRpcResponse();
         }
-        Throwable exception = rpcContext.getException();
-        RpcRequest rpcRequest1 = rpcContext.getRpcRequest();
-        RpcResponse rpcResponse = RpcResponse.error(RpcResponse.ERROR_MSG_ID, RpcResponseStatus.CLIENT_ERROR);
-        // 如果CLIENT的REQUEST_BEFORE阶段出现了异常、那么不会执行调用请求，但是还是要过RESPONSE_BEFORE阶段的Filter逻辑
-        if (exception == null) {
-            try {
-                if (host == null) {
-                    if (!rpcClient.sendRequestBroadCast(rpcRequest1)) {
-                        // SLB
-                        rpcResponse = rpcClient.sendRequestSync(rpcRequest1);
-                    }
-                } else {
-                    rpcResponse = rpcClient.sendRequestSync(rpcRequest1, host);
-                }
-                rpcResponse.setUnknownException(null);
-            } catch (Throwable throwable) {
-                rpcResponse.setMessage(throwable.getMessage());
-                rpcResponse.setUnknownException(throwable);
+        RpcResponse response;
+        try {
+            if (context.getException() != null) {
+                throw new RpcException(context.getException());
             }
-        } else {
-            rpcResponse.setUnknownException(exception);
+            RpcRequest request = context.getRpcRequest();
+            Host target = host == null ? determineHost(request, filterAttributes) : host;
+            response = target == null && rpcClient.sendRequestBroadCast(request, filterAttributes)
+                    ? RpcResponse.success(RpcResponse.ERROR_MSG_ID)
+                    : rpcClient.sendRequestSync(request, target, filterAttributes);
+        } catch (RuntimeException e) {
+            response = RpcResponse.error(RpcResponse.ERROR_MSG_ID, RpcResponseStatus.CLIENT_ERROR, e)
+                    .setUnknownException(e);
         }
-        rpcContext.setRpcResponse(rpcResponse);
-        rpcContext.setExecutorPhase(ExecutorPhase.RESPONSE_BEFORE);
-        rpcContext.setException(null);
-        // reset
-        this.rpcFilterChain.reset(firstFilterNode);
-        this.rpcFilterChain.invoke(rpcContext);
-        return rpcContext.getRpcResponse();
+        context.setRpcResponse(response);
+        context.setExecutorPhase(ExecutorPhase.RESPONSE_BEFORE);
+        context.setException(null);
+        chain.reset(firstFilterNode);
+        chain.invoke(context);
+        return context.getRpcResponse();
     }
 
-    /**
-     * 决断host
-     *
-     * @param rpcRequest       请求信息
-     * @param filterAttributes 拦截器信息
-     * @return easy4j.infra.rpc.utils.Host
-     */
-    private static Host determineHost(RpcRequest rpcRequest, FilterAttributes filterAttributes) {
-        String url = filterAttributes.getUrl();
-        Host host = null;
-        if (StrUtil.isNotBlank(url)) host = new Host(url);
-        if (host == null) {
-            Map<String, E4jRpcConfig.ReferenceUrl> reference = IntegratedFactory.getConfig().getReference();
-            String serviceName = rpcRequest == null ? null : rpcRequest.getServiceName();
-            host = Optional.ofNullable(serviceName)
-                    .map(e -> reference)
-                    .map(e -> e.get(serviceName))
-                    .map(E4jRpcConfig.ReferenceUrl::getUrl)
-                    .map(e -> {
-                        try {
-                            return new Host(e);
-                        } catch (Exception ex) {
-                            return null;
-                        }
-                    })
-                    .orElse(null);
+    private Host determineHost(RpcRequest request, FilterAttributes attributes) {
+        String url = attributes == null ? null : attributes.getUrl();
+        if (StrUtil.isBlank(url) && StrUtil.isNotBlank(request.getServiceName())) {
+            E4jRpcConfig.ReferenceUrl reference = rpcClient.getRpcConfig().getReference().get(request.getServiceName());
+            if (reference != null) {
+                url = reference.getUrl();
+            }
         }
-        return host;
+        return StrUtil.isBlank(url) ? null : new Host(url);
     }
 }

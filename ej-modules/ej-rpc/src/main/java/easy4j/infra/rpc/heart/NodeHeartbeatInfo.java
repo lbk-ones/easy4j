@@ -3,6 +3,7 @@ package easy4j.infra.rpc.heart;
 import easy4j.infra.rpc.enums.ServerStatus;
 import lombok.Data;
 import lombok.experimental.Accessors;
+import java.util.List;
 
 /**
  * 节点心跳信息
@@ -74,6 +75,8 @@ public class NodeHeartbeatInfo {
      * 服务是否被禁用
      */
     protected boolean disabled;
+
+    protected List<String> protocols;
 
 
 

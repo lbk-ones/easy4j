@@ -5,21 +5,13 @@ import easy4j.infra.rpc.domain.RpcResponse;
 import easy4j.infra.rpc.domain.Transport;
 import easy4j.infra.rpc.enums.FrameType;
 import easy4j.infra.rpc.enums.RpcResponseStatus;
-import easy4j.infra.rpc.exception.DecodeRpcException;
 import easy4j.infra.rpc.exception.RpcException;
 import easy4j.infra.rpc.serializable.ISerializable;
 import easy4j.infra.rpc.serializable.SerializableFactory;
 import easy4j.infra.rpc.server.RpcServer;
-import easy4j.infra.rpc.server.RpcServerWrapper;
-import easy4j.infra.rpc.server.ServerMethodInvoke;
 import io.netty.channel.*;
 import lombok.extern.slf4j.Slf4j;
 
-import java.net.SocketException;
-import java.nio.charset.StandardCharsets;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 
 /**
@@ -33,11 +25,10 @@ import java.util.concurrent.RejectedExecutionException;
 public class RpcServerHandler extends ChannelInboundHandlerAdapter {
     public final RpcServer rpcServer;
 
-    public ExecutorService executorService;
 
     public RpcServerHandler(RpcServer rpcServer) {
         this.rpcServer = rpcServer;
-        this.executorService = rpcServer.getExecutorService();
+
     }
 
     /**
@@ -68,23 +59,17 @@ public class RpcServerHandler extends ChannelInboundHandlerAdapter {
                 send(ctx, error, FrameType.RESPONSE);
                 return;
             }
-            if (log.isDebugEnabled()) {
-                log.debug("current channel receive msg[{}] msgType is {} body:{}", msgId, byFrameType.getFrameTypeDesc(), new String(transport.getBody(), StandardCharsets.UTF_8));
-            }
-            ISerializable iSerializable = SerializableFactory.get();
+            ISerializable iSerializable = SerializableFactory.get(rpcServer.getServerConfig());
             RpcRequest request = iSerializable.deserializable(transport.getBody(), RpcRequest.class);
             if (request != null) {
                 try {
-                    Optional.ofNullable(executorService)
-                            .ifPresent(e -> e.execute(() -> {
-                                RpcServerWrapper serverMethodInvoke = new RpcServerWrapper(new ServerMethodInvoke(request, transport));
-                                try {
-                                    RpcResponse invoke = serverMethodInvoke.invoke();
-                                    send(ctx, invoke, FrameType.RESPONSE);
-                                } catch (Throwable ex2) {
-                                    send(ctx, RpcResponse.error(msgId, RpcResponseStatus.SERVER_ERROR), FrameType.RESPONSE);
-                                }
-                            }));
+                    rpcServer.getExecutorService().execute(() -> {
+                        try {
+                            send(ctx, rpcServer.invokeEasy4j(request, transport), FrameType.RESPONSE);
+                        } catch (RuntimeException e) {
+                            send(ctx, RpcResponse.error(msgId, RpcResponseStatus.SERVER_ERROR), FrameType.RESPONSE);
+                        }
+                    });
                 } catch (RejectedExecutionException exception) {
                     RpcResponse error = RpcResponse.error(msgId, RpcResponseStatus.RESOURCE_EXHAUSTED);
                     send(ctx, error, FrameType.RESPONSE);
@@ -107,8 +92,8 @@ public class RpcServerHandler extends ChannelInboundHandlerAdapter {
      * @since 2.0.1
      */
     private void send(ChannelHandlerContext ctx, RpcResponse result, FrameType frameType) {
-        ISerializable iSerializable = SerializableFactory.get();
-        Transport transport = Transport.of(frameType, iSerializable.serializable(result));
+        ISerializable iSerializable = SerializableFactory.get(rpcServer.getServerConfig());
+        Transport transport = Transport.of(frameType, iSerializable.serializable(result)).setMsgId(result.getMsgId());
         if (ctx.channel().isOpen() && ctx.channel().isActive()) {
             ctx.writeAndFlush(transport).addListener((ChannelFutureListener) channelFuture -> {
                 if (!channelFuture.isSuccess()) {

@@ -1,204 +1,170 @@
 package easy4j.infra.rpc.registry.jdbc;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.db.Entity;
+import easy4j.infra.dbaccess.helper.DDlHelper;
+import easy4j.infra.dbaccess.orm.conditions.IWhereBuild;
+import easy4j.infra.dbaccess.orm.conditions.WhereBuild;
 import easy4j.infra.rpc.exception.RegistryException;
-import easy4j.infra.rpc.heart.NodeHeartbeatInfo;
-import easy4j.infra.rpc.heart.NodeHeartbeatManager;
-import easy4j.infra.rpc.registry.ConnectionListener;
-import easy4j.infra.rpc.registry.Registry;
-import easy4j.infra.rpc.registry.SubscribeListener;
-import lombok.NonNull;
+import easy4j.infra.rpc.integrated.IntegratedFactory;
+import easy4j.infra.rpc.registry.PollingRegistry;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 
 import java.io.IOException;
-import java.time.Duration;
-import java.util.Collection;
-import java.util.Collections;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
 import java.util.Date;
-import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.stream.Collectors;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 
 /**
- * dataKey 代表最前面的路径（除了最后面的一位）
- * dataKey 最后的一位路径
- *
- * @author bokun
- * @since 2.0.1
+ * 基于 ej-db-access ORM 的注册中心，沿用 sys_e4j_jdbc_reg_data 表。
+ * 注册数据以路径为键，订阅按路径及其后代查询。临时写入会记录数据库返回的更新时间，以便关闭时有条件地清理。
  */
 @Slf4j
-public class JdbcRegistry implements Registry {
+public class JdbcRegistry extends PollingRegistry {
+    private static final Class<SysE4jJdbcRegData> ROW = SysE4jJdbcRegData.class;
+    private final JdbcOperate jdbc;
+    private final Map<String, Date> ephemeral = new LinkedHashMap<>();
 
+    public JdbcRegistry(JdbcOperate jdbc) {
+        this(jdbc, IntegratedFactory.getConfig().getRegistryJdbcCheckPeriod());
+    }
 
-    final JdbcOperate jdbcOperate;
-
-    final JdbcLoopCheckManager jdbcLoopCheckManager;
-
-    final EphemeralDataManager ephemeralDataManager;
-
-    final AtomicBoolean isStarted = new AtomicBoolean(false);
-
-
-    public JdbcRegistry(JdbcOperate jdbcOperate) {
-        this.jdbcOperate = jdbcOperate;
-        this.jdbcLoopCheckManager = new JdbcLoopCheckManager(jdbcOperate);
-        this.ephemeralDataManager = new EphemeralDataManager(jdbcOperate);
+    public JdbcRegistry(JdbcOperate jdbc, long periodMillis) {
+        super(periodMillis);
+        this.jdbc = jdbc;
     }
 
     @Override
-    public void start() {
-        if (isStarted.compareAndSet(false, true)) {
-            this.jdbcLoopCheckManager.start();
+    public synchronized void start() {
+        if (!isConnected()) {
+            initializeSchema();
+            checkTable();
+        }
+        super.start();
+    }
+
+    private void initializeSchema() {
+        Connection connection = jdbc.getConnection();
+        try {
+            String product = connection.getMetaData().getDatabaseProductName().toLowerCase(Locale.ROOT);
+            String dialect = product.startsWith("db2") ? "db2" : product.replace("microsoft sql server", "sqlserver");
+            String resource = "/db/registry/" + dialect + ".sql";
+            try (InputStream stream = getClass().getResourceAsStream(resource)) {
+                if (stream == null) {
+                    throw new RegistryException("Unsupported JDBC registry database: " + product);
+                }
+                DDlHelper.execDDL(connection, new String(stream.readAllBytes(), StandardCharsets.UTF_8), null, false);
+            }
+        } catch (Exception e) {
+            // Another provider may have created the table after our first probe.
+            if (!isConnected()) {
+                throw new RegistryException("Cannot initialize the JDBC registry schema", e);
+            }
+        } finally {
+            jdbc.releaseConnection(connection);
         }
     }
 
     @Override
     public boolean isConnected() {
-        SysE4jJdbcRegData sysE4jJdbcRegData = new SysE4jJdbcRegData();
         try {
-            long count = jdbcOperate.count(sysE4jJdbcRegData);
+            checkTable();
             return true;
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             return false;
         }
     }
 
-    @Override
-    public void connectUntilTimeout(@NonNull Duration timeout) throws RegistryException {
-
+    private void checkTable() {
+        jdbc.orm().exists(WhereBuild.get().sql("1 = 0"), ROW);
     }
 
     @Override
-    public void addConnectionStateListener(ConnectionListener listener) {
-
-    }
-
-    @Override
-    public void subscribe(String path, SubscribeListener listener) {
-        this.jdbcLoopCheckManager.addListener(path, listener);
-    }
-
-    @Override
-    public boolean isSubscribe(String path) {
-        return this.jdbcLoopCheckManager.hasListener(path);
-    }
-
-    @Override
-    public void unsubscribe(String path) {
-        this.jdbcLoopCheckManager.removeListener(path);
-    }
-
-    @Override
-    public String get(String key) throws RegistryException {
-        SysE4jJdbcRegData sysE4jJdbcRegData = new SysE4jJdbcRegData();
-        sysE4jJdbcRegData.setDataKey(key);
-        List<SysE4jJdbcRegData> regData = jdbcOperate.queryList(sysE4jJdbcRegData, SysE4jJdbcRegData.class, "data_key", "data_value");
-        if (CollUtil.isNotEmpty(regData)) {
-            SysE4jJdbcRegData sysE4jJdbcRegData1 = regData.get(0);
-            return sysE4jJdbcRegData1.getDataValue();
-        }
-        return null;
-    }
-
-    /**
-     * jdbc 的临时节点
-     *
-     * @param key                the key, cannot be null
-     * @param value              the value, cannot be null
-     * @param deleteOnDisconnect if true, when the connection state is disconnected, the key will be deleted
-     */
-    @Override
-    public void put(String key, String value, boolean deleteOnDisconnect) {
-        SysE4jJdbcRegData where = new SysE4jJdbcRegData();
-        where.setDataKey(key);
-        Long id;
-        List<SysE4jJdbcRegData> sysE4jJdbcRegData1 = jdbcOperate.queryList(where, SysE4jJdbcRegData.class);
-        if (CollUtil.isNotEmpty(sysE4jJdbcRegData1)) {
-            Entity dataValue = Entity.create("sys_e4j_jdbc_reg_data").set("data_value", value).set("last_update_date", new Date());
-            jdbcOperate.update(dataValue, Entity.create().set("data_key", key));
-            id = sysE4jJdbcRegData1.get(0).getId();
-        } else {
-            SysE4jJdbcRegData sysE4jJdbcRegData = new SysE4jJdbcRegData();
-            sysE4jJdbcRegData.setDataKey(key);
-            sysE4jJdbcRegData.setDataValue(value);
-            sysE4jJdbcRegData.setCreateDate(new Date());
-            if (deleteOnDisconnect) {
-                sysE4jJdbcRegData.setDataType("0");
-            } else {
-                sysE4jJdbcRegData.setDataType("1");
-            }
-            Object insert = jdbcOperate.insert(sysE4jJdbcRegData);
-            // 不同 JDBC 驱动返回的自增主键类型可能是 Long 或 BigInteger。
-            id = insert == null ? null : ((Number) insert).longValue();
-        }
-        if (deleteOnDisconnect && id != null) {
-            ephemeralDataManager.addEphemeralId(id);
-        }
-    }
-
-    @Override
-    public void delete(String key) {
-        SysE4jJdbcRegData sysE4jJdbcRegData = new SysE4jJdbcRegData();
-        sysE4jJdbcRegData.setDataKey(key);
-        jdbcOperate.delete(sysE4jJdbcRegData);
-    }
-
-    @Override
-    public Collection<String> children(String key) {
-        if (!key.endsWith("/")) {
-            key = key + "/";
-        }
-        final String finalKey = key;
-        SysE4jJdbcRegData sysE4jJdbcRegData = new SysE4jJdbcRegData();
-        sysE4jJdbcRegData.setDataKey("LIKE " + key + "%");
-        List<SysE4jJdbcRegData> regData = jdbcOperate.queryList(sysE4jJdbcRegData, SysE4jJdbcRegData.class, "data_key");
-        if (CollUtil.isNotEmpty(regData)) {
-            return regData.stream().map(e -> {
-                String s = StrUtil.replaceFirst(e.getDataKey(), finalKey, "");
-                int i = s.indexOf("/");
-                if (i > 0) {
-                    return s.substring(0, i);
-                } else {
-                    return s;
-                }
-            }).distinct().collect(Collectors.toList());
-        }
-        return Collections.emptyList();
+    public String get(String key) {
+        SysE4jJdbcRegData row = jdbc.orm().queryOne(key(key), ROW);
+        return row == null ? null : row.getDataValue();
     }
 
     @Override
     public boolean exists(String key) {
-        SysE4jJdbcRegData sysE4jJdbcRegData = new SysE4jJdbcRegData();
-        sysE4jJdbcRegData.setDataKey(key);
-        return jdbcOperate.exists(sysE4jJdbcRegData);
+        return jdbc.orm().exists(key(key), ROW);
     }
 
     @Override
-    public boolean acquireLock(String key) {
-        return false;
-    }
-
-    @Override
-    public boolean acquireLock(String key, long timeout) {
-        return false;
-    }
-
-    @Override
-    public boolean releaseLock(String key) {
-        return false;
-    }
-
-    @Override
-    public void close() throws IOException {
-        if (isStarted.compareAndSet(true, false)) {
+    /**
+     * 先更新已有记录，未命中时插入。唯一键冲突说明可能有其他写入者刚完成插入，此时再执行更新。
+     */
+    public synchronized void put(String key, String value, boolean deleteOnDisconnect) {
+        Objects.requireNonNull(value, "value");
+        SysE4jJdbcRegData row = new SysE4jJdbcRegData();
+        row.setDataValue(value);
+        row.setDataType(deleteOnDisconnect ? "0" : "1");
+        Date now = new Date();
+        row.setLastUpdateDate(now);
+        if (jdbc.orm().update(row, true, key(key), ROW) == 0) {
+            row.setDataKey(key);
+            row.setCreateDate(now);
             try {
-                this.jdbcLoopCheckManager.close();
-                this.ephemeralDataManager.close();
-            } catch (Exception e) {
-                log.error("close appear exception " + e.getMessage());
+                jdbc.orm().save(row, ROW);
+            } catch (DuplicateKeyException e) {
+                row.setCreateDate(null);
+                jdbc.orm().update(row, true, key(key), ROW);
             }
         }
+        if (deleteOnDisconnect) {
+            // Read the stored timestamp to account for database timestamp precision.
+            SysE4jJdbcRegData stored = jdbc.orm().queryOne(key(key), ROW);
+            if (stored != null && "0".equals(stored.getDataType()) && value.equals(stored.getDataValue())) {
+                ephemeral.put(key, stored.getLastUpdateDate());
+            }
+        } else {
+            ephemeral.remove(key);
+        }
+    }
+
+    @Override
+    public synchronized void delete(String key) {
+        jdbc.orm().delete(key(key), ROW);
+        ephemeral.remove(key);
+    }
+
+    @Override
+    /**
+     * 使用参数化查询加载精确路径及其后代，转义路径中的 LIKE 通配符。返回前再次核对路径边界。
+     */
+    protected Map<String, String> snapshot(String path) {
+        String prefix = prefix(path);
+        String pattern = prefix.replace("!", "!!").replace("%", "!%").replace("_", "!_").replace("[", "![") + "%";
+        IWhereBuild where = WhereBuild.get().sql("(data_key = ? or data_key like ? escape '!')", path, pattern)
+                .select("data_key", "data_value");
+        Map<String, String> values = new LinkedHashMap<>();
+        for (SysE4jJdbcRegData row : jdbc.orm().query(where, ROW)) {
+            String key = row.getDataKey();
+            if (key.equals(path) || key.startsWith(prefix)) {
+                values.put(key, row.getDataValue());
+            }
+        }
+        return values;
+    }
+
+    private static IWhereBuild key(String key) {
+        return WhereBuild.get().eq("data_key", Objects.requireNonNull(key, "key"));
+    }
+
+    @Override
+    public synchronized void close() throws IOException {
+        super.close();
+        ephemeral.forEach((key, timestamp) -> {
+            try {
+                jdbc.orm().delete(key(key).eq("data_type", "0").eq("last_update_date", timestamp), ROW);
+            } catch (RuntimeException e) {
+                log.warn("Cannot remove JDBC registry key {}", key, e);
+            }
+        });
+        ephemeral.clear();
     }
 }

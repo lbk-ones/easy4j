@@ -1,369 +1,261 @@
 package easy4j.infra.rpc.integrated.spring;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.collection.ListUtil;
-import cn.hutool.core.text.StrPool;
-import cn.hutool.core.thread.NamedThreadFactory;
 import cn.hutool.core.util.ReflectUtil;
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.db.dialect.DialectFactory;
 import easy4j.infra.rpc.client.GeneralizedInvoke;
-import easy4j.infra.rpc.client.RpcClient;
 import easy4j.infra.rpc.client.RpcClientFactory;
 import easy4j.infra.rpc.client.RpcProxyFactory;
 import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.domain.FilterAttributes;
-import easy4j.infra.rpc.enums.RegisterInfoType;
 import easy4j.infra.rpc.enums.RegisterType;
 import easy4j.infra.rpc.exception.RpcException;
 import easy4j.infra.rpc.integrated.IntegratedFactory;
 import easy4j.infra.rpc.integrated.ServerInstanceInit;
 import easy4j.infra.rpc.integrated.spring.annotations.RpcProxy;
 import easy4j.infra.rpc.integrated.spring.annotations.RpcService;
-import easy4j.infra.rpc.registry.Registry;
+import easy4j.infra.rpc.protocol.RpcProtocols;
 import easy4j.infra.rpc.registry.RegistryFactory;
 import easy4j.infra.rpc.server.DefaultServerNode;
 import easy4j.infra.rpc.server.RpcServer;
-import easy4j.infra.rpc.utils.RpcJdbcTempDataSource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.ContextRefreshedEvent;
-import org.springframework.core.io.ClassPathResource;
+import org.springframework.util.ClassUtils;
 
 import javax.sql.DataSource;
-import java.io.*;
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
-import java.sql.Connection;
-import java.sql.DatabaseMetaData;
-import java.sql.SQLException;
-import java.util.*;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * spring整合配置
- *
- * @author bokun
- * @since 2.0.1
+ * 将 RPC 配置、数据源、服务导出和代理注入接入 Spring 容器生命周期。
+ * 根容器刷新时初始化注册中心和已启用的监听器，容器销毁时释放 RPC 资源。
  */
 @Configuration
-@EnableConfigurationProperties(value = {E4jRpcConfigSpring.class})
+@EnableConfigurationProperties(E4jRpcConfigSpring.class)
 @Slf4j
-public class SpringIntegrated implements ApplicationListener<ContextRefreshedEvent>, ApplicationContextAware, BeanPostProcessor, DisposableBean {
-
-    boolean isInit = false;
-
-    private static volatile boolean isClear = false;
-
-    Set<String> serverName = new HashSet<>();
-
+public class SpringIntegrated implements ApplicationListener<ContextRefreshedEvent>, ApplicationContextAware,
+        BeanPostProcessor, DisposableBean {
+    private final Set<String> references = ConcurrentHashMap.newKeySet();
+    private final List<Object> integrations = new ArrayList<>();
     private ApplicationContext springContext;
+    private RpcServer server;
+    private boolean initialized;
 
-    @Bean(name = "springServerInstanceInit")
+    @Bean
     public ServerInstanceInit springServerInstanceInit() {
         return new SpringServerInstanceInit();
     }
 
-    @Bean(name = "springConnectionManager")
-    @ConditionalOnBean(value = DataSource.class)
+    @Bean
+    @ConditionalOnBean(DataSource.class)
     public SpringConnectionManager springConnectionManager() {
         return new SpringConnectionManager();
     }
 
-    @Bean(name = "springRpcConfig")
+    @Bean
     public SpringE4jRpcConfig springRpcConfig() {
         return new SpringE4jRpcConfig();
     }
 
-
-    @Bean(name = "generalizedInvoke")
+    @Bean
     public GeneralizedInvoke generalizedInvoke() {
         return RpcProxyFactory.getGeneralizedProxy();
     }
 
-
     @Override
-    public void onApplicationEvent(ContextRefreshedEvent event) {
-
-        ApplicationContext applicationContext = event.getApplicationContext();
-
-        if (!isInit && applicationContext.getParent() == null) {
-
-            isInit = true;
-
-            shutDownHook();
-
-            registerIntegrated(applicationContext);
-
-            E4jRpcConfig config = IntegratedFactory.getConfig();
-
-            initRegistry(config);
-
-            checkServer(config);
-
-            startServer(config);
-
+    public synchronized void onApplicationEvent(ContextRefreshedEvent event) {
+        if (initialized || event.getApplicationContext() != springContext || springContext.getParent() != null) {
+            return;
         }
-    }
-
-    private void shutDownHook() {
-        Runtime.getRuntime()
-                .addShutdownHook(new Thread(this::clear,"clear-shutdown-hook"));
-    }
-
-    /**
-     * 获取数据库类型
-     *
-     * @param connection 数据库连接
-     * @return 数据库类型
-     */
-    public String getDbType(Connection connection) {
+        initialized = true;
         try {
-            DatabaseMetaData metaData = connection.getMetaData();
-            String databaseProductName = metaData.getDatabaseProductName();
-            return getDatabaseType(databaseProductName);
-        } catch (SQLException e) {
-            throw new RuntimeException(e);
-        }
-
-    }
-
-    public String getDatabaseType(String databaseProductName) {
-        String dbType = null;
-        // 传统switch语句（Java8支持）
-        switch (databaseProductName) {
-            case "H2":
-                dbType = "h2";
-                break; // 必须break避免分支穿透
-            case "MySQL":
-                dbType = "mysql";
-                break;
-            case "Oracle":
-                dbType = "oracle";
-                break;
-            case "PostgreSQL":
-                dbType = "postgresql";
-                break;
-            case "Microsoft SQL Server":
-                dbType = "sqlserver";
-                break;
-            default:
-                // 原yield逻辑转换为普通赋值，增加null判断避免NPE
-                if (databaseProductName.startsWith("DB2")) {
-                    dbType = "db2";
-                }
-                break;
-        }
-        return dbType;
-    }
-
-    /**
-     * 注册整合信息
-     *
-     * @param applicationContext spring上下文
-     */
-    private static void registerIntegrated(ApplicationContext applicationContext) {
-        ListUtil.of("springConnectionManager", "springRpcConfig", "springServerInstanceInit")
-                .forEach(e -> {
-                    if (applicationContext.containsBean(e)) {
-                        Object bean = applicationContext.getBean(e);
-                        IntegratedFactory.register(bean);
-                    }
-                });
-    }
-
-    /**
-     * 检查要代理的那些服务是否存在
-     *
-     * @param config 系统配置
-     */
-    private void checkServer(E4jRpcConfig config) {
-        if (config.getClient().isCheck()) {
-            if (!serverName.isEmpty()) {
-                Registry registry = RegistryFactory.get();
-                List<String> notFoundService = new ArrayList<>();
-                for (String s : serverName) {
-                    String s1 = RegisterInfoType.NODE.getRegisterPath() + StrPool.SLASH + s;
-                    Collection<String> children = registry.children(s1);
-                    if (children.isEmpty()) {
-                        notFoundService.add(s);
-                    }
-                }
-                if (CollUtil.isNotEmpty(notFoundService)) {
-                    throw new RpcException("No providers were found for these services : " + String.join("、", notFoundService));
+            for (String name : List.of("springConnectionManager", "springRpcConfig", "springServerInstanceInit")) {
+                if (springContext.containsBean(name)) {
+                    Object integration = springContext.getBean(name);
+                    IntegratedFactory.register(integration);
+                    integrations.add(integration);
                 }
             }
-        }
-    }
-
-    /**
-     * 开启服务
-     *
-     * @param config
-     */
-    private static void startServer(E4jRpcConfig config) {
-        RegisterType registerType = config.getRegisterType();
-        if (!config.getServer().isDisabled() || registerType == RegisterType.NONE) {
-            // 在线程启动前校验端口，避免后台线程只报空指针而主应用仍显示启动成功。
-            Integer port = config.getServer().getPort();
-            if (port == null || port < 1 || port > 65535) {
-                throw new IllegalStateException("RPC 服务端端口无效，请配置 easy4j.rpc.server.port（1-65535），并确认对应 profile 已激活");
+            E4jRpcConfig config = IntegratedFactory.getConfig();
+            RpcProtocols.get(config.getClient().getProtocol());
+            if (config.getRegisterType() != RegisterType.NONE) {
+                RegistryFactory.get(config).start();
             }
-            ExecutorService executorService = Executors.newSingleThreadExecutor(new NamedThreadFactory("e4j-rpc-server-main-thread", true));
-            executorService.execute(() -> {
-                RpcServer rpcServer = new RpcServer(config);
-                rpcServer.start();
-            });
-        }
-    }
-
-    /**
-     * 初始化jdbc当注册中心
-     *
-     * @param config 系统配置
-     */
-    private void initRegistry(E4jRpcConfig config) {
-        RegistryFactory.get().start();
-        if (config.getRegisterType() == RegisterType.JDBC) {
-            String registryJdbcUrl = config.getRegistryJdbcUrl();
-            String registryJdbcUsername = config.getRegistryJdbcUsername();
-            String registryJdbcPassword = config.getRegistryJdbcPassword();
-            if (StrUtil.isAllNotBlank(registryJdbcUrl, registryJdbcUsername, registryJdbcPassword)) {
-                String s = DialectFactory.identifyDriver(registryJdbcUrl);
-                RpcJdbcTempDataSource rpcJdbcTempDataSource = new RpcJdbcTempDataSource(s, registryJdbcUrl, registryJdbcUsername, registryJdbcPassword);
-                try (Connection connection = rpcJdbcTempDataSource.getConnection()) {
-                    String sqlType = getDbType(connection);
-                    ClassPathResource classPathResource = new ClassPathResource("db/registry/" + sqlType + ".sql");
-                    if (classPathResource.exists()) {
-                        StringBuilder sb = new StringBuilder();
-                        try (InputStreamReader inputStream = new InputStreamReader(classPathResource.getInputStream()); BufferedReader bufferedReader = new BufferedReader(inputStream)) {
-                            char[] buffer = new char[8192];
-                            int length;
-                            while ((length = bufferedReader.read(buffer)) != -1) {
-                                sb.append(buffer, 0, length);
-                            }
-                        }
-                        if (sb.length()>0) {
-                            DDlExe.execDDL(connection, sb.toString(), null, false);
-                            log.info("easy4j rpc sql script successful instanced");
-                        }
-                    }
-                } catch (Exception e) {
-                    log.info("easy4j rpc sql script has been instanced");
-                }
-            } else {
-                log.info("not found easy4j rpc registryJdbcUrl,registryJdbcUsername,registryJdbcPassword ,can not instance sql script!");
+            Set<String> localServices = new HashSet<>();
+            if (!config.getServer().isDisabled()) {
+                server = new RpcServer(config);
+                exportServices(config, localServices);
+                server.bind();
             }
+            checkReferences(config, localServices);
+        } catch (RuntimeException e) {
+            clear();
+            throw e;
         }
     }
 
-    @Override
-    public void setApplicationContext(ApplicationContext applicationContext) throws BeansException {
-        springContext = applicationContext;
-    }
-
-    @Override
-    public Object postProcessAfterInitialization(Object bean, String beanName) throws BeansException {
-        Class<?> aClass = bean.getClass();
-        String name = aClass.getName();
-        if (BeanImport.getBasePackages().stream().anyMatch(name::startsWith)) {
-            Field[] fields = ReflectUtil.getFields(aClass);
-            Map<String, E4jRpcConfig.ReferenceUrl> reference = IntegratedFactory.getConfig().getReference();
-            for (Field field : fields) {
-                int modifiers = field.getModifiers();
-                if (Modifier.isStatic(modifiers) || Modifier.isFinal(modifiers) || Modifier.isNative(modifiers) || Modifier.isTransient(modifiers)) {
+    private void exportServices(E4jRpcConfig config, Set<String> localServices) {
+        String application = config.getServer().getServerName();
+        if (StrUtil.isNotBlank(application)) {
+            localServices.add(application);
+        }
+        for (String beanName : springContext.getBeanNamesForAnnotation(RpcService.class)) {
+            Object target = springContext.getBean(beanName);
+            Class<?> targetClass = AopUtils.getTargetClass(target);
+            RpcService implementation = targetClass.getAnnotation(RpcService.class);
+            if (implementation != null && implementation.disabled()) {
+                continue;
+            }
+            Set<Class<?>> interfaces = ClassUtils.getAllInterfacesForClassAsSet(targetClass);
+            if (interfaces.isEmpty() && implementation != null) {
+                export(targetClass, target, implementation, application, localServices);
+            }
+            for (Class<?> api : interfaces) {
+                if (!api.isInstance(target) || api.getName().startsWith("org.springframework.")) {
                     continue;
                 }
-                if (field.isAnnotationPresent(RpcProxy.class)) {
-                    RpcProxy annotation = field.getAnnotation(RpcProxy.class);
-                    String value = springContext.getEnvironment().resolvePlaceholders(annotation.value());
-                    String url = springContext.getEnvironment().resolvePlaceholders(annotation.url());
-                    Class<?> type = field.getType();
-                    if (!type.isInterface()) {
-                        throw new IllegalArgumentException("The field type of RpcProxy annotation must be a interface!");
-                    }
-                    // local inject
-                    try{
-                        Object localBean = springContext.getBean(type);
-                        ReflectUtil.setFieldValue(bean, field, localBean);
-                        return bean;
-                    }catch (BeansException ignored){
-                    }
-                    // @RpcProxy 标识了服务名称
-                    if (StrUtil.isNotBlank(value)) {
-                        url = compatibleGetUrl(reference, value, url);
-                        serverName.add(value);
-                        FilterAttributes filterAttributes = new FilterAttributes()
-                                .setServiceName(value)
-                                .setBroadcast(annotation.broadcast())
-                                .setBroadcastAsync(annotation.broadcastAsync())
-                                .setUrl(url)
-                                .setInvokeRetryMaxCount(annotation.invokeRetryMaxCount())
-                                .setTimeOut(annotation.timeOut());
-                        Object proxy = RpcProxyFactory.getProxy(type, filterAttributes);
-                        ReflectUtil.setFieldValue(bean, field, proxy);
-                    } else {
-                        // @RpcProxy 未标识服务名称
-                        boolean annotationPresent = type.isAnnotationPresent(RpcService.class);
-                        if (annotationPresent) {
-                            String sn = type.getAnnotation(RpcService.class).serviceName();
-                            if (StrUtil.isNotBlank(sn)) {
-                                url = compatibleGetUrl(reference, sn, url);
-                                FilterAttributes filterAttributes = new FilterAttributes()
-                                        .setServiceName(sn)
-                                        .setBroadcast(annotation.broadcast())
-                                        .setBroadcastAsync(annotation.broadcastAsync())
-                                        .setInvokeRetryMaxCount(annotation.invokeRetryMaxCount())
-                                        .setUrl(url)
-                                        .setTimeOut(annotation.timeOut());
-                                Object proxy = RpcProxyFactory.getProxy(type, filterAttributes);
-                                ReflectUtil.setFieldValue(bean, field, proxy);
-                            }
-                        } else {
-                            throw new IllegalArgumentException("The value of RpcProxy annotation must be the service name!");
-                        }
-                    }
+                RpcService contract = api.getAnnotation(RpcService.class);
+                if (contract != null && contract.disabled()) {
+                    continue;
+                }
+                if (implementation != null || contract != null) {
+                    RpcService annotation = implementation != null && StrUtil.isNotBlank(implementation.serviceName())
+                            ? implementation : contract != null ? contract : implementation;
+                    export(api, target, annotation, application, localServices);
                 }
             }
+        }
+    }
+
+    private <T> void export(Class<T> api, Object target, RpcService annotation, String application, Set<String> services) {
+        String service = StrUtil.blankToDefault(annotation.serviceName(), application);
+        if (StrUtil.isBlank(service)) {
+            throw new RpcException("Configure a service name for " + api.getName());
+        }
+        server.export(service, api, api.cast(target));
+        services.add(service);
+        if (StrUtil.isNotBlank(application) && !application.equals(service)
+                && springContext.getBeanNamesForType(api, true, false).length == 1) {
+            server.export(application, api, api.cast(target));
+        }
+    }
+
+    private void checkReferences(E4jRpcConfig config, Set<String> localServices) {
+        if (!config.getClient().isCheck() || config.getRegisterType() == RegisterType.NONE) {
+            return;
+        }
+        String protocol = RpcProtocols.normalize(config.getClient().getProtocol());
+        List<String> missing = new ArrayList<>();
+        for (String service : references) {
+            if (!localServices.contains(service)
+                    && DefaultServerNode.INSTANCE.availableNodes(service, config, protocol).isEmpty()) {
+                missing.add(service);
+            }
+        }
+        if (!missing.isEmpty()) {
+            throw new RpcException("No available " + protocol + " providers for " + String.join(", ", missing));
+        }
+    }
+
+    @Override
+    public void setApplicationContext(ApplicationContext context) throws BeansException {
+        springContext = context;
+    }
+
+    @Override
+    public Object postProcessAfterInitialization(Object bean, String beanName) {
+        Class<?> type = ClassUtils.getUserClass(bean);
+        if (BeanImport.getBasePackages().stream().noneMatch(pkg -> pkg.isEmpty() || type.getName().startsWith(pkg + "."))) {
+            return bean;
+        }
+        for (Field field : ReflectUtil.getFields(type)) {
+            if (!field.isAnnotationPresent(RpcProxy.class) || Modifier.isStatic(field.getModifiers())
+                    || Modifier.isFinal(field.getModifiers())) {
+                continue;
+            }
+            RpcProxy annotation = field.getAnnotation(RpcProxy.class);
+            Class<?> api = field.getType();
+            if (!api.isInterface()) {
+                throw new IllegalArgumentException("The field type of RpcProxy must be an interface");
+            }
+            try {
+                ReflectUtil.setFieldValue(bean, field, springContext.getBean(api));
+                continue;
+            } catch (BeansException ignored) {
+                // No local implementation is available.
+            }
+            String service = springContext.getEnvironment().resolvePlaceholders(annotation.value());
+            RpcService contract = api.getAnnotation(RpcService.class);
+            if (StrUtil.isBlank(service) && contract != null) {
+                service = contract.serviceName();
+            }
+            String url = springContext.getEnvironment().resolvePlaceholders(annotation.url());
+            if (StrUtil.isBlank(url) && StrUtil.isNotBlank(service)) {
+                E4jRpcConfig config = Binder.get(springContext.getEnvironment()).bind("easy4j.rpc", E4jRpcConfig.class)
+                        .orElseGet(E4jRpcConfig::new);
+                E4jRpcConfig.ReferenceUrl reference = config.getReference().get(service);
+                if (reference != null) {
+                    url = reference.getUrl();
+                }
+            }
+            if (StrUtil.isBlank(url)) {
+                if (StrUtil.isBlank(service)) {
+                    throw new IllegalArgumentException("RpcProxy requires a service name or a direct URL");
+                }
+                references.add(service);
+            }
+            FilterAttributes attributes = new FilterAttributes()
+                    .setServiceName(service)
+                    .setUrl(url)
+                    .setBroadcast(annotation.broadcast())
+                    .setBroadcastAsync(annotation.broadcastAsync())
+                    .setInvokeRetryMaxCount(annotation.invokeRetryMaxCount())
+                    .setTimeOut(annotation.timeOut());
+            ReflectUtil.setFieldValue(bean, field, RpcProxyFactory.getProxy(api, attributes));
         }
         return bean;
     }
 
-    // 兼容取一下 reference 的 url
-    private static String compatibleGetUrl(Map<String, E4jRpcConfig.ReferenceUrl> reference, String value, String url) {
-        E4jRpcConfig.ReferenceUrl referenceUrl = reference.get(value);
-        if(referenceUrl != null && StrUtil.isNotBlank(referenceUrl.getUrl()) && StrUtil.isBlank(url)){
-            url = referenceUrl.getUrl();
-        }
-        return url;
-    }
-
     @Override
-    public void destroy() throws Exception {
+    public void destroy() {
         clear();
     }
 
-    public synchronized void clear(){
-        if(!isClear){
-            isClear = true;
-            RpcClient client = RpcClientFactory.getClient();
-            if (null != client) client.close();
-            try {
-                RegistryFactory.get().close();
-            } catch (IOException ignored) {
-            }
-            DefaultServerNode.INSTANCE.unRegistry();
+    public synchronized void clear() {
+        if (!initialized) {
+            return;
         }
-
+        initialized = false;
+        if (server != null) {
+            server.close();
+            server = null;
+        }
+        RpcClientFactory.close();
+        DefaultServerNode.INSTANCE.unRegistry();
+        try {
+            RegistryFactory.close();
+        } catch (IOException e) {
+            log.warn("Cannot close RPC registry", e);
+        } finally {
+            integrations.forEach(IntegratedFactory::unregister);
+            integrations.clear();
+        }
     }
 }

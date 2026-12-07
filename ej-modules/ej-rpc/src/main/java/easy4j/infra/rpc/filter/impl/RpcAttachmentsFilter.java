@@ -34,11 +34,7 @@ public class RpcAttachmentsFilter implements RpcFilter {
         Map<String, Object> attachment = context.getAttachment();
         if (attachment != null && !attachment.isEmpty()) {
             RpcRequest rpcRequest = context.getRpcRequest();
-            Map<String, Object> attachment1 = rpcRequest.getAttachment();
-            if (!attachment1.isEmpty()) {
-                attachment1.putAll(attachment);
-            }
-            rpcRequest.setAttachment(attachment);
+            rpcRequest.getAttachment().putAll(attachment);
         }
         chain.invoke(context);
     }

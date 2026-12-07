@@ -20,6 +20,9 @@ public class E4jClientConfig {
      */
     private Integer port;
 
+    /** 服务发现和无协议前缀直连地址使用的协议。显式 URL scheme 优先。 */
+    private String protocol = "easy4j";
+
     /**
      * 调用超时时间
      * 调用开始 等待超过这个时间未返回那么就报错 默认30秒

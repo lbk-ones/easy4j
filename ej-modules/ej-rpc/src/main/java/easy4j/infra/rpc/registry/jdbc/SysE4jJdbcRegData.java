@@ -1,20 +1,23 @@
 package easy4j.infra.rpc.registry.jdbc;
 
+import easy4j.infra.dbaccess.annotations.JdbcColumn;
+import easy4j.infra.dbaccess.annotations.JdbcTable;
 import lombok.Data;
 
 import java.io.Serializable;
-import java.sql.JDBCType;
 import java.util.Date;
 
 /**
  * 表名 sys_e4j_jdbc_reg_data 注册表
  */
 @Data
+@JdbcTable(name = "sys_e4j_jdbc_reg_data")
 public class SysE4jJdbcRegData implements Serializable {
 
     /**
      * 主键 自增
      */
+    @JdbcColumn(isPrimaryKey = true, autoIncrement = true)
     private Long id;
 
     /**

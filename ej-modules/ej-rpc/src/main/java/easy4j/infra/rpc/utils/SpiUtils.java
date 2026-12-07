@@ -14,7 +14,6 @@
  */
 package easy4j.infra.rpc.utils;
 
-import cn.hutool.core.annotation.Link;
 import cn.hutool.core.util.ReflectUtil;
 
 import java.util.*;
@@ -37,31 +36,11 @@ public class SpiUtils {
      * @return service instances
      */
     public static <T> List<T> load(final Class<T> service) {
-        if (SERVICES.containsKey(service)) {
-            return newServiceInstances(service);
-        }
-        Collection<T> result = new LinkedHashSet<>();
-        for (T each : ServiceLoader.load(service)) {
-            result.add(each);
-            cacheServiceClass(service, each);
-        }
-        return new LinkedList<>(result);
+        SERVICES.computeIfAbsent(service, type -> ServiceLoader.load(service).stream()
+                .map(ServiceLoader.Provider::type).collect(java.util.stream.Collectors.toList()));
+        return newServiceInstances(service);
     }
 
-    private static <T> void cacheServiceClass(final Class<T> service, final T instance) {
-        if (!SERVICES.containsKey(service)) {
-            SERVICES.put(service, new LinkedHashSet<>());
-        }
-        SERVICES.get(service).add(instance.getClass());
-    }
-
-    /**
-     * 反射创建插件
-     *
-     * @param service service class
-     * @param <T>     type of service
-     * @return service instances
-     */
     public static <T> List<T> newServiceInstances(final Class<T> service) {
         return SERVICES.containsKey(service) ? newServiceInstancesFromCache(service) : new ArrayList<>();
     }

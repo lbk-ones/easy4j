@@ -1,331 +1,215 @@
 package easy4j.infra.rpc.server;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.text.StrPool;
 import cn.hutool.core.thread.NamedThreadFactory;
-import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.enums.LbType;
 import easy4j.infra.rpc.enums.RegisterInfoType;
-import easy4j.infra.rpc.exception.RpcException;
+import easy4j.infra.rpc.enums.RegisterType;
 import easy4j.infra.rpc.heart.NodeHeartbeatInfo;
 import easy4j.infra.rpc.heart.NodeHeartbeatManager;
 import easy4j.infra.rpc.integrated.IntegratedFactory;
-import easy4j.infra.rpc.registry.Event;
+import easy4j.infra.rpc.protocol.RpcProtocols;
 import easy4j.infra.rpc.registry.Registry;
 import easy4j.infra.rpc.registry.RegistryFactory;
+import easy4j.infra.rpc.registry.ServiceControl;
+import easy4j.infra.rpc.registry.SubscribeListener;
+import easy4j.infra.rpc.registry.jdbc.ServiceManagement;
 import easy4j.infra.rpc.serializable.ISerializable;
 import easy4j.infra.rpc.serializable.SerializableFactory;
-import easy4j.infra.rpc.utils.DefaultUncaughtExceptionHandler;
 import easy4j.infra.rpc.utils.Host;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.charset.StandardCharsets;
-import java.util.*;
-import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicIntegerArray;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 /**
- * 默认节点实现
+ * 管理服务节点的发现、负载均衡和心跳注册。
+ * 发现缓存由注册中心事件失效，路由前再检查节点心跳和协议能力。已上报的节点会在对应监听器关闭时注销。
  */
 @Slf4j
 public class DefaultServerNode implements ServerNode {
-
-    private static final Cache<String, List<Node>> HOST_CACHE = Caffeine.newBuilder()
-            .expireAfterWrite(RandomUtil.randomInt(40,60), TimeUnit.MINUTES) // 写入后 30 分钟过期
-            .maximumSize(10_000) // 最大缓存容量 10000 条（超量后触发淘汰）
-            .build();
-
-    private static final Map<String, Integer> roundRobin = new ConcurrentHashMap<>();
-
-    private static final Map<String, WeightedRoundRobinScheduler> roundRobinWeight = new ConcurrentHashMap<>();
-
-    // 饿汉
     public static final DefaultServerNode INSTANCE = new DefaultServerNode();
 
-    private final Registry registry;
-    public static final ThreadFactory registerThreadFactory = new NamedThreadFactory("e4j-register-heart-thread-", null, true, DefaultUncaughtExceptionHandler.getInstance());
-
-    private static final Map<String, Boolean> registerMap = new ConcurrentHashMap<>();
-
-    private final Set<String> registerDataKeys = Collections.synchronizedSet(new HashSet<>());
+    private final Cache<String, List<Node>> hosts = Caffeine.newBuilder()
+            .maximumSize(10000).expireAfterWrite(30, TimeUnit.SECONDS).build();
+    private final Cache<String, AtomicInteger> cursors = Caffeine.newBuilder()
+            .maximumSize(10000).expireAfterAccess(30, TimeUnit.MINUTES).build();
+    private final Cache<String, WeightedRoundRobinScheduler> schedulers = Caffeine.newBuilder()
+            .maximumSize(10000).expireAfterAccess(30, TimeUnit.MINUTES).build();
+    private final SubscribeListener nodeChanged = event -> hosts.invalidate(event.key());
+    private final Map<NodeHeartbeatManager, Map<String, Registration>> registrations = new HashMap<>();
 
     private DefaultServerNode() {
-        this.registry = RegistryFactory.get();
     }
 
-    /**
-     * Retrieve all host information based on service name and cache it <br/>
-     * If the value is not obtained from the registration center, do not subscribe to updates. If it is obtained, subscribe to changes in host information
-     *
-     * @param serverName server name
-     * @return List<Node>
-     * @author bokun.li
-     */
     @Override
     public List<Node> getNodesByServerName(String serverName) {
-        if (StrUtil.isBlank(serverName)) return new ArrayList<>();
-        String s = RegisterInfoType.NODE.getRegisterPath() + StrPool.SLASH + serverName;
-        List<Node> nodes = HOST_CACHE.get(serverName, sn -> {
-            Collection<String> children = registry.children(s);
-            return new HashSet<>(children).stream().map(e -> {
-                try {
-                    String[] split = e.split(StrPool.COLON);
-                    String ip = split[0];
-                    String port = split[1];
-                    String address = RegisterInfoType.NODE.getRegisterPath() + StrPool.SLASH + serverName + StrPool.SLASH + e;
-                    String heartInfo = registry.get(address);
-                    Node node = new Node(new Host(ip, Integer.parseInt(port)), true);
-                    if (StrUtil.isNotEmpty(heartInfo)) {
-                        ISerializable jackson = SerializableFactory.getJackson();
-                        NodeHeartbeatInfo deserializable = jackson.deserializable(heartInfo.getBytes(StandardCharsets.UTF_8), NodeHeartbeatInfo.class);
-                        node.setNodeHeartbeatInfo(deserializable);
-                    }
-                    return node;
-                } catch (Exception e2) {
-                    log.error("get nodes appear exception", e2);
-                    return null;
-                }
-            }).filter(Objects::nonNull).collect(Collectors.toList());
-        });
-        if (CollUtil.isNotEmpty(nodes)) {
-            assert nodes != null;
-            nodes = nodes.stream()
-                    .filter(Node::isEnabled)
-                    .collect(Collectors.toList());
-            roundRobinWeight.putIfAbsent(serverName, new WeightedRoundRobinScheduler(nodes));
-            subscribe(serverName, s);
+        E4jRpcConfig config = IntegratedFactory.getConfig();
+        return availableNodes(serverName, config, null);
+    }
+
+    public List<Node> availableNodes(String serverName, E4jRpcConfig config, String protocol) {
+        if (StrUtil.isBlank(serverName) || config.getRegisterType() == RegisterType.NONE) {
+            return Collections.emptyList();
         }
-        return nodes;
+        Registry registry = RegistryFactory.get(config);
+        String path = RegisterInfoType.NODE.wrap(serverName, null);
+        List<Node> nodes = hosts.get(path, ignored -> loadNodes(registry, path));
+        return nodes.stream().filter(node -> node.isEnabled(config))
+                .filter(node -> protocol == null || node.supports(protocol))
+                .collect(Collectors.toList());
     }
 
     /**
-     * Changes in Subscription Service Hosts
-     *
-     * @param serverName Server name
-     * @param s          The path to subscribe to
+     * 首次读取服务路径时订阅变更，并把注册值中的心跳信息关联到实例地址。旧节点缺少协议字段时由 Node 按 Easy4j 处理。
      */
-    private synchronized void subscribe(String serverName, String s) {
-        if (!registry.isSubscribe(s)) {
-            registry.subscribe(s, e -> {
-                WeightedRoundRobinScheduler weightedRoundRobinScheduler = roundRobinWeight.get(serverName);
-                String data = e.data();
-                Event.Type type = e.type();
-                String path = e.path();
-                if (StrUtil.isBlank(path)) return;
-                Host newHost;
-                try {
-                    String substring = path.substring(s.length() + 1);
-                    String address = substring.substring(0, substring.indexOf(StrPool.SLASH));
-                    String[] split = address.split(StrPool.COLON);
-                    String s1 = split[0];
-                    String s2 = split[1];
-                    newHost = new Host(s1, Integer.parseInt(s2));
-                } catch (Exception ex) {
-                    return;
+    private List<Node> loadNodes(Registry registry, String path) {
+        registry.subscribe(path, nodeChanged);
+        List<Node> nodes = new ArrayList<>();
+        ISerializable json = SerializableFactory.getJackson();
+        registry.entries(path).forEach((key, value) -> {
+            try {
+                Host host = new Host(key.substring(path.length() + 1));
+                Node node = new Node(host, true);
+                if (StrUtil.isNotBlank(value)) {
+                    node.setNodeHeartbeatInfo(json.deserializable(value.getBytes(StandardCharsets.UTF_8), NodeHeartbeatInfo.class));
                 }
-                ISerializable jackson = SerializableFactory.getJackson();
-                switch (type) {
-                    case ADD: {
-                        List<Node> nodes1 = HOST_CACHE.get(serverName, (e2) -> new CopyOnWriteArrayList<>());
-                        assert nodes1 != null;
-                        Node node = new Node(newHost, true);
-                        if (StrUtil.isNotEmpty(data)) {
-                            NodeHeartbeatInfo deserializable = jackson.deserializable(data.getBytes(StandardCharsets.UTF_8), NodeHeartbeatInfo.class);
-                            node.setNodeHeartbeatInfo(deserializable);
-                        }
-                        nodes1.add(node);
-                        weightedRoundRobinScheduler.addNode(node);
-                        log.info("e4j rpc {} subscribe detect new host {}",serverName, newHost);
-                        break;
-                    }
-                    case UPDATE: {
-                        List<Node> nodes1 = HOST_CACHE.get(serverName, (e2) -> new CopyOnWriteArrayList<>());
-                        assert nodes1 != null;
-                        NodeHeartbeatInfo deserializable = null;
-                        if (StrUtil.isNotEmpty(data)) {
-                            deserializable = jackson.deserializable(data.getBytes(StandardCharsets.UTF_8), NodeHeartbeatInfo.class);
-                        }
-                        for (Node node : nodes1) {
-                            Host host = node.getHost();
-                            if (newHost.equals(host) && deserializable != null) {
-                                node.setNodeHeartbeatInfo(deserializable);
-                                weightedRoundRobinScheduler.updateWeight(newHost, deserializable.getWeight());
-                            }
-                        }
-                        log.info("e4j rpc {} subscribe host update {}",serverName, newHost);
-                        break;
-                    }
-                    case REMOVE: {
-                        List<Node> nodes1 = HOST_CACHE.get(serverName, (e2) -> new CopyOnWriteArrayList<>());
-                        assert nodes1 != null;
-                        Iterator<Node> iterator = nodes1.iterator();
-                        while (iterator.hasNext()) {
-                            Node next = iterator.next();
-                            Host host = next.getHost();
-                            if (host.equals(newHost)) {
-                                weightedRoundRobinScheduler.removeNode(host);
-                                iterator.remove();
-                            }
-                        }
-                        log.info("e4j rpc {} subscribe host has been remove {}",serverName, newHost);
-
-                        break;
-                    }
-                }
-            });
-        }
+                nodes.add(node);
+            } catch (RuntimeException e) {
+                log.warn("Cannot read RPC node {}", key, e);
+            }
+        });
+        nodes.sort(Comparator.comparing(node -> node.getHost().getAddress()));
+        return nodes;
     }
 
     @Override
     public void invalidHost(Host host) {
-        ConcurrentMap<String, List<Node>> map = HOST_CACHE.asMap();
-        for (String key : map.keySet()) {
-            List<Node> nodes = map.get(key);
-            Iterator<Node> iterator = nodes.iterator();
-            while (iterator.hasNext()) {
-                Node next = iterator.next();
-                Host host1 = next.getHost();
-                if (host.equals(host1)) {
-                    iterator.remove();
-                }
+        hosts.asMap().forEach((path, nodes) -> {
+            if (nodes.stream().anyMatch(node -> host.equals(node.getHost()))) {
+                hosts.invalidate(path);
             }
-        }
+        });
     }
 
     @Override
     public Node selectNodeByServerName(String serverName, LbType lbType) {
-        List<Node> nodesByServerName = getNodesByServerName(serverName);
-        if (CollUtil.isEmpty(nodesByServerName)) return null;
-        Node re = null;
-        switch (lbType) {
-            case ROUND_ROBIN: {
-                // 轮询中简单用下权重,权重高的多轮询几次
-                List<Node> nodesNew = extractByWeight(nodesByServerName);
-                if (nodesNew.isEmpty()) {
-                    throw new RpcException("SLB cannot find a suitable set of nodes");
-                }
-                Integer i = roundRobin.get(serverName);
-                if (i == null || i >= (nodesNew.size() - 1)) {
-                    roundRobin.put(serverName, 0);
-                    re = nodesNew.get(0);
-                } else {
-                    i++;
-                    int min = Math.min(i, nodesNew.size() - 1);
-                    roundRobin.put(serverName, min);
-                    re = nodesNew.get(min);
-                }
-                break;
-            }
-            case WEIGHT_ROUND_BING: {
-
-            }
-            case PERFORMANCE_BASED: {
-                WeightedRoundRobinScheduler weightedRoundRobinScheduler = roundRobinWeight.get(serverName);
-                re = weightedRoundRobinScheduler.select();
-                break;
-            }
-            case RANDOM: {
-                int i = RandomUtil.randomInt(nodesByServerName.size());
-                re = nodesByServerName.get(i);
-                break;
-            }
-            case LEAST_CONNECTIONS: {
-                // has delay
-                nodesByServerName.sort((o1, o2) -> {
-                    Integer conn1 = o1.getNodeHeartbeatInfo().getConn();
-                    Integer conn2 = o2.getNodeHeartbeatInfo().getConn();
-                    return conn2.compareTo(conn1);
-                });
-                re = nodesByServerName.get(0);
-            }
-        }
-        return re;
-    }
-
-    private List<Node> extractByWeight(List<Node> nodesByServerName) {
-        List<Node> nodesNew = new ArrayList<>();
-        for (Node node : nodesByServerName) {
-            NodeHeartbeatInfo nodeHeartbeatInfo = node.getNodeHeartbeatInfo();
-            if (nodeHeartbeatInfo == null) {
-                continue;
-            }
-            int weight = nodeHeartbeatInfo.getWeight();
-            if (weight > 0) {
-                for (int i = 0; i < weight; i++) {
-                    Node clone = node.clone();
-                    nodesNew.add(clone);
-                }
-            } else {
-                nodesNew.add(node);
-            }
-        }
-        return nodesNew;
-    }
-
-
-    @Override
-    public void registry(NodeHeartbeatManager nodeHeartbeatManager, String serviceName) {
-
-        if (nodeHeartbeatManager == null || StrUtil.isBlank(serviceName)) return;
-        if (registerMap.get(serviceName) == null) {
-            registerMap.put(serviceName, true);
-            registerWith(nodeHeartbeatManager, serviceName);
-        }
-    }
-
-    private void registerWith(NodeHeartbeatManager nodeHeartbeatManager, String serviceName) {
-
-        ScheduledExecutorService scheduledExecutorService = Executors.newSingleThreadScheduledExecutor(registerThreadFactory);
         E4jRpcConfig config = IntegratedFactory.getConfig();
-        Long heartInfoReportFixRateMilli = config.getServer().getHeartInfoReportFixRateMilli();
-        scheduledExecutorService.scheduleAtFixedRate(new Runnable() {
-            private boolean exeIng = false;
+        return selectNodeByServerName(serverName, lbType, config, config.getClient().getProtocol());
+    }
 
-            private int num = 0;
-
-            @Override
-            public void run() {
-                if (exeIng) return;
-                exeIng = true;
-                try {
-                    NodeHeartbeatInfo nodeHeartbeatInfo = nodeHeartbeatManager.buildHeart();
-                    String s = RegisterInfoType.NODE.getRegisterPath() + StrPool.SLASH + serviceName + StrPool.SLASH + nodeHeartbeatInfo.getHost() + StrPool.COLON + nodeHeartbeatInfo.getPort();
-                    registerDataKeys.add(s);
-                    ISerializable jackson = SerializableFactory.getJackson();
-                    registry.put(s, new String(jackson.serializable(nodeHeartbeatInfo), StandardCharsets.UTF_8), true);
-                    if (num == 0) {
-                        log.info("e4j server {} registry success!", serviceName);
-                    }
-                    num++;
-                } catch (Exception e) {
-                    e.printStackTrace();
-                } finally {
-                    exeIng = false;
-                }
-            }
-        }, 0, heartInfoReportFixRateMilli, TimeUnit.MILLISECONDS);
+    public Node selectNodeByServerName(String serverName, LbType lbType, E4jRpcConfig config, String protocol) {
+        List<Node> nodes = availableNodes(serverName, config, RpcProtocols.normalize(protocol));
+        if (nodes.isEmpty()) {
+            return null;
+        }
+        String key = serverName + "/" + protocol;
+        // A service-wide governance update writes the same policy to each instance.
+        String configured = ServiceControl.INSTANCE
+                .lookup(serverName, nodes.get(0).getHost(), config)
+                .map(ServiceManagement::getLbType).orElse(null);
+        switch (StrUtil.isBlank(configured) ? lbType : LbType.of(configured)) {
+            case WEIGHT_ROUND_BING:
+            case PERFORMANCE_BASED:
+                WeightedRoundRobinScheduler scheduler = schedulers.get(key, ignored -> new WeightedRoundRobinScheduler(nodes));
+                return scheduler.select(nodes);
+            case LEAST_CONNECTIONS:
+                return Collections.min(nodes, Comparator.comparingInt(node -> node.getNodeHeartbeatInfo() == null
+                        ? 0 : node.getNodeHeartbeatInfo().getConn()));
+            case RANDOM:
+                return nodes.get(ThreadLocalRandom.current().nextInt(nodes.size()));
+            case ROUND_ROBIN:
+            default:
+                int cursor = cursors.get(key, ignored -> new AtomicInteger()).getAndIncrement();
+                return nodes.get(Math.floorMod(cursor, nodes.size()));
+        }
     }
 
     @Override
-    public void unRegistry() {
-        try {
-            for (String string : registerDataKeys) {
-                if (StrUtil.isNotBlank(string)) {
-                    registry.delete(string);
+    public void registry(NodeHeartbeatManager heartbeat, String serviceName) {
+        registry(heartbeat, serviceName, IntegratedFactory.getConfig());
+    }
+
+    public synchronized void registry(NodeHeartbeatManager heartbeat, String serviceName, E4jRpcConfig config) {
+        if (heartbeat == null || StrUtil.isBlank(serviceName) || config.getRegisterType() == RegisterType.NONE) {
+            return;
+        }
+        Registry registry = RegistryFactory.get(config);
+        Map<String, Registration> services = registrations.computeIfAbsent(heartbeat, ignored -> new HashMap<>());
+        services.computeIfAbsent(serviceName, ignored -> new Registration(registry, heartbeat, serviceName, config));
+    }
+
+    public synchronized void unRegistry(NodeHeartbeatManager heartbeat) {
+        Map<String, Registration> services = registrations.remove(heartbeat);
+        if (services != null) {
+            services.values().forEach(Registration::close);
+        }
+    }
+
+    @Override
+    public synchronized void unRegistry() {
+        new ArrayList<>(registrations.keySet()).forEach(this::unRegistry);
+        clearDiscovery();
+    }
+
+    public void clearDiscovery() {
+        hosts.invalidateAll();
+        cursors.invalidateAll();
+        schedulers.invalidateAll();
+    }
+
+    private static final class Registration {
+        private final Registry registry;
+        private final ScheduledExecutorService executor;
+        private String key;
+        private boolean closed;
+
+        Registration(Registry registry, NodeHeartbeatManager heartbeat, String service, E4jRpcConfig config) {
+            this.registry = registry;
+            executor = Executors.newSingleThreadScheduledExecutor(new NamedThreadFactory("e4j-rpc-heartbeat-", true));
+            executor.scheduleWithFixedDelay(() -> report(heartbeat, service), 0,
+                    config.getServer().getHeartInfoReportFixRateMilli(), TimeUnit.MILLISECONDS);
+        }
+
+        private synchronized void report(NodeHeartbeatManager heartbeat, String service) {
+            if (closed) {
+                return;
+            }
+            try {
+                NodeHeartbeatInfo info = heartbeat.buildHeart(service);
+                String path = RegisterInfoType.NODE.wrap(service, new Host(info.getHost(), info.getPort()));
+                byte[] value = SerializableFactory.getJackson().serializable(info);
+                registry.put(path, new String(value, StandardCharsets.UTF_8), true);
+                key = path;
+            } catch (RuntimeException e) {
+                log.warn("Cannot report RPC heartbeat for {}", service, e);
+            }
+        }
+
+        private synchronized void close() {
+            closed = true;
+            executor.shutdownNow();
+            if (key != null) {
+                try {
+                    registry.delete(key);
+                } catch (RuntimeException e) {
+                    log.warn("Cannot remove RPC node {}", key, e);
                 }
             }
-            if (!registerDataKeys.isEmpty()) {
-                log.info("e4j rpc service "+Arrays.toString(registerDataKeys.toArray()) + " un registry success!!");
-            }
-            registerDataKeys.clear();
-        } catch (Exception e) {
-            log.error("e4j rpc service un registry appear error :" + e.getMessage());
         }
     }
 }

@@ -58,6 +58,9 @@ public class RpcResponse implements Serializable {
     @JsonIgnore
     private transient Throwable unknownException;
 
+    @JsonIgnore
+    private transient boolean jsonResult;
+
     public static RpcResponse of(long msgId, RpcResponseStatus status, Object result) {
         RpcResponse rpcResponse = new RpcResponse();
         rpcResponse.setCode(status.getCode());

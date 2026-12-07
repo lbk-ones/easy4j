@@ -10,6 +10,8 @@ import easy4j.infra.rpc.enums.RpcResponseStatus;
 import easy4j.infra.rpc.exception.RpcException;
 import easy4j.infra.rpc.integrated.IntegratedFactory;
 import easy4j.infra.rpc.integrated.ServerInstanceInit;
+import easy4j.infra.rpc.serializable.SerializableFactory;
+import java.util.List;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
@@ -18,7 +20,6 @@ import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
 
 
 /**
@@ -30,11 +31,10 @@ import java.util.stream.Collectors;
 @Slf4j
 public class ServerMethodInvoke {
     private static final Map<String, Class<?>> cacheClass = new ConcurrentHashMap<>();
-    private static final Map<String, Method> methodMap = new ConcurrentHashMap<>();
-    private Class<?> aClass;
-    private Method method;
-    private Object[] parameters;
-    private Class<?>[] parameterTypes;
+    private static final Map<List<Object>, Method> methodMap = new ConcurrentHashMap<>();
+    private final Method exportedMethod;
+    private final Object exportedInstance;
+    private final boolean json;
     @Getter
     private final RpcRequest request;
 
@@ -42,18 +42,37 @@ public class ServerMethodInvoke {
     private final Transport transport;
 
     public ServerMethodInvoke(RpcRequest request, Transport transport_) {
+        this(request, transport_, null, null, false);
+    }
+
+    public ServerMethodInvoke(RpcRequest request, Transport transport, Method method, Object instance, boolean json) {
         this.request = request;
-        this.transport = transport_;
+        this.transport = transport;
+        this.exportedMethod = method;
+        this.exportedInstance = instance;
+        this.json = json;
     }
 
 
     public RpcResponse invoke() {
         long msgId = transport.getMsgId();
         try {
-            // init
-            init(request);
-            Object instance = getClassInstance();
-            if (null == instance) return RpcResponse.error(msgId, RpcResponseStatus.INSTANCE_NOT_FOUND);
+            Method method = exportedMethod == null ? resolveMethod() : exportedMethod;
+            Object instance = exportedInstance == null ? getClassInstance() : exportedInstance;
+            if (instance == null) {
+                return RpcResponse.error(msgId, RpcResponseStatus.INSTANCE_NOT_FOUND);
+            }
+            Object[] parameters = request.getParameters() == null ? new Object[0] : request.getParameters();
+            if (parameters.length != method.getParameterCount()) {
+                return RpcResponse.error(msgId, RpcResponseStatus.PARAM_MISSING);
+            }
+            if (json) {
+                parameters = parameters.clone();
+                var types = method.getGenericParameterTypes();
+                for (int i = 0; i < types.length; i++) {
+                    parameters[i] = SerializableFactory.convertJson(parameters[i], types[i]);
+                }
+            }
             Object invoke = ReflectUtil.invoke(instance, method, parameters);
             return RpcResponse.success(msgId, invoke);
             // 下面这几个异常可以不用setUnknownException反正都是直接发送会客户端
@@ -124,28 +143,32 @@ public class ServerMethodInvoke {
         );
     }
 
-    private void init(RpcRequest request) throws ClassNotFoundException, NoSuchMethodException {
-        String classIdentify = request.getInterfaceIdentify();
-        aClass = getClassByClassIdentify(classIdentify);
-        if (aClass == null) {
+    private Method resolveMethod() throws ClassNotFoundException, NoSuchMethodException {
+        Class<?> api = getClassByClassIdentify(request.getInterfaceIdentify());
+        if (api == null) {
             throw new ClassNotFoundException();
         }
-        String methodName = request.getMethodName();
-        parameterTypes = Arrays.stream(request.getParameterTypes()).map(ServerMethodInvoke::getClassByClassIdentify).collect(Collectors.toList()).toArray(new Class[]{});
-        if (Arrays.stream(parameterTypes).anyMatch(Objects::isNull)) {
-            throw new RpcException("There is an unknown type in the parameterTypes parameter");
+        String name = request.getMethodName();
+        String[] types = request.getParameterTypes();
+        if (types == null) {
+            throw new NoSuchMethodException();
         }
-        parameters = request.getParameters();
-        method = methodMap.computeIfAbsent(classIdentify + "#" + methodName, e -> {
+        Class<?>[] parameters = Arrays.stream(types).map(ServerMethodInvoke::getClassByClassIdentify).toArray(Class<?>[]::new);
+        if (Arrays.stream(parameters).anyMatch(Objects::isNull)) {
+            throw new NoSuchMethodException();
+        }
+        List<Object> key = Arrays.asList(api, name, Arrays.asList(parameters));
+        Method method = methodMap.computeIfAbsent(key, ignored -> {
             try {
-                return aClass.getMethod(methodName, parameterTypes);
-            } catch (NoSuchMethodException ex) {
+                return api.getMethod(name, parameters);
+            } catch (NoSuchMethodException e) {
                 return null;
             }
         });
         if (method == null) {
             throw new NoSuchMethodException();
         }
+        return method;
     }
 
     private Object getClassInstance() {

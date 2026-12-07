@@ -13,7 +13,6 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.extern.slf4j.Slf4j;
 
-import java.nio.charset.StandardCharsets;
 
 /**
  * rpc客户端 入栈处理器
@@ -55,20 +54,23 @@ public class RpcClientHandler extends ChannelDuplexHandler {
         if (body == null || body.length == 0) {
             return;
         }
-        if (log.isInfoEnabled()) {
-            log.info("current client channel {} receive msg header {}, receive msg body {}", ctx.channel().id(), msg1, new String(body, StandardCharsets.UTF_8));
-        }
         try {
-            ISerializable iSerializable = SerializableFactory.get();
+            ISerializable iSerializable = SerializableFactory.get(client.getRpcConfig());
             RpcResponse response = iSerializable.deserializable(body, RpcResponse.class);
             long msgId = response.getMsgId();
             ResFuture future = ResFuture.getFuture(msgId);
             if (null == future) {
-                log.error("msgId {},not found future", msgId);
+                log.debug("RPC response {} has no waiting request", msgId);
                 return;
             }
             future.putResponse(response);
-        } catch (Exception ignored) {
+        } catch (RuntimeException e) {
+            ResFuture future = ResFuture.getFuture(msg1.getMsgId());
+            if (future != null) {
+                future.setCause(e);
+                future.setSendOk(false);
+                future.putResponse(null);
+            }
         }
 
     }

@@ -31,9 +31,9 @@ public class KryoInnerSerializer implements AutoCloseable {
 
     public <T> T deserialize(byte[] bytes) {
         ByteArrayInputStream bais = new ByteArrayInputStream(bytes);
-        Input input = new Input(bais);
-        input.close();
-        return (T) kryo.readClassAndObject(input);
+        try (Input input = new Input(bais)) {
+            return (T) kryo.readClassAndObject(input);
+        }
     }
 
     @Override

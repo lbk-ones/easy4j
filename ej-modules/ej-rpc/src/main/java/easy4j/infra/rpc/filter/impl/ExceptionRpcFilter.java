@@ -37,6 +37,9 @@ public class ExceptionRpcFilter implements RpcFilter {
     public void onResponse(RpcFilterContext context, RpcResponse rpcResponse, ExecutorSide executorSide) {
         if (rpcResponse != null) {
             Throwable unknownException = rpcResponse.getUnknownException();
+            if (unknownException instanceof RpcException) {
+                throw (RpcException) unknownException;
+            }
             if (unknownException != null) {
                 throw new RpcException(unknownException);
             }

@@ -154,7 +154,6 @@ public class RetryableQueueConsumer<T> {
                         }
                     } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
-                        log.error("The consumption thread has been interrupted and is preparing to exit:" + Thread.currentThread().getName());
                         break;
                     } catch (Exception ex) {
                         log.error("Abnormal consumption thread:" + ex.getMessage());
@@ -220,7 +219,7 @@ public class RetryableQueueConsumer<T> {
     public void shutdownNow() throws InterruptedException {
         isShutdown = true;
         // 关闭线程池，不再接受新任务
-        consumerExecutor.shutdown();
+        consumerExecutor.shutdownNow();
         queue.clear();
         log.info("The queue processor【{}】 has gracefully shut down", Thread.currentThread().getName());
     }

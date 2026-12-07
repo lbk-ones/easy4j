@@ -14,22 +14,37 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.lang.management.ManagementFactory;
 import java.lang.management.RuntimeMXBean;
+import java.util.Collections;
+import java.util.List;
+import easy4j.infra.rpc.integrated.IntegratedFactory;
+import easy4j.infra.rpc.utils.Host;
+import easy4j.infra.rpc.domain.RpcRequest;
 
 @Slf4j
 public class NodeHeartbeatManager {
 
     public static int port;
-    private NodeHeartbeatInfo last;
+    private final Integer boundPort;
+    private final Long startupTime;
+    private final E4jRpcConfig rpcConfig;
+    private final List<String> protocols;
+    private SystemMetrics lastMetrics;
     private long lastRefresh;
-    long lastRefreshIntervalTime = 2_000L;
-    private int weight;
+    private static final long METRICS_REFRESH_MILLIS = 2_000L;
     protected double maxSystemCpuUsagePercentageThresholds = 90;
     protected double maxJvmCpuUsagePercentageThresholds = 90;
     protected double maxSystemMemoryUsagePercentageThresholds = 90;
     protected double maxDiskUsagePercentageThresholds = 90;
 
     public NodeHeartbeatManager() {
-        this.weight = 1;
+        this(null, null, IntegratedFactory.getConfig(), Collections.singletonList("easy4j"));
+    }
+
+    public NodeHeartbeatManager(Integer boundPort, Long startupTime, E4jRpcConfig config, List<String> protocols) {
+        this.boundPort = boundPort;
+        this.startupTime = startupTime;
+        this.rpcConfig = config;
+        this.protocols = protocols;
     }
 
     public static void initPort(int port_) {
@@ -64,21 +79,31 @@ public class NodeHeartbeatManager {
     }
 
     public NodeHeartbeatInfo buildHeart() {
-        long l = SystemClock.now();
-        if (last != null && lastRefresh > 0 && (l - lastRefresh < lastRefreshIntervalTime)) {
-            return last;
-        }
-        SystemMetrics systemMetrics = new MetricsCollector().collectAllMetrics();
+        return buildHeart(rpcConfig.getServer().getServerName());
+    }
 
-        ServiceManagement currentServiceManagement = ServiceManagement.getCurrentServiceManagement();
-        weight = currentServiceManagement.get(ServiceManagement::getWeight, (e) -> e.getServer().getWeight());
-        weight = Math.max(weight, 1);
+    /**
+     * 系统指标按固定间隔复用。每次上报仍重新读取当前服务的治理设置，并更新心跳时间和连接数。
+     */
+    public synchronized NodeHeartbeatInfo buildHeart(String serviceName) {
+        long now = SystemClock.now();
+        if (lastMetrics == null || now - lastRefresh >= METRICS_REFRESH_MILLIS) {
+            lastMetrics = new MetricsCollector().collectAllMetrics();
+            lastRefresh = SystemClock.now();
+        }
+        SystemMetrics systemMetrics = lastMetrics;
+
+        int actualPort = boundPort == null ? port : boundPort;
+        ServiceManagement currentServiceManagement = ServiceManagement.getServiceManagement(
+                serviceName, new Host(RpcRequest.CurrentIpHolder.CURRENT_IP, actualPort), rpcConfig);
+        int weight = currentServiceManagement.get(ServiceManagement::getWeight, rpcConfig, e -> e.getServer().getWeight());
+        weight = dynamicWeight(currentServiceManagement, systemMetrics, Math.max(weight, 1));
         boolean disabled = currentServiceManagement.get(ServiceManagement::getDisabled, (e) -> false);
         int processID = getProcessID();
-        last = new NodeHeartbeatInfo()
+        return new NodeHeartbeatInfo()
                 .setProcessId(processID)
-                .setStartupTime(RpcServer.getStartTime())
-                .setReportTime(l)
+                .setStartupTime(startupTime == null ? RpcServer.getStartTime() : startupTime)
+                .setReportTime(SystemClock.now())
                 .setJvmCpuUsage(systemMetrics.getJvmCpuUsagePercentage())
                 .setCpuUsage(systemMetrics.getSystemCpuUsagePercentage())
                 .setJvmMemoryUsage(systemMetrics.getJvmMemoryUsedPercentage())
@@ -88,22 +113,18 @@ public class NodeHeartbeatManager {
                 .setHost(NetUtil.getLocalhost().getHostAddress())
                 .setWeight(weight)
                 .setDisabled(disabled)
-                .setConn(ServerPortChannelManager.countChannelByPort(port))
-                .setPort(port);
-        // dynamic weight
-        dynamicWeight(currentServiceManagement, systemMetrics);
-
-        lastRefresh = l;
-        return last;
+                .setConn(ServerPortChannelManager.countChannelByPort(actualPort))
+                .setPort(actualPort)
+                .setProtocols(protocols);
     }
 
-    private void dynamicWeight(ServiceManagement config, SystemMetrics systemMetrics) {
-        LbType lbType = config.get(e -> LbType.of(e.getLbType()), E4jRpcConfig::getLbType);
+    private int dynamicWeight(ServiceManagement config, SystemMetrics systemMetrics, int weight) {
+        LbType lbType = config.get(e -> e.getLbType() == null ? null : LbType.of(e.getLbType()), rpcConfig, E4jRpcConfig::getLbType);
         if (lbType == LbType.PERFORMANCE_BASED) {
             int baseWeight = weight * 2;
             int dynamicWeight;
             if (systemMetrics.getSystemCpuUsagePercentage() > 90) {
-                dynamicWeight = baseWeight; // CPU 过载，权重降到最低
+                dynamicWeight = Math.max(1, baseWeight / 4);
             } else if (systemMetrics.getSystemCpuUsagePercentage() > 70) {
                 dynamicWeight = baseWeight / 2; // 高负载，权重减半
             } else if (systemMetrics.getSystemCpuUsagePercentage() < 30) {
@@ -111,8 +132,9 @@ public class NodeHeartbeatManager {
             } else {
                 dynamicWeight = baseWeight; // 正常负载，用基础权重
             }
-            last.setWeight(dynamicWeight);
+            return dynamicWeight;
         }
+        return weight;
     }
 
 

@@ -3,6 +3,8 @@ package easy4j.infra.rpc.config;
 import cn.hutool.core.util.StrUtil;
 import easy4j.infra.rpc.integrated.IntegratedFactory;
 import lombok.Data;
+import java.util.Collections;
+import java.util.List;
 
 @Data
 public class E4jServerConfig {
@@ -21,6 +23,9 @@ public class E4jServerConfig {
      * 要监听的端口
      */
     private Integer port;
+
+    /** 同一监听端口启用的协议列表，按配置顺序识别连接首包。 */
+    private List<String> protocols = Collections.singletonList("easy4j");
 
     /**
      * 是否允许端口复用（解决端口占用 “TIME_WAIT” 状态导致的启动失败）

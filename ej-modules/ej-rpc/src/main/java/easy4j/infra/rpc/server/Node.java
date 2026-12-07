@@ -5,6 +5,7 @@ import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.config.E4jServerConfig;
 import easy4j.infra.rpc.enums.RegisterType;
 import easy4j.infra.rpc.heart.NodeHeartbeatInfo;
+import easy4j.infra.rpc.protocol.RpcProtocols;
 import easy4j.infra.rpc.integrated.IntegratedFactory;
 import easy4j.infra.rpc.utils.Host;
 import lombok.Data;
@@ -25,9 +26,15 @@ public class Node implements Cloneable {
     }
 
     public boolean isEnabled() {
+        return isEnabled(IntegratedFactory.getConfig());
+    }
+
+    public boolean isEnabled(E4jRpcConfig config) {
+        if (!enabled) {
+            return false;
+        }
         if (nodeHeartbeatInfo != null) {
             long registryJdbcCheckPeriod = 0;
-            E4jRpcConfig config = IntegratedFactory.getConfig();
             if (config.getRegisterType() == RegisterType.JDBC) {
                 registryJdbcCheckPeriod = config.getRegistryJdbcCheckPeriod();
             }
@@ -51,9 +58,17 @@ public class Node implements Cloneable {
                     return false;
                 }
             }
-            return nodeHeartbeatInfo.isDisabled();
+            return !nodeHeartbeatInfo.isDisabled();
         }
         return enabled;
+    }
+
+    public boolean supports(String protocol) {
+        if (nodeHeartbeatInfo == null || nodeHeartbeatInfo.getProtocols() == null
+                || nodeHeartbeatInfo.getProtocols().isEmpty()) {
+            return RpcProtocols.EASY4J.equals(protocol);
+        }
+        return nodeHeartbeatInfo.getProtocols().contains(protocol);
     }
 
     @Override

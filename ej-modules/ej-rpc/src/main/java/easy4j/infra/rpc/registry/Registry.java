@@ -25,101 +25,117 @@ import lombok.NonNull;
 import java.io.Closeable;
 import java.time.Duration;
 import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
- * The SPI interface for registry center, each registry plugin should implement this interface.
+ * RPC 注册中心统一接口。键采用路径形式，实例节点与服务治理策略使用不同的路径前缀。
  */
 public interface Registry extends Closeable {
 
     /**
-     * Start the registry, once started, the registry will connect to the registry center.
+     * 初始化后端连接及订阅任务。服务注册和发现前应先启动。
      */
     void start();
 
     /**
-     * Whether the registry is connected
+     * 检查当前后端是否可用。
      *
-     * @return true if connected, false otherwise.
+     * @return 后端当前可用时返回 true
      */
     boolean isConnected();
 
     /**
-     * Connect to the registry, will wait in the given timeout
+     * 等待后端连接可用。
      *
-     * @param timeout max timeout, if timeout <= 0 will wait indefinitely.
-     * @throws RegistryException cannot connect in the given timeout
+     * @param timeout 最长等待时间，零值或负值表示不限时
+     * @throws RegistryException 等待超时或被中断
      */
     void connectUntilTimeout(@NonNull Duration timeout) throws RegistryException;
 
     /**
-     * Subscribe the path, when the path has expose {@link Event}, the listener will be triggered.
+     * 订阅路径变化。后端发现匹配的数据新增、更新或删除时通知监听器。
      *
-     * @param path     the path to subscribe
-     * @param listener the listener to be triggered
+     * @param path     要订阅的路径
+     * @param listener 接收事件的监听器
      */
     void subscribe(String path, SubscribeListener listener);
 
     /**
-     * judge the path if subscribe
+     * 检查该路径是否已有订阅。
      *
-     * @param path the path to subscribe
+     * @param path 要订阅的路径
      */
     boolean isSubscribe(String path);
 
     /**
-     * Remove the path from the subscribe list.
+     * 移除该路径的订阅和相关监听器。
      */
     void unsubscribe(String path);
 
     /**
-     * Add a connection listener to collection.
+     * 添加连接状态变化监听器。
      */
     void addConnectionStateListener(ConnectionListener listener);
 
     /**
-     * Get the value of the key, if key not exist will throw {@link RegistryException}
+     * 按完整路径读取值。查无记录时返回 null，后端操作失败时可能抛出 {@link RegistryException}。
      */
     String get(String key) throws RegistryException;
 
     /**
-     * Put the key-value pair into the registry, Update if available, add if not available
+     * 写入路径和值，已有记录时更新。
      *
-     * @param key                the key, cannot be null
-     * @param value              the value, cannot be null
-     * @param deleteOnDisconnect if true, when the connection state is disconnected, the key will be deleted
+     * @param key                完整路径，不能为空
+     * @param value              注册值，不能为空
+     * @param deleteOnDisconnect 是否为临时注册。清理时机由后端决定，JDBC 在正常关闭时清理，Nacos 节点使用临时实例
      */
     void put(String key, String value, boolean deleteOnDisconnect);
 
     /**
-     * Delete the key from the registry
+     * 删除完整路径对应的记录。
      */
     void delete(String key);
 
     /**
-     * Return the children of the key
+     * 列出路径下的直接子节点名称，返回值不带父路径前缀。
      */
     Collection<String> children(String key);
 
+    /** 读取路径下直接子节点的完整路径和值。后端可覆盖此方法以减少逐条查询。 */
+    default Map<String, String> entries(String path) {
+        String prefix = path.endsWith("/") ? path : path + "/";
+        Map<String, String> values = new LinkedHashMap<>();
+        for (String child : children(path)) {
+            String key = prefix + child;
+            String value = get(key);
+            if (value != null) {
+                values.put(key, value);
+            }
+        }
+        return values;
+    }
+
     /**
-     * Check if the key exists
+     * 检查完整路径对应的记录是否存在。
      *
-     * @param key the key to check
-     * @return true if the key exists
+     * @param key 要检查的完整路径
+     * @return 存在时返回 true
      */
     boolean exists(String key);
 
     /**
-     * Acquire the lock of the prefix {@param key}
+     * 尝试获取路径锁。当前 JDBC 和 Nacos 实现返回 false。
      */
     boolean acquireLock(String key);
 
     /**
-     * Acquire the lock of the prefix {@param key}, if acquire in the given timeout return true, else return false.
+     * 尝试在给定时间内获取路径锁，具体超时单位由实现约定。当前 JDBC 和 Nacos 实现返回 false。
      */
     boolean acquireLock(String key, long timeout);
 
     /**
-     * Release the lock of the prefix {@param key}
+     * 释放路径锁。当前 JDBC 和 Nacos 实现返回 false。
      */
     boolean releaseLock(String key);
 }

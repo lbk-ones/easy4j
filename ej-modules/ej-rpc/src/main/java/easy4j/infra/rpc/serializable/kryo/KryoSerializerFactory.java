@@ -1,9 +1,11 @@
 package easy4j.infra.rpc.serializable.kryo;
 
 import com.esotericsoftware.kryo.Kryo;
+import com.esotericsoftware.kryo.Registration;
 import com.esotericsoftware.kryo.util.Pool;
 import easy4j.infra.rpc.integrated.IntegratedFactory;
 import easy4j.infra.rpc.serializable.SerializerSecurityRegistry;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class KryoSerializerFactory {
     private static final KryoSerializerFactory FACTORY = new KryoSerializerFactory();
@@ -14,10 +16,30 @@ public class KryoSerializerFactory {
             kryo.setReferences(true);
             // 必须注册
             kryo.setRegistrationRequired(true);
-            SerializerSecurityRegistry.getAllowClassType().forEach(kryo::register);
+            SerializerSecurityRegistry.getAllowClassType().forEach(type -> register(kryo, type));
+            register(kryo, ConcurrentHashMap.class);
+            register(kryo, Object[].class);
+            register(kryo, String[].class);
             return kryo;
         }
     };
+
+    /**
+     * 根据类名分配稳定编号，避免 JVM 初始状态或两端 DTO 集合不同导致编号漂移。发现编号冲突时终止初始化并报告类型。
+     */
+    private static void register(Kryo kryo, Class<?> type) {
+        if (kryo.getClassResolver().getRegistration(type) != null) {
+            return;
+        }
+        // Keep IDs stable across JVMs and independently of the other DTOs on each classpath.
+        int id = 64 + (type.getName().hashCode() & 0x1fffffff);
+        Registration existing = kryo.getRegistration(id);
+        if (existing != null) {
+            throw new IllegalStateException("Kryo registration ID collision between " + type.getName()
+                    + " and " + existing.getType().getName());
+        }
+        kryo.register(type, id);
+    }
 
     private KryoSerializerFactory() {
     }

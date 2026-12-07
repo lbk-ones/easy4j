@@ -12,10 +12,16 @@ import java.util.List;
 public class ServerMethodInvokeWrapper {
 
     final ServerMethodInvoke serverMethodInvoke;
+    private final boolean handlerRequest;
     List<ServerHandler> serverHandlerList;
 
     public ServerMethodInvokeWrapper(ServerMethodInvoke serverMethodInvoke) {
+        this(serverMethodInvoke, serverMethodInvoke.getRequest().mayBeHandler());
+    }
+
+    ServerMethodInvokeWrapper(ServerMethodInvoke serverMethodInvoke, boolean handlerRequest) {
         this.serverMethodInvoke = serverMethodInvoke;
+        this.handlerRequest = handlerRequest;
         serverHandlerList = SpiUtils.load(ServerHandler.class);
         serverHandlerList.sort(Comparator.comparing(ServerHandler::getPriority));
     }
@@ -24,7 +30,7 @@ public class ServerMethodInvokeWrapper {
         RpcResponse invoke = null;
         RpcRequest request = serverMethodInvoke.getRequest();
         Transport transport = serverMethodInvoke.getTransport();
-        if (request.mayBeHandler()) {
+        if (handlerRequest) {
             String msgError = "";
             for (ServerHandler serverHandler : serverHandlerList) {
                 if (serverHandler.support(request, transport)) {

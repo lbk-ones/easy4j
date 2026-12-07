@@ -20,10 +20,13 @@ public class RpcServerWrapper extends AbstractRpcWrapper {
 
     RpcFilterChain rpcFilterChain;
     final ServerMethodInvoke serverMethodInvoke;
+    private final boolean handlerRequest;
 
 
     public RpcServerWrapper(ServerMethodInvoke serverMethodInvoke) {
         this.serverMethodInvoke = serverMethodInvoke;
+        // 在执行过滤器前确定分发方式，避免附件修改后切换调用入口。
+        this.handlerRequest = serverMethodInvoke.getRequest().mayBeHandler();
     }
 
     public RpcResponse invoke() {
@@ -49,7 +52,7 @@ public class RpcServerWrapper extends AbstractRpcWrapper {
         Throwable exception = rpcContext.getException();
         RpcResponse invoke;
         if (exception == null) {
-            invoke = new ServerMethodInvokeWrapper(serverMethodInvoke).invoke();
+            invoke = new ServerMethodInvokeWrapper(serverMethodInvoke, handlerRequest).invoke();
         } else {
             invoke = RpcResponse.error(RpcResponse.ERROR_MSG_ID, RpcResponseStatus.SERVER_ERROR);
             invoke.setUnknownException(exception);

@@ -19,6 +19,7 @@ import easy4j.infra.rpc.utils.ByteArrayDeserializer;
 import lombok.extern.slf4j.Slf4j;
 
 import java.math.BigInteger;
+import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
@@ -44,6 +45,7 @@ public class JacksonSerializable implements ISerializable {
 
         // 配置反序列化选项
         objectMapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false); // 忽略未知属性
+        objectMapper.configure(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS, true);
 
         // 日期时间格式化
         objectMapper.setDateFormat(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss"));
@@ -98,5 +100,12 @@ public class JacksonSerializable implements ISerializable {
         } catch (JsonProcessingException e) {
             throw new RpcException(e);
         }
+    }
+
+    public Object convert(Object value, Type type) {
+        if (value == null || type == void.class || type == Object.class) {
+            return value;
+        }
+        return objectMapper.convertValue(value, objectMapper.constructType(type));
     }
 }

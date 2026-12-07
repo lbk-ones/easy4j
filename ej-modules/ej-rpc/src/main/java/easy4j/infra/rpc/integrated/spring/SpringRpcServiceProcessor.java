@@ -2,12 +2,8 @@ package easy4j.infra.rpc.integrated.spring;
 
 import cn.hutool.core.util.StrUtil;
 import easy4j.infra.rpc.config.E4jRpcConfig;
-import easy4j.infra.rpc.enums.RegisterType;
-import easy4j.infra.rpc.exception.RpcException;
-import easy4j.infra.rpc.heart.NodeHeartbeatManager;
 import easy4j.infra.rpc.integrated.spring.annotations.EnableEasy4jRpc;
 import easy4j.infra.rpc.integrated.spring.annotations.RpcService;
-import easy4j.infra.rpc.server.DefaultServerNode;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.support.BeanDefinitionBuilder;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
@@ -48,7 +44,7 @@ public class SpringRpcServiceProcessor implements ImportBeanDefinitionRegistrar,
         // 此时 Spring 集成尚未注册到工厂，直接从当前环境读取已激活的配置。
         E4jRpcConfig config = Binder.get(environment).bind("easy4j.rpc", E4jRpcConfig.class)
                 .orElseGet(E4jRpcConfig::new);
-        if (config.getServer().isDisabled() ||  config.getRegisterType() == RegisterType.NONE) {
+        if (config.getServer().isDisabled()) {
             return;
         }
         if (null != annotationAttributes) {
@@ -76,49 +72,6 @@ public class SpringRpcServiceProcessor implements ImportBeanDefinitionRegistrar,
                                     .getBeanDefinition();
                             registry.registerBeanDefinition(s,beanDefinition);
                         }
-                        // 先取实现类 如果没有找到服务名称再找接口
-                        RpcService annotation = aClass.getAnnotation(RpcService.class);
-                        if(annotation == null){
-                            // 如果实现的接口上有RpcService注解且兼容取值
-                            Class<?>[] interfaces = aClass.getInterfaces();
-                            if (interfaces != null) {
-                                for (Class<?> anInterface : interfaces) {
-                                    if(anInterface.isAnnotationPresent(RpcService.class)){
-                                        annotation = anInterface.getAnnotation(RpcService.class);
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                        if (annotation == null || annotation.disabled()) continue;
-                        String serviceName = annotation.serviceName();
-                        if(StrUtil.isBlank(serviceName)){
-                            serviceName = config.getServer().getServerName();
-                        }
-                        if (StrUtil.isBlank(serviceName)) {
-                            // 注册阶段不能依赖尚未初始化的 Spring RPC 配置适配器。
-                            serviceName = environment.getProperty("spring.application.name");
-                        }
-                        if(StrUtil.isNotBlank(serviceName)){
-                            DefaultServerNode.INSTANCE.registry(new NodeHeartbeatManager(), serviceName);
-                        }else{
-                            throw new RpcException("RpcService annotation serviceName is not be null");
-                        }
-//                        boolean b = aClass.isAnnotationPresent(Service.class) || aClass.isAnnotationPresent(Component.class) || aClass.isAnnotationPresent(Configuration.class);
-//                        boolean isUsed = false;
-//                        if (!b) {
-//                            if (!registry.isBeanNameInUse(serviceName)) {
-//                                BeanDefinition beanDefinition = BeanDefinitionBuilder.genericBeanDefinition(aClass)
-//                                        .getBeanDefinition();
-//                                // dynamic register
-//                                registry.registerBeanDefinition(serviceName, beanDefinition);
-//                            } else {
-//                                isUsed = true;
-//                            }
-//                        }
-//                        if (!isUsed) {
-//                            DefaultServerNode.INSTANCE.registry(new NodeHeartbeatManager(), serviceName);
-//                        }
                     } catch (ClassNotFoundException e) {
                         throw new RuntimeException(e);
                     }

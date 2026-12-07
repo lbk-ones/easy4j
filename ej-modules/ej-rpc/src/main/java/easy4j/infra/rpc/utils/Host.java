@@ -1,10 +1,10 @@
 /*
  * Licensed to the Apache Software Foundation (ASF) under one or more
- * contributor license agreements.  See the NOTICE file distributed with
+ * contributor license agreements. See the NOTICE file distributed with
  * this work for additional information regarding copyright ownership.
  * The ASF licenses this file to You under the Apache License, Version 2.0
- * (the "License"); you may not use this file except in compliance with
- * the License.  You may obtain a copy of the License at
+ * (the "License"), you may not use this file except in compliance with
+ * the License. You may obtain a copy of the License at
  *
  *    http://www.apache.org/licenses/LICENSE-2.0
  *
@@ -14,67 +14,75 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package easy4j.infra.rpc.utils;
 
-import cn.hutool.core.text.StrPool;
+import easy4j.infra.rpc.protocol.RpcProtocols;
 import lombok.Getter;
 import lombok.NonNull;
 
 import java.io.Serializable;
+import java.net.URI;
 import java.util.Objects;
+
 @Getter
 public class Host implements Serializable {
-
     public static final Host EMPTY = new Host();
 
     private String ip;
-
     private int port;
+    private String protocol;
 
     public Host() {
     }
 
     public Host(String ip, int port) {
-        this.ip = ip;
+        this.ip = ip.startsWith("[") && ip.endsWith("]") ? ip.substring(1, ip.length() - 1) : ip;
         this.port = port;
     }
 
     public Host(String address) {
-        // http://
-        int lastColonIndex = address.lastIndexOf(StrPool.COLON);
-        if (lastColonIndex < 0) {
-            throw new IllegalArgumentException(String.format("Host : %s illegal.", address));
+        int scheme = address.indexOf("://");
+        String authority = scheme < 0 ? address : address.substring(scheme + 3);
+        // The registry historically wrote IPv6 addresses without brackets.
+        int colon = authority.lastIndexOf(':');
+        if (colon <= 0) {
+            throw new IllegalArgumentException("Invalid RPC address: " + address);
         }
-        int i = address.indexOf("//");
-        if(i>=0){
-            this.ip = address.substring(i+2, lastColonIndex);
-        }else{
-            this.ip = address.substring(0, lastColonIndex);
+        if (scheme < 0 && authority.indexOf(':') < colon && !authority.startsWith("[")) {
+            authority = "[" + authority.substring(0, colon) + "]" + authority.substring(colon);
         }
-        this.port = Integer.parseInt(address.substring(lastColonIndex + 1));
+        URI uri = URI.create((scheme < 0 ? "easy4j" : address.substring(0, scheme)) + "://" + authority);
+        int parsedPort = uri.getPort();
+        if (uri.getHost() == null || parsedPort < 1 || parsedPort > 65535 || uri.getUserInfo() != null
+                || uri.getQuery() != null || uri.getFragment() != null || !uri.getPath().isEmpty()) {
+            throw new IllegalArgumentException("Invalid RPC address: " + address);
+        }
+        String hostname = uri.getHost();
+        ip = hostname.startsWith("[") ? hostname.substring(1, hostname.length() - 1) : hostname;
+        port = parsedPort;
+        protocol = scheme < 0 ? null : RpcProtocols.normalize(uri.getScheme());
     }
 
     public String getAddress() {
-        return ip + StrPool.COLON + port;
+        return (ip != null && ip.indexOf(':') >= 0 ? "[" + ip + "]" : ip) + ":" + port;
     }
 
     public static Host of(@NonNull String address) {
         return new Host(address);
     }
 
-
-
-    // 重写 equals()：基于 ip 和 port 比较
     @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        Host host = (Host) o;
+    public boolean equals(Object value) {
+        if (this == value) {
+            return true;
+        }
+        if (value == null || getClass() != value.getClass()) {
+            return false;
+        }
+        Host host = (Host) value;
         return port == host.port && Objects.equals(ip, host.ip);
     }
 
-    // 重写 hashCode()：基于 ip 和 port 计算哈希值
     @Override
     public int hashCode() {
         return Objects.hash(ip, port);
@@ -82,9 +90,6 @@ public class Host implements Serializable {
 
     @Override
     public String toString() {
-        return "Host{" +
-                "ip='" + ip + '\'' +
-                ", port=" + port +
-                '}';
+        return protocol == null ? getAddress() : protocol + "://" + getAddress();
     }
 }

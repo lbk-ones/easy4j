@@ -1,5 +1,6 @@
 package easy4j.infra.rpc.filter.impl;
 
+import cn.hutool.core.util.StrUtil;
 import easy4j.infra.rpc.domain.FilterAttributes;
 import easy4j.infra.rpc.domain.RpcRequest;
 import easy4j.infra.rpc.enums.ExecutorSide;
@@ -17,7 +18,7 @@ public class RpcRequestServicesNameFilter implements RpcFilter {
     @Override
     public void invoke(RpcFilterContext context, RpcFilterChain chain, ExecutorSide executorSide) {
         FilterAttributes filterAttributes = context.getFilterAttributes();
-        if (filterAttributes != null) {
+        if (filterAttributes != null && StrUtil.isNotBlank(filterAttributes.getServiceName())) {
             RpcRequest rpcRequest = context.getRpcRequest();
             rpcRequest.setServiceName(filterAttributes.getServiceName());
         }

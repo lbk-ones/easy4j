@@ -1,0 +1,272 @@
+package easy4j.infra.rpc.protocol;
+
+import easy4j.infra.rpc.client.RpcClient;
+import easy4j.infra.rpc.client.RpcClientFactory;
+import easy4j.infra.rpc.client.RpcProxyFactory;
+import easy4j.infra.rpc.config.E4jRpcConfig;
+import easy4j.infra.rpc.domain.FilterAttributes;
+import easy4j.infra.rpc.domain.RpcRequest;
+import easy4j.infra.rpc.enums.RegisterType;
+import easy4j.infra.rpc.enums.RegisterInfoType;
+import easy4j.infra.rpc.enums.RpcResponseStatus;
+import easy4j.infra.rpc.enums.SerializableType;
+import easy4j.infra.rpc.exception.RpcTimeoutException;
+import easy4j.infra.rpc.integrated.IntegratedFactory;
+import easy4j.infra.rpc.integrated.config.AbstractRpcConfig;
+import easy4j.infra.rpc.server.RpcServer;
+import easy4j.infra.rpc.utils.Host;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.time.Duration;
+import java.util.UUID;
+import easy4j.infra.rpc.registry.RegistryFactory;
+import easy4j.infra.rpc.server.DefaultServerNode;
+import static org.awaitility.Awaitility.await;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class RpcProtocolTest {
+    @Test
+    void servesBothProtocolsAndPreservesProxyTypes() throws Exception {
+        E4jRpcConfig config = config();
+        config.setSerializableType(SerializableType.JACKSON);
+        AbstractRpcConfig integration = new AbstractRpcConfig() {
+            @Override
+            public E4jRpcConfig getConfig() {
+                return config;
+            }
+
+            @Override
+            public String defaultGet(String key) {
+                return null;
+            }
+        };
+        IntegratedFactory.register(integration);
+        try (RpcServer server = new RpcServer(config)) {
+            server.export("echo", Echo.class, new EchoService());
+            int port = server.bind();
+            for (String scheme : List.of("", "easy4j://", "http://")) {
+                Echo proxy = RpcProxyFactory.getProxy(Echo.class, new FilterAttributes()
+                        .setServiceName("echo").setUrl(scheme + "127.0.0.1:" + port));
+                assertEquals("string:hi", proxy.echo("hi"));
+                assertEquals("int:5", proxy.echo(5));
+                assertEquals(List.of(new Dto(9007199254740993L)), proxy.copy(List.of(new Dto(9007199254740993L))));
+                assertEquals("pong", proxy.ping());
+            }
+            RpcRequest notExported = RpcRequest.of(Pattern.class.getMethod("pattern"), null, "echo");
+            Host http = new Host("http://127.0.0.1:" + port);
+            assertEquals(RpcResponseStatus.RESOURCE_NOT_FOUND.getCode(),
+                    RpcClientFactory.getClient().sendRequestSync(notExported, http).getCode());
+            RpcRequest ping = RpcRequest.of(Echo.class.getMethod("ping"), null, "echo");
+            assertTrue(RpcClientFactory.getClient().sendRequestASync(ping, http).await(5, TimeUnit.SECONDS));
+        } finally {
+            RpcClientFactory.close();
+            IntegratedFactory.unregister(integration);
+        }
+    }
+
+    @Test
+    void easy4jUsesDefaultSerializerAndReportsTimeouts() throws Exception {
+        E4jRpcConfig config = config();
+        config.getClient().setInvokeTimeOutMillis(50L);
+        try (RpcServer server = new RpcServer(config); RpcClient client = new RpcClient(config)) {
+            server.export("echo", Echo.class, new EchoService());
+            int port = server.bind();
+            RpcRequest ping = RpcRequest.of(Echo.class.getMethod("ping"), null, "echo");
+            RpcRequest slow = RpcRequest.of(Echo.class.getMethod("slow"), null, "echo");
+            for (String scheme : List.of("easy4j://", "http://")) {
+                Host host = new Host(scheme + "127.0.0.1:" + port);
+                assertThrows(RpcTimeoutException.class, () -> client.sendRequestSync(slow, host));
+            }
+            config.getClient().setInvokeTimeOutMillis(5000L);
+            assertEquals("pong", client.sendRequestSync(ping, new Host("127.0.0.1", port)).getResult());
+        }
+    }
+
+    @Test
+    void discoveredCallsSelectProvidersByProtocolAndRemoveClosedNodes() throws Exception {
+        E4jRpcConfig config = config();
+        config.setRegisterType(RegisterType.JDBC);
+        config.setRegistryJdbcUrl("jdbc:h2:mem:rpc_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        config.setRegistryJdbcUsername("sa");
+        config.setRegistryJdbcPassword("");
+        config.setRegistryJdbcCheckPeriod(40);
+        config.getServer().setHeartInfoReportFixRateMilli(200L);
+        config.getServer().setHeartDeathFixRateMilli(6000L);
+        config.setSerializableType(SerializableType.JACKSON);
+        RpcRequest ping = RpcRequest.of(Echo.class.getMethod("ping"), null, "echo");
+        try (RpcServer binary = new RpcServer(config); RpcServer http = new RpcServer(config);
+             RpcClient client = new RpcClient(config)) {
+            config.getServer().setProtocols(List.of("easy4j"));
+            binary.export("echo", Echo.class, new EchoService());
+            int binaryPort = binary.bind();
+
+            config.getServer().setProtocols(List.of("http"));
+            http.export("echo", Echo.class, new EchoService());
+            int httpPort = http.bind();
+
+            await().atMost(Duration.ofSeconds(8)).untilAsserted(() -> {
+                assertEquals(List.of(binaryPort), DefaultServerNode.INSTANCE.availableNodes("echo", config, "easy4j")
+                        .stream().map(n -> n.getHost().getPort()).toList());
+                assertEquals(List.of(httpPort), DefaultServerNode.INSTANCE.availableNodes("echo", config, "http")
+                        .stream().map(n -> n.getHost().getPort()).toList());
+            });
+            assertEquals("pong", client.sendRequestSync(ping).getResult());
+            config.getClient().setProtocol("http");
+            assertEquals("pong", client.sendRequestSync(ping).getResult());
+            Host provider = DefaultServerNode.INSTANCE.availableNodes("echo", config, "http").get(0).getHost();
+            String policy = RegisterInfoType.SERVICE.wrap("echo", provider);
+            RegistryFactory.get(config).put(policy, "{\"disabled\":true}", false);
+            await().atMost(Duration.ofSeconds(5))
+                    .until(() -> DefaultServerNode.INSTANCE.availableNodes("echo", config, "http").isEmpty());
+
+            RegistryFactory.get(config).delete(policy);
+            await().atMost(Duration.ofSeconds(5))
+                    .until(() -> DefaultServerNode.INSTANCE.availableNodes("echo", config, "http").size() == 1);
+            http.close();
+            await().atMost(Duration.ofSeconds(5))
+                    .until(() -> DefaultServerNode.INSTANCE.availableNodes("echo", config, "http").isEmpty());
+        } finally {
+            RegistryFactory.close();
+        }
+    }
+
+    @Test
+    void loadsThirdPartyProtocolFromServiceLoader() throws Exception {
+        E4jRpcConfig config = config();
+        config.getServer().setProtocols(List.of("test-http"));
+        try (RpcServer server = new RpcServer(config); RpcClient client = new RpcClient(config)) {
+            server.export("echo", Echo.class, new EchoService());
+            int port = server.bind();
+            RpcRequest request = RpcRequest.of(Echo.class.getMethod("ping"), null, "echo");
+            assertEquals("pong", client.sendRequestSync(request, new Host("test-http://127.0.0.1:" + port)).getResult());
+        }
+    }
+
+    public static class CustomProtocol extends HttpRpcProtocol {
+        private static final java.util.List<Long> budgets = new java.util.ArrayList<>();
+
+        @Override
+        public easy4j.infra.rpc.domain.RpcResponse invoke(RpcClient client, RpcRequest request, Host host, long timeoutMillis) {
+            if ("simulateUnsent".equals(request.getMethodName())) {
+                budgets.add(timeoutMillis);
+                try {
+                    Thread.sleep(40);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(e);
+                }
+                throw new easy4j.infra.rpc.exception.RpcNotSentException("simulated connect failure", null);
+            }
+            return super.invoke(client, request, host, timeoutMillis);
+        }
+
+        @Override
+        public String name() {
+            return "test-http";
+        }
+    }
+
+    @Test
+    void doesNotReplayHttpRequestAfterServerClosesWithoutResponse() throws Exception {
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        server.createContext("/rpc", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            calls.incrementAndGet();
+            exchange.close();
+        });
+        server.start();
+        try {
+            for (var retry : List.of(easy4j.infra.rpc.enums.RetryType.BLOCK, easy4j.infra.rpc.enums.RetryType.ASYNC)) {
+                E4jRpcConfig config = config();
+                config.setRetryType(retry);
+                calls.set(0);
+                try (RpcClient client = new RpcClient(config)) {
+                    Host host = new Host("http://127.0.0.1:" + server.getAddress().getPort());
+                    RpcRequest request = RpcRequest.of(Echo.class.getMethod("ping"), null, "echo");
+                    assertThrows(easy4j.infra.rpc.exception.RpcOutcomeUnknownException.class,
+                            () -> client.sendRequestSync(request, host));
+                    assertEquals(1, calls.get());
+                    var sent = client.sendRequestASync(request, host);
+                    assertTrue(sent.await(5, TimeUnit.SECONDS));
+                    assertInstanceOf(easy4j.infra.rpc.exception.RpcOutcomeUnknownException.class, sent.cause());
+                    assertEquals(2, calls.get());
+                    var wrapper = new easy4j.infra.rpc.client.RpcClientWrapper(client);
+                    assertThrows(easy4j.infra.rpc.exception.RpcOutcomeUnknownException.class,
+                            () -> wrapper.sendRequestSync(request, host, new FilterAttributes()));
+                    assertEquals(3, calls.get());
+                }
+            }
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void blockedRetriesShareTheRemainingBudget() {
+        E4jRpcConfig config = config();
+        config.setRetryType(easy4j.infra.rpc.enums.RetryType.BLOCK);
+        config.setInvokeRetryMaxCount(10);
+        config.getClient().setInvokeTimeOutMillis(110L);
+        CustomProtocol.budgets.clear();
+        try (RpcClient client = new RpcClient(config)) {
+            RpcRequest request = new RpcRequest();
+            request.setMethodName("simulateUnsent");
+            assertThrows(RpcTimeoutException.class,
+                    () -> client.sendRequestSync(request, new Host("test-http://127.0.0.1:9898")));
+            assertTrue(CustomProtocol.budgets.size() >= 2);
+            assertTrue(CustomProtocol.budgets.size() <= 3);
+            assertTrue(CustomProtocol.budgets.get(1) < CustomProtocol.budgets.get(0));
+        }
+    }
+
+    private static E4jRpcConfig config() {
+        E4jRpcConfig config = new E4jRpcConfig();
+        config.setRegisterType(RegisterType.NONE);
+        config.getServer().setServerName("echo");
+        config.getServer().setPort(0);
+        config.getServer().setProtocols(List.of("easy4j", "http"));
+        return config;
+    }
+
+    public interface Echo {
+        String echo(String input);
+        String echo(int input);
+        List<Dto> copy(List<Dto> input);
+        String ping();
+        String slow();
+    }
+
+    public record Dto(long id) {}
+
+    private static class EchoService implements Echo {
+        public String echo(String input) {
+            return "string:" + input;
+        }
+
+        public String echo(int input) {
+            return "int:" + input;
+        }
+
+        public List<Dto> copy(List<Dto> input) {
+            return input;
+        }
+
+        public String ping() {
+            return "pong";
+        }
+
+        public String slow() {
+            try {
+                Thread.sleep(250);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return "late";
+        }
+    }
+}

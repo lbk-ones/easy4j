@@ -18,7 +18,10 @@ public class SerializableFactory {
     }
 
     public static ISerializable get() {
-        E4jRpcConfig config = IntegratedFactory.getConfig();
+        return get(IntegratedFactory.getConfig());
+    }
+
+    public static ISerializable get(E4jRpcConfig config) {
         SerializableType serializableType = config.getSerializableType();
         if (serializableType == SerializableType.JACKSON) {
             return JacksonSerializableHolder.jacksonSerializable;
@@ -33,6 +36,10 @@ public class SerializableFactory {
     public static ISerializable getJackson() {
         return JacksonSerializableHolder.jacksonSerializable;
     }
+    public static Object convertJson(Object value, java.lang.reflect.Type type) {
+        return JacksonSerializableHolder.jacksonSerializable.convert(value, type);
+    }
+
     public static ISerializable getHession() {
         return HessionSerializableHolder.hessionSerializable;
     }

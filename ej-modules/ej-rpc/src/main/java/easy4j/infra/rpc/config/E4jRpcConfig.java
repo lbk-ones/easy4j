@@ -101,6 +101,10 @@ public class E4jRpcConfig {
      */
     private long registryJdbcCheckPeriod = 1000 * 10L;
 
+    /** 选择 Nacos 注册中心时使用的连接和轮询配置。 */
+    @NestedConfigurationProperty
+    private NacosRegistryConfig registryNacos = new NacosRegistryConfig();
+
     /**
      * kryo池最大数量
      */
@@ -112,7 +116,7 @@ public class E4jRpcConfig {
     private Integer invokeRetryMaxCount = 3;
 
     /**
-     * 重试类型，阻塞、异步
+     * 只有 BLOCK 会重试明确未发送的请求。ASYNC 保留用于读取旧配置。
      */
     private RetryType retryType;
 
@@ -132,6 +136,10 @@ public class E4jRpcConfig {
     private Map<String,ReferenceUrl> reference = new HashMap<>();
 
 
+    public boolean hasExplicitRegistryJdbcUrl() {
+        return StrUtil.isNotBlank(registryJdbcUrl);
+    }
+
     public String getRegistryJdbcUrl() {
         if(StrUtil.isBlank(registryJdbcUrl)){
             return IntegratedFactory.getRpcConfig().get("spring.datasource.url");
@@ -140,14 +148,14 @@ public class E4jRpcConfig {
     }
 
     public String getRegistryJdbcUsername() {
-        if(StrUtil.isBlank(registryJdbcUsername)){
+        if(registryJdbcUsername == null && !hasExplicitRegistryJdbcUrl()){
             return IntegratedFactory.getRpcConfig().get("spring.datasource.username");
         }
         return registryJdbcUsername;
     }
 
     public String getRegistryJdbcPassword() {
-        if(StrUtil.isBlank(registryJdbcPassword)){
+        if(registryJdbcPassword == null && !hasExplicitRegistryJdbcUrl()){
             return IntegratedFactory.getRpcConfig().get("spring.datasource.password");
         }
         return registryJdbcPassword;

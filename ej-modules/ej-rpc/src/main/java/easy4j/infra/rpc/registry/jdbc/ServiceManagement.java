@@ -54,12 +54,12 @@ public class ServiceManagement implements Serializable,Cloneable {
     /**
      * 权重
      */
-    private Integer weight = 1;
+    private Integer weight;
 
     /**
      * 最大重试次数 默认三次
      */
-    private Integer invokeRetryMaxCount = 3;
+    private Integer invokeRetryMaxCount;
 
     /**
      * 重试类型，1、阻塞
@@ -69,18 +69,17 @@ public class ServiceManagement implements Serializable,Cloneable {
     /**
      * 兼容获取值
      * @param function          服务治理处理器
-     * @param supplier          配置
+     * @param fallback          配置
      * @param <T>               泛型
      * @return 泛型值
      */
-    public <T> T get( Function<ServiceManagement, T> function, Function<E4jRpcConfig,T> supplier) {
-        T apply = function.apply(this);
-        if (apply == null) {
-            E4jRpcConfig config = IntegratedFactory.getConfig();
-            return supplier.apply(config);
-        } else {
-            return apply;
-        }
+    public <T> T get(Function<ServiceManagement, T> function, Function<E4jRpcConfig, T> fallback) {
+        return get(function, IntegratedFactory.getConfig(), fallback);
+    }
+
+    public <T> T get(Function<ServiceManagement, T> function, E4jRpcConfig config, Function<E4jRpcConfig, T> fallback) {
+        T value = function.apply(this);
+        return value == null ? fallback.apply(config) : value;
     }
 
     public static <T> T getCurrent( Function<ServiceManagement, T> function, Function<E4jRpcConfig,T> supplier) {
@@ -98,11 +97,12 @@ public class ServiceManagement implements Serializable,Cloneable {
         );
     }
 
-    public static ServiceManagement getServiceManagement(String serviceName,Host host){
-        return ServiceControl.INSTANCE.get(
-                serviceName,
-                host
-        );
+    public static ServiceManagement getServiceManagement(String serviceName, Host host) {
+        return getServiceManagement(serviceName, host, IntegratedFactory.getConfig());
+    }
+
+    public static ServiceManagement getServiceManagement(String serviceName, Host host, E4jRpcConfig config) {
+        return ServiceControl.INSTANCE.lookup(serviceName, host, config).orElseGet(ServiceManagement::new);
     }
 
     @Override

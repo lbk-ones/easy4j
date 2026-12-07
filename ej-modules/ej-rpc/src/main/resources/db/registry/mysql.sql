@@ -2,7 +2,7 @@
 create table sys_e4j_jdbc_reg_data
 (
     id               bigint auto_increment comment '主键 自增',
-    data_key         varchar(2000) comment '键值key',
+    data_key         varchar(768) comment '键值key',
     data_value       longtext comment '键值value',
     data_type        varchar(1) comment '数据类型 临时节点 0，存储节点 1',
     create_date      datetime comment '创建时间',

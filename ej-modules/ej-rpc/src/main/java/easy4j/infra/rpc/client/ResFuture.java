@@ -55,7 +55,11 @@ public class ResFuture {
     public void putResponse(final RpcResponse iRpcResponse) {
         this.rpcResponse = iRpcResponse;
         this.latch.countDown();
-        FUTURE_TABLE.remove(msgId);
+        remove();
+    }
+
+    public void remove() {
+        FUTURE_TABLE.remove(msgId, this);
     }
 
     public static ResFuture getFuture(long opaque) {
