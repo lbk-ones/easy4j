@@ -27,7 +27,9 @@ import java.lang.annotation.*;
 @Documented
 public @interface RequestLog {
 
-    /** 是否写入数据库，关闭时输出到应用日志。 */
+    /**
+     * 是否写入数据库，关闭时输出到应用日志。
+     */
     boolean writeToDb() default true;
 
     String tag() default "";

@@ -17,7 +17,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 运维模块的只读快照，不返回连接凭据、会话令牌和用户密码。 */
+/**
+ * 运维模块的只读快照，不返回连接凭据、会话令牌和用户密码。
+ */
 @Slf4j
 public class ManagementController {
     static boolean installed(String name) {

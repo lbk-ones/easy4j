@@ -8,7 +8,9 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** 为控制台准备一条可观察的定时任务。 */
+/**
+ * 为控制台准备一条可观察的定时任务。
+ */
 @Configuration
 public class ExampleQuartzConfig {
     @Bean
@@ -20,7 +22,9 @@ public class ExampleQuartzConfig {
                 .setCronTab("0 0/1 * * * ?"));
     }
 
-    /** 空任务只用于演示，不执行任何业务操作。 */
+    /**
+     * 空任务只用于演示，不执行任何业务操作。
+     */
     public static class ExampleJob implements Job {
         @Override
         public void execute(JobExecutionContext context) {

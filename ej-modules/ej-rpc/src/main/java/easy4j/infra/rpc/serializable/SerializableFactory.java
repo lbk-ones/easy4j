@@ -22,7 +22,13 @@ public class SerializableFactory {
     }
 
     public static ISerializable get(E4jRpcConfig config) {
-        SerializableType serializableType = config.getSerializableType();
+        return get(config.getSerializableType());
+    }
+
+    /**
+     * 按已校验的序列化类型获取共享编码器。
+     */
+    public static ISerializable get(SerializableType serializableType) {
         if (serializableType == SerializableType.JACKSON) {
             return JacksonSerializableHolder.jacksonSerializable;
         } else if (serializableType == SerializableType.HESSION) {

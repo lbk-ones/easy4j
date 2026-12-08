@@ -5,7 +5,11 @@ import easy4j.infra.rpc.client.InvocationDeadline;
 import easy4j.infra.rpc.exception.RpcNotSentException;
 import easy4j.infra.rpc.exception.RpcOutcomeUnknownException;
 import easy4j.infra.rpc.codec.Codec;
+import easy4j.infra.rpc.domain.RpcCallMetadata;
 import easy4j.infra.rpc.domain.RpcRequest;
+import easy4j.infra.rpc.enums.SerializableType;
+import java.util.concurrent.atomic.AtomicInteger;
+import lombok.extern.slf4j.Slf4j;
 import easy4j.infra.rpc.domain.RpcResponse;
 import easy4j.infra.rpc.domain.Transport;
 import easy4j.infra.rpc.enums.FrameType;
@@ -39,9 +43,30 @@ import java.util.concurrent.RejectedExecutionException;
  * HTTP/1.1 RPC 传输，通过 {@code POST /rpc} 收发 JSON 请求和响应。
  * 服务端只允许调用已导出的契约方法，请求聚合后交给 RPC 执行线程池。客户端每次调用建立一个 HTTP 连接，处理完响应或失败后关闭。
  */
+@Slf4j
 public class HttpRpcProtocol implements RpcProtocol {
     public static final String PATH = "/rpc";
     private static final String JSON = "application/json";
+
+    /**
+     * 标记 V1 HTTP 调用使用外层信封，避免旧服务端执行默认版本的方法。
+     */
+    private static final String CALL_HEADER = "Easy4j-Call-Metadata";
+
+    /**
+     * 尚未进入写请求阶段。
+     */
+    private static final int CONNECTING = 0;
+
+    /**
+     * 已经将发送权交给 Netty 写入流程。
+     */
+    private static final int WRITE_CLAIMED = 1;
+
+    /**
+     * 超时线程先取得发送权，连接回调不得写出请求。
+     */
+    private static final int CANCELLED = 2;
     private static final String[] METHODS = {"POST ", "GET ", "HEAD ", "PUT ", "DELETE ", "OPTIONS ", "PATCH "};
 
     @Override
@@ -89,8 +114,9 @@ public class HttpRpcProtocol implements RpcProtocol {
                     reply(ctx, HttpResponseStatus.BAD_REQUEST, null);
                 } else {
                     byte[] body = ByteBufUtil.getBytes(message.content());
+                    boolean extended = "1".equals(message.headers().get(CALL_HEADER));
                     try {
-                        server.getExecutorService().execute(() -> process(ctx, server, body));
+                        server.getExecutorService().execute(() -> process(ctx, server, body, extended));
                     } catch (RejectedExecutionException e) {
                         reply(ctx, HttpResponseStatus.SERVICE_UNAVAILABLE,
                                 RpcResponse.error(0, RpcResponseStatus.RESOURCE_EXHAUSTED));
@@ -112,10 +138,14 @@ public class HttpRpcProtocol implements RpcProtocol {
         return mime != null && JSON.equalsIgnoreCase(mime.toString());
     }
 
-    private void process(ChannelHandlerContext context, RpcServer server, byte[] body) {
+    /**
+     * HTTP 端点兼容原有 JSON 请求，并校验带元数据的调用信封。
+     */
+    private void process(ChannelHandlerContext context, RpcServer server, byte[] body, boolean extended) {
         RpcRequest request;
         try {
-            request = SerializableFactory.getJackson().deserializable(body, RpcRequest.class);
+            request = extended ? SerializableFactory.getJackson().deserializable(body, HttpCall.class).call()
+                    : SerializableFactory.getJackson().deserializable(body, RpcRequest.class);
             if (request == null || request.getAttachment() == null) {
                 throw new IllegalArgumentException("Missing RPC request");
             }
@@ -124,8 +154,16 @@ public class HttpRpcProtocol implements RpcProtocol {
             return;
         }
 
-        Transport transport = Transport.of(FrameType.REQUEST, body);
+        Transport transport = Transport.of(FrameType.CALL_REQUEST, body);
         try {
+            SerializableType type = RpcCallMetadata.serialization(request);
+            if (type != null && type != SerializableType.JACKSON) {
+                reply(context, HttpResponseStatus.OK, RpcResponse.error(transport.getMsgId(),
+                        RpcResponseStatus.UNSUPPORTED_SERIALIZATION, "HTTP RPC requires jackson serialization"));
+                return;
+            }
+            log.debug("HTTP RPC request {} service={} version={} clientRpcVersion={}", transport.getMsgId(),
+                    request.getServiceName(), RpcCallMetadata.version(request), RpcCallMetadata.clientVersion(request));
             RpcResponse response = server.invokeHttp(request, transport);
             reply(context, HttpResponseStatus.OK, response);
         } catch (RuntimeException e) {
@@ -158,7 +196,7 @@ public class HttpRpcProtocol implements RpcProtocol {
         Exchange exchange = exchange(client, request, host, deadline);
         try {
             if (!exchange.response.await(deadline.remainingMillis())) {
-                throw new RpcTimeoutException(host.getAddress(), timeoutMillis);
+                throw timeoutFailure(host, deadline, exchange.sendState);
             }
             if (!exchange.response.isSuccess()) {
                 throw failure(host, exchange.response.cause());
@@ -192,7 +230,13 @@ public class HttpRpcProtocol implements RpcProtocol {
      * 建立单次 HTTP 请求交换。连接、写入和响应由 Netty 异步完成，超时和连接关闭也会结束响应 Promise。
      */
     private Exchange exchange(RpcClient client, RpcRequest request, Host host, InvocationDeadline deadline) {
-        byte[] body = SerializableFactory.getJackson().serializable(request);
+        SerializableType serialization = RpcCallMetadata.serialization(request);
+        if (serialization != null && serialization != SerializableType.JACKSON) {
+            throw new RpcException("HTTP RPC requires jackson serialization");
+        }
+        RpcCallMetadata.apply(request, RpcCallMetadata.version(request), serialization);
+        boolean extended = serialization != null || !RpcCallMetadata.DEFAULT_VERSION.equals(RpcCallMetadata.version(request));
+        byte[] body = SerializableFactory.getJackson().serializable(extended ? new HttpCall(request) : request);
         if (body.length > Codec.MAX_BODY_LENGTH) {
             throw new RpcException("HTTP RPC request exceeds " + Codec.MAX_BODY_LENGTH + " bytes");
         }
@@ -232,7 +276,8 @@ public class HttpRpcProtocol implements RpcProtocol {
         long remaining = deadline.remainingMillis();
         ChannelFuture connect = bootstrap.connect(InetSocketAddress.createUnresolved(host.getIp(), host.getPort()));
         Channel channel = connect.channel();
-        Future<?> timeout = loop.schedule(() -> response.tryFailure(new RpcTimeoutException(host.getAddress(), deadline.totalMillis())),
+        AtomicInteger sendState = new AtomicInteger(CONNECTING);
+        Future<?> timeout = loop.schedule(() -> response.tryFailure(timeoutFailure(host, deadline, sendState)),
                 remaining, TimeUnit.MILLISECONDS);
         response.addListener(future -> timeout.cancel(false));
 
@@ -241,8 +286,8 @@ public class HttpRpcProtocol implements RpcProtocol {
                 response.tryFailure(new RpcNotSentException("Cannot connect to " + host, future.cause()));
                 return;
             }
-            if (response.isDone() || deadline.isExpired()) {
-                response.tryFailure(new RpcTimeoutException(host.getAddress(), deadline.totalMillis()));
+            if (response.isDone() || deadline.isExpired() || !sendState.compareAndSet(CONNECTING, WRITE_CLAIMED)) {
+                response.tryFailure(timeoutFailure(host, deadline, sendState));
                 channel.close();
                 return;
             }
@@ -252,6 +297,9 @@ public class HttpRpcProtocol implements RpcProtocol {
                     HttpVersion.HTTP_1_1, HttpMethod.POST, PATH, Unpooled.wrappedBuffer(body));
             message.headers().set(HttpHeaderNames.HOST, host.getAddress())
                     .set(HttpHeaderNames.CONTENT_TYPE, JSON).set(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE);
+            if (extended) {
+                message.headers().set(CALL_HEADER, "1");
+            }
             HttpUtil.setContentLength(message, body.length);
             channel.writeAndFlush(message).addListener(write -> {
                 if (!write.isSuccess()) {
@@ -259,7 +307,17 @@ public class HttpRpcProtocol implements RpcProtocol {
                 }
             });
         });
-        return new Exchange(channel, response);
+        return new Exchange(channel, response, sendState);
+    }
+
+    /**
+     * 只有成功阻止连接回调写入后，才将超时归类为明确未发送。
+     */
+    private RpcException timeoutFailure(Host host, InvocationDeadline deadline, AtomicInteger sendState) {
+        if (sendState.compareAndSet(CONNECTING, CANCELLED) || sendState.get() == CANCELLED) {
+            return new RpcNotSentException("HTTP RPC connect budget expired for " + host, null);
+        }
+        return new RpcTimeoutException(host.getAddress(), deadline.totalMillis());
     }
 
     private RpcException failure(Host host, Throwable cause) {
@@ -270,13 +328,38 @@ public class HttpRpcProtocol implements RpcProtocol {
         return new RpcOutcomeUnknownException("HTTP RPC response failed for " + host, cause);
     }
 
+    /**
+     * HTTP 扩展调用信封，顶层不含旧入口可分发的业务字段。
+     */
+    private record HttpCall(RpcRequest call) {
+    }
+
+    /**
+     * 一次 HTTP 交换的通道、响应及发送阶段。
+     */
     private static class Exchange {
+        /**
+         * 负责写请求与读响应的通道。
+         */
         final Channel channel;
+
+        /**
+         * 响应或失败结果。
+         */
         final Promise<RpcResponse> response;
 
-        Exchange(Channel channel, Promise<RpcResponse> response) {
+        /**
+         * 和超时线程协调的写出状态。
+         */
+        final AtomicInteger sendState;
+
+        /**
+         * 创建交换并共享发送状态。
+         */
+        Exchange(Channel channel, Promise<RpcResponse> response, AtomicInteger sendState) {
             this.channel = channel;
             this.response = response;
+            this.sendState = sendState;
         }
     }
 }

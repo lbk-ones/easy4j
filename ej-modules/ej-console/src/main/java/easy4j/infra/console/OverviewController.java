@@ -10,7 +10,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** 展示模块是否已安装，实际连通性由模块页面单独检查。 */
+/**
+ * 展示模块是否已安装，实际连通性由模块页面单独检查。
+ */
 public class OverviewController {
     @UMapping(url = "/api/modules", method = MethodType.GET)
     public Map<String, Object> modules(HttpServletRequest request) {

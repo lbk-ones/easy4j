@@ -49,6 +49,11 @@ public @interface RpcService {
      */
     String serviceName() default "";
 
+    /**
+     * 本次导出的服务版本，按完整版本号匹配。
+     */
+    String version() default "1.0.0";
+
 
     /**
      * 是否禁用这个服务 禁用之后不会往注册中心注册

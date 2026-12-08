@@ -1,0 +1,60 @@
+package easy4j.infra.rpc.server.serverhandlers;
+
+import easy4j.infra.rpc.domain.RpcCallMetadata;
+import easy4j.infra.rpc.domain.RpcRequest;
+import easy4j.infra.rpc.domain.RpcResponse;
+import easy4j.infra.rpc.domain.Transport;
+import easy4j.infra.rpc.enums.RpcResponseStatus;
+import easy4j.infra.rpc.server.RpcServer;
+import easy4j.infra.rpc.server.ServerHandler;
+
+/**
+ * 校验指定服务版本的存活状态，并声明当前节点具有调用元数据能力。
+ */
+public final class EchoServerHandler implements ServerHandler {
+    /**
+     * 探活成功响应前缀，用于识别支持当前调用格式的节点。
+     */
+    public static final String ACK = "easy4j.echo:";
+
+    /**
+     * 需要检查的服务导出目录。
+     */
+    private final RpcServer server;
+
+    /**
+     * 绑定当前 RPC 服务端。
+     */
+    public EchoServerHandler(RpcServer server) {
+        this.server = server;
+    }
+
+    /**
+     * 只处理框架保留的探测请求。
+     */
+    @Override
+    public boolean support(RpcRequest request, Transport transport) {
+        return request.matchHandler(RpcCallMetadata.ECHO);
+    }
+
+    /**
+     * 检查服务名和版本，探测过程不执行任何业务方法。
+     */
+    @Override
+    public RpcResponse handler(RpcRequest request, Transport transport) {
+        String service = request.getServiceName();
+        if (service == null || service.isBlank()) {
+            service = server.getServerConfig().getServer().getServerName();
+        }
+        String version = RpcCallMetadata.version(request);
+        if (!server.hasService(service)) {
+            return RpcResponse.error(transport.getMsgId(), RpcResponseStatus.RESOURCE_NOT_FOUND,
+                    "Unknown RPC service: " + service);
+        }
+        if (!server.versions(service).contains(version)) {
+            return RpcResponse.error(transport.getMsgId(), RpcResponseStatus.SERVICE_VERSION_NOT_FOUND,
+                    "RPC service " + service + " does not export version " + version);
+        }
+        return RpcResponse.success(transport.getMsgId(), ACK + service + ":" + version);
+    }
+}

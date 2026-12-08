@@ -14,6 +14,10 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.util.Date;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.StringJoiner;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -132,23 +136,52 @@ public class JdbcRegistry extends PollingRegistry {
         ephemeral.remove(key);
     }
 
-    @Override
     /**
-     * 使用参数化查询加载精确路径及其后代，转义路径中的 LIKE 通配符。返回前再次核对路径边界。
+     * 同步查询单个服务路径，复用批量查询和路径边界校验。
      */
+    @Override
     protected Map<String, String> snapshot(String path) {
-        String prefix = prefix(path);
-        String pattern = prefix.replace("!", "!!").replace("%", "!%").replace("_", "!_").replace("[", "![") + "%";
-        IWhereBuild where = WhereBuild.get().sql("(data_key = ? or data_key like ? escape '!')", path, pattern)
+        return snapshots(List.of(path)).get(path);
+    }
+
+    /**
+     * 将活跃订阅分批查询，避免逐服务访问数据库。
+     */
+    @Override
+    protected Map<String, Map<String, String>> snapshots(Collection<String> paths) {
+        Map<String, Map<String, String>> result = new LinkedHashMap<>();
+        List<String> ordered = new ArrayList<>(paths);
+        for (int from = 0; from < ordered.size(); from += 32) {
+            readBatch(ordered.subList(from, Math.min(from + 32, ordered.size())), result);
+        }
+        return result;
+    }
+
+    /**
+     * 用参数化路径条件读取批次，并将键归入匹配的订阅。
+     */
+    private void readBatch(List<String> paths, Map<String, Map<String, String>> result) {
+        StringJoiner conditions = new StringJoiner(" or ", "(", ")");
+        List<Object> arguments = new ArrayList<>();
+        Map<String, String> prefixes = new LinkedHashMap<>();
+        for (String path : paths) {
+            String prefix = prefix(path);
+            prefixes.put(path, prefix);
+            result.put(path, new LinkedHashMap<>());
+            arguments.add(path);
+            arguments.add(prefix.replace("!", "!!").replace("%", "!%").replace("_", "!_").replace("[", "![") + "%");
+            conditions.add("(data_key = ? or data_key like ? escape '!')");
+        }
+        IWhereBuild where = WhereBuild.get().sql(conditions.toString(), arguments.toArray())
                 .select("data_key", "data_value");
-        Map<String, String> values = new LinkedHashMap<>();
         for (SysE4jJdbcRegData row : jdbc.orm().query(where, ROW)) {
             String key = row.getDataKey();
-            if (key.equals(path) || key.startsWith(prefix)) {
-                values.put(key, row.getDataValue());
-            }
+            prefixes.forEach((path, prefix) -> {
+                if (key.equals(path) || key.startsWith(prefix)) {
+                    result.get(path).put(key, row.getDataValue());
+                }
+            });
         }
-        return values;
     }
 
     private static IWhereBuild key(String key) {

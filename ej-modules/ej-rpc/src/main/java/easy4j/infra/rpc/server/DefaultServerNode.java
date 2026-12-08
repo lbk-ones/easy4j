@@ -1,5 +1,7 @@
 package easy4j.infra.rpc.server;
 
+import java.util.Objects;
+import easy4j.infra.rpc.registry.Event;
 import cn.hutool.core.thread.NamedThreadFactory;
 import cn.hutool.core.util.StrUtil;
 import com.github.benmanes.caffeine.cache.Cache;
@@ -8,6 +10,10 @@ import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.enums.LbType;
 import easy4j.infra.rpc.enums.RegisterInfoType;
 import easy4j.infra.rpc.enums.RegisterType;
+import easy4j.infra.rpc.enums.SerializableType;
+import easy4j.infra.rpc.registry.RegistrySnapshot;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import easy4j.infra.rpc.heart.NodeHeartbeatInfo;
 import easy4j.infra.rpc.heart.NodeHeartbeatManager;
 import easy4j.infra.rpc.integrated.IntegratedFactory;
@@ -42,27 +48,70 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 public class DefaultServerNode implements ServerNode {
+    /**
+     * 当前应用共享的发现和注册入口。
+     */
     public static final DefaultServerNode INSTANCE = new DefaultServerNode();
 
+    /**
+     * 最近成功加载的服务快照，有效期为 30 秒。
+     */
     private final Cache<String, List<Node>> hosts = Caffeine.newBuilder()
             .maximumSize(10000).expireAfterWrite(30, TimeUnit.SECONDS).build();
+    /**
+     * 按服务及协议缓存轮询游标。
+     */
     private final Cache<String, AtomicInteger> cursors = Caffeine.newBuilder()
             .maximumSize(10000).expireAfterAccess(30, TimeUnit.MINUTES).build();
+    /**
+     * 按服务及协议维护加权调度状态。
+     */
     private final Cache<String, WeightedRoundRobinScheduler> schedulers = Caffeine.newBuilder()
             .maximumSize(10000).expireAfterAccess(30, TimeUnit.MINUTES).build();
-    private final SubscribeListener nodeChanged = event -> hosts.invalidate(event.key());
+    /**
+     * 空候选服务最多每秒主动补读一次 JDBC。
+     */
+    private final Cache<String, Boolean> emptyReads = Caffeine.newBuilder()
+            .maximumSize(10000).expireAfterWrite(1, TimeUnit.SECONDS).build();
+
+    /**
+     * 每个服务路径只安装一次后台快照监听。
+     */
+    private final Map<String, Consumer<RegistrySnapshot>> snapshotListeners = new ConcurrentHashMap<>();
+
+    /**
+     * 缓存刷新与注册中心事件使用不同入口，避免请求同步补读。
+     */
+    private final SubscribeListener nodeChanged = this::logNodeChange;
+    /**
+     * 按服务端进程维护正在进行的服务心跳任务。
+     */
     private final Map<NodeHeartbeatManager, Map<String, Registration>> registrations = new HashMap<>();
 
     private DefaultServerNode() {
     }
 
+    /**
+     * 列出服务的健康实例，不限制协议。
+     */
     @Override
     public List<Node> getNodesByServerName(String serverName) {
         E4jRpcConfig config = IntegratedFactory.getConfig();
         return availableNodes(serverName, config, null);
     }
 
+    /**
+     * 按协议筛选健康实例。
+     */
     public List<Node> availableNodes(String serverName, E4jRpcConfig config, String protocol) {
+        return availableNodes(serverName, config, protocol, null, null);
+    }
+
+    /**
+     * 按服务版本、协议、序列化能力以及心跳过滤候选节点。
+     */
+    public List<Node> availableNodes(String serverName, E4jRpcConfig config, String protocol,
+                                     String version, SerializableType serialization) {
         if (StrUtil.isBlank(serverName) || config.getRegisterType() == RegisterType.NONE) {
             return Collections.emptyList();
         }
@@ -70,18 +119,59 @@ public class DefaultServerNode implements ServerNode {
         String path = RegisterInfoType.NODE.wrap(serverName, null);
         List<Node> nodes = hosts.get(path, ignored -> loadNodes(registry, path));
         return nodes.stream().filter(node -> node.isEnabled(config))
+                .filter(node -> version == null || node.supportsCall(protocol, version, serialization))
                 .filter(node -> protocol == null || node.supports(protocol))
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * JDBC 暂无候选时限频补读，其他请求继续由后台轮询及推送更新。
+     */
+    public List<Node> reloadEmptyJdbcService(String service, E4jRpcConfig config, String protocol,
+                                             String version, SerializableType serialization) {
+        if (config.getRegisterType() != RegisterType.JDBC) {
+            return Collections.emptyList();
+        }
+        String path = RegisterInfoType.NODE.wrap(service, null);
+        if (emptyReads.asMap().putIfAbsent(path, Boolean.TRUE) != null) {
+            return Collections.emptyList();
+        }
+        try {
+            Registry registry = RegistryFactory.get(config);
+            hosts.asMap().compute(path, (key, old) -> loadNodes(key, registry.entries(key),
+                    registry.getClass().getSimpleName(), "EMPTY_READ"));
+            return availableNodes(service, config, protocol, version, serialization);
+        } catch (RuntimeException e) {
+            log.warn("loadNodes path={} backend=JdbcRegistry source=EMPTY_READ result=failed", path, e);
+            return Collections.emptyList();
+        }
     }
 
     /**
      * 首次读取服务路径时订阅变更，并把注册值中的心跳信息关联到实例地址。旧节点缺少协议字段时由 Node 按 Easy4j 处理。
      */
     private List<Node> loadNodes(Registry registry, String path) {
+        String backend = registry.getClass().getSimpleName();
+        Consumer<RegistrySnapshot> snapshot = snapshotListeners.computeIfAbsent(path, key ->
+                update -> hosts.put(key, loadNodes(key, update.values(), backend, update.source().name())));
         registry.subscribe(path, nodeChanged);
+        registry.subscribeSnapshot(path, snapshot);
+        try {
+            return loadNodes(path, registry.entries(path), backend, "READ");
+        } catch (RuntimeException e) {
+            log.warn("loadNodes path={} backend={} source=READ result=failed", path, backend, e);
+            throw e;
+        }
+    }
+
+    /**
+     * 将注册快照转换为地址有序的节点列表，并记录每次加载。
+     */
+    private List<Node> loadNodes(String path, Map<String, String> entries, String backend, String source) {
+        long started = System.nanoTime();
         List<Node> nodes = new ArrayList<>();
         ISerializable json = SerializableFactory.getJackson();
-        registry.entries(path).forEach((key, value) -> {
+        entries.forEach((key, value) -> {
             try {
                 Host host = new Host(key.substring(path.length() + 1));
                 Node node = new Node(host, true);
@@ -94,9 +184,63 @@ public class DefaultServerNode implements ServerNode {
             }
         });
         nodes.sort(Comparator.comparing(node -> node.getHost().getAddress()));
-        return nodes;
+        List<Node> previous = hosts.getIfPresent(path);
+        long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+        if (previous == null || !sameMembers(previous, nodes)) {
+            log.info("loadNodes path={} backend={} source={} count={} elapsedMs={}",
+                    path, backend, source, nodes.size(), elapsed);
+        } else {
+            log.debug("loadNodes path={} backend={} source={} count={} elapsedMs={}",
+                    path, backend, source, nodes.size(), elapsed);
+        }
+        return List.copyOf(nodes);
     }
 
+    /**
+     * 判断成员地址及协议能力是否一致，忽略上报时间变化。
+     */
+    private boolean sameMembers(List<Node> previous, List<Node> current) {
+        if (previous.size() != current.size()) {
+            return false;
+        }
+        for (int i = 0; i < previous.size(); i++) {
+            Node before = previous.get(i);
+            Node after = current.get(i);
+            if (!before.getHost().equals(after.getHost())
+                    || !sameCapabilities(before.getNodeHeartbeatInfo(), after.getNodeHeartbeatInfo())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * 比较影响调用匹配的节点能力。
+     */
+    private boolean sameCapabilities(NodeHeartbeatInfo before, NodeHeartbeatInfo after) {
+        if (before == null || after == null) {
+            return before == after;
+        }
+        return before.isDisabled() == after.isDisabled()
+                && Objects.equals(before.getVersions(), after.getVersions())
+                && Objects.equals(before.getProtocols(), after.getProtocols())
+                && Objects.equals(before.getSerializations(), after.getSerializations());
+    }
+
+    /**
+     * 记录订阅变更，常规节点更新使用调试级别。
+     */
+    private void logNodeChange(Event event) {
+        if (event.type() == Event.Type.UPDATE) {
+            log.debug("RPC node subscription type={} service={} instance={}", event.type(), event.key(), event.path());
+        } else {
+            log.info("RPC node subscription type={} service={} instance={}", event.type(), event.key(), event.path());
+        }
+    }
+
+    /**
+     * 按地址使相关服务快照失效。
+     */
     @Override
     public void invalidHost(Host host) {
         hosts.asMap().forEach((path, nodes) -> {
@@ -106,14 +250,27 @@ public class DefaultServerNode implements ServerNode {
         });
     }
 
+    /**
+     * 按全局协议和指定算法选取实例。
+     */
     @Override
     public Node selectNodeByServerName(String serverName, LbType lbType) {
         E4jRpcConfig config = IntegratedFactory.getConfig();
         return selectNodeByServerName(serverName, lbType, config, config.getClient().getProtocol());
     }
 
+    /**
+     * 按指定协议和算法选取实例。
+     */
     public Node selectNodeByServerName(String serverName, LbType lbType, E4jRpcConfig config, String protocol) {
         List<Node> nodes = availableNodes(serverName, config, RpcProtocols.normalize(protocol));
+        return select(serverName, lbType, config, protocol, nodes);
+    }
+
+    /**
+     * 从调用方已过滤的候选列表中执行既有治理和负载均衡策略。
+     */
+    public Node select(String serverName, LbType lbType, E4jRpcConfig config, String protocol, List<Node> nodes) {
         if (nodes.isEmpty()) {
             return null;
         }
@@ -139,11 +296,17 @@ public class DefaultServerNode implements ServerNode {
         }
     }
 
+    /**
+     * 使用全局配置安排服务心跳。
+     */
     @Override
     public void registry(NodeHeartbeatManager heartbeat, String serviceName) {
         registry(heartbeat, serviceName, IntegratedFactory.getConfig());
     }
 
+    /**
+     * 为指定服务端和服务名安排唯一的心跳任务。
+     */
     public synchronized void registry(NodeHeartbeatManager heartbeat, String serviceName, E4jRpcConfig config) {
         if (heartbeat == null || StrUtil.isBlank(serviceName) || config.getRegisterType() == RegisterType.NONE) {
             return;
@@ -153,6 +316,9 @@ public class DefaultServerNode implements ServerNode {
         services.computeIfAbsent(serviceName, ignored -> new Registration(registry, heartbeat, serviceName, config));
     }
 
+    /**
+     * 停止指定服务端的所有心跳并删除注册记录。
+     */
     public synchronized void unRegistry(NodeHeartbeatManager heartbeat) {
         Map<String, Registration> services = registrations.remove(heartbeat);
         if (services != null) {
@@ -160,31 +326,62 @@ public class DefaultServerNode implements ServerNode {
         }
     }
 
+    /**
+     * 停止进程的全部注册并清理发现缓存。
+     */
     @Override
     public synchronized void unRegistry() {
         new ArrayList<>(registrations.keySet()).forEach(this::unRegistry);
         clearDiscovery();
     }
 
+    /**
+     * 清理当前注册中心生成的缓存和调度状态。
+     */
     public void clearDiscovery() {
+        snapshotListeners.clear();
+        emptyReads.invalidateAll();
         hosts.invalidateAll();
         cursors.invalidateAll();
         schedulers.invalidateAll();
     }
 
+    /**
+     * 维护单个服务实例的心跳及关闭行为。
+     */
     private static final class Registration {
+        /**
+         * 保存该服务心跳记录的注册中心。
+         */
         private final Registry registry;
+        /**
+         * 按固定间隔调度该服务的心跳。
+         */
         private final ScheduledExecutorService executor;
+        /**
+         * 上一次成功上报的完整记录路径。
+         */
         private String key;
+        /**
+         * 关闭后禁止在任务晚到时重新注册实例。
+         */
         private boolean closed;
 
+        /**
+         * 立即尝试首次上报，然后启动定时任务。
+         */
         Registration(Registry registry, NodeHeartbeatManager heartbeat, String service, E4jRpcConfig config) {
             this.registry = registry;
             executor = Executors.newSingleThreadScheduledExecutor(new NamedThreadFactory("e4j-rpc-heartbeat-", true));
-            executor.scheduleWithFixedDelay(() -> report(heartbeat, service), 0,
-                    config.getServer().getHeartInfoReportFixRateMilli(), TimeUnit.MILLISECONDS);
+            // 端口已就绪，先尝试写入注册中心，再调度周期心跳。
+            report(heartbeat, service);
+            long period = config.getServer().getHeartInfoReportFixRateMilli();
+            executor.scheduleWithFixedDelay(() -> report(heartbeat, service), period, period, TimeUnit.MILLISECONDS);
         }
 
+        /**
+         * 生成新心跳并写入注册中心，失败后等待下次补报。
+         */
         private synchronized void report(NodeHeartbeatManager heartbeat, String service) {
             if (closed) {
                 return;
@@ -200,6 +397,9 @@ public class DefaultServerNode implements ServerNode {
             }
         }
 
+        /**
+         * 停止心跳并删除已成功写入的记录。
+         */
         private synchronized void close() {
             closed = true;
             executor.shutdownNow();

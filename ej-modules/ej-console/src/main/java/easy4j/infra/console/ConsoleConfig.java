@@ -11,7 +11,9 @@ import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** 控制台入口默认关闭，启用时必须提供访问凭据。 */
+/**
+ * 控制台入口默认关闭，启用时必须提供访问凭据。
+ */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "easy4j.console", name = "enabled", havingValue = "true")
 @Slf4j

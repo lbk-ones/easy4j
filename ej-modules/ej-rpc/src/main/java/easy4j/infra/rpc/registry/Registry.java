@@ -27,6 +27,7 @@ import java.time.Duration;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * RPC 注册中心统一接口。键采用路径形式，实例节点与服务治理策略使用不同的路径前缀。
@@ -62,6 +63,13 @@ public interface Registry extends Closeable {
     void subscribe(String path, SubscribeListener listener);
 
     /**
+     * 订阅一整个实例快照，用于后台直接更新发现缓存。
+     */
+    default void subscribeSnapshot(String path, Consumer<RegistrySnapshot> listener) {
+        subscribe(path, event -> listener.accept(new RegistrySnapshot(entries(path), RegistrySnapshot.Source.INITIAL)));
+    }
+
+    /**
      * 检查该路径是否已有订阅。
      *
      * @param path 要订阅的路径
@@ -72,6 +80,20 @@ public interface Registry extends Closeable {
      * 移除该路径的订阅和相关监听器。
      */
     void unsubscribe(String path);
+
+    /**
+     * 移除指定监听器，具体后端可在没有监听者时回收订阅。
+     */
+    default void unsubscribe(String path, SubscribeListener listener) {
+        throw new UnsupportedOperationException("This registry does not support removing individual listeners");
+    }
+
+    /**
+     * 移除整表快照监听器，服务不再被引用时可释放底层资源。
+     */
+    default void unsubscribeSnapshot(String path, Consumer<RegistrySnapshot> listener) {
+        throw new UnsupportedOperationException("This registry does not support removing snapshot listeners");
+    }
 
     /**
      * 添加连接状态变化监听器。
@@ -102,7 +124,9 @@ public interface Registry extends Closeable {
      */
     Collection<String> children(String key);
 
-    /** 读取路径下直接子节点的完整路径和值。后端可覆盖此方法以减少逐条查询。 */
+    /**
+     * 读取路径下直接子节点的完整路径和值。后端可覆盖此方法以减少逐条查询。
+     */
     default Map<String, String> entries(String path) {
         String prefix = path.endsWith("/") ? path : path + "/";
         Map<String, String> values = new LinkedHashMap<>();

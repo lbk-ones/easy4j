@@ -15,7 +15,9 @@ import java.util.Date;
 
 import static easy4j.infra.dbaccess.orm.conditions.IFWhereBuild.columns;
 
-/** 提供日志摘要和详情，列表只读取展示需要的字段。 */
+/**
+ * 提供日志摘要和详情，列表只读取展示需要的字段。
+ */
 public class LogController {
     @UMapping(url = "/api/logs/requests", method = MethodType.GET)
     public PageRes requests(@UParam String from, @UParam String to, @UParam String status,
@@ -82,7 +84,9 @@ public class LogController {
         return new Page<>(pageNo, Math.min(50, maxSize));
     }
 
-    /** 接受 ISO 8601 时间，未指定时查询最近 24 小时。 */
+    /**
+     * 接受 ISO 8601 时间，未指定时查询最近 24 小时。
+     */
     private Date[] timeRange(String from, String to) {
         Instant now = Instant.now();
         Instant start = hasText(from) ? Instant.parse(from) : now.minusSeconds(86400);

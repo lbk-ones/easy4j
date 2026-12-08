@@ -13,6 +13,9 @@ import java.lang.reflect.Proxy;
  * JSON 响应按接口声明的泛型返回类型转换；泛化调用返回完整的 RPC 响应。
  */
 public class RpcProxyFactory {
+    /**
+     * 为指定契约创建多线程安全的 RPC 动态代理。
+     */
     public static <T> T getProxy(Class<T> api, FilterAttributes defaults) {
         Object proxy = Proxy.newProxyInstance(api.getClassLoader(), new Class<?>[]{api}, (instance, method, args) -> {
             if (method.getDeclaringClass() == Object.class) {
@@ -21,6 +24,8 @@ public class RpcProxyFactory {
             FilterAttributes attributes = new FilterAttributes()
                     .setServiceName(defaults.getServiceName())
                     .setUrl(defaults.getUrl())
+                    .setRpcUrl(defaults.getRpcUrl())
+                    .setLocalServer(defaults.getLocalServer())
                     .setTimeOut(defaults.getTimeOut())
                     .setBroadcast(defaults.isBroadcast())
                     .setBroadcastAsync(defaults.isBroadcastAsync())
@@ -30,7 +35,9 @@ public class RpcProxyFactory {
                     .setProxyMethod(method)
                     .setProxyMethodArgs(args);
             RpcRequest request = RpcRequest.of(method, args, attributes.getServiceName());
-            RpcResponse response = new RpcClientWrapper(RpcClientFactory.getClient()).sendRequestSync(request, attributes);
+            RpcClient client = attributes.getRpcUrl() != null && RpcUrl.INJVM.equals(attributes.getRpcUrl().protocol())
+                    ? null : RpcClientFactory.getClient();
+            RpcResponse response = new RpcClientWrapper(client).sendRequestSync(request, attributes);
             return response.isJsonResult()
                     ? SerializableFactory.convertJson(response.getResult(), method.getGenericReturnType())
                     : response.getResult();
@@ -38,6 +45,9 @@ public class RpcProxyFactory {
         return api.cast(proxy);
     }
 
+    /**
+     * 创建通过请求对象执行调用的泛化代理。
+     */
     public static GeneralizedInvoke getGeneralizedProxy() {
         return (GeneralizedInvoke) Proxy.newProxyInstance(GeneralizedInvoke.class.getClassLoader(),
                 new Class<?>[]{GeneralizedInvoke.class}, (proxy, method, args) -> {
@@ -55,6 +65,9 @@ public class RpcProxyFactory {
                 });
     }
 
+    /**
+     * 在本地处理代理的 Object 方法。
+     */
     private static Object objectMethod(Class<?> api, Object proxy, Method method, Object[] args) {
         return switch (method.getName()) {
             case "toString" -> "RPCProxy[" + api.getName() + "]";

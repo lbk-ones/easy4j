@@ -1,6 +1,16 @@
 package easy4j.infra.rpc.client;
 
+import easy4j.infra.rpc.codec.Codec;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Cache;
 import cn.hutool.core.util.StrUtil;
+import easy4j.infra.rpc.codec.CallFrame;
+import easy4j.infra.rpc.domain.RpcCallMetadata;
+import easy4j.infra.rpc.enums.SerializableType;
+import easy4j.infra.rpc.server.serverhandlers.EchoServerHandler;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import easy4j.infra.rpc.config.CommonConstant;
 import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.config.NettyBootStrap;
@@ -21,7 +31,6 @@ import easy4j.infra.rpc.protocol.RpcProtocols;
 import easy4j.infra.rpc.registry.jdbc.ServiceManagement;
 import easy4j.infra.rpc.exception.RpcNotSentException;
 import easy4j.infra.rpc.exception.RpcOutcomeUnknownException;
-import easy4j.infra.rpc.serializable.JacksonSerializable;
 import easy4j.infra.rpc.serializable.SerializableFactory;
 import easy4j.infra.rpc.server.DefaultServerNode;
 import easy4j.infra.rpc.server.Node;
@@ -52,17 +61,60 @@ import java.util.concurrent.TimeUnit;
  */
 @Slf4j
 public class RpcClient extends NettyBootStrap implements AutoCloseable {
+    /**
+     * 记录 Easy4j 通道对应的远端地址，供断线处理使用。
+     */
     static final AttributeKey<Host> REMOTE = AttributeKey.valueOf("easy4j.rpc.remote");
+    /**
+     * 客户端协议、治理和传输配置。
+     */
     @Getter
     private final E4jRpcConfig rpcConfig;
+    /**
+     * 负责客户端连接、写入与响应处理的事件循环。
+     */
     @Getter
     private final EventLoopGroup workerGroup;
+    /**
+     * 创建 Easy4j 网络通道的引导配置。
+     */
     private final Bootstrap bootstrap;
+    /**
+     * 按地址复用已建立的通道。
+     */
     private final Map<Host, Channel> channels = new ConcurrentHashMap<>();
+    /**
+     * 按地址合并进行中的建连操作。
+     */
     private final Map<Host, ChannelFuture> connecting = new HashMap<>();
+    /**
+     * 关闭后拒绝新的连接请求。
+     */
     @Getter
     private volatile boolean closed;
 
+    /**
+     * 消费者本地冷却状态，按服务、协议、地址和进程启动时间隔离。
+     */
+    private final Cache<InstanceKey, Long> suspended =
+            Caffeine.newBuilder().maximumSize(10000)
+                    .expireAfterWrite(1, java.util.concurrent.TimeUnit.MINUTES).build();
+
+    /**
+     * 短期记录连续响应超时，避免一次慢调用直接导致实例摘除。
+     */
+    private final Cache<InstanceKey, Integer> responseTimeouts =
+            Caffeine.newBuilder().maximumSize(10000)
+                    .expireAfterWrite(30, java.util.concurrent.TimeUnit.SECONDS).build();
+
+    /**
+     * 单个实例暂时从候选列表摘除的时间。
+     */
+    private static final long SUSPEND_NANOS = java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+
+    /**
+     * 创建并验证客户端配置，准备网络通道。
+     */
     public RpcClient(E4jRpcConfig rpcConfig) {
         super(true);
         this.rpcConfig = rpcConfig;
@@ -74,7 +126,7 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
         WriteBufferWaterMark watermark = new WriteBufferWaterMark(
                 rpcConfig.getWriteBufferLowWaterMark(), rpcConfig.getWriteBufferHighWaterMark());
         workerGroup = getEventLoop(1);
-        RpcClientHandler handler = new RpcClientHandler(this);
+        RpcClientHandler handler = new RpcClientHandler();
         NettyHeartbeatHandler heartbeat = new NettyHeartbeatHandler(false);
         bootstrap = new Bootstrap().group(workerGroup).channel(getMainClientChannel())
                 .option(ChannelOption.SO_KEEPALIVE, rpcConfig.isSoKeepLive())
@@ -93,10 +145,16 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
                 });
     }
 
+    /**
+     * 取得当前工厂客户端的通道缓存。
+     */
     public static Map<Host, Channel> getCacheChannel() {
         return RpcClientFactory.getClient().channels;
     }
 
+    /**
+     * 同步取得指定地址的活动通道。
+     */
     public Channel getChannel(Host host) {
         return host == null ? null : createChannel(host, true);
     }
@@ -131,6 +189,9 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
         return future;
     }
 
+    /**
+     * 发起连接，可选择同步等待完成。
+     */
     public Channel createChannel(Host host, boolean sync) {
         ChannelFuture future = connect(host);
         if (!sync) {
@@ -148,10 +209,16 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
         return future.channel();
     }
 
+    /**
+     * 仅在缓存仍持有指定通道时移除，避免关闭新连接。
+     */
     boolean removeChannel(Host host, Channel channel) {
         return channels.remove(host, channel);
     }
 
+    /**
+     * 关闭指定地址的活动通道和待完成的连接。
+     */
     public synchronized void closeChannel(Host host) {
         Channel channel = channels.remove(host);
         if (channel != null) {
@@ -163,11 +230,17 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
         }
     }
 
+    /**
+     * 禁止断线重连并关闭底层通道。
+     */
     private void stopChannel(Channel channel) {
         channel.attr(ChannelUtils.IS_RECONNECT).set(false);
         channel.close();
     }
 
+    /**
+     * 关闭当前客户端持有的全部通道。
+     */
     public synchronized void closeAllChannels() {
         channels.values().forEach(this::stopChannel);
         channels.clear();
@@ -175,6 +248,9 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
         connecting.clear();
     }
 
+    /**
+     * 停止客户端和事件循环并释放通道。
+     */
     @Override
     public synchronized void close() {
         if (closed) {
@@ -185,43 +261,125 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
         workerGroup.shutdownGracefully(0, 5, TimeUnit.SECONDS);
     }
 
+    /**
+     * 按请求服务名发现并同步调用节点。
+     */
     public RpcResponse sendRequestSync(RpcRequest request) {
         return sendRequestSync(request, null, null);
     }
 
+    /**
+     * 向指定地址发起同步调用。
+     */
     public RpcResponse sendRequestSync(RpcRequest request, Host host) throws RpcException {
         return sendRequestSync(request, host, null);
     }
 
+    /**
+     * 保持既有调用入口和直连语义。
+     */
     RpcResponse sendRequestSync(RpcRequest request, Host host, FilterAttributes attributes) {
-        String serviceName = request.getServiceName();
-        if (host == null) {
-            if (StrUtil.isBlank(serviceName)) {
-                return RpcResponse.error(RpcResponse.ERROR_MSG_ID, RpcResponseStatus.SERVICE_NAME_NOT_BE_NULL);
-            }
-            if (rpcConfig.getRegisterType() == RegisterType.NONE) {
-                return RpcResponse.error(RpcResponse.ERROR_MSG_ID, RpcResponseStatus.REGISTRY_IS_NONE);
-            }
-            String protocol = rpcConfig.getClient().getProtocol();
-            Node node = DefaultServerNode.INSTANCE.selectNodeByServerName(serviceName, rpcConfig.getLbType(), rpcConfig, protocol);
-            if (node == null) {
-                throw new RpcException("No available " + protocol + " provider for " + serviceName).setWillRetry(true);
-            }
-            host = node.getHost();
-        }
-        return invoke(request, host, attributes);
+        return sendRequestSync(request, host, attributes, null);
     }
 
     /**
-     * 阻塞重试仅用于明确未发送的请求，所有尝试共享同一等待预算。
+     * 按已解析的引用选择直连或发现路径。
      */
-    private RpcResponse invoke(RpcRequest request, Host host, FilterAttributes attributes) {
+    RpcResponse sendRequestSync(RpcRequest request, Host host, FilterAttributes attributes, RpcUrl url) {
+        RpcCallMetadata.ensure(request);
+        String service = request.getServiceName();
+        if (host != null) {
+            return invoke(request, host, attributes, url);
+        }
+        if (StrUtil.isBlank(service)) {
+            return RpcResponse.error(RpcResponse.ERROR_MSG_ID, RpcResponseStatus.SERVICE_NAME_NOT_BE_NULL);
+        }
+        if (rpcConfig.getRegisterType() == RegisterType.NONE) {
+            return RpcResponse.error(RpcResponse.ERROR_MSG_ID, RpcResponseStatus.REGISTRY_IS_NONE);
+        }
+        String protocol = url == null ? rpcConfig.getClient().getProtocol() : url.protocol();
+        return invokeDiscovered(request, attributes, url, RpcProtocols.normalize(protocol));
+    }
+
+    /**
+     * 发现调用只在确认未发送时切换实例，所有尝试共享首选实例的预算。
+     */
+    private RpcResponse invokeDiscovered(RpcRequest request, FilterAttributes attributes, RpcUrl url, String protocol) {
+        String service = request.getServiceName();
+        String version = RpcCallMetadata.version(request);
+        SerializableType serialization = RpcCallMetadata.effectiveSerialization(
+                protocol, RpcCallMetadata.serialization(request), rpcConfig.getSerializableType());
+        Set<Host> excluded = new HashSet<>();
+        InvocationDeadline deadline = null;
+        RpcNotSentException failure = null;
+        Host previous = null;
+        int retries = 0;
+        for (;;) {
+            List<Node> eligible = DefaultServerNode.INSTANCE.availableNodes(service, rpcConfig, protocol, version, serialization);
+            if (eligible.isEmpty() && excluded.isEmpty()) {
+                eligible = DefaultServerNode.INSTANCE.reloadEmptyJdbcService(service, rpcConfig, protocol, version, serialization);
+            }
+            long now = System.nanoTime();
+            List<Node> candidates = eligible.stream().filter(node -> !excluded.contains(node.getHost()))
+                    .filter(node -> canSelect(key(service, protocol, node), now)).toList();
+            Node node = DefaultServerNode.INSTANCE.select(service, rpcConfig.getLbType(), rpcConfig, protocol, candidates);
+            if (node == null) {
+                if (failure != null) {
+                    throw failure;
+                }
+                throw new RpcException("No available " + protocol + " provider for " + service
+                        + " version=" + version + " serialization=" + serialization).setWillRetry(true);
+            }
+            Host host = new Host(protocol + "://" + node.getHost().getAddress());
+            InstanceKey key = key(service, protocol, node);
+            if (deadline == null) {
+                ServiceManagement policy = ServiceManagement.getServiceManagement(service, host, rpcConfig);
+                deadline = new InvocationDeadline(timeout(policy, attributes, url), host);
+                if (policy.get(ServiceManagement::getRetryType, rpcConfig, E4jRpcConfig::getRetryType) == RetryType.BLOCK) {
+                    retries = Math.min(1, maxRetries(policy, attributes, url));
+                }
+            }
+            if (!probeIfNeeded(request, protocol, host, key, deadline)) {
+                excluded.add(node.getHost());
+                continue;
+            }
+            if (previous != null) {
+                log.info("RPC failover service={} version={} protocol={} serialization={} from={} to={}",
+                        service, version, protocol, serialization, previous, host);
+            }
+            try {
+                RpcResponse response = RpcProtocols.get(protocol).invoke(this, request, host, deadline.remainingMillis());
+                responseTimeouts.invalidate(key);
+                return response.setCost(deadline.elapsedMillis());
+            } catch (RpcNotSentException e) {
+                suspend(key);
+                if (retries-- <= 0 || deadline.isExpired()) {
+                    throw e;
+                }
+                excluded.add(node.getHost());
+                previous = host;
+                failure = e;
+            } catch (RpcTimeoutException e) {
+                if (responseTimeouts.asMap().merge(key, 1, Integer::sum) >= 2) {
+                    suspend(key);
+                }
+                throw e;
+            } catch (RpcOutcomeUnknownException e) {
+                // 已发送或结果未知时保留原异常，仅影响随后的路由。
+                suspend(key);
+                throw e;
+            }
+        }
+    }
+
+    /**
+     * 直连保留既有同地址重试策略。
+     */
+    private RpcResponse invoke(RpcRequest request, Host host, FilterAttributes attributes, RpcUrl url) {
         RpcProtocol protocol = protocol(host);
         ServiceManagement policy = ServiceManagement.getServiceManagement(request.getServiceName(), host, rpcConfig);
-        long timeout = timeout(policy, attributes);
-        int maxRetries = policy.get(ServiceManagement::getInvokeRetryMaxCount, rpcConfig,
-                config -> attributes != null && attributes.getInvokeRetryMaxCount() != null
-                        ? attributes.getInvokeRetryMaxCount() : config.getInvokeRetryMaxCount());
+        long timeout = timeout(policy, attributes, url);
+        int maxRetries = maxRetries(policy, attributes, url);
         RetryType retryType = policy.get(ServiceManagement::getRetryType, rpcConfig, E4jRpcConfig::getRetryType);
         InvocationDeadline deadline = new InvocationDeadline(timeout, host);
         for (int attempt = 0; ; attempt++) {
@@ -235,9 +393,91 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
         }
     }
 
-    private long timeout(ServiceManagement policy, FilterAttributes attributes) {
+    /**
+     * 按实例治理、URL 或旧代理参数、客户端配置计算重试次数。
+     */
+    private int maxRetries(ServiceManagement policy, FilterAttributes attributes, RpcUrl url) {
+        return policy.get(ServiceManagement::getInvokeRetryMaxCount, rpcConfig, config -> {
+            if (url != null && url.retryMaxCount() != null) {
+                return url.retryMaxCount();
+            }
+            return attributes != null && attributes.getInvokeRetryMaxCount() != null
+                    ? attributes.getInvokeRetryMaxCount() : config.getInvokeRetryMaxCount();
+        });
+    }
+
+    /**
+     * 连接冷却期届满后仅放行一个线程探测，探测成功才恢复流量。
+     */
+    private boolean probeIfNeeded(RpcRequest request, String protocol, Host host, InstanceKey key,
+                                  InvocationDeadline deadline) {
+        Long until = suspended.getIfPresent(key);
+        if (until == null) {
+            return true;
+        }
+        if (System.nanoTime() < until || !suspended.asMap().replace(key, until, Long.MAX_VALUE)) {
+            return false;
+        }
+        try {
+            RpcRequest echo = new RpcRequest();
+            echo.setServiceName(request.getServiceName());
+            echo.serverHandler(RpcCallMetadata.ECHO);
+            RpcCallMetadata.apply(echo, RpcCallMetadata.version(request), RpcCallMetadata.serialization(request));
+            RpcResponse response = RpcProtocols.get(protocol).invoke(this, echo, host, Math.min(500, deadline.remainingMillis()));
+            if (response.getResult() instanceof String result && result.startsWith(EchoServerHandler.ACK)) {
+                suspended.asMap().remove(key, Long.MAX_VALUE);
+                return true;
+            }
+        } catch (RuntimeException e) {
+            log.debug("RPC echo probe failed service={} protocol={} instance={}", key.service(), key.protocol(), host, e);
+        }
+        suspend(key);
+        return false;
+    }
+
+    /**
+     * 判断实例当前是否可以调用或参加半开探测。
+     */
+    private boolean canSelect(InstanceKey key, long now) {
+        Long until = suspended.getIfPresent(key);
+        return until == null || now >= until;
+    }
+
+    /**
+     * 局部摘除实例，不影响其他消费者及注册中心健康状态。
+     */
+    private void suspend(InstanceKey key) {
+        responseTimeouts.invalidate(key);
+        suspended.put(key, System.nanoTime() + SUSPEND_NANOS);
+        log.debug("RPC instance suspended service={} protocol={} instance={}", key.service(), key.protocol(), key.host());
+    }
+
+    /**
+     * 使用启动时间区分同地址重新启动的服务进程。
+     */
+    private InstanceKey key(String service, String protocol, Node node) {
+        var heartbeat = node.getNodeHeartbeatInfo();
+        return new InstanceKey(service, protocol, node.getHost(), heartbeat == null ? 0 : heartbeat.getStartupTime());
+    }
+
+    /**
+     * 本地摘除键。
+     *
+     * @param service 服务名
+     * @param protocol 调用协议
+     * @param host 网络地址
+     * @param startupTime 远端启动时间
+     */
+    private record InstanceKey(String service, String protocol, Host host, long startupTime) {
+    }
+
+    /**
+     * 按治理策略、引用配置、全局配置取调用总预算。
+     */
+    private long timeout(ServiceManagement policy, FilterAttributes attributes, RpcUrl url) {
         long timeout = policy.get(ServiceManagement::getInvokeTimeOutMillis, rpcConfig,
-                config -> attributes != null && attributes.getTimeOut() > 0
+                config -> url != null && url.timeoutMillis() > 0 ? url.timeoutMillis()
+                        : attributes != null && attributes.getTimeOut() > 0
                         ? attributes.getTimeOut() : config.getClient().getInvokeTimeOutMillis());
         if (timeout <= 0) {
             throw new RpcException("RPC invoke timeout must be positive");
@@ -245,6 +485,9 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
         return timeout;
     }
 
+    /**
+     * 从显式地址或全局配置选择传输协议。
+     */
     private RpcProtocol protocol(Host host) {
         return RpcProtocols.get(host.getProtocol() == null ? rpcConfig.getClient().getProtocol() : host.getProtocol());
     }
@@ -257,7 +500,7 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
         ChannelFuture connection = connect(host);
         try {
             if (!connection.await(deadline.remainingMillis())) {
-                throw new RpcTimeoutException(host.getAddress(), timeoutMillis);
+                throw new RpcNotSentException("RPC connect budget expired for " + host, null);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -267,16 +510,16 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
             throw new RpcNotSentException("Cannot connect to " + host, connection.cause());
         }
         Channel channel = connection.channel();
-        var serializer = SerializableFactory.get(rpcConfig);
-        Transport transport = Transport.of(FrameType.REQUEST, serializer.serializable(request));
+        Transport transport = encodeRequest(request);
         long msgId = transport.getMsgId();
         ResFuture future = new ResFuture(msgId, deadline.remainingMillis());
+        ChannelFutureListener closed = ignored -> future.fail(
+                new RpcOutcomeUnknownException("RPC connection closed before the response from " + host, null));
+        channel.closeFuture().addListener(closed);
         try {
             channel.writeAndFlush(transport).addListener(write -> {
                 if (!write.isSuccess()) {
-                    future.setCause(write.cause());
-                    future.setSendOk(false);
-                    future.putResponse(null);
+                    future.fail(write.cause());
                 }
             });
             RpcResponse response = future.waitResponse();
@@ -286,22 +529,29 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
             if (response == null) {
                 throw new RpcTimeoutException(host.getAddress(), timeoutMillis).setMsgId(msgId);
             }
-            return response.setJsonResult(serializer instanceof JacksonSerializable);
+            return response;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RpcOutcomeUnknownException("Interrupted while calling " + host, e).setMsgId(msgId);
         } finally {
+            channel.closeFuture().removeListener(closed);
             future.remove();
         }
     }
 
+    /**
+     * 使用默认预算异步发送 Easy4j 帧。
+     */
     public ChannelFuture sendEasy4jAsync(RpcRequest request, Host host) {
         return sendEasy4jAsync(request, host, rpcConfig.getClient().getInvokeTimeOutMillis());
     }
 
+    /**
+     * 使用本次剩余预算异步发送 Easy4j 帧。
+     */
     public ChannelFuture sendEasy4jAsync(RpcRequest request, Host host, long timeoutMillis) {
         InvocationDeadline deadline = new InvocationDeadline(timeoutMillis, host);
-        Transport transport = Transport.of(FrameType.REQUEST, SerializableFactory.get(rpcConfig).serializable(request));
+        Transport transport = encodeRequest(request);
         ChannelFuture connection = connect(host);
         var sent = connection.channel().newPromise();
         var timer = workerGroup.next().schedule(() -> sent.tryFailure(new RpcTimeoutException(host.getAddress(), timeoutMillis)),
@@ -327,44 +577,84 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
         return sent;
     }
 
+    /**
+     * 向指定实例异步发送请求。
+     */
     public ChannelFuture sendRequestASync(RpcRequest request, Host host) {
-        return sendRequestASync(request, host, null);
+        return sendRequestASync(request, host, null, null);
     }
 
-    private ChannelFuture sendRequestASync(RpcRequest request, Host host, FilterAttributes attributes) {
+    /**
+     * 异步发送沿用已解析的引用预算。
+     */
+    private ChannelFuture sendRequestASync(RpcRequest request, Host host, FilterAttributes attributes, RpcUrl url) {
+        RpcCallMetadata.ensure(request);
         ServiceManagement policy = ServiceManagement.getServiceManagement(request.getServiceName(), host, rpcConfig);
         RpcProtocol protocol = protocol(host);
-        long timeout = timeout(policy, attributes);
+        long timeout = timeout(policy, attributes, url);
         return protocol.sendAsync(this, request, host, timeout);
     }
 
+    /**
+     * 按请求附件广播到所有匹配实例。
+     */
     public boolean sendRequestBroadCast(RpcRequest request) {
         return sendRequestBroadCast(request, null);
     }
 
+    /**
+     * 兼容旧的广播调用入口。
+     */
     boolean sendRequestBroadCast(RpcRequest request, FilterAttributes attributes) {
-        boolean broadcast = request.matchAttachment(CommonConstant.IS_BROAD_CAST, "true");
+        return sendRequestBroadCast(request, attributes, null);
+    }
+
+    /**
+     * 广播使用引用的协议、版本和序列化条件筛选所有实例。
+     */
+    boolean sendRequestBroadCast(RpcRequest request, FilterAttributes attributes, RpcUrl url) {
+        boolean broadcast = url == null ? request.matchAttachment(CommonConstant.IS_BROAD_CAST, "true") : url.broadcast();
         if (!broadcast || rpcConfig.getRegisterType() == RegisterType.NONE) {
             return false;
         }
-        boolean async = request.matchAttachment(CommonConstant.IS_BROAD_CAST_ASYNC, "true");
-        String protocol = RpcProtocols.normalize(rpcConfig.getClient().getProtocol());
-        for (Node node : DefaultServerNode.INSTANCE.availableNodes(request.getServiceName(), rpcConfig, protocol)) {
-            Host host = node.getHost();
+        boolean async = url == null ? request.matchAttachment(CommonConstant.IS_BROAD_CAST_ASYNC, "true") : url.broadcastAsync();
+        String protocol = RpcProtocols.normalize(url == null ? rpcConfig.getClient().getProtocol() : url.protocol());
+        List<Node> nodes = DefaultServerNode.INSTANCE.availableNodes(request.getServiceName(), rpcConfig, protocol,
+                RpcCallMetadata.version(request), RpcCallMetadata.effectiveSerialization(
+                        protocol, RpcCallMetadata.serialization(request), rpcConfig.getSerializableType()));
+        for (Node node : nodes) {
+            if (!canSelect(key(request.getServiceName(), protocol, node), System.nanoTime())) {
+                continue;
+            }
+            Host host = new Host(protocol + "://" + node.getHost().getAddress());
             try {
                 if (async) {
-                    sendRequestASync(request, host, attributes).addListener(future -> {
+                    sendRequestASync(request, host, attributes, url).addListener(future -> {
                         if (!future.isSuccess()) {
                             log.warn("RPC broadcast to {} failed", host, future.cause());
                         }
                     });
                 } else {
-                    invoke(request, host, attributes);
+                    invoke(request, host, attributes, url);
                 }
             } catch (RuntimeException e) {
                 log.warn("RPC broadcast to {} failed", host, e);
             }
         }
         return true;
+    }
+
+    /**
+     * V1 调用统一写入序列化标识、目标版本及客户端包版本。
+     */
+    private Transport encodeRequest(RpcRequest request) {
+        SerializableType type = RpcCallMetadata.serialization(request);
+        RpcCallMetadata.ensure(request);
+        SerializableType selected = type == null ? rpcConfig.getSerializableType() : type;
+        byte[] body = CallFrame.request(request, selected, SerializableFactory.get(selected).serializable(request));
+        if (body.length > Codec.MAX_BODY_LENGTH) {
+            throw new RpcException("RPC request exceeds the maximum frame size");
+        }
+        return Transport.of(FrameType.CALL_REQUEST, body);
     }
 }

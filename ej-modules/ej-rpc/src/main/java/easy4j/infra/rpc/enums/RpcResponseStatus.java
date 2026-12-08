@@ -43,6 +43,9 @@ public enum RpcResponseStatus {
     DB_UPDATE_ERROR(false, 5013, "数据库更新异常", "Database Update Error"),
     // 序列化/反序列化相关
     SERIALIZE_ERROR(false, 502, "序列化异常", "Serialize Error"),
+    SERVICE_VERSION_NOT_FOUND(false, 5071, "服务版本不存在", "Service version not found"),
+    UNSUPPORTED_SERIALIZATION(false, 5072, "不支持该序列化方式", "Unsupported serialization"),
+
     DESERIALIZE_ERROR(false, 5021, "反序列化异常", "Deserialize Error"),
     // 网络/通讯相关
     NETWORK_ERROR(false, 503, "网络通讯异常", "Network Error"),

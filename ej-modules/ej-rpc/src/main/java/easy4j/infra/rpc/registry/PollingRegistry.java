@@ -8,6 +8,8 @@ import java.time.Duration;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
+import java.util.Set;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -18,7 +20,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * JDBC 和 Nacos 共用的轮询生命周期及订阅机制。
+ * 通过定时读取和比较快照实现 JDBC 注册中心的订阅。
  * 每个订阅保留上一次快照。轮询比较键及其值，生成新增、更新或删除事件；观察到的首批数据也会产生新增事件。
  */
 @Slf4j
@@ -77,6 +79,15 @@ public abstract class PollingRegistry implements Registry {
         });
     }
 
+    /**
+     * 添加整表快照监听器，同一监听实例只加入一次。
+     */
+    @Override
+    public void subscribeSnapshot(String path, Consumer<RegistrySnapshot> listener) {
+        subscriptions.computeIfAbsent(normalize(path), ignored -> new Subscription())
+                .snapshots.addIfAbsent(Objects.requireNonNull(listener, "listener"));
+    }
+
     @Override
     public boolean isSubscribe(String path) {
         return subscriptions.containsKey(normalize(path));
@@ -87,7 +98,41 @@ public abstract class PollingRegistry implements Registry {
         subscriptions.remove(normalize(path));
     }
 
+    /**
+     * 只移除指定监听器，保留同路径的其他订阅。
+     */
+    @Override
+    public void unsubscribe(String path, SubscribeListener listener) {
+        subscriptions.computeIfPresent(normalize(path), (key, subscription) -> {
+            subscription.listeners.remove(listener);
+            return subscription.listeners.isEmpty() && subscription.snapshots.isEmpty() ? null : subscription;
+        });
+    }
+
+    /**
+     * 移除快照监听器，保留仍有其他观察者的轮询订阅。
+     */
+    @Override
+    public void unsubscribeSnapshot(String path, Consumer<RegistrySnapshot> listener) {
+        subscriptions.computeIfPresent(normalize(path), (key, subscription) -> {
+            subscription.snapshots.remove(listener);
+            return subscription.listeners.isEmpty() && subscription.snapshots.isEmpty() ? null : subscription;
+        });
+    }
+
+    /**
+     * 读取路径的当前键值快照。
+     */
     protected abstract Map<String, String> snapshot(String path);
+
+    /**
+     * 多服务快照读取入口，后端可以合并成批量查询。
+     */
+    protected Map<String, Map<String, String>> snapshots(Collection<String> paths) {
+        Map<String, Map<String, String>> result = new LinkedHashMap<>();
+        paths.forEach(path -> result.put(path, snapshot(path)));
+        return result;
+    }
 
     @Override
     public Map<String, String> entries(String path) {
@@ -137,10 +182,17 @@ public abstract class PollingRegistry implements Registry {
                 return;
             }
             updateConnectionState(true);
-            subscriptions.forEach((path, subscription) -> {
+            snapshots(Set.copyOf(subscriptions.keySet())).forEach((path, current) -> {
+                Subscription subscription = subscriptions.get(path);
+                if (subscription == null) {
+                    return;
+                }
                 Map<String, String> previous = subscription.values;
-                Map<String, String> current = snapshot(path);
                 subscription.values = current;
+                if (!previous.equals(current)) {
+                    RegistrySnapshot immutable = new RegistrySnapshot(Map.copyOf(current), RegistrySnapshot.Source.POLL);
+                    subscription.snapshots.forEach(listener -> callListener(listener, immutable));
+                }
                 previous.forEach((key, value) -> {
                     if (!current.containsKey(key)) {
                         notify(subscription, path, key, value, Event.Type.REMOVE);
@@ -215,6 +267,14 @@ public abstract class PollingRegistry implements Registry {
 
     private static class Subscription {
         final CopyOnWriteArrayList<SubscribeListener> listeners = new CopyOnWriteArrayList<>();
+        /**
+         * 在轮询线程收到完整快照的监听器。
+         */
+        final CopyOnWriteArrayList<Consumer<RegistrySnapshot>> snapshots = new CopyOnWriteArrayList<>();
+
+        /**
+         * 上一次成功读取的快照。
+         */
         Map<String, String> values = Collections.emptyMap();
     }
 }

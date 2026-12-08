@@ -41,6 +41,7 @@ Easy4J 框架包含以下核心模块：
 - **ej-common**：通用模块工具等 （异常处理，i18n，返回体等）
 - **ej-context**：全局上下文、全局接口
 - **ej-config**：配置中心
+- **ej-rpc**：轻量 RPC，支持 Easy4j 二进制协议和 HTTP/JSON、版本化调用、服务发现及故障转移。[模块文档](./ej-modules/ej-rpc/readme.md)
 - **ej-db-access**：自实现数据库访问模块（支持多种主流数据库），包含单表orm框架，动态表查询实现，从模型或java实体中进行动态ddl语句生成
 - **ej-log**：日志模块，包括数据库日志和接口日志
 - **ej-lock**：分布式锁，各种分布式锁实现

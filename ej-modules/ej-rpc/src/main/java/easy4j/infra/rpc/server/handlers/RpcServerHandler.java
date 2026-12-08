@@ -1,12 +1,14 @@
 package easy4j.infra.rpc.server.handlers;
 
+import easy4j.infra.rpc.codec.CallFrame;
+import easy4j.infra.rpc.domain.RpcCallMetadata;
 import easy4j.infra.rpc.domain.RpcRequest;
+import easy4j.infra.rpc.enums.SerializableType;
 import easy4j.infra.rpc.domain.RpcResponse;
 import easy4j.infra.rpc.domain.Transport;
 import easy4j.infra.rpc.enums.FrameType;
 import easy4j.infra.rpc.enums.RpcResponseStatus;
 import easy4j.infra.rpc.exception.RpcException;
-import easy4j.infra.rpc.serializable.ISerializable;
 import easy4j.infra.rpc.serializable.SerializableFactory;
 import easy4j.infra.rpc.server.RpcServer;
 import io.netty.channel.*;
@@ -43,65 +45,80 @@ public class RpcServerHandler extends ChannelInboundHandlerAdapter {
         Transport transport = (Transport) msg;
         long msgId = transport.getMsgId();
         byte frameType = transport.getFrameType();
-        if (FrameType.REQUEST.getFrameType() != frameType) {
-            // heart beat return
-            if (FrameType.REQUEST_HEART.getFrameType() == frameType) {
-                send(ctx, RpcResponse.success(msgId, RpcResponseStatus.INSTANCE_NOT_FOUND), FrameType.RESPONSE_HEART);
-            } else {
-                super.channelRead(ctx, msg);
-            }
+        FrameType type = FrameType.getByFrameType(frameType);
+        if (type == FrameType.REQUEST_HEART) {
+            write(ctx, Transport.of(FrameType.RESPONSE_HEART).setMsgId(msgId));
+            return;
+        }
+        if (type != FrameType.CALL_REQUEST) {
+            super.channelRead(ctx, msg);
             return;
         }
         try {
-            FrameType byFrameType = FrameType.getByFrameType(transport.getFrameType());
-            if (byFrameType == null) {
-                RpcResponse error = RpcResponse.error(msgId, RpcResponseStatus.UNSUPPORTED_OPERATION);
-                send(ctx, error, FrameType.RESPONSE);
-                return;
-            }
-            ISerializable iSerializable = SerializableFactory.get(rpcServer.getServerConfig());
-            RpcRequest request = iSerializable.deserializable(transport.getBody(), RpcRequest.class);
-            if (request != null) {
-                try {
-                    rpcServer.getExecutorService().execute(() -> {
-                        try {
-                            send(ctx, rpcServer.invokeEasy4j(request, transport), FrameType.RESPONSE);
-                        } catch (RuntimeException e) {
-                            send(ctx, RpcResponse.error(msgId, RpcResponseStatus.SERVER_ERROR), FrameType.RESPONSE);
-                        }
-                    });
-                } catch (RejectedExecutionException exception) {
-                    RpcResponse error = RpcResponse.error(msgId, RpcResponseStatus.RESOURCE_EXHAUSTED);
-                    send(ctx, error, FrameType.RESPONSE);
-                }
-            }
-        } catch (RpcException e) {
-            e.setMsgId(msgId);
-            throw e;
-        } catch (Throwable e) {
-            throw new RpcException(e).setMsgId(msgId);
+            rpcServer.getExecutorService().execute(() -> invoke(ctx, transport));
+        } catch (RejectedExecutionException e) {
+            fail(ctx, msgId, RpcResponseStatus.RESOURCE_EXHAUSTED, "RPC executor is full");
         }
     }
 
     /**
-     * 发送到客户端
-     *
-     * @param ctx    channel 上下文
-     * @param result 要发送的信息
-     * @author bokun
-     * @since 2.0.1
+     * 校验调用前缀和序列化策略后才解码业务负载。
      */
-    private void send(ChannelHandlerContext ctx, RpcResponse result, FrameType frameType) {
-        ISerializable iSerializable = SerializableFactory.get(rpcServer.getServerConfig());
-        Transport transport = Transport.of(frameType, iSerializable.serializable(result)).setMsgId(result.getMsgId());
-        if (ctx.channel().isOpen() && ctx.channel().isActive()) {
-            ctx.writeAndFlush(transport).addListener((ChannelFutureListener) channelFuture -> {
-                if (!channelFuture.isSuccess()) {
-                    Throwable cause = channelFuture.cause();
-                    log.error(result.getCode() + " res error ", cause);
+    private void invoke(ChannelHandlerContext ctx, Transport transport) {
+        long msgId = transport.getMsgId();
+        SerializableType type;
+        RpcRequest request;
+        try {
+            CallFrame.Request frame = CallFrame.readRequest(transport.getBody());
+            type = frame.serialization();
+            if (type == null || !rpcServer.getServerConfig().getServer().getSerializations().contains(type)) {
+                fail(ctx, msgId, RpcResponseStatus.UNSUPPORTED_SERIALIZATION,
+                        "RPC provider does not support serialization " + type);
+                return;
+            }
+            request = SerializableFactory.get(type).deserializable(frame.payload(), RpcRequest.class);
+            if (request == null || request.getAttachment() == null) {
+                throw new IllegalArgumentException("Missing RPC request");
+            }
+            RpcCallMetadata.fromWire(request, frame.serviceVersion(), frame.clientVersion(), type);
+        } catch (RuntimeException e) {
+            log.debug("Unable to decode RPC request {}", msgId, e);
+            fail(ctx, msgId, RpcResponseStatus.DECODE_ERROR, "Cannot decode RPC request");
+            return;
+        }
+        try {
+            if (log.isDebugEnabled()) {
+                log.debug("RPC request {} service={} version={} clientRpcVersion={}", msgId, request.getServiceName(),
+                        RpcCallMetadata.version(request), RpcCallMetadata.clientVersion(request));
+            }
+            RpcResponse result = rpcServer.invokeEasy4j(request, transport, type == SerializableType.JACKSON);
+            byte[] payload = CallFrame.response(type, SerializableFactory.get(type).serializable(result));
+            write(ctx, Transport.of(FrameType.CALL_RESPONSE, payload).setMsgId(msgId));
+        } catch (RuntimeException e) {
+            log.debug("RPC request {} failed", msgId, e);
+            fail(ctx, msgId, RpcResponseStatus.SERVER_ERROR, "RPC invocation failed");
+        }
+    }
+
+    /**
+     * 报文级失败由固定 JSON 错误帧传递，客户端可独立于选定序列化器解码。
+     */
+    private void fail(ChannelHandlerContext context, long msgId, RpcResponseStatus status, String message) {
+        RpcResponse response = RpcResponse.error(msgId, status, message);
+        byte[] payload = SerializableFactory.getJackson().serializable(response);
+        write(context, Transport.of(FrameType.CALL_ERROR, payload).setMsgId(msgId));
+    }
+
+    /**
+     * 在活动连接上写入完整响应。
+     */
+    private void write(ChannelHandlerContext ctx, Transport transport) {
+        if (ctx.channel().isActive()) {
+            ctx.writeAndFlush(transport).addListener((ChannelFutureListener) future -> {
+                if (!future.isSuccess()) {
+                    log.debug("Unable to write RPC response {}", transport.getMsgId(), future.cause());
                 }
             });
-
         }
     }
 
@@ -113,11 +130,11 @@ public class RpcServerHandler extends ChannelInboundHandlerAdapter {
      */
     @Override
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
-        log.error("catch exception ", cause);
-        if (cause instanceof RpcException ) {
-            RpcException ex2 = (RpcException) cause;
-            if (ex2.getCause() != null) cause = ex2.getCause();
-            send(ctx, RpcResponse.error(ex2.getMsgId(), RpcResponseStatus.DECODE_ERROR, cause.getMessage()), FrameType.RESPONSE);
+        log.debug("Failed to receive Easy4j RPC frame", cause);
+        if (cause instanceof RpcException error) {
+            fail(ctx, error.getMsgId(), RpcResponseStatus.DECODE_ERROR, "Cannot decode RPC frame");
+        } else {
+            ctx.close();
         }
     }
 }

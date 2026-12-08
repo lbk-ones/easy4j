@@ -4,6 +4,8 @@ import easy4j.infra.rpc.enums.ServerStatus;
 import lombok.Data;
 import lombok.experimental.Accessors;
 import java.util.List;
+import java.util.Set;
+import easy4j.infra.rpc.enums.SerializableType;
 
 /**
  * 节点心跳信息
@@ -76,7 +78,20 @@ public class NodeHeartbeatInfo {
      */
     protected boolean disabled;
 
+    /**
+     * 当前节点启用的网络协议。
+     */
     protected List<String> protocols;
+
+    /**
+     * 当前服务在此节点导出的版本。
+     */
+    protected Set<String> versions;
+
+    /**
+     * Easy4j 扩展调用帧支持的序列化方式。
+     */
+    protected List<SerializableType> serializations;
 
 
 

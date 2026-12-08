@@ -1,10 +1,15 @@
 package easy4j.infra.rpc.domain;
 
+import easy4j.infra.rpc.server.RpcServer;
+import easy4j.infra.rpc.client.RpcUrl;
 import lombok.Data;
 import lombok.experimental.Accessors;
 
 import java.lang.reflect.Method;
 
+/**
+ * 保存单次过滤链使用的引用配置、调用方法和传输数据。
+ */
 @Data
 @Accessors(chain = true)
 public class FilterAttributes {
@@ -60,6 +65,16 @@ public class FilterAttributes {
      * 直连地址
      */
     String url;
+
+    /**
+     * 启动时已经解析的引用 URL，供每次调用复用。
+     */
+    private RpcUrl rpcUrl;
+
+    /**
+     * 当前应用的 RPC 导出目录，用于进程内调用。
+     */
+    private RpcServer localServer;
 
     /**
      * 最大重试次数

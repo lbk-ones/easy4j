@@ -2,7 +2,9 @@ package easy4j.infra.base.properties;
 
 import lombok.Data;
 
-/** 内嵌控制台的访问配置。 */
+/**
+ * 内嵌控制台的访问配置。
+ */
 @Data
 public class ConsoleProperties {
     private boolean enabled = false;

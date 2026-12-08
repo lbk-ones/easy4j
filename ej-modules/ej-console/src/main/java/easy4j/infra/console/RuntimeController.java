@@ -16,7 +16,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 
-/** 可选模块的只读状态接口，未引入模块时不触发其初始化。 */
+/**
+ * 可选模块的只读状态接口，未引入模块时不触发其初始化。
+ */
 @Slf4j
 public class RuntimeController {
     @UMapping(url = "/api/quartz", method = MethodType.GET)
@@ -148,7 +150,9 @@ public class RuntimeController {
         return Map.of("available", false, "message", message);
     }
 
-    /** 将查询失败作为模块状态返回，详细异常仅写入服务端日志。 */
+    /**
+     * 将查询失败作为模块状态返回，详细异常仅写入服务端日志。
+     */
     private Map<String, Object> execute(String module, Query query) {
         try {
             return query.run();

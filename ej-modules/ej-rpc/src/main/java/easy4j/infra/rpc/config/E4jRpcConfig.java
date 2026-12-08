@@ -101,7 +101,9 @@ public class E4jRpcConfig {
      */
     private long registryJdbcCheckPeriod = 1000 * 10L;
 
-    /** 选择 Nacos 注册中心时使用的连接和轮询配置。 */
+    /**
+     * 选择 Nacos 注册中心时使用的连接和轮询配置。
+     */
     @NestedConfigurationProperty
     private NacosRegistryConfig registryNacos = new NacosRegistryConfig();
 

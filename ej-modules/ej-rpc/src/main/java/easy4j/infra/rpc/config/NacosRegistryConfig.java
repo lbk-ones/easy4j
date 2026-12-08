@@ -8,18 +8,32 @@ import lombok.Data;
  */
 @Data
 public class NacosRegistryConfig {
-    /** Nacos 服务地址，例如 127.0.0.1:8848。 */
+    /**
+     * Nacos 服务地址，例如 127.0.0.1:8848。
+     */
     private String serverAddr;
-    /** Nacos 命名空间 ID。未配置时使用 SDK 的默认命名空间。 */
+    /**
+     * Nacos 命名空间 ID。未配置时使用 SDK 的默认命名空间。
+     */
     private String namespace;
-    /** 节点发现分组，治理策略使用同名分组加 _POLICY 后缀。 */
+    /**
+     * 节点发现分组，治理策略使用同名分组加 _POLICY 后缀。
+     */
     private String group = "EASY4J_RPC";
-    /** 启用 Nacos 鉴权时使用的用户名。 */
+    /**
+     * 启用 Nacos 鉴权时使用的用户名。
+     */
     private String username;
-    /** 启用 Nacos 鉴权时使用的密码。 */
+    /**
+     * 启用 Nacos 鉴权时使用的密码。
+     */
     private String password;
-    /** 订阅快照轮询间隔，单位为毫秒。 */
+    /**
+     * Naming 连接状态检查间隔，单位为毫秒。
+     */
     private long checkPeriod = 5000;
-    /** 启动时等待 Naming 客户端连接可用的最长时间，单位为毫秒。 */
+    /**
+     * 启动时等待 Naming 客户端连接可用的最长时间，单位为毫秒。
+     */
     private long connectTimeout = 10000;
 }

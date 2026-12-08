@@ -1,5 +1,7 @@
 package easy4j.infra.rpc.protocol;
 
+import easy4j.infra.rpc.client.RpcUrl;
+import easy4j.infra.rpc.domain.RpcCallMetadata;
 import easy4j.infra.rpc.client.RpcClient;
 import easy4j.infra.rpc.client.RpcClientFactory;
 import easy4j.infra.rpc.client.RpcProxyFactory;
@@ -7,6 +9,7 @@ import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.domain.FilterAttributes;
 import easy4j.infra.rpc.domain.RpcRequest;
 import easy4j.infra.rpc.enums.RegisterType;
+import easy4j.infra.rpc.enums.RetryType;
 import easy4j.infra.rpc.enums.RegisterInfoType;
 import easy4j.infra.rpc.enums.RpcResponseStatus;
 import easy4j.infra.rpc.enums.SerializableType;
@@ -29,6 +32,97 @@ import java.util.regex.Pattern;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RpcProtocolTest {
+    /**
+     * 验证 V1 调用使用报文中选定的序列化器并按版本分发。
+     */
+    /**
+     * 注册表仍保留故障节点时，同一次调用可以切换到备用实例。
+     */
+    @Test
+    void failsOverFromUnreachableInstanceBeforeRegistryRemovesIt() throws Exception {
+        E4jRpcConfig config = config();
+        config.setRegisterType(RegisterType.JDBC);
+        config.setRetryType(RetryType.BLOCK);
+        config.setRegistryJdbcUrl("jdbc:h2:mem:failover_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        config.setRegistryJdbcUsername("sa");
+        config.setRegistryJdbcPassword("");
+        config.setRegistryJdbcCheckPeriod(1000);
+        config.setSerializableType(SerializableType.JACKSON);
+        config.getServer().setProtocols(List.of("easy4j"));
+        try (RpcServer server = new RpcServer(config); RpcClient client = new RpcClient(config)) {
+            server.export("failover-echo", Echo.class, new EchoService());
+            int port = server.bind();
+            var registry = RegistryFactory.get(config);
+            String path = "/e4j/node/failover-echo";
+            String value = registry.entries(path).values().iterator().next();
+            // 使用确定排在存活节点之前的拒绝连接地址，保持两个节点都在快照中。
+            String unavailable = path + "/0.0.0.0:1";
+            registry.put(unavailable, value, true);
+            assertEquals(2, DefaultServerNode.INSTANCE.availableNodes("failover-echo", config, "easy4j").size());
+            RpcRequest request = RpcRequest.of(Echo.class.getMethod("ping"), null, "failover-echo");
+            assertEquals("pong", client.sendRequestSync(request).getResult());
+            assertTrue(registry.exists(unavailable));
+            assertEquals("pong", client.sendRequestSync(request).getResult());
+            assertTrue(port > 0);
+        } finally {
+            RegistryFactory.close();
+        }
+    }
+
+    @Test
+    void routesVersionedCallsAndReturnsStructuredErrorsAcrossTransports() throws Exception {
+        E4jRpcConfig config = config();
+        config.getServer().setProtocols(List.of("easy4j", "http"));
+        config.getServer().setSerializations(List.of(SerializableType.KRYO, SerializableType.JACKSON));
+        try (RpcServer server = new RpcServer(config); RpcClient client = new RpcClient(config)) {
+            server.export("echo", "1.0.0", Echo.class, new EchoService());
+            server.export("echo", "2.0.0", Echo.class, new EchoService());
+            int port = server.bind();
+            var binary = new Host("easy4j://127.0.0.1:" + port);
+            var http = new Host("http://127.0.0.1:" + port);
+            var method = Echo.class.getMethod("ping");
+            RpcRequest request = RpcRequest.of(method, null, "echo");
+            RpcCallMetadata.apply(request, "2.0.0", SerializableType.JACKSON);
+            assertEquals("pong", client.sendRequestSync(request, binary).getResult());
+            assertEquals("pong", client.sendRequestSync(request, http).getResult());
+
+            RpcCallMetadata.apply(request, "2.0.0", SerializableType.KRYO);
+            assertEquals("pong", client.sendRequestSync(request, binary).getResult());
+
+            RpcCallMetadata.apply(request, "9.0.0", SerializableType.JACKSON);
+            assertEquals(RpcResponseStatus.SERVICE_VERSION_NOT_FOUND.getCode(), client.sendRequestSync(request, binary).getCode());
+            assertEquals(RpcResponseStatus.SERVICE_VERSION_NOT_FOUND.getCode(), client.sendRequestSync(request, http).getCode());
+
+            RpcCallMetadata.apply(request, "2.0.0", SerializableType.HESSION);
+            assertEquals(RpcResponseStatus.UNSUPPORTED_SERIALIZATION.getCode(), client.sendRequestSync(request, binary).getCode());
+
+            RpcRequest echo = new RpcRequest();
+            echo.setServiceName("echo");
+            echo.serverHandler(RpcCallMetadata.ECHO);
+            RpcCallMetadata.apply(echo, "2.0.0", SerializableType.JACKSON);
+            assertEquals("easy4j.echo:echo:2.0.0", client.sendRequestSync(echo, binary).getResult());
+            assertEquals("easy4j.echo:echo:2.0.0", client.sendRequestSync(echo, http).getResult());
+            assertTrue(!"unknown".equals(RpcCallMetadata.packageVersion()));
+        }
+    }
+
+    /**
+     * 验证直连和发现共享同一个 URL 语法及启动校验规则。
+     */
+    @Test
+    void validatesAndNormalizesReferenceUrls() {
+        var url = RpcUrl.parse(
+                "http://[::1]:9898/rpc?service=order&version=2.0.0&serialization=jackson", "easy4j");
+        var normalized = RpcUrl.parse(url.toString(), "easy4j");
+        assertEquals(url, normalized);
+        assertEquals("http", normalized.protocol());
+        assertEquals("2.0.0", normalized.version());
+        assertThrows(IllegalArgumentException.class, () -> RpcUrl.resolve(
+                "http://127.0.0.1:9898", "http", "easy4j", "order", null, null, 0, null, false, false));
+        assertThrows(IllegalArgumentException.class, () -> RpcUrl.parse(
+                "easy4j:///order?version=1.0.0&version=2.0.0", "easy4j"));
+    }
+
     @Test
     void servesBothProtocolsAndPreservesProxyTypes() throws Exception {
         E4jRpcConfig config = config();
@@ -209,7 +303,7 @@ class RpcProtocolTest {
     @Test
     void blockedRetriesShareTheRemainingBudget() {
         E4jRpcConfig config = config();
-        config.setRetryType(easy4j.infra.rpc.enums.RetryType.BLOCK);
+        config.setRetryType(RetryType.BLOCK);
         config.setInvokeRetryMaxCount(10);
         config.getClient().setInvokeTimeOutMillis(110L);
         CustomProtocol.budgets.clear();

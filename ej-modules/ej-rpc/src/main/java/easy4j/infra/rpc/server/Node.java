@@ -1,5 +1,6 @@
 package easy4j.infra.rpc.server;
 
+import easy4j.infra.rpc.enums.SerializableType;
 import cn.hutool.core.date.SystemClock;
 import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.config.E4jServerConfig;
@@ -69,6 +70,26 @@ public class Node implements Cloneable {
             return RpcProtocols.EASY4J.equals(protocol);
         }
         return nodeHeartbeatInfo.getProtocols().contains(protocol);
+    }
+
+    /**
+     * 校验实例是否提供指定版本及本次调用所需的序列化器。
+     */
+    public boolean supportsCall(String protocol, String version, SerializableType serialization) {
+        if (nodeHeartbeatInfo == null || nodeHeartbeatInfo.getVersions() == null) {
+            return false;
+        }
+        if (!nodeHeartbeatInfo.getVersions().contains(version)) {
+            return false;
+        }
+        if (serialization == null) {
+            return true;
+        }
+        if (RpcProtocols.HTTP.equals(protocol)) {
+            return serialization == SerializableType.JACKSON;
+        }
+        return nodeHeartbeatInfo.getSerializations() != null
+                && nodeHeartbeatInfo.getSerializations().contains(serialization);
     }
 
     @Override

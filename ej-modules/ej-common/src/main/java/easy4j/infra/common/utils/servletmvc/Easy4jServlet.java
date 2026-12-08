@@ -49,7 +49,9 @@ public class Easy4jServlet extends HttpServlet {
 
     public Map<Class<?>, Object> CACHE_OBJECT = new ConcurrentHashMap<>();
 
-    /** @deprecated 路由查找已改用控制器的声明映射。 */
+    /**
+     * @deprecated 路由查找已改用控制器的声明映射。
+     */
     @Deprecated
     public Map<String, Boolean> CLASS_MAP_BOOL = new ConcurrentHashMap<>();
 

@@ -3,6 +3,7 @@ package easy4j.infra.rpc.config;
 import cn.hutool.core.util.StrUtil;
 import easy4j.infra.rpc.integrated.IntegratedFactory;
 import lombok.Data;
+import easy4j.infra.rpc.enums.SerializableType;
 import java.util.Collections;
 import java.util.List;
 
@@ -24,8 +25,16 @@ public class E4jServerConfig {
      */
     private Integer port;
 
-    /** 同一监听端口启用的协议列表，按配置顺序识别连接首包。 */
+    /**
+     * 同一监听端口启用的协议列表，按配置顺序识别连接首包。
+     */
     private List<String> protocols = Collections.singletonList("easy4j");
+
+    /**
+     * Easy4j 端点允许请求使用的序列化器。
+     */
+    private List<SerializableType> serializations = List.of(
+            SerializableType.KRYO, SerializableType.HESSION, SerializableType.JACKSON);
 
     /**
      * 是否允许端口复用（解决端口占用 “TIME_WAIT” 状态导致的启动失败）

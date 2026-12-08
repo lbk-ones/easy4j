@@ -107,6 +107,64 @@ class SpringRpcServiceProcessorTest {
         }
     }
 
+    /**
+     * 验证本地导出通过 RPC 代理执行，并支持同一进程的探活。
+     */
+    @Test
+    void injectsInjvmProxyForExactLocalExport() {
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("rpc", Map.of(
+                    "easy4j.rpc.register-type", "none",
+                    "easy4j.rpc.server.port", "0")));
+            context.register(RpcTestConfig.class);
+            context.registerBean(LocalConsumer.class);
+            context.refresh();
+
+            EchoContract proxy = context.getBean(LocalConsumer.class).echo;
+            assertTrue(java.lang.reflect.Proxy.isProxyClass(proxy.getClass()));
+            assertEquals("local", proxy.echo("local"));
+            assertEquals("easy4j.echo:spring-echo:1.0.0",
+                    easy4j.infra.rpc.client.RpcUrlClient.echo("injvm:///spring-echo").getResult());
+        }
+    }
+
+    /**
+     * 验证协议声明冲突在 Spring 启动期间定位到代理字段。
+     */
+    @Test
+    void rejectsDuplicateProtocolAtStartup() {
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("rpc", Map.of(
+                    "easy4j.rpc.register-type", "none", "easy4j.rpc.server.disabled", "true")));
+            context.register(RpcTestConfig.class);
+            context.registerBean(ConflictingConsumer.class);
+            var failure = org.junit.jupiter.api.Assertions.assertThrows(org.springframework.beans.BeansException.class, context::refresh);
+            assertTrue(failure.getMostSpecificCause().getMessage().contains("protocol and URL scheme"));
+        }
+    }
+
+    /**
+     * 引用当前 Spring 应用已经导出的契约。
+     */
+    static class LocalConsumer {
+        /**
+         * 本地 RPC 引用。
+         */
+        @easy4j.infra.rpc.integrated.spring.annotations.RpcProxy("spring-echo")
+        private EchoContract echo;
+    }
+
+    /**
+     * 用于验证错误配置在创建 Bean 时即被发现。
+     */
+    static class ConflictingConsumer {
+        /**
+         * 同时声明协议和 URL scheme 的非法引用。
+         */
+        @easy4j.infra.rpc.integrated.spring.annotations.RpcProxy(protocol = "http", url = "http://127.0.0.1:9898")
+        private EchoContract echo;
+    }
+
     @RpcService(serviceName = "spring-echo")
     public interface EchoContract {
         String echo(String value);

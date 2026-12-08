@@ -11,7 +11,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
-/** 生成控制台可查询的请求日志、操作日志和幂等记录。 */
+/**
+ * 生成控制台可查询的请求日志、操作日志和幂等记录。
+ */
 @RestController
 public class ExampleController {
     @GetMapping("/example/ping")

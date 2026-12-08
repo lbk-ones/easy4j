@@ -64,7 +64,9 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-/** 验证真实 RSA 提供者、请求过滤器和日志拦截器的组合。 */
+/**
+ * 验证真实 RSA 提供者、请求过滤器和日志拦截器的组合。
+ */
 class EncryptionRequestLogIntegrationTest {
     private final Environment originalEnvironment = Easy4j.environment;
     private MockedStatic<DbLog> dbLog;

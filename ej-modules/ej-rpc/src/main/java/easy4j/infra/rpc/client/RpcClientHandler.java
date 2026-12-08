@@ -1,7 +1,9 @@
 package easy4j.infra.rpc.client;
 
 
+import easy4j.infra.rpc.codec.CallFrame;
 import easy4j.infra.rpc.domain.RpcResponse;
+import easy4j.infra.rpc.enums.SerializableType;
 import easy4j.infra.rpc.domain.Transport;
 import easy4j.infra.rpc.enums.FrameType;
 import easy4j.infra.rpc.exception.DecodeRpcException;
@@ -9,8 +11,6 @@ import easy4j.infra.rpc.serializable.ISerializable;
 import easy4j.infra.rpc.serializable.SerializableFactory;
 import io.netty.channel.*;
 
-import lombok.Data;
-import lombok.EqualsAndHashCode;
 import lombok.extern.slf4j.Slf4j;
 
 
@@ -20,34 +20,21 @@ import lombok.extern.slf4j.Slf4j;
  * @author bokun
  * @since 2.0.1
  */
-@EqualsAndHashCode(callSuper = true)
-@Data
 @ChannelHandler.Sharable
 @Slf4j
 public class RpcClientHandler extends ChannelDuplexHandler {
 
-    private RpcClient client;
-
-
-    public RpcClientHandler(RpcClient rpcClient) {
-        this.client = rpcClient;
-    }
-
-
     /**
-     * 客户端接受到消息
+     * 根据 V1 帧类型选择解码器，并按请求 ID 完成同步等待。
      *
-     * @param ctx
-     * @param msg
-     * @throws Exception
+     * @param ctx 当前通道的入站处理上下文
+     * @param msg 已解出的完整 RPC 传输帧
      */
     @Override
     public void channelRead(ChannelHandlerContext ctx, Object msg) throws Exception {
         Transport msg1 = (Transport) msg;
-//        if (log.isInfoEnabled()) {
-//            log.info("current client channel {} receive msg: " + msg1, ctx.channel().id());
-//        }
-        if (msg1.getFrameType() != FrameType.RESPONSE.getFrameType()) {
+        FrameType frameType = FrameType.getByFrameType(msg1.getFrameType());
+        if (frameType != FrameType.CALL_RESPONSE && frameType != FrameType.CALL_ERROR) {
             return;
         }
         byte[] body = msg1.getBody();
@@ -55,9 +42,13 @@ public class RpcClientHandler extends ChannelDuplexHandler {
             return;
         }
         try {
-            ISerializable iSerializable = SerializableFactory.get(client.getRpcConfig());
-            RpcResponse response = iSerializable.deserializable(body, RpcResponse.class);
-            long msgId = response.getMsgId();
+            SerializableType type = frameType == FrameType.CALL_ERROR
+                    ? SerializableType.JACKSON : CallFrame.responseType(body);
+            ISerializable serializer = SerializableFactory.get(type);
+            byte[] payload = frameType == FrameType.CALL_RESPONSE ? CallFrame.responsePayload(body) : body;
+            RpcResponse response = serializer.deserializable(payload, RpcResponse.class)
+                    .setJsonResult(type == SerializableType.JACKSON);
+            long msgId = msg1.getMsgId();
             ResFuture future = ResFuture.getFuture(msgId);
             if (null == future) {
                 log.debug("RPC response {} has no waiting request", msgId);
@@ -67,9 +58,7 @@ public class RpcClientHandler extends ChannelDuplexHandler {
         } catch (RuntimeException e) {
             ResFuture future = ResFuture.getFuture(msg1.getMsgId());
             if (future != null) {
-                future.setCause(e);
-                future.setSendOk(false);
-                future.putResponse(null);
+                future.fail(e);
             }
         }
 

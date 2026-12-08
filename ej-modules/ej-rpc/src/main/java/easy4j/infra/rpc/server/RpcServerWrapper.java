@@ -11,24 +11,52 @@ import easy4j.infra.rpc.enums.RpcResponseStatus;
 import easy4j.infra.rpc.filter.*;
 
 /**
- * 客户端包装器
+ * 在服务端调用前后运行过滤链，统一普通契约和内置处理器的响应流程。
  *
  * @author bokun
  * @since 2.0.1
  */
 public class RpcServerWrapper extends AbstractRpcWrapper {
 
+    /**
+     * 当前调用的请求和响应过滤链。
+     */
     RpcFilterChain rpcFilterChain;
+    /**
+     * 持有请求、传输帧和最终执行业务方法的信息。
+     */
     final ServerMethodInvoke serverMethodInvoke;
+    /**
+     * 请求进入过滤器前已确定的扩展处理器分发标志。
+     */
     private final boolean handlerRequest;
 
+    /**
+     * 保留给内置 RPC 处理器的执行入口。
+     */
+    private final ServerHandler builtinHandler;
 
+
+    /**
+     * 创建普通服务端调用包装器。
+     */
     public RpcServerWrapper(ServerMethodInvoke serverMethodInvoke) {
+        this(serverMethodInvoke, null);
+    }
+
+    /**
+     * 创建带内置处理器的服务端过滤链。
+     */
+    RpcServerWrapper(ServerMethodInvoke serverMethodInvoke, ServerHandler builtinHandler) {
         this.serverMethodInvoke = serverMethodInvoke;
+        this.builtinHandler = builtinHandler;
         // 在执行过滤器前确定分发方式，避免附件修改后切换调用入口。
         this.handlerRequest = serverMethodInvoke.getRequest().mayBeHandler();
     }
 
+    /**
+     * 依次执行请求过滤、服务端分发及响应过滤。
+     */
     public RpcResponse invoke() {
         RpcRequest request = serverMethodInvoke.getRequest();
         Transport transport = serverMethodInvoke.getTransport();
@@ -52,7 +80,9 @@ public class RpcServerWrapper extends AbstractRpcWrapper {
         Throwable exception = rpcContext.getException();
         RpcResponse invoke;
         if (exception == null) {
-            invoke = new ServerMethodInvokeWrapper(serverMethodInvoke, handlerRequest).invoke();
+            invoke = builtinHandler == null
+                    ? new ServerMethodInvokeWrapper(serverMethodInvoke, handlerRequest).invoke()
+                    : builtinHandler.handler(request, transport);
         } else {
             invoke = RpcResponse.error(RpcResponse.ERROR_MSG_ID, RpcResponseStatus.SERVER_ERROR);
             invoke.setUnknownException(exception);

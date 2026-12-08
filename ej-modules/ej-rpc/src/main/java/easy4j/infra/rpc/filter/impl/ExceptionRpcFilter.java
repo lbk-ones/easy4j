@@ -46,7 +46,7 @@ public class ExceptionRpcFilter implements RpcFilter {
             int code = rpcResponse.getCode();
             RpcResponseStatus byCode = RpcResponseStatus.getByCode(code);
             if (!byCode.isSuccess()) {
-                throw new RpcException(rpcResponse.getMessage());
+                throw new RpcException(rpcResponse.getMessage()).setMsgId(rpcResponse.getMsgId());
             }
         }
     }

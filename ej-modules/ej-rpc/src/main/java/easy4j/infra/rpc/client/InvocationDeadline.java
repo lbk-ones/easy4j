@@ -5,7 +5,9 @@ import easy4j.infra.rpc.utils.Host;
 
 import java.util.concurrent.TimeUnit;
 
-/** 使用单调时钟计算一次调用的剩余等待预算。 */
+/**
+ * 使用单调时钟计算一次调用的剩余等待预算。
+ */
 public final class InvocationDeadline {
     private final long started = System.nanoTime();
     private final long totalMillis;

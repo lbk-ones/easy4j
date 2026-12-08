@@ -515,7 +515,9 @@ public class EjSysProperties {
     @SpringVs(desc = "是否启用@OperateLog注解进行操作日志收集 默认启用,false=关闭")
     private boolean operateLogEnable = true;
 
-    /** 请求日志采集、写入和清理配置。 */
+    /**
+     * 请求日志采集、写入和清理配置。
+     */
     @SpringVs(desc = "请求日志相关配置")
     @NestedConfigurationProperty
     private EjLogProperties requestLog = new EjLogProperties();
@@ -800,7 +802,9 @@ public class EjSysProperties {
     @NestedConfigurationProperty
     private CodeGenProperties codeGen = new CodeGenProperties();
 
-    /** 内嵌运维控制台配置。 */
+    /**
+     * 内嵌运维控制台配置。
+     */
     @SpringVs(desc = "内嵌运维控制台配置")
     @NestedConfigurationProperty
     private ConsoleProperties console = new ConsoleProperties();

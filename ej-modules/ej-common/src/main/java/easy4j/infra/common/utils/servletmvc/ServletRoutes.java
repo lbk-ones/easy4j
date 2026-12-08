@@ -19,7 +19,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-/** 单个控制器的路由索引，键只来自已声明的映射。 */
+/**
+ * 单个控制器的路由索引，键只来自已声明的映射。
+ */
 final class ServletRoutes {
 
     private static final Pattern VARIABLE = Pattern.compile("\\{([A-Za-z_][A-Za-z0-9_-]*)}");

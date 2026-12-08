@@ -13,12 +13,18 @@ import java.util.concurrent.TimeUnit;
  * @param <T> 业务数据泛型
  */
 class DelayTask<T> implements Delayed {
-    /** 业务数据 */
+    /**
+     * 业务数据
+     */
     @Getter
     private final T data;
-    /** 执行时间戳 毫秒 */
+    /**
+     * 执行时间戳 毫秒
+     */
     private final long executeTime;
-    /** 任务执行器 */
+    /**
+     * 任务执行器
+     */
     private final TaskRunner<T> taskRunner;
 
     public DelayTask(T data, long delayMs, TaskRunner<T> taskRunner) {
@@ -28,7 +34,9 @@ class DelayTask<T> implements Delayed {
         this.taskRunner = taskRunner;
     }
 
-    /** 执行任务 */
+    /**
+     * 执行任务
+     */
     public void run() {
         if (taskRunner != null) {
             taskRunner.run(getData());

@@ -1,9 +1,12 @@
 package easy4j.infra.rpc.server;
 
+import easy4j.infra.rpc.server.serverhandlers.EchoServerHandler;
+import easy4j.infra.rpc.enums.FrameType;
 import cn.hutool.core.thread.NamedThreadFactory;
 import cn.hutool.core.util.StrUtil;
 import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.config.NettyBootStrap;
+import easy4j.infra.rpc.domain.RpcCallMetadata;
 import easy4j.infra.rpc.domain.RpcRequest;
 import easy4j.infra.rpc.domain.RpcResponse;
 import easy4j.infra.rpc.domain.Transport;
@@ -16,7 +19,6 @@ import easy4j.infra.rpc.protocol.ProtocolDetector;
 import easy4j.infra.rpc.protocol.RpcProtocol;
 import easy4j.infra.rpc.protocol.RpcProtocols;
 import easy4j.infra.rpc.registry.RegistryFactory;
-import easy4j.infra.rpc.serializable.SerializableFactory;
 import easy4j.infra.rpc.server.handlers.ChannelCountHandler;
 import easy4j.infra.rpc.server.handlers.RpcServerHandler;
 import io.netty.bootstrap.ServerBootstrap;
@@ -49,23 +51,73 @@ import java.util.stream.Collectors;
  */
 @Getter
 public class RpcServer extends NettyBootStrap implements AutoCloseable {
+    /**
+     * 兼容历史接口使用的服务启动时间。
+     */
     @Getter
     private static volatile long startTime;
+    /**
+     * 服务端传输、注册与治理配置。
+     */
     public final E4jRpcConfig serverConfig;
+    /**
+     * 组装 Netty RPC 监听器。
+     */
     public final ServerBootstrap bootstrap = new ServerBootstrap();
+    /**
+     * Easy4j 二进制请求处理器。
+     */
     public final RpcServerHandler rpcServerHandler = new RpcServerHandler(this);
+    /**
+     * 处理远程连接的协议心跳。
+     */
     public final NettyHeartbeatHandler nettyHeartbeatHandler = new NettyHeartbeatHandler(true);
+    /**
+     * 统计各监听端口的连接数。
+     */
     public final ChannelCountHandler channelCountHandler = new ChannelCountHandler();
 
+    /**
+     * 按服务和版本记录导出的契约，供探活、发现和进程内分发使用。
+     */
+    private final Map<String, Map<String, Set<String>>> contracts = new ConcurrentHashMap<>();
+
+    /**
+     * 已导出的方法和目标实例。
+     */
     private final Map<List<String>, ExportedMethod> exports = new ConcurrentHashMap<>();
+    /**
+     * 需要向注册中心上报心跳的服务名。
+     */
     private final Set<String> services = new HashSet<>();
+    /**
+     * 监听连接的 Netty 线程组。
+     */
     private EventLoopGroup bossGroup;
+    /**
+     * 处理连接事件和网络 I/O 的线程组。
+     */
     private EventLoopGroup workerGroup;
+    /**
+     * 执行业务 RPC 调用的工作线程池。
+     */
     private ExecutorService executorService;
+    /**
+     * 当前绑定的监听通道。
+     */
     private Channel listener;
+    /**
+     * 为当前监听器生成服务实例心跳。
+     */
     private NodeHeartbeatManager heartbeat;
+    /**
+     * 已绑定的实际端口，未监听时为零。
+     */
     private int boundPort;
 
+    /**
+     * 创建服务端并保存配置，绑定由调用方启动。
+     */
     public RpcServer(E4jRpcConfig serverConfig) {
         super(false);
         this.serverConfig = serverConfig;
@@ -75,6 +127,13 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
      * 在绑定监听端口前导出指定契约。普通 RPC 调用使用服务名、契约类名、方法名及参数类型列表定位方法。
      */
     public synchronized <T> void export(String serviceName, Class<T> api, T target) {
+        export(serviceName, RpcCallMetadata.DEFAULT_VERSION, api, target);
+    }
+
+    /**
+     * 导出指定版本的服务契约，绑定端口前完成。
+     */
+    public synchronized <T> void export(String serviceName, String version, Class<T> api, T target) {
         if (listener != null) {
             throw new IllegalStateException("Export RPC services before binding the server");
         }
@@ -82,57 +141,138 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
             throw new IllegalArgumentException("RPC export requires a service name and an instance of " + api.getName());
         }
         services.add(serviceName);
-        exportMethods(serviceName, api, target);
+        exportMethods(serviceName, RpcCallMetadata.normalizeVersion(version), api, target);
     }
 
-    private void exportMethods(String serviceName, Class<?> api, Object target) {
+    /**
+     * 递归导出接口方法，并记录父接口可用的版本。
+     */
+    private void exportMethods(String serviceName, String version, Class<?> api, Object target) {
+        contracts.computeIfAbsent(serviceName, ignored -> new ConcurrentHashMap<>())
+                .computeIfAbsent(version, ignored -> ConcurrentHashMap.newKeySet()).add(api.getName());
         for (Method method : api.getMethods()) {
             if (method.getDeclaringClass() == Object.class || Modifier.isStatic(method.getModifiers())
                     || method.isBridge() || method.isSynthetic()) {
                 continue;
             }
             String[] types = Arrays.stream(method.getParameterTypes()).map(Class::getName).toArray(String[]::new);
-            List<String> key = methodKey(serviceName, api.getName(), method.getName(), types);
+            List<String> key = methodKey(serviceName, version, api.getName(), method.getName(), types);
             ExportedMethod previous = exports.putIfAbsent(key, new ExportedMethod(method, target));
             if (previous != null && previous.target != target) {
                 throw new RpcException("Duplicate RPC export: " + key);
             }
         }
         for (Class<?> parent : api.getInterfaces()) {
-            exportMethods(serviceName, parent, target);
+            exportMethods(serviceName, version, parent, target);
         }
     }
 
-    private static List<String> methodKey(String service, String api, String method, String[] types) {
-        String[] key = new String[3 + types.length];
+    /**
+     * 构造服务、版本、接口、方法与参数类型完全匹配的分发键。
+     */
+    private static List<String> methodKey(String service, String version, String api, String method, String[] types) {
+        String[] key = new String[4 + types.length];
         key[0] = service;
-        key[1] = api;
-        key[2] = method;
-        System.arraycopy(types, 0, key, 3, types.length);
+        key[1] = version;
+        key[2] = api;
+        key[3] = method;
+        System.arraycopy(types, 0, key, 4, types.length);
         return Arrays.asList(key);
     }
 
+    /**
+     * HTTP 继续限制自定义处理器，框架探活使用受控入口。
+     */
     public RpcResponse invokeHttp(RpcRequest request, Transport transport) {
+        if (request.matchHandler(RpcCallMetadata.ECHO)) {
+            return invokeEcho(request, transport);
+        }
         if (request.mayBeHandler()) {
             return RpcResponse.error(transport.getMsgId(), RpcResponseStatus.UNSUPPORTED_OPERATION);
         }
         return invokeExported(request, transport, true);
     }
 
-    public RpcResponse invokeEasy4j(RpcRequest request, Transport transport) {
+    /**
+     * 按实际解码方式分发二进制请求，保留 JSON 泛型转换。
+     */
+    public RpcResponse invokeEasy4j(RpcRequest request, Transport transport, boolean json) {
+        if (request.matchHandler(RpcCallMetadata.ECHO)) {
+            return invokeEcho(request, transport);
+        }
         if (request.mayBeHandler()) {
             return new RpcServerWrapper(new ServerMethodInvoke(request, transport))
                     .invoke().setMsgId(transport.getMsgId());
         }
-        return invokeExported(request, transport, SerializableFactory.get(serverConfig)
-                instanceof easy4j.infra.rpc.serializable.JacksonSerializable);
+        return invokeExported(request, transport, json);
     }
 
+    /**
+     * 通过同一导出目录及服务端过滤链执行本地调用。
+     */
+    public RpcResponse invokeLocal(RpcRequest request) {
+        Transport transport = Transport.of(FrameType.CALL_REQUEST);
+        return request.matchHandler(RpcCallMetadata.ECHO) ? invokeEcho(request, transport)
+                : invokeExported(request, transport, false);
+    }
+
+    /**
+     * 判断当前应用是否精确导出该版本的接口。
+     */
+    public boolean exports(String service, String version, Class<?> api) {
+        return contracts.getOrDefault(service, Map.of()).getOrDefault(version, Set.of()).contains(api.getName());
+    }
+
+    /**
+     * 查询能唯一匹配的本地服务名，优先使用导出的应用名。
+     */
+    public String localService(Class<?> api, String version) {
+        String application = serverConfig.getServer().getServerName();
+        if (application != null && exports(application, version, api)) {
+            return application;
+        }
+        List<String> services = contracts.keySet().stream().filter(service -> exports(service, version, api)).limit(2).toList();
+        return services.size() == 1 ? services.get(0) : null;
+    }
+
+    /**
+     * 判断服务名是否已注册在当前导出目录。
+     */
+    public boolean hasService(String service) {
+        return service != null && (contracts.containsKey(service)
+                || service.equals(serverConfig.getServer().getServerName()));
+    }
+
+    /**
+     * 返回服务已导出的版本，框架应用名至少有默认版本。
+     */
+    public Set<String> versions(String service) {
+        Map<String, Set<String>> versions = contracts.get(service);
+        return versions == null ? Set.of(RpcCallMetadata.DEFAULT_VERSION) : Set.copyOf(versions.keySet());
+    }
+
+    /**
+     * 内置处理器优先于用户 SPI，且与普通请求共用服务端过滤链。
+     */
+    private RpcResponse invokeEcho(RpcRequest request, Transport transport) {
+        return new RpcServerWrapper(new ServerMethodInvoke(request, transport),
+                new EchoServerHandler(this)).invoke()
+                .setMsgId(transport.getMsgId());
+    }
+
+    /**
+     * 进行服务版本和方法签名校验，然后交给服务端过滤链执行。
+     */
     private RpcResponse invokeExported(RpcRequest request, Transport transport, boolean json) {
         String service = StrUtil.blankToDefault(request.getServiceName(), serverConfig.getServer().getServerName());
+        String version = RpcCallMetadata.version(request);
+        if (service != null && contracts.containsKey(service) && !versions(service).contains(version)) {
+            return RpcResponse.error(transport.getMsgId(), RpcResponseStatus.SERVICE_VERSION_NOT_FOUND,
+                    "RPC service " + service + " does not export version " + version);
+        }
         String[] parameterTypes = request.getParameterTypes();
         ExportedMethod exported = parameterTypes == null ? null
-                : exports.get(methodKey(service, request.getInterfaceIdentify(), request.getMethodName(), parameterTypes));
+                : exports.get(methodKey(service, version, request.getInterfaceIdentify(), request.getMethodName(), parameterTypes));
         if (exported == null) {
             return RpcResponse.error(transport.getMsgId(), RpcResponseStatus.RESOURCE_NOT_FOUND);
         }
@@ -197,6 +337,7 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
             NodeHeartbeatManager.initPort(boundPort);
             heartbeat = new NodeHeartbeatManager(boundPort, startTime, serverConfig,
                     protocols.stream().map(RpcProtocol::name).map(RpcProtocols::normalize).collect(Collectors.toList()));
+            heartbeat.setVersions(this::versions);
             String serverName = serverConfig.getServer().getServerName();
             if (StrUtil.isNotBlank(serverName)) {
                 services.add(serverName);
@@ -215,7 +356,9 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
         }
     }
 
-    /** Run the listener until it is closed. */
+    /**
+     * Run the listener until it is closed.
+     */
     public void start() {
         Channel channel;
         synchronized (this) {
@@ -231,6 +374,9 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
         }
     }
 
+    /**
+     * 关闭监听、撤销服务注册并释放线程组。
+     */
     @Override
     public synchronized void close() {
         if (listener != null) {
@@ -258,10 +404,22 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
         }
     }
 
+    /**
+     * 缓存用于服务调用的方法与 Spring 管理的目标对象。
+     */
     private static class ExportedMethod {
+        /**
+         * 导出的契约方法。
+         */
         final Method method;
+        /**
+         * 实际执行业务方法的目标对象。
+         */
         final Object target;
 
+        /**
+         * 保存一次服务方法导出的反射信息。
+         */
         ExportedMethod(Method method, Object target) {
             this.method = method;
             this.target = target;

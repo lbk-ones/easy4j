@@ -13,7 +13,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Consumer;
 
-/** 有界队列中的完成日志由单个线程批量写入。 */
+/**
+ * 有界队列中的完成日志由单个线程批量写入。
+ */
 @Slf4j
 public class RequestLogBatchWriter implements AutoCloseable {
     private final ArrayBlockingQueue<SysLogRecord> queue;
@@ -51,7 +53,9 @@ public class RequestLogBatchWriter implements AutoCloseable {
         worker.start();
     }
 
-    /** 提交与关闭串行化，保证关闭后不会遗留新入队的数据。 */
+    /**
+     * 提交与关闭串行化，保证关闭后不会遗留新入队的数据。
+     */
     public synchronized boolean submit(SysLogRecord record) {
         if (!accepting.get() || !queue.offer(record)) {
             rejected.increment();

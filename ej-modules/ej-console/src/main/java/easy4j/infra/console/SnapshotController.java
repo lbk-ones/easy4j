@@ -16,7 +16,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 只读查询当前数据库中的锁和幂等记录。 */
+/**
+ * 只读查询当前数据库中的锁和幂等记录。
+ */
 @Slf4j
 public class SnapshotController {
     @UMapping(url = "/api/idempotency", method = MethodType.GET)

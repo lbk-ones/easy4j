@@ -17,23 +17,55 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 @Data
 public class ResFuture {
+    /**
+     * 按请求 ID 关联同步等待者与 Netty 响应。
+     */
     private static final ConcurrentHashMap<Long, ResFuture> FUTURE_TABLE = new ConcurrentHashMap<>();
 
+    /**
+     * 调用帧的唯一请求标识。
+     */
     private final long msgId;
 
     // remove the timeout
+    /**
+     * 本次等待的剩余预算，单位为毫秒。
+     */
     private final long timeoutMillis;
 
+    /**
+     * 同步调用线程等待终止事件的锁存器。
+     */
     private final CountDownLatch latch = new CountDownLatch(1);
 
+    /**
+     * 等待对象创建时间，单位为毫秒。
+     */
     private final long beginTimestamp = System.currentTimeMillis();
 
+    /**
+     * 终止事件成功时保存的响应对象。
+     */
     private RpcResponse rpcResponse;
 
+    /**
+     * 调用结束时是否有传输或解码失败。
+     */
     private volatile boolean sendOk = true;
 
+    /**
+     * 未取得响应时的底层失败原因。
+     */
     private Throwable cause;
 
+    /**
+     * 发送失败、连接关闭和响应成功只允许其中一个完成等待。
+     */
+    private boolean completed;
+
+    /**
+     * 注册请求的等待对象。
+     */
     public ResFuture(long msgId, long timeoutMillis) {
         this.msgId = msgId;
         this.timeoutMillis = timeoutMillis;
@@ -52,16 +84,44 @@ public class ResFuture {
         return this.rpcResponse;
     }
 
-    public void putResponse(final RpcResponse iRpcResponse) {
-        this.rpcResponse = iRpcResponse;
-        this.latch.countDown();
-        remove();
+    /**
+     * 接收成功解码的响应。
+     */
+    public synchronized void putResponse(RpcResponse response) {
+        complete(response, null);
     }
 
+    /**
+     * 尽快唤醒等待中的请求，调用结果仍按未知处理。
+     */
+    public synchronized void fail(Throwable error) {
+        complete(null, error);
+    }
+
+    /**
+     * 只接受第一个终止事件，避免断链覆盖已经收到的响应。
+     */
+    private void complete(RpcResponse response, Throwable error) {
+        if (!completed) {
+            completed = true;
+            rpcResponse = response;
+            cause = error;
+            sendOk = error == null;
+            latch.countDown();
+            remove();
+        }
+    }
+
+    /**
+     * 按对象身份移除等待记录，防止清除其他请求。
+     */
     public void remove() {
         FUTURE_TABLE.remove(msgId, this);
     }
 
+    /**
+     * 按请求 ID 查找等待对象。
+     */
     public static ResFuture getFuture(long opaque) {
         return FUTURE_TABLE.get(opaque);
     }

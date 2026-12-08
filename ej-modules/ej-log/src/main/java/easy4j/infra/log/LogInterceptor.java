@@ -40,7 +40,9 @@ public class LogInterceptor extends AbstractEasy4JWebMvcHandler {
     private static final LongAdder REJECTED = new LongAdder();
     private static final LongAdder SAMPLED_OUT = new LongAdder();
 
-    /** 返回本进程的日志任务计数，便于监控线程池是否持续拒绝任务。 */
+    /**
+     * 返回本进程的日志任务计数，便于监控线程池是否持续拒绝任务。
+     */
     public static Map<String, Long> getWriteMetrics() {
         return Map.of("submitted", SUBMITTED.sum(), "rejected", REJECTED.sum(), "sampledOut", SAMPLED_OUT.sum());
     }
@@ -216,7 +218,9 @@ public class LogInterceptor extends AbstractEasy4JWebMvcHandler {
         return Math.max(0, Math.min(1, rate));
     }
 
-    /** 失败和慢请求完整保留，其余成功请求按比例采样。 */
+    /**
+     * 失败和慢请求完整保留，其余成功请求按比例采样。
+     */
     static boolean shouldSampleOut(SysLogRecord record, long elapsed, long slowMillis, double rate, double random) {
         return "1".equals(record.getStatus()) && elapsed < slowMillis
                 && random >= Math.max(0, Math.min(1, rate));

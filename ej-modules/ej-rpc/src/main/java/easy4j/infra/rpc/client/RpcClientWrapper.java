@@ -3,6 +3,7 @@ package easy4j.infra.rpc.client;
 import cn.hutool.core.util.StrUtil;
 import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.domain.FilterAttributes;
+import easy4j.infra.rpc.domain.RpcCallMetadata;
 import easy4j.infra.rpc.domain.RpcRequest;
 import easy4j.infra.rpc.domain.RpcResponse;
 import easy4j.infra.rpc.enums.ExecutorPhase;
@@ -16,16 +17,28 @@ import easy4j.infra.rpc.utils.Host;
  * 在实际发送前后执行客户端过滤器。请求阶段完成后再解析目标地址，使过滤器补全的服务名也能用于查询直连配置。
  */
 public class RpcClientWrapper extends AbstractRpcWrapper {
+    /**
+     * 远程调用客户端，本地路由无需初始化网络客户端。
+     */
     private final RpcClient rpcClient;
 
+    /**
+     * 创建负责过滤和路由的客户端包装器。
+     */
     public RpcClientWrapper(RpcClient rpcClient) {
         this.rpcClient = rpcClient;
     }
 
+    /**
+     * 按引用属性执行请求和响应过滤链。
+     */
     public RpcResponse sendRequestSync(RpcRequest rpcRequest, FilterAttributes filterAttributes) {
         return sendRequestSync(rpcRequest, null, filterAttributes);
     }
 
+    /**
+     * 执行过滤链并优先使用调用方指定的网络地址。
+     */
     public RpcResponse sendRequestSync(RpcRequest rpcRequest, Host host, FilterAttributes filterAttributes) {
         RpcFilterContext context = new DefaultRpcFilterContext();
         context.setExecutorSide(ExecutorSide.CLIENT);
@@ -44,13 +57,37 @@ public class RpcClientWrapper extends AbstractRpcWrapper {
                 throw new RpcException(context.getException());
             }
             RpcRequest request = context.getRpcRequest();
-            Host target = host == null ? determineHost(request, filterAttributes) : host;
-            response = target == null && rpcClient.sendRequestBroadCast(request, filterAttributes)
-                    ? RpcResponse.success(RpcResponse.ERROR_MSG_ID)
-                    : rpcClient.sendRequestSync(request, target, filterAttributes);
+            RpcUrl url = resolveUrl(request, filterAttributes, host);
+            if (url != null && url.service() != null && !url.service().isBlank()) {
+                request.setServiceName(url.service());
+            }
+            RpcCallMetadata.apply(request, url == null ? RpcCallMetadata.version(request) : url.version(),
+                    url == null ? RpcCallMetadata.serialization(request) : url.serialization());
+            if (url != null && RpcUrl.INJVM.equals(url.protocol())) {
+                var local = filterAttributes == null ? null : filterAttributes.getLocalServer();
+                if (local == null) {
+                    local = RpcClientFactory.getLocalServer();
+                }
+                if (local == null) {
+                    throw new RpcException("No local RPC server for " + url);
+                }
+                response = local.invokeLocal(request);
+            } else {
+                Host target = host != null ? host : url == null ? null : url.host();
+                response = target == null && rpcClient.sendRequestBroadCast(request, filterAttributes, url)
+                        ? RpcResponse.success(RpcResponse.ERROR_MSG_ID)
+                        : rpcClient.sendRequestSync(request, target, filterAttributes, url);
+            }
         } catch (RuntimeException e) {
             response = RpcResponse.error(RpcResponse.ERROR_MSG_ID, RpcResponseStatus.CLIENT_ERROR, e)
                     .setUnknownException(e);
+        }
+        if (response.getCode() == RpcResponseStatus.SERVICE_VERSION_NOT_FOUND.getCode()
+                || response.getCode() == RpcResponseStatus.UNSUPPORTED_SERIALIZATION.getCode()) {
+            RpcRequest request = context.getRpcRequest();
+            response.setMessage(response.getMessage() + " [service=" + request.getServiceName()
+                    + ", version=" + RpcCallMetadata.version(request) + ", serialization="
+                    + RpcCallMetadata.serialization(request) + "]");
         }
         context.setRpcResponse(response);
         context.setExecutorPhase(ExecutorPhase.RESPONSE_BEFORE);
@@ -60,14 +97,20 @@ public class RpcClientWrapper extends AbstractRpcWrapper {
         return context.getRpcResponse();
     }
 
-    private Host determineHost(RpcRequest request, FilterAttributes attributes) {
+    /**
+     * 使用启动阶段生成的 URL，兼容程序化调用中的引用配置。
+     */
+    private RpcUrl resolveUrl(RpcRequest request, FilterAttributes attributes, Host explicitHost) {
+        if (attributes != null && attributes.getRpcUrl() != null) {
+            return attributes.getRpcUrl();
+        }
         String url = attributes == null ? null : attributes.getUrl();
-        if (StrUtil.isBlank(url) && StrUtil.isNotBlank(request.getServiceName())) {
+        if (explicitHost == null && StrUtil.isBlank(url) && StrUtil.isNotBlank(request.getServiceName())) {
             E4jRpcConfig.ReferenceUrl reference = rpcClient.getRpcConfig().getReference().get(request.getServiceName());
             if (reference != null) {
                 url = reference.getUrl();
             }
         }
-        return StrUtil.isBlank(url) ? null : new Host(url);
+        return StrUtil.isBlank(url) ? null : RpcUrl.parse(url, rpcClient.getRpcConfig().getClient().getProtocol());
     }
 }

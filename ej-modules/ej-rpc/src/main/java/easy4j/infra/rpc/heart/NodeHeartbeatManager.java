@@ -1,5 +1,8 @@
 package easy4j.infra.rpc.heart;
 
+import easy4j.infra.rpc.domain.RpcCallMetadata;
+import java.util.Set;
+import java.util.function.Function;
 import cn.hutool.core.date.SystemClock;
 import cn.hutool.core.net.NetUtil;
 import easy4j.infra.rpc.config.E4jRpcConfig;
@@ -28,6 +31,19 @@ public class NodeHeartbeatManager {
     private final Long startupTime;
     private final E4jRpcConfig rpcConfig;
     private final List<String> protocols;
+
+    /**
+     * 当前 RPC 服务端提供各服务的导出版本。
+     */
+    private Function<String, Set<String>> versions =
+            ignored -> Set.of(RpcCallMetadata.DEFAULT_VERSION);
+
+    /**
+     * 绑定版本目录，供后续构造服务级心跳。
+     */
+    public void setVersions(Function<String, Set<String>> versions) {
+        this.versions = versions;
+    }
     private SystemMetrics lastMetrics;
     private long lastRefresh;
     private static final long METRICS_REFRESH_MILLIS = 2_000L;
@@ -115,7 +131,9 @@ public class NodeHeartbeatManager {
                 .setDisabled(disabled)
                 .setConn(ServerPortChannelManager.countChannelByPort(actualPort))
                 .setPort(actualPort)
-                .setProtocols(protocols);
+                .setProtocols(protocols)
+                .setVersions(versions.apply(serviceName))
+                .setSerializations(rpcConfig.getServer().getSerializations());
     }
 
     private int dynamicWeight(ServiceManagement config, SystemMetrics systemMetrics, int weight) {

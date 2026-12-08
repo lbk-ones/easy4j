@@ -61,6 +61,21 @@ public @interface RpcProxy {
     String url() default "";
 
     /**
+     * 引用协议，留空时由直连 URL、本地导出或客户端配置决定。
+     */
+    String protocol() default "";
+
+    /**
+     * 本次调用的序列化方式，留空时使用协议默认值。
+     */
+    String serialization() default "";
+
+    /**
+     * 服务版本，URL 和注解均未指定时使用 1.0.0。
+     */
+    String version() default "";
+
+    /**
      * 最大重试次数 默认三次 服务治理 > 注解配置 > 配置文件
      */
     int invokeRetryMaxCount() default 3;
