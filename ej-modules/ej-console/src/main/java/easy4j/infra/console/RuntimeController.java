@@ -28,7 +28,7 @@ public class RuntimeController {
 
     private Map<String, Object> readQuartz() throws Exception {
         Class<?> type = optionalClass("easy4j.infra.quartz.Easy4jQzScheduler");
-        Object scheduler = type == null ? null : Easy4j.applicationContext.getBeanProvider(type).getIfAvailable();
+        Object scheduler = type == null ? null : Easy4j.currentApplicationContext().getBeanProvider(type).getIfAvailable();
         if (scheduler == null) {
             return unavailable("Quartz 调度器未启用");
         }
@@ -56,7 +56,7 @@ public class RuntimeController {
 
     private Map<String, Object> readRedis() throws Exception {
         Class<?> factoryType = optionalClass("org.springframework.data.redis.connection.RedisConnectionFactory");
-        Object factory = factoryType == null ? null : Easy4j.applicationContext.getBeanProvider(factoryType).getIfAvailable();
+        Object factory = factoryType == null ? null : Easy4j.currentApplicationContext().getBeanProvider(factoryType).getIfAvailable();
         if (factory == null) {
             return unavailable("Redis 连接未启用");
         }
@@ -105,7 +105,7 @@ public class RuntimeController {
             return unavailable("RPC 模块未安装");
         }
         Class<?> integration = optionalClass("easy4j.infra.rpc.integrated.spring.SpringIntegrated");
-        if (integration == null || Easy4j.applicationContext.getBeanNamesForType(integration).length == 0) {
+        if (integration == null || Easy4j.currentApplicationContext().getBeanNamesForType(integration).length == 0) {
             return unavailable("RPC 未启用");
         }
         Object config = factory.getMethod("getConfig").invoke(null);

@@ -14,36 +14,31 @@
  */
 package easy4j.infra.base.starter.env;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.convert.Convert;
-import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
-import com.google.common.collect.Maps;
 import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.base.resolve.BootStrapSpecialVsResolve;
 import easy4j.infra.base.resolve.StandAbstractEasy4jResolve;
 import easy4j.infra.common.exception.EasyException;
-import easy4j.infra.common.utils.*;
-import jodd.util.StringPool;
+import easy4j.infra.common.utils.DefLog;
+import easy4j.infra.common.utils.ObjectHolder;
+import easy4j.infra.common.utils.SP;
+import easy4j.infra.common.utils.SysConstant;
+import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.Easy4jThreads;
 import lombok.Getter;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.env.EnvironmentPostProcessor;
+import org.springframework.boot.env.ConfigTreePropertySource;
 import org.springframework.boot.env.PropertiesPropertySourceLoader;
 import org.springframework.boot.env.PropertySourceLoader;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.env.*;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.FileSystemResource;
-import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
-import org.springframework.core.io.support.PropertiesLoaderUtils;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.*;
 
 /**
@@ -57,13 +52,12 @@ import java.util.*;
 public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResolve implements EnvironmentPostProcessor {
 
 
-    //    private static final DeferredLog LOGGER = new DeferredLog();
-//
-//    @Override
-//    public void onApplicationEvent(ApplicationEvent event) {
-//        LOGGER.replayTo(AbstractEnvironmentForEj.class);
-//    }
     public ConfigurableEnvironment configEnvironment;
+    private SpringApplication application;
+
+    protected Class<?> getMainApplicationClass() {
+        return Easy4j.mainApplicationClass(application);
+    }
 
     public static final String FIRST_ENV_NAME = "first-load-env-file-for-" + SysConstant.PARAM_PREFIX;
 
@@ -79,15 +73,8 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
 
     // 环境初始化
     public void initEnv(ConfigurableEnvironment environment, SpringApplication application) {
-        if (Easy4j.environment == null) {
-            Easy4j.environment = environment;
-        }
-        if (Easy4j.springApplication == null) {
-            Easy4j.springApplication = application;
-        }
-        if (null == configEnvironment) {
-            configEnvironment = environment;
-        }
+        this.configEnvironment = environment;
+        this.application = application;
     }
 
     /**
@@ -97,23 +84,12 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
      * @date 2025/6/24
      */
     public Resource getResourceFromName(String name) {
-        try {
-            File file = new File(name);
-            if (file.exists()) {
-                try {
-                    FileInputStream fileInputStream = new FileInputStream(file);
-                    return new InputStreamResource(fileInputStream);
-                } catch (FileNotFoundException ignored) {
-                }
-            } else {
-                ClassPathResource classPathResource = new ClassPathResource(name);
-                if (classPathResource.exists()) {
-                    return classPathResource;
-                }
-            }
-        } catch (Exception ignored) {
+        File file = new File(name);
+        if (file.isFile()) {
+            return new FileSystemResource(file);
         }
-        return null;
+        ClassPathResource resource = new ClassPathResource(name);
+        return resource.exists() ? resource : null;
     }
 
     /**
@@ -155,15 +131,17 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
      * @date 2025/6/24
      */
     @Override
-    public final void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
-        try {
-            if (StrUtil.equals("true",getInitParameterValue(SysConstant.DISABLED_ENV_INJECT))) return;
-            String name = getName();
-            String initParameterValue = getInitParameterValue(SysConstant.EASY4J_ENV_DEBUG);
-            if(StrUtil.equals("true",initParameterValue)){
-                System.out.println(SysLog.compact("environment post processor -> "+name));
+    public final synchronized void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
+        initEnv(environment, application);
+        try (var scope = Easy4j.useEnvironment(environment)) {
+            if (isInjectionDisabled(environment)) {
+                return;
             }
-            initEnv(environment, application);
+            String name = getName();
+            String initParameterValue = environment.getProperty(SysConstant.EASY4J_ENV_DEBUG);
+            if (StrUtil.equals("true", initParameterValue)) {
+                System.out.println(SysLog.compact("environment post processor -> " + name));
+            }
             if (isSkip()) {
                 System.out.println(SysLog.compact("skip " + getName() + " config.."));
                 return;
@@ -171,7 +149,7 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
             MutablePropertySources propertySources = environment.getPropertySources();
             Properties properties = getProperties();
             if (StrUtil.isNotBlank(name)) {
-                boolean isPost = false;
+                String fileSourceName = null;
                 PropertySourceLoader loader = null;
                 if (name.endsWith(SP.YML_SUFFIX) || name.endsWith(SP.YAML_SUFFIX)) {
                     loader = new YamlPropertySourceLoader();
@@ -181,27 +159,27 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
                     }
                     loader = new PropertiesPropertySourceLoader();
                 }
-                Resource resource = getResourceFromName(name);
-                if (null != resource && resource.exists() && null != loader) {
+                Resource resource = loader == null ? null : getResourceFromName(name);
+                if (resource != null && resource.exists()) {
                     try {
                         List<PropertySource<?>> load = loader.load(name, resource);
                         PropertySource<?> propertySource = compositeSources(load, name);
                         if (propertySource != null) {
                             environment.getPropertySources().addLast(propertySource);
                             getLogger().info(SysLog.compact("the " + name.toLowerCase() + " parameter is SuccessFull replaced。"));
-                            isPost = true;
+                            fileSourceName = propertySource.getName();
                         }
                     } catch (IOException e) {
-                        throw new RuntimeException("Failed to load custom YAML configuration", e);
+                        throw new IllegalStateException("Failed to load custom configuration " + name, e);
                     }
                 }
                 if (Objects.nonNull(properties) && !properties.isEmpty()) {
                     String name2 = name;
-                    if (isPost) {
+                    if (fileSourceName != null) {
                         // override file properties
                         name2 += "--";
                         PropertiesPropertySource propertiesPropertySource = new PropertiesPropertySource(name2, properties);
-                        propertySources.addBefore(name, propertiesPropertySource);
+                        propertySources.addBefore(fileSourceName, propertiesPropertySource);
                         getLogger().info(SysLog.compact("the " + name2.toLowerCase() + " parameter is SuccessFull replaced。"));
                     } else {
                         PropertiesPropertySource propertiesPropertySource = new PropertiesPropertySource(name2, properties);
@@ -212,266 +190,155 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
                 }
             }
             handlerEnvironMent(environment, application);
-        } catch (Throwable e) {
-            if (!Easy4j.isReady()) {
-                throw e;
-            } else {
-                Easy4j.error("An Runtime error occurred in Environment ：", e);
-            }
         }
-
     }
 
     public Properties handlerDefaultAnnotationValues() {
-        Easy4j.initExtProperties();
-        // shallow copy
-        return new Properties(Easy4j.getExtProperties());
+        Easy4j.initExtProperties(configEnvironment, application);
+        return new Properties(Easy4j.getExtProperties(configEnvironment));
     }
 
-    public Set<String> getProfileNameList(PropertySource<?> propertySource) {
-
-        Set<String> list = new HashSet<>();
-        if (propertySource == null) {
-            // 处理 spring.profiles.active
-            String property = getInitParameterValue(SysConstant.SPRING_PROFILE_ACTIVE);
-            if (StrUtil.isNotBlank(property)) {
-                list.add(property);
-            }
-            // 处理 spring.profiles.include
-            String property2 = getInitParameterValue(SysConstant.SPRING_PROFILE_INCLUDES);
-            if (StrUtil.isNotBlank(property2)) {
-                list.add(property2);
-            }
-        } else {
-            String property = Convert.toStr(propertySource.getProperty(SysConstant.SPRING_PROFILE_ACTIVE));
-            if (StrUtil.isNotBlank(property)) {
-                String[] split = property.split(SP.COMMA);
-                list.addAll(Arrays.asList(split));
-            }
-            String include = Convert.toStr(propertySource.getProperty(SysConstant.SPRING_PROFILE_INCLUDES));
-            if (StrUtil.isNotBlank(include)) {
-                String[] split = include.split(SP.COMMA);
-                list.addAll(Arrays.asList(split));
+    public Set<String> getProfileNameList(PropertySource<?> source) {
+        Set<String> profiles = new LinkedHashSet<>();
+        for (String key : List.of(SysConstant.SPRING_PROFILE_ACTIVE, SysConstant.SPRING_PROFILE_INCLUDES)) {
+            Object value = source == null ? getInitParameterValue(key) : source.getProperty(key);
+            if (value != null) {
+                Arrays.stream(value.toString().split(",")).map(String::trim)
+                        .filter(profile -> !profile.isEmpty()).forEach(profiles::add);
             }
         }
-        return list;
+        return profiles;
     }
 
-    /**
-     * 从 命令行参数、-D、env  中拿取
-     * 优先级 命令行参数  >  -D > env
-     *
-     * @param name 参数名称
-     */
+    protected static boolean isInjectionDisabled(ConfigurableEnvironment environment) {
+        return environment.getProperty(SysConstant.DISABLED_ENV_INJECT, Boolean.class, false);
+    }
+
     public static String getInitParameterValue(String name) {
-        Map<String, String> argsMap = Easy4j.getSpringInputArgsMap();
-        String var1 = argsMap.get(name);
-        String var2 = System.getProperty(name);
-        String var3 = System.getenv(name);
-        return StrUtil.firstNonBlank(var1, var2, var3);
+        if (Easy4j.currentEnvironment() instanceof ConfigurableEnvironment current) {
+            MutablePropertySources startup = new MutablePropertySources();
+            for (PropertySource<?> source : current.getPropertySources()) {
+                String sourceName = source.getName();
+                if (source instanceof CommandLinePropertySource<?> ||
+                        CommandLinePropertySource.COMMAND_LINE_PROPERTY_SOURCE_NAME.equals(sourceName) ||
+                        StandardEnvironment.SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME.equals(sourceName) ||
+                        StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME.equals(sourceName)) {
+                    startup.addLast(source);
+                }
+            }
+            return new PropertySourcesPropertyResolver(startup).getProperty(name);
+        }
+        return StrUtil.firstNonBlank(Easy4j.getSpringInputArgsMap().get(name),
+                new StandardEnvironment().getProperty(name));
     }
 
-    /**
-     * 不借助springboot提前加载配置文件
-     * 这个时候springboot 参数还没开始初始化 在这里一股脑把所有easy4j 开头的参数全部扔进去 且优先级最高
-     * 参数优先级排列如下:
-     * 命令行参数 > -D系统参数 > 环境变量 > 指定配置文件参数（config.location,addition-location,config.import） > 默认配置文件参数(jar包所在同级文件，同级config下面的文件) > 文件参数(application.properties/yml/yaml) > annotation > remote config
-     * 其实这样目前有个弊端那就是 这些参数的优先级比所有配置优先级都要高了 哪怕nacos/apollo配置中心配置了相关参数也不会生效
-     * 有个解决方法（nacos更新的时候监控更新数据然后动态替换这个最高级优先配置）
-     * ps:这里只处理easy4j.开头的系统参数
-     */
     public void preLoadApplicationProfile() {
+        MutablePropertySources sources = configEnvironment.getPropertySources();
+        if (!sources.contains(FIRST_ENV_NAME)) {
+            LocalBootstrapConfig.useArchiveDirectory(configEnvironment, application);
+            ConfigurableEnvironment local = LocalBootstrapConfig.load(configEnvironment, application);
+            if (isInjectionDisabled(local)) {
+                sources.addLast(new BootstrapPropertySource(
+                        Map.of(SysConstant.DISABLED_ENV_INJECT, true), Collections.emptySet()));
+                return;
+            }
+            Map<String, Object> values = bootProperties(local, local);
+            if (!configEnvironment.containsProperty("spring.cloud.nacos.config.enabled")) {
+                String enabled = local.getProperty("spring.cloud.nacos.config.enabled");
+                if (enabled != null) {
+                    values.put("spring.cloud.nacos.config.enabled", enabled);
+                }
+            }
+            values.remove(Easy4jThreads.ENABLE_PROPERTY);
+            Map<String, Object> aliases = new LinkedHashMap<>(values);
+            aliases.values().removeIf(value -> value.toString().contains("${"));
+            new BootStrapSpecialVsResolve().handler(aliases, null);
+            values.putAll(aliases);
+            Set<String> inputSources = new HashSet<>();
+            sources.forEach(source -> inputSources.add(source.getName()));
+            sources.addLast(new BootstrapPropertySource(values, inputSources));
+        }
+    }
 
-        MutablePropertySources propertySources = configEnvironment.getPropertySources();
-        PropertySource<?> propertySource = propertySources.get(FIRST_ENV_NAME);
-        if (ObjectUtil.isNotEmpty(propertySource)) {
+    static void finishConfigData(ConfigurableEnvironment environment) {
+        MutablePropertySources sources = environment.getPropertySources();
+        boolean disabled = isInjectionDisabled(environment);
+        PropertySource<?> early = sources.remove(FIRST_ENV_NAME);
+        if (disabled) {
             return;
         }
-        System.out.println(SysLog.compact("begin early load springboot config file...."));
-
-        List<PropertySource<?>> allProperties = ListTs.newLinkedList();
-
-        // handler spring.config.location and spring.config.additional-location and spring.config.import，if theme has values
-        String configLocation = getInitParameterValue(SysConstant.SPRING_CONFIG_LOCATION);
-        String additionalLocation = getInitParameterValue(SysConstant.SPRING_CONFIG_ADDITIONAL_LOCATION);
-        String configImport = getInitParameterValue(SysConstant.SPRING_CONFIG_IMPORT);
-        SpringBootConfigLoader sbcl = new SpringBootConfigLoader();
-        sbcl.loadConfigs(configLocation, additionalLocation, configImport);
-        sbcl.printLoadSummary();
-        LinkedList<PropertySource<?>> locationProperties = sbcl.getPropertyResolvers();
-        ListTs.addAll(allProperties, locationProperties);
-
-        // get from jvm env
-        Set<String> envProfileActive = getProfileNameList(null);
-        System.out.println(SysLog.compact("env profile active " + String.join(SP.COMMA, envProfileActive)));
-
-        String fileNameInit = "application";
-        String originFileNameInit = fileNameInit;
-        Set<String> defaultProfileNameList = new HashSet<>();
-        // load default properties
-        PropertySource<?> defaultProperties = loadPropertySource(fileNameInit);
-        if (defaultProperties != null) {
-            System.out.println(SysLog.compact("find config file：" + defaultProperties.getName()));
-            allProperties.add(defaultProperties);
-            defaultProfileNameList = getProfileNameList(defaultProperties);
+        if (!(early instanceof BootstrapPropertySource bootstrap)) {
+            if (early != null) {
+                sources.addLast(early);
+            }
+            return;
         }
-        // if have env active, load env profile
-        if (CollUtil.isNotEmpty(envProfileActive)) {
-            for (String s : envProfileActive) {
-
-                if (StrUtil.isNotBlank(s)) {
-                    fileNameInit = fileNameInit + StringPool.DASH + s;
-                }
-                PropertySource<?> loadPropertySource = loadPropertySource(fileNameInit);
-                if (loadPropertySource != null) {
-                    System.out.println(SysLog.compact("find env config file：" + loadPropertySource.getName()));
-                    allProperties.add(loadPropertySource);
-                }
-                Set<String> profileNameList = getProfileNameList(loadPropertySource);
-                if (CollUtil.isNotEmpty(profileNameList)) {
-                    for (String string : profileNameList) {
-                        PropertySource<?> loadPropertySource2 = loadPropertySource(originFileNameInit + StringPool.DASH + string);
-                        if (loadPropertySource2 != null) {
-                            System.out.println(SysLog.compact("find env config file：" + loadPropertySource2.getName()));
-                            allProperties.add(loadPropertySource2);
-                        }
-                    }
-                }
-            }
-        } else {
-            // if no env  active, load default profile
-            for (String s1 : defaultProfileNameList) {
-                PropertySource<?> loadPropertySource2 = loadPropertySource(originFileNameInit + StringPool.DASH + s1);
-                if (loadPropertySource2 != null) {
-                    System.out.println(SysLog.compact("find default config file：" + defaultProperties.getName()));
-
-                    allProperties.add(loadPropertySource2);
-                }
-            }
-        }
-
-        // Set<String> sysNames = new HashSet<>();
-        Map<String, Object> mapProperties = Maps.newConcurrentMap();
-
-        // collect all properties
-        allProperties.forEach(e2 -> {
-            Properties properties = PropertySourceConverter.toProperties(e2);
-            Set<Object> objects = properties.keySet();
-            for (Object object : objects) {
-                String key = object.toString();
-                String v = properties.getProperty(key);
-                String prefix = SysConstant.PARAM_PREFIX + SP.DOT;
-                if (StrUtil.startWith(key, prefix) && ObjectUtil.isEmpty(mapProperties.get(key))) {
-                    String iv = getInitParameterValue(key);
-                    if (StrUtil.isNotBlank(iv)) {
-                        // fix: need resolve placeholders
-                        mapProperties.put(key, configEnvironment.resolvePlaceholders(iv));
-                        return;
-                    }
-                    // fix: need resolve placeholders
-                    mapProperties.put(key, configEnvironment.resolvePlaceholders(v));
-                }
-            }
-        });
-
-        // unnecessary parameters need not be converted here during early loading
-        if (!mapProperties.isEmpty()) {
-            BootStrapSpecialVsResolve bootStrapSpecialVsResolve = new BootStrapSpecialVsResolve();
-            bootStrapSpecialVsResolve.handler(mapProperties, null);
-            System.out.println(SysLog.compact("final " + mapProperties.size() + " properties will be inject env"));
-            String initParameterValue = getInitParameterValue(SysConstant.EASY4J_ENV_DEBUG);
-            if(StrUtil.equals("true",initParameterValue)){
-                System.out.println(" ");
-                System.out.println(SysLog.compact("================================ ⬇⬇⬇⬇⬇⬇⬇⬇⬇ early bootstrap properties print"));
-                System.out.println(" ");
-                for (Map.Entry<String, Object> entry : mapProperties.entrySet()) {
-                    String key = entry.getKey();
-                    Object value = entry.getValue();
-                    System.out.println(SysLog.compact(key + " = "+ value));
-                }
-                System.out.println(SysLog.compact("================================ ⬆⬆⬆⬆⬆⬆⬆⬆⬆⬆ early bootstrap properties print"));
-            }
-            // fix: if enable redis server.port...attrs confusion
-            if (propertySources.contains(Easy4j.EJ_SYS_ANNOTATION_PROPERTIES)) {
-                propertySources.addBefore(Easy4j.EJ_SYS_ANNOTATION_PROPERTIES, new MapPropertySource(FIRST_ENV_NAME, mapProperties));
-            } else {
-                propertySources.addLast(new MapPropertySource(FIRST_ENV_NAME, mapProperties));
-            }
-        }
-    }
-
-    // 先找绝对路径再找类路径
-    private static PropertySource<?> loadPropertySource(String fileNameInit) {
-
-        PropertySource<?> loadPropertySource = null;
-
         try {
-            String jarDir = JarPathUtil.getJarDirectory();
-            if (StrUtil.isNotBlank(jarDir)) {
-                assert jarDir != null;
-                // 先检查当前目录 在检查 config目录
-                for (String path_ : ListTs.asList("", "config")) {
-                    // 检查 properties yml yaml 文件
-                    for (String suffix : ListTs.asList(SP.PROPERTIES_SUFFIX, SP.YML_SUFFIX, SP.YAML_SUFFIX)) {
-                        String fileName = fileNameInit + suffix;
-                        Path path = null;
-                        if (StrUtil.isEmpty(path_)) {
-                            path = Paths.get(jarDir, fileName);
-                        } else {
-                            path = Paths.get(jarDir, path_, fileName);
-                        }
-                        File file = new File(path.toUri());
-                        String filePath = file.getAbsolutePath();
-                        if (file.exists()) {
-                            System.out.println(SysLog.compact("external configuration file found " + String.join(File.separator, ListTs.asList(path_, fileName))));
-                            FileSystemResource fResource = new FileSystemResource(file);
-                            if (SP.PROPERTIES_SUFFIX.equals(suffix)) {
-                                Properties properties = PropertiesLoaderUtils.loadProperties(fResource);
-                                loadPropertySource = new PropertiesPropertySource(filePath, properties);
-                            } else if (SP.YML_SUFFIX.equals(suffix)) {
-                                YamlPropertySourceLoader loader = new YamlPropertySourceLoader();
-                                loadPropertySource = compositeSources(loader.load(filePath, fResource), filePath);
-                            } else if (SP.YAML_SUFFIX.equals(suffix)) {
-                                YamlPropertySourceLoader loader = new YamlPropertySourceLoader();
-                                loadPropertySource = compositeSources(loader.load(filePath, fResource), filePath);
-                            }
-                            if (loadPropertySource != null) {
-                                return loadPropertySource;
-                            }
-                        }
-                    }
-                }
-            }
-
-            String defaultFileNameWIthSuffix = fileNameInit + ".properties";
-            ClassPathResource resource = new ClassPathResource(defaultFileNameWIthSuffix);
-            if (resource.exists()) {
-                Properties properties = PropertiesLoaderUtils.loadProperties(resource);
-                loadPropertySource = new PropertiesPropertySource("classpath:" + defaultFileNameWIthSuffix, properties);
-                // propertySources.addLast(new PropertiesPropertySource("sca-early-config", properties));
+            ConfigurableEnvironment local = LocalBootstrapConfig.copyOf(environment, source ->
+                    bootstrap.inputSources.contains(source.getName())
+                            || source.getName().startsWith("Config resource ")
+                            || source instanceof ConfigTreePropertySource);
+            Map<String, Object> values = bootProperties(local, environment);
+            Set<String> rawNames = new HashSet<>(values.keySet());
+            new BootStrapSpecialVsResolve().handler(values, null);
+            rawNames.forEach(values::remove);
+            // Keep the early source's position for the generated aliases and other modules' anchors.
+            String next = sources.stream().map(PropertySource::getName)
+                    .filter(name -> name.startsWith("Config resource ") || name.equals("defaultProperties"))
+                    .findFirst().orElse(null);
+            MapPropertySource aliases = new MapPropertySource(FIRST_ENV_NAME, values);
+            if (next == null) {
+                sources.addLast(aliases);
             } else {
-                String name = fileNameInit + SP.YML_SUFFIX;
-                Resource resource1 = new ClassPathResource(name);
-                if (!resource1.exists()) {
-                    resource1 = new ClassPathResource(name);
-                    if (!resource1.exists()) {
-                        name = fileNameInit + SP.YAML_SUFFIX;
-                        Resource resource3 = new ClassPathResource(name);
-                        if (!resource3.exists()) {
-                            return null;
-                        }
-                    }
-                }
-                YamlPropertySourceLoader loader = new YamlPropertySourceLoader();
-                String s = "classpath:" + name;
-                loadPropertySource = compositeSources(loader.load(s, resource1), s);
+                sources.addBefore(next, aliases);
             }
-        } catch (IOException e) {
-            throw new RuntimeException("加载 配置文件 失败", e);
+        } catch (RuntimeException failure) {
+            sources.addLast(early);
+            throw failure;
         }
-        return loadPropertySource;
     }
 
+    private static final class BootstrapPropertySource extends MapPropertySource {
+        private final Set<String> inputSources;
+
+        private BootstrapPropertySource(Map<String, Object> values, Set<String> inputSources) {
+            super(FIRST_ENV_NAME, values);
+            this.inputSources = Set.copyOf(inputSources);
+        }
+    }
+
+    private static Map<String, Object> bootProperties(ConfigurableEnvironment environment,
+            ConfigurableEnvironment placeholders) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        for (PropertySource<?> source : environment.getPropertySources()) {
+            if (source instanceof EnumerablePropertySource<?> enumerable) {
+                for (String key : enumerable.getPropertyNames()) {
+                    if (key.startsWith(SysConstant.PARAM_PREFIX_DOT)) {
+                        values.computeIfAbsent(key, name -> resolveBootstrapProperty(environment, placeholders, name));
+                    }
+                }
+            }
+        }
+        for (String key : List.of(SysConstant.EASY4J_SERVER_PORT, SysConstant.EASY4J_SERVER_NAME,
+                SysConstant.EASY4J_BOOT_ADMIN_SERVER_URL, SysConstant.DB_URL_STR_NEW,
+                SysConstant.EASY4J_REDIS_ENABLE, SysConstant.EASY4J_REDIS_URL,
+                SysConstant.EASY4J_REDIS_CONNECTION_TYPE, SysConstant.EASY4J_REDIS_SENTINEL_PASSWORD,
+                SysConstant.SPRING_REDIS_PASSWORD)) {
+            values.computeIfAbsent(key, name -> resolveBootstrapProperty(environment, placeholders, name));
+        }
+        return values;
+    }
+
+    private static String resolveBootstrapProperty(ConfigurableEnvironment environment,
+            ConfigurableEnvironment placeholders, String key) {
+        for (PropertySource<?> source : environment.getPropertySources()) {
+            Object value = source.getProperty(key);
+            if (value != null) {
+                return placeholders.resolvePlaceholders(value.toString());
+            }
+        }
+        return null;
+    }
 
     /**
      * 判断是否使用了 sca 体系
@@ -504,16 +371,6 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
         }
     }
 
-    /**
-     * 这下面三个方法是为了兼容 环境对象使用的
-     * 因为 Easy4j.getProperty()方法在EnvironmentPostProcessor调用链中可能有一定的滞后性（这个坑很大可能一时半会改不完所以最好的是遇到点改点），
-     * 具体原因在 如果使用远程配置那么 EnvironmentPostProcessor回调传来的对象 ConfigurableEnvironment可能是新构造的，Easy4j.getProperty()这个使用的是老对象，
-     * 如果这时候还使用 Easy4j.getProperty() 那么拿到的数据就会出现一定的滞后性
-     * 其实这个问题不是什么大问题 因为SpringCloud数据最终会兼容合并 大部分数据不会丢，但是某个EnvironmentPostProcessor回调里面如果出了问题那么这个回调里本身要注入的数据可能就会丢失部分，导致配置变更了但是又没变
-     *
-     * @author bokun.li
-     * @date 2025/6/25
-     */
     public <T> T getEnvProperty(String name, Class<T> tClass) {
         return Easy4j.getEnvProperty(name, tClass, this.configEnvironment);
     }

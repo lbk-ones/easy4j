@@ -1,6 +1,8 @@
 package easy4j.infra.log;
 
 import io.github.lbkones.pure.Easy4jThreads;
+import easy4j.infra.base.starter.env.Easy4j;
+import org.springframework.context.ApplicationContext;
 import easy4j.infra.base.properties.EjLogProperties;
 import easy4j.infra.dbaccess.domain.SysLogRecord;
 import lombok.extern.slf4j.Slf4j;
@@ -34,12 +36,20 @@ public class RequestLogBatchWriter implements AutoCloseable {
     private final Consumer<SysLogRecord> singleInsert;
 
     public RequestLogBatchWriter() {
-        this(EjLogProperties.current().getBatch());
+        this(EjLogProperties.current().getBatch(), Easy4j.currentApplicationContext());
     }
 
-    private RequestLogBatchWriter(EjLogProperties.Batch batch) {
+    private RequestLogBatchWriter(EjLogProperties.Batch batch, ApplicationContext owner) {
         this(batch.getQueueSize(), batch.getSize(), batch.getFlushMillis(),
-                DbLog::insertRequestBatch, DbLog::insertRequestIfMissing);
+                records -> {
+                    try (var scope = Easy4j.useApplicationContext(owner)) {
+                        DbLog.insertRequestBatch(records);
+                    }
+                }, record -> {
+                    try (var scope = Easy4j.useApplicationContext(owner)) {
+                        DbLog.insertRequestIfMissing(record);
+                    }
+                });
     }
 
     RequestLogBatchWriter(int capacity, int batchSize, long flushMillis,

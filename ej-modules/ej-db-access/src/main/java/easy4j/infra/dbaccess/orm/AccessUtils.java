@@ -957,7 +957,7 @@ public class AccessUtils implements Serializable {
 
     public SpringOrmProperties getSpringOrmProperties() {
         try {
-            Binder binder = Binder.get(Easy4j.environment);
+            Binder binder = Binder.get(Easy4j.currentEnvironment());
             BindResult<SpringOrmProperties> easy4j = binder.bind(SpringOrmProperties.ORM_PREFIX, SpringOrmProperties.class);
             return easy4j.get();
         } catch (Exception ignored) {

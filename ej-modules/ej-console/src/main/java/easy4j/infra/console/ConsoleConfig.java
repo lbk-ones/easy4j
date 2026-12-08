@@ -8,6 +8,7 @@ import org.springframework.boot.web.servlet.context.ServletWebServerInitializedE
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.web.servlet.ServletRegistrationBean;
 import org.springframework.context.ApplicationListener;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -19,13 +20,13 @@ import org.springframework.context.annotation.Configuration;
 @Slf4j
 public class ConsoleConfig {
     @Bean
-    public ServletRegistrationBean<ConsoleServlet> consoleServlet() {
-        ConsoleProperties properties = Easy4j.getEjSysProperties().getConsole();
+    public ServletRegistrationBean<ConsoleServlet> consoleServlet(ApplicationContext context) {
+        ConsoleProperties properties = Easy4j.getEjSysPropertiesFromEnv(context.getEnvironment()).getConsole();
         if (properties.getUsername() == null || properties.getUsername().isBlank()
                 || properties.getPassword() == null || properties.getPassword().isBlank()) {
             throw new IllegalStateException("启用控制台时必须配置用户名和密码");
         }
-        ServletRegistrationBean<ConsoleServlet> registration = new ServletRegistrationBean<>(new ConsoleServlet(), "/e4j/console/*");
+        ServletRegistrationBean<ConsoleServlet> registration = new ServletRegistrationBean<>(new ConsoleServlet(context), "/e4j/console/*");
         registration.addInitParameter("enableBasicAuth", "true");
         registration.addInitParameter("username", properties.getUsername());
         registration.addInitParameter("password", properties.getPassword());

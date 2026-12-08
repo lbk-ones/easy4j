@@ -320,7 +320,7 @@ chore：其他不修改 src 或 test 目录的变更（如配置文件）
 - **easy4j.h2-console-password**: H2 控制台密码 默认 easy4j
 - **easy4j.enable-sca**: 是否启用sca 如果引用了 sca模块的starter那么这个默认是开启的 (true|false)
 - **easy4j.env**: env 类似于 spring.profiles.active 用于在nacos远程配置文件名称加后缀
-- **easy4j.virtual-threads.enable**：默认关闭。设为 `true` 时会同步启用 Spring Boot 的虚拟线程配置，并将同名 JVM 系统属性设为 `true`。Easy4j 的最低运行版本为 JDK 17，该版本使用平台线程。JDK 21 及以上可按开关启用虚拟线程。线程池继续按原有容量和拒绝策略运行。要让读取 Spring 配置文件之前启动的线程也使用虚拟线程，可通过 `-Deasy4j.virtual-threads.enable=true` 启用。
+- **easy4j.virtual-threads.enable**：默认关闭。应用配置设为 `true` 时会为当前 Spring 上下文启用虚拟线程。独立的 `ej-pure` 线程工厂通过 JVM 参数 `-Deasy4j.virtual-threads.enable=true` 启用。Easy4j 的最低运行版本为 JDK 17，该版本使用平台线程。JDK 21 及以上可按开关启用虚拟线程。线程池继续按原有容量和拒绝策略运行。要让读取 Spring 配置文件之前启动的线程也使用虚拟线程，可通过 `-Deasy4j.virtual-threads.enable=true` 启用。
 - **easy4j.nacos-url**: nacos 地址 如果有密码 可以 地址@username:password简写
 - **easy4j.nacos-username**: nacos用户名
 - **easy4j.nacos-password**: nacos用户密码

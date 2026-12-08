@@ -1,8 +1,12 @@
 org.springframework.boot.env.EnvironmentPostProcessor=\
 easy4j.infra.base.starter.env.Easy4jEnvironmentFirst,\
+easy4j.infra.base.starter.env.Easy4jEnvironmentFirst$ApplyConfigData,\
 easy4j.infra.base.starter.env.Easy4jEnvironmentFirst$AfterConfigData,\
 easy4j.infra.base.starter.env.Easy4jEnvironmentTwo,\
 easy4j.infra.base.starter.env.Easy4jEnvironmentDebug
 org.springframework.boot.SpringApplicationRunListener=easy4j.infra.base.starter.runner.ApplicationRunListenerForEj
 org.springframework.boot.autoconfigure.EnableAutoConfiguration=\
 easy4j.infra.base.properties.Config
+
+org.springframework.boot.context.config.ConfigDataLocationResolver=easy4j.infra.base.starter.env.LocalBootstrapConfig
+org.springframework.boot.context.config.ConfigDataLoader=easy4j.infra.base.starter.env.LocalBootstrapConfig$Loader

@@ -14,36 +14,37 @@
  */
 package io.github.lbkones.config.api;
 
-import io.github.lbkones.pure.Easy4jThreads;
-import cn.hutool.core.util.StrUtil;
-import com.google.common.collect.Maps;
 import easy4j.infra.base.resolve.BootStrapSpecialVsResolve;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
-import easy4j.infra.base.starter.env.Easy4j;
+import easy4j.infra.base.starter.env.EnvironmentResource;
 import easy4j.infra.base.starter.env.PropertySourceConverter;
-import easy4j.infra.common.utils.SysLog;
+import easy4j.infra.common.utils.SysConstant;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.context.config.ConfigDataEnvironmentPostProcessor;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.annotation.Order;
-import org.springframework.core.env.*;
+import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.MutablePropertySources;
+import org.springframework.core.env.PropertySource;
+import org.springframework.core.env.PropertySourcesPropertyResolver;
 
-import java.util.Map;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
-/**
- * 配置中心初始化 紧随 Easy4jEnvironmentFirst 之后执行
- * 兼容springcloud
- */
-@Order(value = ConfigDataEnvironmentPostProcessor.ORDER - 2)
+@Order(ConfigDataEnvironmentPostProcessor.ORDER - 2)
 public class Easy4jConfigEnvironment extends AbstractEasy4jEnvironment {
-    private static boolean INIT_IS = false;
     public static final String EASY4j_ENV_NAME = "easy4j-config-environment";
-
     public static final String E_NAME_2 = "easy4j-cc-";
-    private static final Map<CcSpi,String> hasStart = Maps.newConcurrentMap();
+    static final String RESOURCE_NAME = "easy4j-config-client";
+    private static final String PRIORITY_PREFIX = "easy4j-remote-priority-";
 
     @Override
     public String getName() {
@@ -55,120 +56,170 @@ public class Easy4jConfigEnvironment extends AbstractEasy4jEnvironment {
         return null;
     }
 
-
     @Override
     public void handlerEnvironMent(ConfigurableEnvironment environment, SpringApplication application) {
-        initEnv(environment, application);
-        if (isSca()) return;
-        // 如果没有使用sca架构的话这里只会执行一次
-        // 从这里加载远程配置文件
-        // 不允许二次执行
-        if (!SpringCloudContextRefresher.hasSpringCloudEnvironment) {
-            if (INIT_IS) return;
-            INIT_IS = true;
-        }
-        CcSpi ccSpi = CcSpiFactory.get();
-        if (!StrUtil.equals(DefaultCcSpi.DEFAULT_SPI, ccSpi.getName())) {
-            System.out.println(SysLog.compact("begin load config from config center"));
-
-
-            MutablePropertySources propertySources1 = environment.getPropertySources();
-            PropertySource<?> propertySource = propertySources1.get(FIRST_ENV_NAME);
-            Map<String, String> map = PropertySourceConverter.toMap(propertySource);
-            System.out.println(SysLog.compact("print boot config keys: ↓"));
-            for (Map.Entry<String, String> entry : map.entrySet()) {
-                String key = entry.getKey();
-                String value = entry.getValue();
-                if (value != null) {
-                    System.out.println(SysLog.compact(key + "=" + configEnvironment.resolvePlaceholders(value)));
-                }
-            }
-            // 只进行一次启动和监听
-            String b = hasStart.get(ccSpi);
-            boolean first = b == null;
-            if(first){
-                hasStart.put(ccSpi,"1");
-                try {
-                    ccSpi.start();
-                    ccSpi.subscribe((key, properties) -> {
-                        if (StrUtil.isBlank(key) || properties == null) return;
-                        ConfigurableEnvironment currentEnvironment = (ConfigurableEnvironment) Easy4j.environment;
-                        MutablePropertySources propertySources = currentEnvironment.getPropertySources();
-                        String sourceName = E_NAME_2 + key;
-                        Map<String, Object> mapProperties = Maps.newHashMap();
-                        for (String keyStr : properties.keySet()) {
-                            Object value = properties.get(keyStr);
-                            if (value != null) {
-                                mapProperties.put(keyStr, currentEnvironment.resolvePlaceholders(value.toString()));
-                            }
-                        }
-                        new BootStrapSpecialVsResolve().handler(mapProperties, null);
-                        Set<String> changedKeys;
-                        synchronized (propertySources) {
-                            Map<String, String> previous = PropertySourceConverter.toMap(propertySources.get(sourceName));
-                            changedKeys = new HashSet<>(previous.keySet());
-                            changedKeys.addAll(mapProperties.keySet());
-                            changedKeys.removeIf(name -> Objects.equals(previous.get(name),
-                                    mapProperties.get(name) == null ? null : mapProperties.get(name).toString()));
-                            MapPropertySource updated = new MapPropertySource(sourceName, mapProperties);
-                            if (propertySources.contains(sourceName)) {
-                                propertySources.replace(sourceName, updated);
-                            } else if (propertySources.contains(FIRST_ENV_NAME)) {
-                                propertySources.addBefore(FIRST_ENV_NAME, updated);
-                            } else {
-                                propertySources.addLast(updated);
-                            }
-                        }
-                        if (!changedKeys.isEmpty()) {
-                            SpringCloudContextRefresher.refresh(changedKeys);
-                        }
-                    });
-                    Easy4jThreads.addShutdownHook(ccSpi::destroy, "easy4j-config-shutdown");
-                } catch (Exception e) {
-                    System.err.println(SysLog.compact("config center start error " + e.getMessage()));
-                    e.printStackTrace();
-                    System.exit(1);
-                    return;
-                }
-            }
-            ccSpi.setBootParameters(map);
-            // 从远程真正获取
-            Map<String, Properties> config = ccSpi.getConfig();
-            if (config != null && !config.isEmpty()) {
-                Set<String> keySet = config.keySet();
-                for (String key : keySet) {
-                    if (StrUtil.isBlank(key)) continue;
-                    String key_ = E_NAME_2 + key;
-                    Properties bootConfig = config.get(key);
-                    if (bootConfig != null && !bootConfig.isEmpty()) {
-                        System.out.println(SysLog.compact("from config center ["+key+"] read "+ bootConfig.size()+" keys"));
-                        Map<String, Object> mapProperties = Maps.newHashMap();
-                        for (Object keyStr : bootConfig.keySet()) {
-                            String keyS = keyStr.toString();
-                            String property = bootConfig.getProperty(keyS);
-                            String value = environment.resolvePlaceholders(property);
-                            mapProperties.put(keyS, value);
-                        }
-                        // fix: 需要进行启动映射
-                        BootStrapSpecialVsResolve bootStrapSpecialVsResolve = new BootStrapSpecialVsResolve();
-                        bootStrapSpecialVsResolve.handler(mapProperties, null);
-                        MutablePropertySources propertySources = environment.getPropertySources();
-                        MapPropertySource propertiesPropertySource = new MapPropertySource(key_, mapProperties);
-                        // fix: 优先级必须比注解要高
-                        if (propertySources.contains(FIRST_ENV_NAME)) {
-                            propertySources.addBefore(FIRST_ENV_NAME, propertiesPropertySource);
-                        } else {
-                            propertySources.addLast(propertiesPropertySource);
-                        }
-                    }
-                }
-            }else{
-                if(first){
-                    System.err.println(SysLog.compact("not found keys from config center，please check config!"));
-                    System.exit(1);
-                }
-            }
+        synchronized (environment) {
+            startClient(environment);
         }
     }
 
+    private void startClient(ConfigurableEnvironment environment) {
+        MutablePropertySources sources = environment.getPropertySources();
+        if (isSca() || sources.contains(RESOURCE_NAME) || !EnvironmentResource.refreshOwners(environment).isEmpty()) {
+            return;
+        }
+        CcSpi client = CcSpiFactory.newClient();
+        if (DefaultCcSpi.DEFAULT_SPI.equals(client.getName())) {
+            return;
+        }
+        Map<String, Map<String, Object>> pending = new LinkedHashMap<>();
+        AtomicBoolean initialized = new AtomicBoolean();
+        AtomicBoolean closed = new AtomicBoolean();
+        EnvironmentResource<CcSpi> resource = new EnvironmentResource<>(RESOURCE_NAME, client, current -> {
+            closed.set(true);
+            try {
+                client.destroy();
+            } finally {
+                removeClientSources(sources);
+                if (current != environment) {
+                    removeClientSources(current.getPropertySources());
+                    if (sources.get(RESOURCE_NAME) != null && sources.get(RESOURCE_NAME).getSource() == client) {
+                        sources.remove(RESOURCE_NAME);
+                    }
+                }
+            }
+        });
+        try {
+            client.setBootParameters(PropertySourceConverter.toMap(sources.get(FIRST_ENV_NAME)));
+            client.subscribe((key, properties) -> {
+                if (closed.get() || key == null || key.isBlank() || properties == null) {
+                    return;
+                }
+                synchronized (sources) {
+                    if (!initialized.get()) {
+                        pending.put(key, new LinkedHashMap<>(properties));
+                        return;
+                    }
+                }
+                List<ConfigurableApplicationContext> contexts = resource.contexts();
+                if (contexts.isEmpty()) {
+                    update(environment, key, properties);
+                } else {
+                    Map<ConfigurableEnvironment, Set<String>> changedByEnvironment = new LinkedHashMap<>();
+                    for (ConfigurableApplicationContext context : contexts) {
+                        if (context.isActive() && !closed.get()) {
+                            Set<String> changed = changedByEnvironment.computeIfAbsent(context.getEnvironment(),
+                                    current -> update(current, key, properties));
+                            if (!changed.isEmpty()) {
+                                SpringCloudContextRefresher.refresh(context, changed);
+                            }
+                        }
+                    }
+                }
+            });
+            client.start(environment);
+            Map<String, Properties> loaded = client.getConfig();
+            if (loaded == null || loaded.values().stream().noneMatch(p -> p != null && !p.isEmpty())) {
+                throw new IllegalStateException("No configuration was returned by " + client.getName());
+            }
+            synchronized (sources) {
+                client.getConfigOrder().forEach(key -> update(environment, key, Map.of()));
+                loaded.forEach((key, properties) -> {
+                    if (key != null && !key.isBlank() && properties != null && !properties.isEmpty()) {
+                        Map<String, Object> values = new LinkedHashMap<>();
+                        properties.forEach((name, value) -> values.put(name.toString(), value));
+                        update(environment, key, values);
+                    }
+                });
+                pending.forEach((key, properties) -> update(environment, key, properties));
+                pending.clear();
+                initialized.set(true);
+            }
+            sources.addLast(resource);
+        } catch (RuntimeException | Error failure) {
+            closed.set(true);
+            removeClientSources(sources);
+            try {
+                client.destroy();
+            } catch (RuntimeException | Error cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
+        }
+    }
+
+    private void removeClientSources(MutablePropertySources sources) {
+        sources.stream().map(PropertySource::getName).filter(name -> name.startsWith(E_NAME_2) || name.startsWith(PRIORITY_PREFIX))
+                .toList().forEach(sources::remove);
+    }
+
+    private Set<String> update(ConfigurableEnvironment environment, String key, Map<String, Object> properties) {
+        MutablePropertySources sources = environment.getPropertySources();
+        String name = E_NAME_2 + key;
+        String priorityName = PRIORITY_PREFIX + key;
+        synchronized (sources) {
+            Map<String, Object> nativeValues = new LinkedHashMap<>();
+            Map<String, Object> easy4jValues = new LinkedHashMap<>();
+            properties.forEach((property, value) -> {
+                if (property != null && value != null) {
+                    Map<String, Object> target = property.startsWith(SysConstant.PARAM_PREFIX_DOT)
+                            ? easy4jValues : nativeValues;
+                    target.put(property, value.toString());
+                }
+            });
+            Map<String, Object> mapped = new LinkedHashMap<>();
+            if (!properties.isEmpty()) {
+                MutablePropertySources snapshot = new MutablePropertySources();
+                sources.forEach(source -> {
+                    if (!ConfigurationPropertySources.isAttachedConfigurationPropertySource(source)) {
+                        snapshot.addLast(source);
+                    }
+                });
+                insert(snapshot, new MapPropertySource(name, nativeValues), false);
+                insert(snapshot, new MapPropertySource(priorityName, easy4jValues), true);
+                PropertySourcesPropertyResolver resolver = new PropertySourcesPropertyResolver(snapshot);
+                easy4jValues.replaceAll((property, value) -> resolver.resolvePlaceholders(value.toString()));
+                nativeValues.replaceAll((property, value) -> resolver.resolvePlaceholders(value.toString()));
+                mapped.putAll(easy4jValues);
+                mapped.putAll(nativeValues);
+                new BootStrapSpecialVsResolve().handler(mapped, null);
+                easy4jValues.keySet().forEach(mapped::remove);
+                mapped.putAll(nativeValues);
+            }
+            Map<String, String> oldValues = PropertySourceConverter.toMap(sources.get(name));
+            oldValues.putAll(PropertySourceConverter.toMap(sources.get(priorityName)));
+            Map<String, Object> newValues = new LinkedHashMap<>(mapped);
+            newValues.putAll(easy4jValues);
+            Set<String> changed = new HashSet<>(oldValues.keySet());
+            changed.addAll(newValues.keySet());
+            changed.removeIf(property ->
+                    Objects.equals(oldValues.get(property), Objects.toString(newValues.get(property), null)));
+            // Retain an empty source so a recreated Data ID resumes its configured position.
+            insert(sources, new MapPropertySource(name, mapped), false);
+            insert(sources, new MapPropertySource(priorityName, easy4jValues), true);
+            return changed;
+        }
+    }
+
+    private void insert(MutablePropertySources sources, MapPropertySource source, boolean priority) {
+        if (sources.contains(source.getName())) {
+            sources.replace(source.getName(), source);
+        } else if (priority) {
+            String last = null;
+            for (PropertySource<?> candidate : sources) {
+                if (candidate.getName().startsWith(PRIORITY_PREFIX)) {
+                    last = candidate.getName();
+                }
+            }
+            if (last == null) {
+                sources.addFirst(source);
+            } else {
+                sources.addAfter(last, source);
+            }
+        } else if (sources.contains(FIRST_ENV_NAME)) {
+            sources.addBefore(FIRST_ENV_NAME, source);
+        } else {
+            sources.addLast(source);
+        }
+    }
 }

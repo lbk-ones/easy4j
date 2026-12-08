@@ -340,7 +340,7 @@ public class QuartzJobProcessor implements ImportBeanDefinitionRegistrar, Enviro
     private String cronHotReload(String group, String jobName, String triggerName) {
         String s = group + SP.DOT + jobName + SP.DOT;
         // subscribe and get
-        return ConfigCenterFactory.get().subscribe(s + "cron", (key, res, type) -> {
+        return ConfigCenterFactory.get(environment).subscribe(s + "cron", (key, res, type) -> {
             if ("2".equals(type)) {
                 String lockKey = "quartz:lock:" + key;
                 DbLock dbLock = Easy4j.getContext().get(DbLock.class);

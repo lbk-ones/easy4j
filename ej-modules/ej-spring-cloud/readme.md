@@ -50,7 +50,7 @@ easy4j:
 - 配置中心使用独立地址、凭据或命名空间时，设置对应的 `easy4j.nacos-config-url`、`easy4j.nacos-config-username`、`easy4j.nacos-config-password` 或 `easy4j.nacos-config-namespace`。命名空间填写 ID。
 - 未单独指定分组的 Data ID 当前优先使用 `easy4j.nacos-group`，默认 `DEFAULT_GROUP`。配置中心和注册中心使用不同分组时，可给 Data ID 显式加 `?group=...`。
 - 示例中的 Properties 和 YAML 是本地配置格式。远程 Data ID 按实际文件名和后缀填写。模块额外的 `ConfigCenterFactory` 变更监听按 Properties 解析内容。
-- 当前模块会在启动日志输出已解析的 Easy4j 启动配置，配置刷新时也会记录收到的原文。这些日志可能含有凭据或业务配置。
+- 配置刷新日志记录 Data ID 和分组。启动调试日志仅记录属性源名称与条目数。
 
 ## Nacos 注册中心
 

@@ -14,9 +14,6 @@
  */
 package easy4j.infra.base.starter.runner;
 
-//import easy4j.infra.common.utils.ServiceLoaderUtils;
-
-import easy4j.infra.common.utils.ServiceLoaderUtils;
 import org.springframework.boot.ConfigurableBootstrapContext;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.SpringApplicationRunListener;
@@ -26,6 +23,7 @@ import org.springframework.core.env.ConfigurableEnvironment;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.ServiceLoader;
 
 /**
  * 启动流程监听
@@ -34,7 +32,8 @@ import java.util.List;
  * @date 2023/10/30
  */
 public class ApplicationRunListenerForEj implements SpringApplicationRunListener, Ordered {
-    List<ApplicationListenerForEj> applicationListenerForEj = ServiceLoaderUtils.load(ApplicationListenerForEj.class);
+    private final List<ApplicationListenerForEj> applicationListenerForEj = ServiceLoader
+            .load(ApplicationListenerForEj.class).stream().map(ServiceLoader.Provider::get).toList();
 
     public ApplicationRunListenerForEj(SpringApplication application, String[] args) {
         //System.setProperty("log4j.skipJansi", "false");
@@ -88,7 +87,7 @@ public class ApplicationRunListenerForEj implements SpringApplicationRunListener
     @Override
     public void contextLoaded(ConfigurableApplicationContext context) {
         for (ApplicationListenerForEj applicationListener : applicationListenerForEj) {
-            applicationListener.contextPrepared(context);
+            applicationListener.contextLoaded(context);
         }
     }
 

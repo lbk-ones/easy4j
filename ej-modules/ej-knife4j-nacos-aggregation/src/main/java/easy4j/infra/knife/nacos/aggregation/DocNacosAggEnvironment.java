@@ -102,7 +102,7 @@ public class DocNacosAggEnvironment extends AbstractEasy4jEnvironment {
             Map<String, Object> configMap = new NacosConfigClient(nacosUrl, username1, password1)
                     .getConfigMap(dataId, StrUtil.blankToDefault(configGroup, group), namespace, null);
             Map<String, String> strMap = toMapStringString(configMap);
-            ConfigCenterFactory.get().change(strMap);
+            ConfigCenterFactory.get(getConfigEnvironment()).change(strMap);
             BootStrapSpecialVsResolve bootStrapSpecialVsResolve = new BootStrapSpecialVsResolve();
             bootStrapSpecialVsResolve.handler(configMap, null);
             for (String s : configMap.keySet()) {

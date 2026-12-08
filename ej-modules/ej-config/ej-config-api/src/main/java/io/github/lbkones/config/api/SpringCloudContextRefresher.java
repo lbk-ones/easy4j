@@ -2,6 +2,7 @@ package io.github.lbkones.config.api;
 
 import cn.hutool.core.util.ReflectUtil;
 import cn.hutool.extra.spring.SpringUtil;
+import easy4j.infra.base.starter.env.Easy4j;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.context.ApplicationContext;
@@ -46,9 +47,14 @@ public class SpringCloudContextRefresher {
      */
     public static boolean refresh(Set<String> keys) {
         if (!hasSpringCloudEnvironment) return false;
+        ApplicationContext context = Easy4j.currentApplicationContext();
+        return refresh(context == null ? SpringUtil.getApplicationContext() : context, keys);
+    }
+
+    public static boolean refresh(ApplicationContext context, Set<String> keys) {
+        if (!hasSpringCloudEnvironment) return false;
         Set<String> changedKeys = keys == null ? Collections.emptySet() : keys;
         try {
-            ApplicationContext context = SpringUtil.getApplicationContext();
             if (context == null) {
                 log.warn("Cannot refresh Spring Cloud configuration: application context is unavailable");
                 return false;

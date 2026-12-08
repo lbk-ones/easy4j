@@ -19,6 +19,8 @@ import org.springframework.core.io.ByteArrayResource;
 import java.io.IOException;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
+import org.springframework.core.env.Environment;
+
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +47,13 @@ public class CcHttpNacosSpi extends AbstractCcSpi {
 
 
     @Override
+    public List<String> getConfigOrder() {
+        return nacosPropetiesParse == null ? List.of() : nacosPropetiesParse.getDataIds().stream()
+                .map(entry -> entry.getDataId() + SP.AT + entry.getGroup())
+                .toList();
+    }
+
+    @Override
     public Map<String, Properties> getConfig() {
         try {
             Map<String, Properties> m = new HashMap<>();
@@ -66,8 +75,13 @@ public class CcHttpNacosSpi extends AbstractCcSpi {
 
     @Override
     public void start() {
+        start(null);
+    }
+
+    @Override
+    public void start(Environment environment) {
         try {
-            nacosPropetiesParse = NacosPropetiesParse.build(null, true);
+            nacosPropetiesParse = NacosPropetiesParse.build(environment, true);
             String username = nacosPropetiesParse.getNacosConfigUsername();
             String password = nacosPropetiesParse.getNacosConfigPassword();
             String nurl = nacosPropetiesParse.getNacosConfigUrl();

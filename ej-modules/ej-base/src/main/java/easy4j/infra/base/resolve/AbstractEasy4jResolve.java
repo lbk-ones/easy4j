@@ -152,7 +152,7 @@ public abstract class AbstractEasy4jResolve<T, R> implements Easy4jResolve<T, R>
 
     public static List<String> getConfigImports() {
 
-        return Binder.get(Easy4j.environment)
+        return Binder.get(Easy4j.currentEnvironment())
                 .bind(SysConstant.SPRING_CONFIG_IMPORT, String[].class)
                 .map(ListTs::asList)
                 .orElse(ListTs.newArrayList());

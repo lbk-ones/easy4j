@@ -102,7 +102,7 @@ public class EjLogProperties {
      * 从当前环境绑定，保留运行时更新配置的能力。
      */
     public static EjLogProperties current() {
-        if (Easy4j.environment == null) {
+        if (Easy4j.currentEnvironment() == null) {
             return new EjLogProperties();
         }
         return Easy4j.getEjSysProperties().getRequestLog();

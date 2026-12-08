@@ -40,15 +40,19 @@ import easy4j.infra.context.api.user.UserContext;
 import jodd.util.StringPool;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
-import org.checkerframework.checker.nullness.qual.Nullable;
 import org.springframework.beans.BeansException;
 import org.springframework.boot.SpringApplication;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.core.env.SimpleCommandLinePropertySource;
 import org.springframework.boot.context.properties.bind.BindResult;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.Environment;
+import org.springframework.core.env.CommandLinePropertySource;
+import org.springframework.core.env.EnumerablePropertySource;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.MutablePropertySources;
 
@@ -68,12 +72,12 @@ public class Easy4j implements ApplicationContextAware {
 
     public static final String EJ_SYS_ANNOTATION_PROPERTIES = "ej-sys-annotation-properties";
 
-    public static ApplicationContext applicationContext;
+    public static volatile ApplicationContext applicationContext;
 
 
-    public static Environment environment;
+    public static volatile Environment environment;
 
-    public static SpringApplication springApplication;
+    public static volatile SpringApplication springApplication;
 
     public static DbType dbType;
 
@@ -83,33 +87,149 @@ public class Easy4j implements ApplicationContextAware {
     public static Class<?> mainClass;
     private static final AtomicBoolean isReady = new AtomicBoolean(false);
 
+    private static final ThreadLocal<Environment> CURRENT_ENVIRONMENT = new ThreadLocal<>();
+    private static final ThreadLocal<ApplicationContext> CURRENT_CONTEXT = new ThreadLocal<>();
+    private static volatile boolean environmentRequired;
+    private static volatile boolean contextRequired;
+    private static final Map<ConfigurableApplicationContext, SpringApplication> contexts = new LinkedHashMap<>();
+
     public static Map<String, String> getSpringInputArgsMap() {
-        Map<@Nullable String, @Nullable String> rm = Maps.newHashMap();
-        if (inputArgs != null) {
-            for (String inputArg : inputArgs) {
-                try {
-                    if (inputArg.startsWith("--")) {
-                        String[] split = inputArg.substring(2).split("=");
-                        String key = split[0];
-                        String value = split[1];
-                        rm.put(key, value);
-                    }
-                } catch (Exception ignored) {
+        EnumerablePropertySource<?> source;
+        if (currentEnvironment() instanceof ConfigurableEnvironment current
+                && current.getPropertySources().get(CommandLinePropertySource.COMMAND_LINE_PROPERTY_SOURCE_NAME)
+                    instanceof EnumerablePropertySource<?> commandLine) {
+            source = commandLine;
+        } else {
+            String[] args = inputArgs;
+            if (args == null) {
+                return Collections.emptyMap();
+            }
+            source = new SimpleCommandLinePropertySource(args);
+        }
+        Map<String, String> result = new LinkedHashMap<>();
+        for (String name : source.getPropertyNames()) {
+            result.put(name, Objects.toString(source.getProperty(name), null));
+        }
+        return result;
+    }
+
+    public static Environment currentEnvironment() {
+        Environment current = CURRENT_ENVIRONMENT.get();
+        if (current == null && environmentRequired) {
+            throw new IllegalStateException("Multiple Easy4j environments are running. Pass or bind the owning Environment.");
+        }
+        return current == null ? environment : current;
+    }
+
+    public static ApplicationContext currentApplicationContext() {
+        ApplicationContext current = CURRENT_CONTEXT.get();
+        Environment bound = CURRENT_ENVIRONMENT.get();
+        if (current != null && (bound == null || bound == current.getEnvironment())) {
+            return current;
+        }
+        if (bound != null) {
+            synchronized (Easy4j.class) {
+                List<ConfigurableApplicationContext> matches = contexts.keySet().stream()
+                        .filter(context -> context.getEnvironment() == bound).toList();
+                if (matches.size() == 1) {
+                    return matches.get(0);
+                }
+                if (matches.isEmpty() && (applicationContext == null || applicationContext.getEnvironment() != bound)) {
+                    return null;
                 }
             }
         }
-        return rm;
+        if (contextRequired) {
+            throw new IllegalStateException("Multiple Easy4j contexts are running. Bind the owning ApplicationContext.");
+        }
+        return applicationContext;
     }
 
-    public static void main(String[] args) {
-        String wt = "--name=ggg";
+    public static EnvironmentScope useApplicationContext(ApplicationContext current) {
+        if (current == null) {
+            return () -> {};
+        }
+        ApplicationContext previous = CURRENT_CONTEXT.get();
+        CURRENT_CONTEXT.set(current);
+        EnvironmentScope environmentScope = useEnvironment(current.getEnvironment());
+        return () -> {
+            environmentScope.close();
+            if (previous == null) {
+                CURRENT_CONTEXT.remove();
+            } else {
+                CURRENT_CONTEXT.set(previous);
+            }
+        };
+    }
 
-        String substring = wt.substring(2);
-        String[] split = substring.split("=");
-        String key = split[0];
-        String value = split[1];
-        System.out.println(key + "=" + value);
-        System.out.println(substring);
+    public static EnvironmentScope useEnvironment(Environment current) {
+        Environment previous = CURRENT_ENVIRONMENT.get();
+        CURRENT_ENVIRONMENT.set(current);
+        return () -> {
+            if (previous == null) {
+                CURRENT_ENVIRONMENT.remove();
+            } else {
+                CURRENT_ENVIRONMENT.set(previous);
+            }
+        };
+    }
+
+    @FunctionalInterface
+    public interface EnvironmentScope extends AutoCloseable {
+        @Override
+        void close();
+    }
+
+    public static synchronized void registerContext(ConfigurableApplicationContext context, SpringApplication application) {
+        context.addApplicationListener(event -> {
+            if (event instanceof ContextClosedEvent closed && closed.getApplicationContext() == context) {
+                unregisterContext(context);
+            }
+        });
+        contexts.put(context, application);
+        selectDefaultContext();
+    }
+
+    private static synchronized void unregisterContext(ConfigurableApplicationContext context) {
+        contexts.remove(context);
+        selectDefaultContext();
+    }
+
+    private static void selectDefaultContext() {
+        ConfigurableApplicationContext selected = null;
+        boolean ambiguousEnvironment = false;
+        for (ConfigurableApplicationContext candidate : contexts.keySet()) {
+            if (selected != null && candidate.getEnvironment() != selected.getEnvironment()) {
+                ambiguousEnvironment = true;
+            }
+            selected = candidate;
+        }
+        contextRequired = contexts.size() > 1;
+        environmentRequired = ambiguousEnvironment;
+        useDefaultContext(selected, contexts.get(selected));
+        if (environmentRequired) {
+            environment = null;
+        }
+        if (contextRequired) {
+            applicationContext = null;
+            springApplication = null;
+        }
+    }
+
+    private static void useDefaultContext(ConfigurableApplicationContext context, SpringApplication application) {
+        applicationContext = context;
+        environment = context == null ? null : context.getEnvironment();
+        springApplication = application;
+        mainClass = application == null ? null : mainApplicationClass(application);
+        mainClassPath = mainClass == null ? "" : mainClass.getPackageName();
+    }
+
+    public static Class<?> mainApplicationClass(SpringApplication application) {
+        if (application.getMainApplicationClass() != null) {
+            return application.getMainApplicationClass();
+        }
+        return application.getAllSources().stream().filter(Class.class::isInstance)
+                .map(source -> (Class<?>) source).findFirst().orElse(null);
     }
 
     public static boolean isReady() {
@@ -126,8 +246,6 @@ public class Easy4j implements ApplicationContextAware {
     public final static Map<String, AtomicBoolean> isInitPreLoadApplication = Maps.newHashMap();
 
 
-    @Getter
-    private static volatile Properties extProperties;
 
     @Getter
     private static final EjSysProperties defaultEjSysProperties = new EjSysProperties();
@@ -147,7 +265,9 @@ public class Easy4j implements ApplicationContextAware {
 
     @Override
     public void setApplicationContext(ApplicationContext applicationContext) throws BeansException {
-        Easy4j.applicationContext = applicationContext;
+        if (CURRENT_ENVIRONMENT.get() == null && !contextRequired) {
+            Easy4j.applicationContext = applicationContext;
+        }
     }
 
     public static String getProperty(String name) {
@@ -195,14 +315,10 @@ public class Easy4j implements ApplicationContextAware {
     private static <T> T getPropertyWith(String name, Class<T> aclass, boolean isRequired, Environment _environment) {
         boolean isNullEnv = _environment == null;
         Environment final_environment = _environment;
-        if (isNullEnv) _environment = environment;
+        if (isNullEnv) _environment = currentEnvironment();
         T property = Optional.ofNullable(_environment)
                 .map(e -> e.getProperty(name, aclass))
                 .orElse(null);
-        if (ObjectUtil.isEmpty(property)) {
-            initExtProperties();
-            property = aclass.cast(extProperties.getProperty(name));
-        }
         boolean isSys = name.startsWith(SysConstant.PARAM_PREFIX + StringPool.DOT);
         String[] staticVs = null;
         if (isSys) {
@@ -313,91 +429,103 @@ public class Easy4j implements ApplicationContextAware {
     // load ext properties
     // load bootstrap class annotation metadata
     public static void initExtProperties() {
-        if (extProperties == null) {
-            synchronized (Easy4j.class) {
-                if (extProperties == null) {
-                    Map<String, Object> extMap = new HashMap<>();
-                    Class<?> mainClass = Easy4j.mainClass;
-                    if (Objects.nonNull(mainClass)) {
-                        String serverName = null;
-                        int serverPort = 0;
-                        String ejDataSource = null;
-                        boolean enableH2 = false;
-                        String h2Url = "";
-                        String h2ConsoleUsername = "sa";
-                        String h2ConsolePassword = "password";
-                        String author = "";
-                        String serviceDesc = "";
-                        Easy4JStarter annotation = mainClass.getAnnotation(Easy4JStarter.class);
-                        Easy4JStarterNd annotation2 = mainClass.getAnnotation(Easy4JStarterNd.class);
-                        Easy4JStarterTest annotation3 = mainClass.getAnnotation(Easy4JStarterTest.class);
-                        if (Objects.nonNull(annotation)) {
-                            serverName = annotation.serverName();
-                            serverPort = annotation.serverPort();
-                            ejDataSource = annotation.ejDataSourceUrl();
-                            enableH2 = annotation.enableH2();
-                            h2Url = annotation.h2Url();
-                            author = annotation.author();
-                            serviceDesc = annotation.serviceDesc();
-                            h2ConsoleUsername = annotation.h2ConsoleUsername();
-                            h2ConsolePassword = annotation.h2ConsolePassword();
-                        } else if (Objects.nonNull(annotation2)) {
-                            serverName = annotation2.serverName();
-                            serverPort = annotation2.serverPort();
-                            ejDataSource = annotation2.ejDataSourceUrl();
-                            enableH2 = annotation2.enableH2();
-                            h2Url = annotation2.h2Url();
-                            author = annotation2.author();
-                            serviceDesc = annotation2.serviceDesc();
-                            h2ConsoleUsername = annotation2.h2ConsoleUsername();
-                            h2ConsolePassword = annotation2.h2ConsolePassword();
-                        } else if (Objects.nonNull(annotation3)) {
-                            serverName = annotation3.serverName();
-                            serverPort = annotation3.serverPort();
-                            ejDataSource = annotation3.ejDataSourceUrl();
-                            enableH2 = annotation3.enableH2();
-                            h2Url = annotation3.h2Url();
-                            author = annotation3.author();
-                            serviceDesc = annotation3.serviceDesc();
-                            h2ConsoleUsername = annotation3.h2ConsoleUsername();
-                            h2ConsolePassword = annotation3.h2ConsolePassword();
-                        }
-                        if (StrUtil.isNotBlank(serverName)) {
-                            extMap.put(SysConstant.SPRING_SERVER_NAME, serverName);
-                        }
-                        extMap.put(SysConstant.H2_ENABLE, enableH2);
-                        if (StrUtil.isNotBlank(h2Url)) {
-                            extMap.put(SysConstant.H2_URL, h2Url);
-                        }
-                        if (StrUtil.isNotBlank(author)) {
-                            extMap.put(SysConstant.AUTHOR, author);
-                        }
-                        if (StrUtil.isNotBlank(serviceDesc)) {
-                            extMap.put(SysConstant.EASY4J_SERVICE_DESC, serviceDesc);
-                        }
-                        if (StrUtil.isNotBlank(h2ConsoleUsername)) {
-                            extMap.put(SysConstant.H2_USER_NAME, h2ConsoleUsername);
-                        }
-                        if (StrUtil.isNotBlank(h2ConsolePassword)) {
-                            extMap.put(SysConstant.H2_PASSWORD, h2ConsolePassword);
-                        }
-                        if (StrUtil.isNotBlank(ejDataSource)) {
-                            extMap.put(SysConstant.DB_URL_STR_NEW, ejDataSource);
-                        }
-                        if (serverPort > 0) {
-                            extMap.put(SysConstant.SPRING_SERVER_PORT, serverPort);
-                        }
-                    } else {
-                        System.err.println("not found mainClass...please check");
-                    }
-                    // append ext properties to spring env
-                    MutablePropertySources propertySources = ((ConfigurableEnvironment) Easy4j.environment).getPropertySources();
-                    MapPropertySource propertiesPropertySource = new MapPropertySource(EJ_SYS_ANNOTATION_PROPERTIES, extMap);
-                    propertySources.addLast(propertiesPropertySource);
-                    extProperties = Convert.convert(Properties.class, extMap);
-                }
+        if (currentEnvironment() instanceof ConfigurableEnvironment current && springApplication != null) {
+            initExtProperties(current, springApplication);
+        }
+    }
+
+    public static Properties getExtProperties() {
+        return getExtProperties(currentEnvironment());
+    }
+
+    static Properties getExtProperties(Environment environment) {
+        Properties result = new Properties();
+        if (environment instanceof ConfigurableEnvironment current
+                && current.getPropertySources().get(EJ_SYS_ANNOTATION_PROPERTIES) instanceof MapPropertySource source) {
+            result.putAll(source.getSource());
+        }
+        return result;
+    }
+
+    static void initExtProperties(ConfigurableEnvironment environment, SpringApplication application) {
+        MutablePropertySources sources = environment.getPropertySources();
+        if (sources.contains(EJ_SYS_ANNOTATION_PROPERTIES)) {
+            return;
+        }
+        Class<?> mainClass = mainApplicationClass(application);
+        Map<String, Object> extMap = new HashMap<>();
+        if (Objects.nonNull(mainClass)) {
+            String serverName = null;
+            int serverPort = 0;
+            String ejDataSource = null;
+            boolean enableH2 = false;
+            String h2Url = "";
+            String h2ConsoleUsername = "sa";
+            String h2ConsolePassword = "password";
+            String author = "";
+            String serviceDesc = "";
+            Easy4JStarter annotation = mainClass.getAnnotation(Easy4JStarter.class);
+            Easy4JStarterNd annotation2 = mainClass.getAnnotation(Easy4JStarterNd.class);
+            Easy4JStarterTest annotation3 = mainClass.getAnnotation(Easy4JStarterTest.class);
+            if (Objects.nonNull(annotation)) {
+                serverName = annotation.serverName();
+                serverPort = annotation.serverPort();
+                ejDataSource = annotation.ejDataSourceUrl();
+                enableH2 = annotation.enableH2();
+                h2Url = annotation.h2Url();
+                author = annotation.author();
+                serviceDesc = annotation.serviceDesc();
+                h2ConsoleUsername = annotation.h2ConsoleUsername();
+                h2ConsolePassword = annotation.h2ConsolePassword();
+            } else if (Objects.nonNull(annotation2)) {
+                serverName = annotation2.serverName();
+                serverPort = annotation2.serverPort();
+                ejDataSource = annotation2.ejDataSourceUrl();
+                enableH2 = annotation2.enableH2();
+                h2Url = annotation2.h2Url();
+                author = annotation2.author();
+                serviceDesc = annotation2.serviceDesc();
+                h2ConsoleUsername = annotation2.h2ConsoleUsername();
+                h2ConsolePassword = annotation2.h2ConsolePassword();
+            } else if (Objects.nonNull(annotation3)) {
+                serverName = annotation3.serverName();
+                serverPort = annotation3.serverPort();
+                ejDataSource = annotation3.ejDataSourceUrl();
+                enableH2 = annotation3.enableH2();
+                h2Url = annotation3.h2Url();
+                author = annotation3.author();
+                serviceDesc = annotation3.serviceDesc();
+                h2ConsoleUsername = annotation3.h2ConsoleUsername();
+                h2ConsolePassword = annotation3.h2ConsolePassword();
+            }
+            if (StrUtil.isNotBlank(serverName)) {
+                extMap.put(SysConstant.SPRING_SERVER_NAME, serverName);
+            }
+            extMap.put(SysConstant.H2_ENABLE, enableH2);
+            if (StrUtil.isNotBlank(h2Url)) {
+                extMap.put(SysConstant.H2_URL, h2Url);
+            }
+            if (StrUtil.isNotBlank(author)) {
+                extMap.put(SysConstant.AUTHOR, author);
+            }
+            if (StrUtil.isNotBlank(serviceDesc)) {
+                extMap.put(SysConstant.EASY4J_SERVICE_DESC, serviceDesc);
+            }
+            if (StrUtil.isNotBlank(h2ConsoleUsername)) {
+                extMap.put(SysConstant.H2_USER_NAME, h2ConsoleUsername);
+            }
+            if (StrUtil.isNotBlank(h2ConsolePassword)) {
+                extMap.put(SysConstant.H2_PASSWORD, h2ConsolePassword);
+            }
+            if (StrUtil.isNotBlank(ejDataSource)) {
+                extMap.put(SysConstant.DB_URL_STR_NEW, ejDataSource);
+            }
+            if (serverPort > 0) {
+                extMap.put(SysConstant.SPRING_SERVER_PORT, serverPort);
             }
         }
+
+        sources.addLast(new MapPropertySource(EJ_SYS_ANNOTATION_PROPERTIES, extMap));
     }
 
     /**
@@ -406,11 +534,12 @@ public class Easy4j implements ApplicationContextAware {
      * @return
      */
     public static EjSysProperties getEjSysProperties() {
-        return getEjSysPropertiesFromEnv(environment);
+        return getEjSysPropertiesFromEnv(currentEnvironment());
     }
 
     public static EjSysProperties getEjSysPropertiesFromEnv(Environment env) {
-        if (env == null) env = environment;
+        if (env == null) env = currentEnvironment();
+        if (env == null) return new EjSysProperties();
         Binder binder = Binder.get(env);
         BindResult<EjSysProperties> easy4j = binder.bind(SysConstant.PARAM_PREFIX, EjSysProperties.class);
         try {
@@ -444,12 +573,12 @@ public class Easy4j implements ApplicationContextAware {
         return getEjSysPropertyName(field);
     }
 
-    private static final class Easy4jContextHolder {
-        static final Easy4jContext easy4jContext = SpringUtil.getBean(Easy4jContext.class);
-    }
-
     public static Easy4jContext getContext() {
-        return Easy4jContextHolder.easy4jContext;
+        ApplicationContext context = currentApplicationContext();
+        if (context == null && CURRENT_ENVIRONMENT.get() != null) {
+            throw new IllegalStateException("The bound Environment has no owning ApplicationContext yet.");
+        }
+        return context == null ? SpringUtil.getBean(Easy4jContext.class) : context.getBean(Easy4jContext.class);
     }
 
 
@@ -498,10 +627,10 @@ public class Easy4j implements ApplicationContextAware {
     }
 
     private static DbType getDbType1() {
-        String url = Easy4j.environment.getRequiredProperty(SysConstant.DB_URL_STR);
+        String url = currentEnvironment().getRequiredProperty(SysConstant.DB_URL_STR);
 
         if (StrUtil.isBlank(url)) {
-            String url2 = Easy4j.environment.getProperty(SysConstant.DB_URL_STR_NEW);
+            String url2 = currentEnvironment().getProperty(SysConstant.DB_URL_STR_NEW);
             if (StrUtil.isNotBlank(url2)) {
                 String[] split = url2.split("@");
                 url = split[0];

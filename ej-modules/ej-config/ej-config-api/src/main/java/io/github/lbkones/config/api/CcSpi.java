@@ -1,5 +1,8 @@
 package io.github.lbkones.config.api;
 
+import org.springframework.core.env.Environment;
+
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 
@@ -20,11 +23,19 @@ public interface CcSpi {
      */
     Map<String,Properties> getConfig();
 
+    default List<String> getConfigOrder() {
+        return List.of();
+    }
+
 
     /**
      * 开启配置中心
      */
     void start();
+
+    default void start(Environment environment) {
+        start();
+    }
 
 
     /**

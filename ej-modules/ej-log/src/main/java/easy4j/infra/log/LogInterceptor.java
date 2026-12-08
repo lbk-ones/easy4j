@@ -1,5 +1,6 @@
 package easy4j.infra.log;
 
+import org.springframework.web.servlet.support.RequestContextUtils;
 import cn.hutool.core.util.StrUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import easy4j.infra.base.starter.env.Easy4j;
@@ -53,6 +54,12 @@ public class LogInterceptor extends AbstractEasy4JWebMvcHandler {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, HandlerMethod handlerMethod) {
+        try (var scope = Easy4j.useApplicationContext(RequestContextUtils.findWebApplicationContext(request))) {
+            return handleRequest(request, response, handlerMethod);
+        }
+    }
+
+    private boolean handleRequest(HttpServletRequest request, HttpServletResponse response, HandlerMethod handlerMethod) {
         Method method = handlerMethod.getMethod();
         RequestLog annotation = method.getAnnotation(RequestLog.class);
         if (request.getAttribute(CONTEXT) != null) {
@@ -153,6 +160,12 @@ public class LogInterceptor extends AbstractEasy4JWebMvcHandler {
 
     @Override
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Exception ex, HandlerMethod handlerMethod) {
+        try (var scope = Easy4j.useApplicationContext(RequestContextUtils.findWebApplicationContext(request))) {
+            completeRequest(request, response, ex);
+        }
+    }
+
+    private void completeRequest(HttpServletRequest request, HttpServletResponse response, Exception ex) {
         Object value = request.getAttribute(CONTEXT);
         if (!(value instanceof RequestContext context)) {
             return;
@@ -186,15 +199,19 @@ public class LogInterceptor extends AbstractEasy4JWebMvcHandler {
                     SAMPLED_OUT.increment();
                     return;
                 }
-                RequestLogBatchWriter writer = Easy4j.applicationContext.getBean(RequestLogBatchWriter.class);
+                RequestLogBatchWriter writer = Easy4j.currentApplicationContext().getBean(RequestLogBatchWriter.class);
                 if (!writer.submit(snapshot)) {
                     log.warn("请求日志队列已满或正在关闭，丢弃日志 id={}", snapshot.getId());
                 }
                 return;
             }
             try {
-                Easy4j.applicationContext.getBean("requestLogExecutor", ThreadPoolTaskExecutor.class)
-                        .execute(() -> DbLog.updateRequest(snapshot));
+                var owner = Easy4j.currentApplicationContext();
+                owner.getBean("requestLogExecutor", ThreadPoolTaskExecutor.class).execute(() -> {
+                    try (var scope = Easy4j.useApplicationContext(owner)) {
+                        DbLog.updateRequest(snapshot);
+                    }
+                });
                 SUBMITTED.increment();
             } catch (RuntimeException e) {
                 REJECTED.increment();

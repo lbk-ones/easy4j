@@ -18,15 +18,10 @@ import easy4j.infra.common.utils.SysConstant;
 import io.github.lbkones.pure.Easy4jThreads;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.context.config.ConfigDataEnvironmentPostProcessor;
-import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.boot.env.EnvironmentPostProcessor;
 import org.springframework.core.annotation.Order;
-import org.springframework.core.env.CommandLinePropertySource;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MapPropertySource;
-import org.springframework.core.env.MutablePropertySources;
-import org.springframework.core.env.PropertySource;
-import org.springframework.core.env.StandardEnvironment;
 
 import java.util.Map;
 import java.util.Properties;
@@ -53,29 +48,13 @@ public class Easy4jEnvironmentFirst extends AbstractEasy4jEnvironment {
     @Override
     public void handlerEnvironMent(ConfigurableEnvironment environment, SpringApplication application) {
         preLoadApplicationProfile();
-        // Let Config Data apply profile activation and imports for this setting.
-        if (environment.getPropertySources().get(FIRST_ENV_NAME) instanceof MapPropertySource earlySource) {
-            earlySource.getSource().remove(Easy4jThreads.ENABLE_PROPERTY);
+        if (!isInjectionDisabled(environment)) {
+            Easy4j.initExtProperties(environment, application);
         }
-        MutablePropertySources startupSources = new MutablePropertySources();
-        for (PropertySource<?> source : environment.getPropertySources()) {
-            if (source instanceof CommandLinePropertySource<?>
-                    || StandardEnvironment.SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME.equals(source.getName())
-                    || StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME.equals(source.getName())) {
-                startupSources.addLast(source);
-            }
-        }
-        Boolean enabled = ConfigurationPropertySources.createPropertyResolver(startupSources)
-                .getProperty(Easy4jThreads.ENABLE_PROPERTY, Boolean.class);
-        configureVirtualThreads(environment, enabled);
     }
 
     private static void configureVirtualThreads(ConfigurableEnvironment environment, Boolean enabled) {
-        if (enabled == null) {
-            return;
-        }
-        System.setProperty(Easy4jThreads.ENABLE_PROPERTY, enabled.toString());
-        if (enabled) {
+        if (Boolean.TRUE.equals(enabled)) {
             environment.getPropertySources().addFirst(new MapPropertySource(
                     VIRTUAL_THREADS_SOURCE, Map.of("spring.threads.virtual.enabled", true)));
         } else {
@@ -83,14 +62,27 @@ public class Easy4jEnvironmentFirst extends AbstractEasy4jEnvironment {
         }
     }
 
-    // Config Data can introduce settings from profile documents and imports after the early pass.
     @Order(ConfigDataEnvironmentPostProcessor.ORDER + 1)
+    public static class ApplyConfigData implements EnvironmentPostProcessor {
+        @Override
+        public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
+            finishConfigData(environment);
+            var sources = environment.getPropertySources();
+            var defaults = sources.remove(Easy4j.EJ_SYS_ANNOTATION_PROPERTIES);
+            if (defaults != null && !isInjectionDisabled(environment)) {
+                sources.addLast(defaults);
+            }
+        }
+    }
+
+    // Config Data can introduce settings from profile documents and imports after the early pass.
+    @Order(ConfigDataEnvironmentPostProcessor.ORDER + 3)
     public static class AfterConfigData implements EnvironmentPostProcessor {
         @Override
         public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
-            if (!"true".equals(getInitParameterValue(SysConstant.DISABLED_ENV_INJECT))) {
-                configureVirtualThreads(environment, environment.getProperty(Easy4jThreads.ENABLE_PROPERTY, Boolean.class));
-            }
+            Boolean enabled = isInjectionDisabled(environment) ? null
+                    : environment.getProperty(Easy4jThreads.ENABLE_PROPERTY, Boolean.class);
+            configureVirtualThreads(environment, enabled);
         }
     }
 }

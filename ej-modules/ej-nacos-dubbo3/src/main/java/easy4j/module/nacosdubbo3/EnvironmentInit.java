@@ -72,7 +72,7 @@ public class EnvironmentInit extends AbstractEasy4jEnvironment {
                 @Override
                 public void receiveConfigInfo(String configInfo) {
 
-                    MutablePropertySources propertySources = ((ConfigurableEnvironment) Easy4j.environment).getPropertySources();
+                    MutablePropertySources propertySources = getConfigEnvironment().getPropertySources();
 
                     if (StrUtil.isBlank(configInfo)) {
                         propertySources.remove(APP_CONFIG_FILE_NAME);
@@ -147,7 +147,7 @@ public class EnvironmentInit extends AbstractEasy4jEnvironment {
 
                 @Override
                 public void receiveConfigInfo(String configInfo) {
-                    MutablePropertySources propertySources = ((ConfigurableEnvironment) Easy4j.environment).getPropertySources();
+                    MutablePropertySources propertySources = getConfigEnvironment().getPropertySources();
 
                     if (StrUtil.isBlank(configInfo)) {
                         propertySources.remove(CONFIG_NAME);

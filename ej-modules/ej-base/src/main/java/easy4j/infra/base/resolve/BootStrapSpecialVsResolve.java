@@ -41,7 +41,7 @@ public class BootStrapSpecialVsResolve extends MapStringObjectAbstractResolve {
                         Integer port = Integer.parseInt(o.toString());
                         mapProperties.put(SysConstant.SPRING_SERVER_PORT, port);
                     } catch (Exception e) {
-                        throw new InvalidParameterException("invalid port:" + o);
+                        throw new InvalidParameterException("Invalid value for " + SysConstant.EASY4J_SERVER_PORT);
                     }
                     break;
                 case SysConstant.EASY4J_BOOT_ADMIN_SERVER_URL:

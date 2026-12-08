@@ -27,14 +27,14 @@ public class ManagementController {
     }
 
     static boolean hasBean(String name) {
-        return installed(name) && Easy4j.applicationContext != null
-                && Easy4j.applicationContext.getBeanNamesForType(ClassUtils.resolveClassName(name, ManagementController.class.getClassLoader())).length > 0;
+        return installed(name) && Easy4j.currentApplicationContext() != null
+                && Easy4j.currentApplicationContext().getBeanNamesForType(ClassUtils.resolveClassName(name, ManagementController.class.getClassLoader())).length > 0;
     }
 
     @UMapping(url = "/api/datasources", method = MethodType.GET)
     public Map<String, Object> datasources() {
         try {
-            DataSource source = Easy4j.applicationContext.getBean(DataSource.class);
+            DataSource source = Easy4j.currentApplicationContext().getBean(DataSource.class);
             if (!(source instanceof AbstractRoutingDataSource routing)) {
                 return unavailable("多数据源未启用");
             }
@@ -58,7 +58,7 @@ public class ManagementController {
             Class<?> meterType = ClassUtils.resolveClassName("io.micrometer.core.instrument.Meter", getClass().getClassLoader());
             Class<?> meterIdType = ClassUtils.resolveClassName("io.micrometer.core.instrument.Meter$Id", getClass().getClassLoader());
             Class<?> measurementType = ClassUtils.resolveClassName("io.micrometer.core.instrument.Measurement", getClass().getClassLoader());
-            Object registry = Easy4j.applicationContext.getBean(registryType);
+            Object registry = Easy4j.currentApplicationContext().getBean(registryType);
             List<?> meters = new ArrayList<>((List<?>) registryType.getMethod("getMeters").invoke(registry));
             // 汇总常用指标的所有标签维度，独立于下方列表的搜索条件与分页。
             Map<String, String> summaryMeters = Map.ofEntries(
@@ -160,7 +160,7 @@ public class ManagementController {
                 String providerName = "easy4j.infra.actuator.MetricsProvider";
                 if (hasBean(providerName)) {
                     Class<?> providerType = ClassUtils.resolveClassName(providerName, getClass().getClassLoader());
-                    Object provider = Easy4j.applicationContext.getBean(providerType);
+                    Object provider = Easy4j.currentApplicationContext().getBean(providerType);
                     result.put("systemMetrics", providerType.getMethod("getSystemMetrics").invoke(provider));
                 }
             } catch (Exception e) {
@@ -203,7 +203,7 @@ public class ManagementController {
             Class<?> service = ClassUtils.resolveClassName("org.flywaydb.core.api.MigrationInfoService", getClass().getClassLoader());
             Class<?> info = ClassUtils.resolveClassName("org.flywaydb.core.api.MigrationInfo", getClass().getClassLoader());
             List<Map<String, Object>> rows = new ArrayList<>();
-            for (Object flyway : Easy4j.applicationContext.getBeansOfType(type).values()) {
+            for (Object flyway : Easy4j.currentApplicationContext().getBeansOfType(type).values()) {
                 Object infos = service.getMethod("all").invoke(type.getMethod("info").invoke(flyway));
                 int length = java.lang.reflect.Array.getLength(infos);
                 for (int i = 0; i < length; i++) {
@@ -227,7 +227,7 @@ public class ManagementController {
     private Map<String, Object> query(String sql, String scope) throws Exception {
         int limit = limit();
         List<Map<String, Object>> rows = new ArrayList<>();
-        try (Connection connection = Easy4j.applicationContext.getBean(DataSource.class).getConnection(); Statement statement = connection.createStatement()) {
+        try (Connection connection = Easy4j.currentApplicationContext().getBean(DataSource.class).getConnection(); Statement statement = connection.createStatement()) {
             statement.setMaxRows(limit + 1);
             statement.setQueryTimeout(5);
             try (ResultSet result = statement.executeQuery(sql)) {

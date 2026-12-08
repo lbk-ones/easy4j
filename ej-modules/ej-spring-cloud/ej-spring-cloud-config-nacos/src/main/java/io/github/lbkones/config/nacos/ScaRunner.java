@@ -25,7 +25,6 @@ import easy4j.infra.base.resolve.StandAbstractEasy4jResolve;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.utils.SysConstant;
 import easy4j.infra.common.utils.SysLog;
-import easy4j.infra.common.utils.ThreadPoolUtils;
 import io.github.lbkones.config.api.ConfigCenterFactory;
 import jodd.util.StringPool;
 import lombok.extern.slf4j.Slf4j;
@@ -37,10 +36,14 @@ import org.springframework.boot.CommandLineRunner;
 
 import java.io.IOException;
 import java.io.StringReader;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import io.github.lbkones.pure.Easy4jThreads;
+import org.springframework.core.env.Environment;
 import java.util.concurrent.Executors;
 
 /**
@@ -54,10 +57,23 @@ public class ScaRunner extends StandAbstractEasy4jResolve implements Initializin
 
     @Autowired(required = false)
     NacosConfigManager nacosConfigManager;
+    @Autowired
+    Environment environment;
+    private final List<Runnable> removals = new ArrayList<>();
+    private final ExecutorService executor = Easy4jThreads.newSingleThreadExecutor(
+            "nacos-listen-", task -> {
+                Thread thread = new Thread(task, "nacos-listen");
+                thread.setDaemon(true);
+                return thread;
+            });
 
     @Override
-    public void destroy() throws Exception {
-
+    public void destroy() {
+        try {
+            removals.forEach(Runnable::run);
+        } finally {
+            executor.shutdownNow();
+        }
     }
 
     @Override
@@ -68,26 +84,30 @@ public class ScaRunner extends StandAbstractEasy4jResolve implements Initializin
     @Override
     public void run(String... args) throws Exception {
         if (nacosConfigManager == null) return;
-        NacosPropetiesParse build = NacosPropetiesParse.build(null, true);
+        NacosPropetiesParse build = NacosPropetiesParse.build(environment, true);
         List<NacosPropetiesParse.NacosDataId> dataIds = build.getDataIds();
         ConfigService configService = nacosConfigManager.getConfigService();
+        var configCenter = ConfigCenterFactory.get(environment);
         for (NacosPropetiesParse.NacosDataId dataId_ : dataIds) {
             String group = dataId_.getGroup();
             String dataId = dataId_.getDataId();
             String s = group + "@" + dataId;
             log.info(SysLog.compact("please check! config listen in " + s));
-            configService.addListener(dataId, group, new Listener() {
+            Listener listener = new Listener() {
                 @Override
                 public Executor getExecutor() {
-                    return ThreadPoolUtils.getThreadPoolTaskExecutor("nacos-listen", 1, 4, 10);
+                    return executor;
                 }
 
                 @Override
                 public void receiveConfigInfo(String configInfo) {
 
-                    log.info(SysLog.compact(s + "----> receiveConfigInfo ---->   " + configInfo));
+                    log.info(SysLog.compact("Nacos configuration updated: " + s));
 
                     String trim = StrUtil.trim(configInfo);
+                    if (StrUtil.isBlank(trim)) {
+                        return;
+                    }
                     StringReader stringReader = new StringReader(trim);
                     Properties properties = new Properties();
                     try {
@@ -97,13 +117,15 @@ public class ScaRunner extends StandAbstractEasy4jResolve implements Initializin
                             Object o1 = properties.get(o);
                             res.put(String.valueOf(o), String.valueOf(o1));
                         }
-                        ConfigCenterFactory.get().change(res);
+                        configCenter.change(res);
                     } catch (IOException ignored) {
 
                     }
 
                 }
-            });
+            };
+            configService.addListener(dataId, group, listener);
+            removals.add(() -> configService.removeListener(dataId, group, listener));
         }
         log.info(SysLog.compact("nacos config " + SysConstant.PARAM_PREFIX + " has been listen... "));
     }

@@ -24,7 +24,10 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import org.springframework.core.env.Environment;
 
 /**
  * Nacos 3.x 客户端配置中心实现
@@ -40,49 +43,42 @@ import java.util.concurrent.Executor;
 public class CcNacosClientV3xSpi extends AbstractCcSpi {
 
     private ConfigService configService;
-    private final Map<String, Properties> configCache = new HashMap<>();
+    private final Map<String, Properties> configCache = new ConcurrentHashMap<>();
+    private final ExecutorService listenerExecutor = Easy4jThreads.newSingleThreadExecutor(
+            "nacos-config-listener-", new NamedThreadFactory("nacos-config-listener", true));
     private NacosPropetiesParse nacosPropetiesParse;
 
     @Override
+    public List<String> getConfigOrder() {
+        return nacosPropetiesParse == null ? List.of() : nacosPropetiesParse.getDataIds().stream()
+                .map(entry -> entry.getDataId() + SP.AT + entry.getGroup())
+                .toList();
+    }
+
+    @Override
     public Map<String, Properties> getConfig() {
-        if (configService == null) {
-            log.warn("ConfigService not initialized, call start() first");
-            return null;
-        }
-
-        Map<String, Properties> result = new HashMap<>();
-        try {
-            List<NacosPropetiesParse.NacosDataId> dataIds = nacosPropetiesParse.getDataIds();
-            for (NacosPropetiesParse.NacosDataId dataId_ : dataIds) {
-                String dataId = dataId_.getDataId();
-                String group = dataId_.getGroup();
-                String dg = dataId + SP.AT + group;
-                Properties cs = configCache.get(dg);
-                if (cs != null) {
-                    result.put(dg, cs);
-                    continue;
-                }
-
-                String content = configService.getConfig(dataId, group, 5000);
-                content = StrUtil.trim(content);
-                if (StrUtil.isNotBlank(content)) {
-                    Properties properties = parseConfig(dataId, content);
-                    configCache.put(dg, properties);
-                    result.put(dg, properties);
+        Map<String, Properties> result = new LinkedHashMap<>();
+        if (nacosPropetiesParse != null) {
+            for (NacosPropetiesParse.NacosDataId entry : nacosPropetiesParse.getDataIds()) {
+                String key = entry.getDataId() + SP.AT + entry.getGroup();
+                Properties properties = configCache.get(key);
+                if (properties != null && !properties.isEmpty()) {
+                    result.put(key, properties);
                 }
             }
-
-            return result;
-        } catch (NacosException e) {
-            log.error("Failed to get config from Nacos 3.x", e);
-            return result;
         }
+        return result;
     }
 
     @Override
     public void start() {
+        start(null);
+    }
+
+    @Override
+    public void start(Environment environment) {
         try {
-            nacosPropetiesParse = NacosPropetiesParse.build(null, true);
+            nacosPropetiesParse = NacosPropetiesParse.build(environment, true);
             String url = nacosPropetiesParse.getNacosConfigUrl();
             String nameSpace = nacosPropetiesParse.getNacosConfigNameSpace();
             Properties properties = buildNacosProperties(url, nameSpace);
@@ -92,20 +88,11 @@ public class CcNacosClientV3xSpi extends AbstractCcSpi {
                 final String dataId = dataId_.getDataId();
                 final String group = dataId_.getGroup();
                 final String dg = dataId + SP.AT + group;
-                String content = configService.getConfig(dataId, group, 5000);
-                content = StrUtil.trim(content);
-                if (content != null) {
-                    configCache.put(dg, parseConfig(dataId, content));
-                }
-                configService.addListener(dataId, group, new Listener() {
+                String content = configService.getConfigAndSignListener(dataId, group, 5000, new Listener() {
                     @Override
                     public void receiveConfigInfo(String configInfo) {
-                        configInfo = StrUtil.trim(configInfo);
-                        if (StrUtil.isBlank(configInfo)) {
-                            return;
-                        }
-                        System.out.println(SysLog.compact("The value in the configuration center has changed " +dg));
-                        Properties props = parseConfig(dataId, configInfo);
+                        Properties props = StrUtil.isBlank(configInfo)
+                                ? new Properties() : parseConfig(dataId, configInfo);
                         configCache.put(dg, props);
                         Map<String, Object> res = new HashMap<>();
                         for (Object key : props.keySet()) {
@@ -122,9 +109,11 @@ public class CcNacosClientV3xSpi extends AbstractCcSpi {
 
                     @Override
                     public Executor getExecutor() {
-                        return Easy4jThreads.newSingleThreadExecutor("nacos-config-listener-", new NamedThreadFactory("nacos-config-listener", true));
+                        return listenerExecutor;
                     }
                 });
+                configCache.putIfAbsent(dg, StrUtil.isBlank(content)
+                        ? new Properties() : parseConfig(dataId, content));
             }
         } catch (NacosException e) {
             log.error("Failed to initialize Nacos 3.x ConfigService", e);
@@ -134,6 +123,8 @@ public class CcNacosClientV3xSpi extends AbstractCcSpi {
 
     @Override
     public void destroy() {
+        listenerExecutor.shutdownNow();
+        configCache.clear();
         if (configService != null) {
             try {
                 configService.shutDown();

@@ -1,0 +1,208 @@
+package io.github.lbkones.nacos.v3x;
+
+import com.alibaba.nacos.api.NacosFactory;
+import com.alibaba.nacos.api.config.ConfigService;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.WebApplicationType;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.cloud.context.config.ContextRefreshedWithApplicationEvent;
+import org.springframework.cloud.context.refresh.ConfigDataContextRefresher;
+import org.springframework.cloud.context.scope.refresh.RefreshScope;
+import org.springframework.core.env.StandardEnvironment;
+import io.github.lbkones.config.api.CcSpiFactory;
+
+import java.util.Map;
+import java.util.Objects;
+import java.util.Properties;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assume.assumeTrue;
+
+public class NacosConfigEnvironmentIntegrationTest {
+    @Rule
+    public TemporaryFolder files = new TemporaryFolder();
+
+    @Test
+    public void removesDeletedDataIdAndReusesListenerExecutor() throws Exception {
+        String address = System.getenv("NACOS_TEST_ADDRESS");
+        String password = System.getenv("NACOS_PASSWORD");
+        assumeTrue(address != null && !address.isBlank() && password != null && !password.isBlank());
+        String group = "ENV_TEST_" + UUID.randomUUID().toString().replace("-", "");
+        String dataId = "app.properties";
+        Properties client = new Properties();
+        client.setProperty("serverAddr", address);
+        client.setProperty("username", "nacos");
+        client.setProperty("password", password);
+        client.setProperty("namespace", "public");
+        ConfigService fixtures = NacosFactory.createConfigService(client);
+        long initialThreads = listenerThreads();
+        try {
+            String initial = "review.value=initial\nreview.removed=old\nreview.port=18081\neasy4j.server-port=${review.port}";
+            assertTrue(fixtures.publishConfig(dataId, group, initial));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (!initial.equals(fixtures.getConfig(dataId, group, 1000)) && System.nanoTime() < deadline) {
+                Thread.sleep(100);
+            }
+
+            var application = new SpringApplication(App.class);
+            application.setWebApplicationType(WebApplicationType.NONE);
+            application.setDefaultProperties(Map.of(
+                    "spring.config.location", files.newFolder().toURI().toString(),
+                    "spring.main.banner-mode", "off"));
+            application.setLogStartupInfo(false);
+            try (var context = application.run(
+                    "--easy4j.nacos-url=" + address,
+                    "--easy4j.nacos-username=nacos",
+                    "--easy4j.nacos-password=${NACOS_PASSWORD}",
+                    "--easy4j.nacos-namespace=public",
+                    "--easy4j.nacos-group=" + group,
+                    "--easy4j.data-ids=" + dataId)) {
+                var environment = context.getEnvironment();
+                assertEquals("initial", environment.getProperty("review.value"));
+                assertEquals("18081", environment.getProperty("server.port"));
+                for (String value : new String[]{"one", "two", "three"}) {
+                    assertTrue(fixtures.publishConfig(dataId, group, "review.value=" + value));
+                    await(value, () -> environment.getProperty("review.value"));
+                }
+                await(null, () -> environment.getProperty("review.removed"));
+                assertEquals(initialThreads + 1, listenerThreads());
+                assertTrue(fixtures.removeConfig(dataId, group));
+                await(null, () -> environment.getProperty("review.value"));
+                await(null, () -> environment.getProperty("server.port"));
+            }
+            await(initialThreads, this::listenerThreads);
+        } finally {
+            try {
+                fixtures.removeConfig(dataId, group);
+            } finally {
+                fixtures.shutDown();
+            }
+        }
+    }
+
+    @Test
+    public void missingRemoteConfigurationFailsOnlyTheStartingApplication() throws Exception {
+        String address = System.getenv("NACOS_TEST_ADDRESS");
+        String password = System.getenv("NACOS_PASSWORD");
+        assumeTrue(address != null && !address.isBlank() && password != null && !password.isBlank());
+        var application = new SpringApplication(App.class);
+        application.setWebApplicationType(WebApplicationType.NONE);
+        application.setDefaultProperties(Map.of(
+                "spring.config.location", files.newFolder().toURI().toString(),
+                "spring.main.banner-mode", "off"));
+        application.setLogStartupInfo(false);
+        String group = "ENV_TEST_" + UUID.randomUUID().toString().replace("-", "");
+        IllegalStateException error = assertThrows(IllegalStateException.class, () -> application.run(
+                "--easy4j.nacos-url=" + address,
+                "--easy4j.nacos-username=nacos",
+                "--easy4j.nacos-password=${NACOS_PASSWORD}",
+                "--easy4j.nacos-namespace=public",
+                "--easy4j.nacos-group=" + group,
+                "--easy4j.data-ids=missing.properties"));
+        assertTrue(error.getMessage().contains("No configuration was returned"));
+    }
+
+    @Test
+    public void sharedEnvironmentSurvivesCloseAndCloudRefreshWithoutReorderingDataIds() throws Exception {
+        String address = System.getenv("NACOS_TEST_ADDRESS");
+        String password = System.getenv("NACOS_PASSWORD");
+        assumeTrue(address != null && !address.isBlank() && password != null && !password.isBlank());
+        String group = "ENV_TEST_" + UUID.randomUUID().toString().replace("-", "");
+        String first = "first.properties";
+        String second = "second.properties";
+        Properties client = new Properties();
+        client.setProperty("serverAddr", address);
+        client.setProperty("username", "nacos");
+        client.setProperty("password", password);
+        client.setProperty("namespace", "public");
+        ConfigService fixtures = NacosFactory.createConfigService(client);
+        long initialThreads = listenerThreads();
+        try {
+            String firstContent = "review.winner=first\neasy4j.server-port=18081";
+            String secondContent = "review.winner=second";
+            assertTrue(fixtures.publishConfig(first, group, firstContent));
+            assertTrue(fixtures.publishConfig(second, group, secondContent));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while ((!firstContent.equals(fixtures.getConfig(first, group, 1000))
+                    || !secondContent.equals(fixtures.getConfig(second, group, 1000))) && System.nanoTime() < deadline) {
+                Thread.sleep(100);
+            }
+            assertEquals(firstContent, fixtures.getConfig(first, group, 1000));
+            assertEquals(secondContent, fixtures.getConfig(second, group, 1000));
+
+            var shared = new StandardEnvironment();
+            Map<String, Object> defaults = Map.of(
+                    "spring.config.location", files.newFolder().toURI().toString(),
+                    "spring.main.banner-mode", "off");
+            String[] args = {"--easy4j.nacos-url=" + address, "--easy4j.nacos-username=nacos",
+                    "--easy4j.nacos-password=${NACOS_PASSWORD}", "--easy4j.nacos-namespace=public",
+                    "--easy4j.nacos-group=" + group, "--easy4j.data-ids=" + first + "," + second,
+                    "--easy4j.server-port=18083", "--server.port=18082"};
+            var firstApp = application(shared, defaults);
+            var secondApp = application(shared, defaults);
+            try (var one = firstApp.run(args); var two = secondApp.run(args)) {
+                var environment = two.getEnvironment();
+                assertEquals("first", environment.getProperty("review.winner"));
+                assertEquals("18081", environment.getProperty("easy4j.server-port"));
+                assertEquals("18082", environment.getProperty("server.port"));
+                one.close();
+                assertEquals("first", environment.getProperty("review.winner"));
+
+                var beforeRefresh = CcSpiFactory.get();
+                var refresher = new ConfigDataContextRefresher(two, new RefreshScope());
+                refresher.onApplicationEvent(new ContextRefreshedWithApplicationEvent(secondApp, args, two));
+                refresher.refreshEnvironment();
+                assertSame(beforeRefresh, CcSpiFactory.get());
+
+                assertTrue(fixtures.removeConfig(first, group));
+                await("second", () -> environment.getProperty("review.winner"));
+                assertTrue(fixtures.publishConfig(first, group, firstContent));
+                await("first", () -> environment.getProperty("review.winner"));
+                assertEquals(initialThreads + 1, listenerThreads());
+            }
+            await(initialThreads, this::listenerThreads);
+        } finally {
+            try {
+                fixtures.removeConfig(first, group);
+                fixtures.removeConfig(second, group);
+            } finally {
+                fixtures.shutDown();
+            }
+        }
+    }
+
+    private SpringApplication application(StandardEnvironment environment, Map<String, Object> defaults) {
+        var application = new SpringApplication(App.class);
+        application.setEnvironment(environment);
+        application.setWebApplicationType(WebApplicationType.NONE);
+        application.setDefaultProperties(defaults);
+        application.setLogStartupInfo(false);
+        return application;
+    }
+
+    private void await(Object expected, Supplier<?> actual) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(12);
+        while (!Objects.equals(expected, actual.get()) && System.nanoTime() < deadline) {
+            Thread.sleep(100);
+        }
+        assertEquals(expected, actual.get());
+    }
+
+    private long listenerThreads() {
+        return Thread.getAllStackTraces().keySet().stream()
+                .filter(thread -> thread.isAlive() && thread.getName().startsWith("nacos-config-listener")).count();
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class App {
+    }
+}

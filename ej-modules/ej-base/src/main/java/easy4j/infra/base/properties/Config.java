@@ -26,6 +26,7 @@ import org.springframework.boot.autoconfigure.admin.SpringApplicationAdminJmxAut
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.env.Environment;
 
 
 /**
@@ -47,10 +48,10 @@ public class Config implements InitializingBean {
 
     @Bean
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-    public EasyMinio easyMinio(){
-        String property = Easy4j.getProperty(SysConstant.EASY4J_MINIO_URL);
-        String accessKey = Easy4j.getProperty(SysConstant.EASY4J_MINIO_ACCESS_KEY);
-        String secretKey = Easy4j.getProperty(SysConstant.EASY4J_MINIO_SECRET_KEY);
+    public EasyMinio easyMinio(Environment environment){
+        String property = Easy4j.getEnvProperty(SysConstant.EASY4J_MINIO_URL, String.class, environment);
+        String accessKey = Easy4j.getEnvProperty(SysConstant.EASY4J_MINIO_ACCESS_KEY, String.class, environment);
+        String secretKey = Easy4j.getEnvProperty(SysConstant.EASY4J_MINIO_SECRET_KEY, String.class, environment);
         if(StrUtil.isNotBlank(property) && StrUtil.isNotBlank(accessKey) && StrUtil.isNotBlank(secretKey)){
             return new EasyMinio(property,accessKey,secretKey);
         }

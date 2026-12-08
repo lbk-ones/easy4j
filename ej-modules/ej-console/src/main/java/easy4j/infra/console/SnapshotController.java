@@ -48,7 +48,7 @@ public class SnapshotController {
     }
 
     private List<Map<String, Object>> query(String sql, boolean idempotency) throws Exception {
-        DataSource source = Easy4j.applicationContext.getBean(DataSource.class);
+        DataSource source = Easy4j.currentApplicationContext().getBean(DataSource.class);
         int maxRows = maxRows();
         List<Map<String, Object>> records = new ArrayList<>();
         try (Connection connection = source.getConnection(); Statement statement = connection.createStatement()) {

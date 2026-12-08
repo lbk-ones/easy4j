@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 
@@ -44,46 +45,40 @@ public abstract class AbstractConfigCenter implements ConfigCenter {
 
     // is init
     private boolean init = false;
+    private final Thread consumer;
 
 
     public AbstractConfigCenter() {
-        Class<? extends AbstractConfigCenter> aClass = this.getClass();
-        synchronized (aClass){
-            Easy4jThreads.startThread(() -> {
-                while (!Thread.currentThread().isInterrupted()) {
-                    try {
-                        Tuple take = queue.take();
-                        if (logger.isDebugEnabled()) {
-                            logger.debug("take a result:" + take.toString());
-                            logger.debug(queue.getMetrics().toString());
-                        }
-                        String key = take.get(0);
-                        String value = take.get(1);
-                        String operateType = take.get(2);
-                        String keyName = take.get(3);
-                        ConfigCallbackFunction configCallbackFunction = cacheKeyMap.get(key);
-                        if (null != configCallbackFunction) {
-                            try {
-                                configCallbackFunction.callback(keyName, value, operateType);
-                            } catch (Throwable e) {
-                                if (logger.isErrorEnabled()) {
-                                    logger.error("take thread result handler ", e);
-                                }
+        consumer = Easy4jThreads.startThread(() -> {
+            while (!Thread.currentThread().isInterrupted()) {
+                try {
+                    Tuple take = queue.take();
+                    if (logger.isDebugEnabled()) {
+                        logger.debug(queue.getMetrics().toString());
+                    }
+                    String key = take.get(0);
+                    String value = take.get(1);
+                    String operateType = take.get(2);
+                    String keyName = take.get(3);
+                    ConfigCallbackFunction configCallbackFunction = cacheKeyMap.get(key);
+                    if (null != configCallbackFunction) {
+                        try {
+                            invokeCallback(configCallbackFunction, keyName, value, operateType);
+                        } catch (Throwable e) {
+                            if (logger.isErrorEnabled()) {
+                                logger.error("take thread result handler ", e);
                             }
                         }
-                    } catch (InterruptedException e) {
-                        if (logger.isErrorEnabled()) {
-                            logger.error("config-center-queue-take-thread appear exception", e);
-                        }
-                        Thread.currentThread().interrupt();
-                    }catch (Exception e2){
-                        if (logger.isErrorEnabled()) {
-                            logger.error("config-center-queue-take-thread appear unknown exception", e2);
-                        }
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }catch (Exception e2){
+                    if (logger.isErrorEnabled()) {
+                        logger.error("config-center-queue-take-thread appear unknown exception", e2);
                     }
                 }
-            }, "config-center-queue-take-thread", true);
-        }
+            }
+        }, "config-center-queue-take-thread", true);
     }
 
     /**
@@ -94,24 +89,50 @@ public abstract class AbstractConfigCenter implements ConfigCenter {
      */
     public abstract String defaultGet(String key);
 
-    public void change(Map<String, String> newMap) {
-        if (ListTs.isEmpty(newMap)) return;
-        newKeyMap.putAll(newMap);
-        for (String newKey : newKeyMap.keySet()) {
-            String oldValue = oldKeyMap.get(newKey);
-            String newValue = newKeyMap.get(newKey);
-            if (!StrUtil.equals(newValue, oldValue)) {
-                List<String> strings = keyVsKey.get(newKey);
-                if (ListTs.isNotEmpty(strings)) {
-                    for (String key : strings) {
-                        if(key == null) continue;
-                        queue.add(new Tuple(key, newValue, !this.init ? "1" : "2", newKey));
-                    }
+    public synchronized void change(Map<String, String> values) {
+        if (values != null && !values.isEmpty()) {
+            values.forEach(this::update);
+            init = true;
+        }
+    }
+
+    public synchronized void replace(Set<String> removed, Map<String, String> values) {
+        for (String key : removed) {
+            if (!values.containsKey(key)) {
+                update(key, null);
+            }
+        }
+        change(values);
+    }
+
+    private void update(String key, String value) {
+        String previous;
+        if (value == null) {
+            previous = newKeyMap.remove(key);
+            oldKeyMap.remove(key);
+        } else {
+            previous = newKeyMap.put(key, value);
+            oldKeyMap.put(key, value);
+        }
+        if (!StrUtil.equals(previous, value)) {
+            List<String> subscriptions = keyVsKey.get(key);
+            if (subscriptions != null) {
+                for (String subscription : subscriptions) {
+                    queue.add(new Tuple(subscription, value, init ? "2" : "1", key));
                 }
             }
         }
-        oldKeyMap.putAll(newMap);
-        this.init = true;
+    }
+
+    protected void invokeCallback(ConfigCallbackFunction callback, String key, String value, String kind) {
+        callback.callback(key, value, kind);
+    }
+
+    public void close() {
+        consumer.interrupt();
+        queue.clear();
+        cacheKeyMap.clear();
+        keyVsKey.clear();
     }
 
     public synchronized String subscribe(String key, ConfigCallbackFunction configCallbackFunction) {

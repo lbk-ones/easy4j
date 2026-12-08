@@ -81,13 +81,15 @@ public class DocEnvironment extends AbstractEasy4jEnvironment {
         properties.setProperty(SysConstant.KNIFE4J_BASIC_PASSWORD, "easy123");
 
         Set<Class<?>> classes = new HashSet<>();
-//        Set<Class<?>> classes = scanPackageByAnnotation(Easy4j.mainClass.getPackage().getName(), ControllerModule.class);
+//        Set<Class<?>> classes = scanPackageByAnnotation(basePackage, ControllerModule.class);
+        Class<?> mainClass = getMainApplicationClass();
+        String basePackage = mainClass == null ? "" : mainClass.getPackageName();
         Boolean aggregations = getEnvProperty(SysConstant.EASY4J_NACOS_AGGREGATION, boolean.class);
         if(!aggregations){
-            classes = scanPackageByAnnotation(Easy4j.mainClass.getPackage().getName(), ControllerModule.class);
+            classes = scanPackageByAnnotation(basePackage, ControllerModule.class);
         }
 
-        Set<Class<?>> restControllers = scanPackageByAnnotation(Easy4j.mainClass.getPackage().getName(), Controller.class);
+        Set<Class<?>> restControllers = basePackage.isEmpty() ? Collections.emptySet() : scanPackageByAnnotation(basePackage, Controller.class);
         Map<String, Object> controllerMap = new HashMap<>();
         for (Class<?> restController : restControllers) {
             RequestMapping annotation = restController.getAnnotation(RequestMapping.class);
