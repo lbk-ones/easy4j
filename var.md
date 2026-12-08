@@ -31,9 +31,7 @@
 - **easy4j.data-ids**: nacos配置中心data-ids 多个,逗号分割如果属于不同组那么就 data-id?group=XXX_GROUP
 - **easy4j.nacos-group**: nacos配置中心group，如果设置了这个 则配置中心和注册中心可以不用填group
 - **easy4j.nacos-name-space**: nacos配置中心namespace，如果设置了这个 则配置中心和注册中心可以不用填namespace
-- **easy4j.signature-secret**: 签名密钥串(字典等敏感接口)
 - **easy4j.jwt-secret**: jwt签名密钥串
-- **easy4j.sign-urls**: 需要加强校验的接口清单
 - **easy4j.session-expire-time-seconds**: 会话过期时间 默认3个小时
 - **easy4j.session-refresh-time-remaining**: 会话刷新剩余时间，秒为单位，默认十分钟
 - **easy4j.simple-link-tracking**: 单服务简单链路追踪，默认未开启，true为开启 (true|false)
@@ -69,17 +67,16 @@
 - **easy4j.flyway-checksum-disabled**: 是否启用flyway启动时的内容检查，默认禁用，如果不禁用，已执行脚本更改过之后则启动失败 (true|false)
 - **easy4j.sca-gateway-flow-qps**: spring-cloud-gateway 流控规则
 - **easy4j.seata-enable**: 是否启用seata (true|false)
-- **easy4j.seata-nacos-url**: seata注册中心地址,地址(多个地址用逗号隔开)@用户:密码
+- **seata.registry.nacos.server-addr**: Seata 使用的 Nacos 地址，默认复用 Easy4j 的 Nacos 地址
 - **easy4j.seata-nacos-cluster**: seata注册中心集群名称，通常和vgroup-mapping对应起来
-- **easy4j.seata-tx-group**: seata事务组
-- **easy4j.seata-nacos-group**: seata注册中心nacos组
-- **easy4j.seata-registry-type**: seata注册中心类型
+- **seata.tx-service-group**: Seata 事务组
+- **seata.registry.nacos.group**: Seata 使用的 Nacos 分组
+- **seata.registry.type**: Seata 注册中心类型，使用 Nacos 时设置为 `nacos`
 - **easy4j.seata-tx-log**: seata事务日志是否整合到logback（true代表整合false代表不整合），默认不整合 (true|false)
 - **easy4j.xxl-job-enable**: 是否使用xxlJob (true|false)
 - **easy4j.xxl-job-admin-url**: xxlJobAdmin的地址
 - **easy4j.xxl-job-access-token**: xxlJob的accessToken默认值为default_token
 - **easy4j.sentinel-dashboard-enable**: 是否开启sentinel的控制台，默认不开启 (true|false)
-- **easy4j.sentinel-dashboard-eager**:  （非必填）sentinel控制台是否提前初始化，默认如果启用控制台则提前初始化 (true|false)
 - **easy4j.sentinel-dashboard-url**: sentinel控制台地址，示例（localhost:8080）
 - **easy4j.sentinel-flow-count**: (非SCA架构生效)每秒允许通过的请求数
 - **easy4j.sentinel-flow-grade-type**: (非SCA架构生效)限流模式为 1、QPS 0、THREAD

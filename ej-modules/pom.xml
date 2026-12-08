@@ -30,7 +30,6 @@
         <module>ej-h2</module>
         <module>ej-sentinel</module>
         <module>ej-idempotent</module>
-        <module>ej-sca</module>
         <module>ej-security</module>
         <module>ej-sauth</module>
         <module>ej-lock</module>
@@ -43,8 +42,6 @@
         <module>ej-knife4j</module>
         <module>ej-sactuator</module>
         <module>ej-scache</module>
-        <module>ej-sca-gateway</module>
-        <module>ej-sca-seata</module>
         <module>ej-xxl-job</module>
         <module>ej-quartz</module>
         <module>ej-knife4j-nacos-aggregation</module>

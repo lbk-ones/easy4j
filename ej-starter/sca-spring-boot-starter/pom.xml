@@ -16,6 +16,18 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>io.github.lbk-ones</groupId>
+                <artifactId>ej-bom-springboot</artifactId>
+                <version>${revision}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
@@ -91,8 +103,22 @@
 
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
-            <artifactId>ej-sca</artifactId>
-            <version>${revision}</version>
+            <artifactId>ej-spring-cloud-config-nacos</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-spring-cloud-registry-nacos</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-spring-cloud-sentinel</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>com.alibaba.csp</groupId>
+            <artifactId>sentinel-datasource-nacos</artifactId>
         </dependency>
 
         <dependency>
@@ -111,6 +137,11 @@
             <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-webmvc</artifactId>
             <version>${revision}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-sauth</artifactId>
         </dependency>
 
         <dependency>
@@ -139,7 +170,7 @@
 
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
-            <artifactId>ej-sca-seata</artifactId>
+            <artifactId>ej-spring-cloud-seata</artifactId>
             <version>${revision}</version>
         </dependency>
 

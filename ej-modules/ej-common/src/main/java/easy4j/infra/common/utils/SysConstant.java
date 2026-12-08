@@ -34,8 +34,6 @@ public class SysConstant {
     public static final String X_ACCESS_TOKEN = "X-Access-Token";
     public static final String X_TENANT_ID = "X-Tenant-Id";
     public static final String X_REFRESH_TOKEN = "X-Refresh-Token";
-    public static final String X_SIGN = "X-Sign";
-    public static final String X_TIMESTAMP = "X-TIMESTAMP";
     public static final String TRACE_ID_NAME = "traceId";
     public static final String AUTHORIZATION = "Authorization";
     public static final String AUTHORIZATION_TYPE = "AuthorizationType";
@@ -99,8 +97,6 @@ public class SysConstant {
     public static final String DB_URL_STR_NEW = PARAM_PREFIX + StringPool.DOT + "data-source-url";
 
     public static final String LOG_SAVE_PATH = PARAM_PREFIX + StringPool.DOT + "log-save-path";
-    public static final String SIGNATURE_SECRET = PARAM_PREFIX + StringPool.DOT + "signature-secret";
-    public static final String SIGN_URLS = PARAM_PREFIX + StringPool.DOT + "sign-urls";
     public static final String GLOBAL_CORS_ENABLE = PARAM_PREFIX + StringPool.DOT + "cors-reject-enable";
     public static final String GLOBAL_CORS_ALLOW_DOMAINS = PARAM_PREFIX + StringPool.DOT + "cors-allow-domains";
     public static final String SEED_IP_SEGMENT = PARAM_PREFIX + StringPool.DOT + "seed-ip-segment";

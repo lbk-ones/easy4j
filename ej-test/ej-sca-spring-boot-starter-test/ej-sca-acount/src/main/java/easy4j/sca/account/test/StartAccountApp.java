@@ -15,8 +15,9 @@
 package easy4j.sca.account.test;
 
 import easy4j.infra.base.starter.Easy4JStarter;
-import easy4j.module.sca.annotations.EnableSca;
 import org.springframework.boot.SpringApplication;
+import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
+import org.springframework.cloud.openfeign.EnableFeignClients;
 
 /**
  * StartAccountApp
@@ -24,7 +25,8 @@ import org.springframework.boot.SpringApplication;
  * @author bokun.li
  * @date 2025-05
  */
-@EnableSca
+@EnableDiscoveryClient
+@EnableFeignClients
 @Easy4JStarter
 public class StartAccountApp {
     public static void main(String[] args) {

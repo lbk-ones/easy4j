@@ -2,7 +2,7 @@ package template.service.order.service.tcc.impl;
 
 import easy4j.infra.common.header.CheckUtils;
 import easy4j.infra.common.header.EasyResult;
-import easy4j.infra.sca.seata.BaseTccAction;
+import io.github.lbkones.seata.BaseTccAction;
 import org.apache.seata.rm.tcc.api.BusinessActionContext;
 import org.apache.seata.rm.tcc.api.BusinessActionContextParameter;
 import org.apache.seata.rm.tcc.api.LocalTCC;

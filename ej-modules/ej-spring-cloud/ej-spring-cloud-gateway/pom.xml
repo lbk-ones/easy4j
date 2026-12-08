@@ -3,14 +3,14 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>io.github.lbk-ones</groupId>
-        <artifactId>ej-modules</artifactId>
+        <artifactId>ej-spring-cloud</artifactId>
         <version>${revision}</version>
     </parent>
 
-    <artifactId>ej-sca-gateway</artifactId>
+    <artifactId>ej-spring-cloud-gateway</artifactId>
     <packaging>jar</packaging>
 
-    <name>ej-sca-gateway</name>
+    <name>ej-spring-cloud-gateway</name>
     <url>https://github.com/lbk-ones/easy4j</url>
     <description>easy4j infra springcloud gateway</description>
     <dependencyManagement>
@@ -29,13 +29,12 @@
 
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
-            <artifactId>ej-sca</artifactId>
-            <exclusions>
-                <exclusion>
-                    <groupId>io.github.lbk-ones</groupId>
-                    <artifactId>ej-webmvc</artifactId>
-                </exclusion>
-            </exclusions>
+            <artifactId>ej-spring-cloud-config-nacos</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-spring-cloud-registry-nacos</artifactId>
         </dependency>
 
         <dependency>
@@ -69,6 +68,10 @@
             <artifactId>spring-cloud-starter-alibaba-sentinel</artifactId>
         </dependency>
 
+        <dependency>
+            <groupId>com.alibaba.csp</groupId>
+            <artifactId>sentinel-datasource-nacos</artifactId>
+        </dependency>
 
     </dependencies>
 

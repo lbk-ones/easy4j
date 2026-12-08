@@ -18,7 +18,7 @@
 
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
-            <artifactId>ej-sca-gateway</artifactId>
+            <artifactId>ej-spring-cloud-gateway</artifactId>
             <version>${revision}</version>
         </dependency>
 

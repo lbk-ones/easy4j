@@ -323,23 +323,10 @@ public class EjSysProperties {
     private String nacosNameSpace = "public";
 
     /**
-     * 签名密钥串(字典等敏感接口)
-     */
-    @SpringVs(desc = "签名密钥串(字典等敏感接口)")
-    private String signatureSecret = "33a9gkqjqnxiqnaoqnsdj187sa56h5a856adf5a8";
-
-    /**
      * jwt签名密钥串
      */
     @SpringVs(desc = "jwt签名密钥串")
     private String jwtSecret = "31a9gquinkaywjlxuhtlailg7sa56h5a856adf7i38";
-
-    /**
-     * 需要加强校验的接口清单
-     */
-    @SpringVs(desc = "需要加强校验的接口清单")
-    private String signUrls = "";
-
 
     /**
      * 会话过期时间 默认3个小时
@@ -673,12 +660,6 @@ public class EjSysProperties {
      */
     @SpringVs(desc = "是否开启sentinel的控制台，默认不开启")
     private boolean sentinelDashboardEnable = false;
-
-    /**
-     * （非必填）sentinel控制台是否提前初始化，默认如果启用控制台则提前初始化
-     */
-    @SpringVs(desc = " （非必填）sentinel控制台是否提前初始化，默认如果启用控制台则提前初始化")
-    private boolean sentinelDashboardEager = true;
 
     /**
      * sentinel控制台地址，示例（localhost:8080）

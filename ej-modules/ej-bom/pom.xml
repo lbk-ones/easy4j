@@ -429,17 +429,12 @@
             </dependency>
             <dependency>
                 <groupId>io.github.lbk-ones</groupId>
-                <artifactId>ej-sca</artifactId>
+                <artifactId>ej-spring-cloud-gateway</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
                 <groupId>io.github.lbk-ones</groupId>
-                <artifactId>ej-sca-gateway</artifactId>
-                <version>${revision}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.github.lbk-ones</groupId>
-                <artifactId>ej-sca-seata</artifactId>
+                <artifactId>ej-spring-cloud-seata</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
@@ -495,6 +490,21 @@
             <dependency>
                 <groupId>io.github.lbk-ones</groupId>
                 <artifactId>ej-spring-cloud-openfeign</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.lbk-ones</groupId>
+                <artifactId>ej-spring-cloud-config-nacos</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.lbk-ones</groupId>
+                <artifactId>ej-spring-cloud-registry-nacos</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.lbk-ones</groupId>
+                <artifactId>ej-spring-cloud-sentinel</artifactId>
                 <version>${revision}</version>
             </dependency>
         </dependencies>

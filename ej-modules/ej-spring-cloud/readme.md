@@ -12,6 +12,7 @@
 | `ej-spring-cloud-openfeign` | 声明式 HTTP 调用、Apache HttpClient 5、Easy4j 请求头透传和 Feign 降级工厂支持。 |
 | `ej-spring-cloud-sentinel` | Alibaba Sentinel 的 Web 流控、资源保护及 Feign 流控与降级集成。 |
 | `ej-spring-cloud-seata` | Seata 分布式事务集成，支持配置 AT 数据源代理，并提供 TCC 辅助类和防悬挂表脚本。 |
+| `ej-spring-cloud-gateway` | 基于 WebFlux 的 Spring Cloud Gateway 集成，提供 Sentinel 流控、跨域和网关异常处理。 |
 
 ## Nacos 配置中心
 

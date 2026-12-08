@@ -254,13 +254,19 @@ ps:
 ### 新增
 
 - `@RpcProxy` 支持指定协议、序列化方式和服务版本，服务端按版本分发。新增 RPC URL 调用工具、`injvm` 本地调用和服务级 `echo` 探活。
+- 新增可选的虚拟线程支持。RPC 业务执行、广播 Feign、日志和 Nacos 等模块通过 `ej-pure` 的统一入口创建线程。启用后，有界线程池继续按各自的并发上限、队列容量和拒绝策略执行。Netty I/O EventLoop 使用专用平台线程。
+  - 在 `application.properties` 中设置 `easy4j.virtual-threads.enable=true` 开启，默认值为 `false`。开启时自动设置 Spring Boot 的 `spring.threads.virtual.enabled=true`，并将 `easy4j.virtual-threads.enable=true` 写入 JVM 系统属性，供 `ej-pure` 读取。
+  - 使用 JDK 21 或更高版本可启用虚拟线程，JDK 17 运行时使用平台线程。若需让 Spring 配置文件加载前创建的线程也使用虚拟线程，可通过 JVM 参数 `-Deasy4j.virtual-threads.enable=true` 启用。
 
 ### 优化
 
 - `ej-rpc` 升级到 Nacos 3.2.2，使用 Naming 推送更新节点快照，重连后补拉。JDBC 批量轮询活跃服务。
 - 服务发现调用确认请求未发送时，可在原超时预算内切换一次实例。已发送的请求不会自动重放。
 - 本地压测 P99 为 Nacos 发现 605 ms、JDBC 1 秒轮询发现 954 ms、提供方宕机切换 39 ms、建连黑洞切换 508 ms。[压测详情](./ej-modules/ej-rpc/service-discovery.md#本地压测)
+- Gateway 模块迁移至 `ej-modules/ej-spring-cloud/ej-spring-cloud-gateway`，Maven 坐标改为 `io.github.lbk-ones:ej-spring-cloud-gateway`。Gateway Starter 已更新模块依赖。
+- SCA Starter 改用拆分后的 Spring Cloud 模块，SCA Starter 和 TCC 示例统一使用 `ej-spring-cloud-seata`。直连与 Nacos 注册方式见 [Seata 配置说明](./ej-modules/ej-spring-cloud/readme.md#seata-分布式事务)。
 
 ### 移除
 
 - 移除 Easy4j 旧请求和响应帧，V1 统一使用携带调用元数据的报文。
+- 移除旧 `ej-sca` 和 `ej-sca-seata` 模块，同步清理旧 SCA 启动钩子、`@EnableSca`、Feign 请求签名、流程 SDK 及对应配置。

@@ -822,8 +822,6 @@ B10001=请求参数不能为空
 | 参数 | 说明 |
 |------|------|
 | `easy4j.jwt-secret` | JWT签名密钥串 |
-| `easy4j.signature-secret` | 签名密钥串（用于字典等敏感接口） |
-| `easy4j.sign-urls` | 需要加强校验的接口清单 |
 
 ### 5.2 会话管理
 | 参数 | 说明 | 默认值 |
@@ -950,7 +948,6 @@ B10001=请求参数不能为空
 | 参数 | 说明 | 默认值 | 类型 |
 |------|------|--------|------|
 | `easy4j.sentinel-dashboard-enable` | 是否开启Sentinel控制台 | false | boolean |
-| `easy4j.sentinel-dashboard-eager` | Sentinel控制台是否提前初始化 | true(if enabled) | boolean |
 | `easy4j.sentinel-dashboard-url` | Sentinel控制台地址 | - | string |
 
 ---
@@ -967,11 +964,11 @@ B10001=请求参数不能为空
 | 参数 | 说明 | 类型 |
 |------|------|------|
 | `easy4j.seata-enable` | 是否启用Seata分布式事务 | boolean |
-| `easy4j.seata-nacos-url` | Seata注册中心地址，多个逗号隔开，格式：地址@用户:密码 | string |
+| `seata.registry.nacos.server-addr` | Seata 使用的 Nacos 地址，默认复用 Easy4j 的 Nacos 地址 | string |
 | `easy4j.seata-nacos-cluster` | Seata注册中心集群名称 | string |
-| `easy4j.seata-tx-group` | Seata事务组名称 | string |
-| `easy4j.seata-nacos-group` | Seata注册中心Group | string |
-| `easy4j.seata-registry-type` | Seata注册中心类型 | string |
+| `seata.tx-service-group` | Seata 事务组 | string |
+| `seata.registry.nacos.group` | Seata 使用的 Nacos 分组 | string |
+| `seata.registry.type` | Seata 注册中心类型，使用 Nacos 时设置为 `nacos` | string |
 
 ---
 

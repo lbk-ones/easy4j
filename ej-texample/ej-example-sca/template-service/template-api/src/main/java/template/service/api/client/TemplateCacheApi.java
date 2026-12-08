@@ -2,7 +2,7 @@ package template.service.api.client;
 
 
 import easy4j.infra.common.header.EasyResult;
-import easy4j.module.sca.broadcast.BroadcastFeign;
+import io.github.lbkones.cloud.openfeign.broadcast.BroadcastFeign;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
