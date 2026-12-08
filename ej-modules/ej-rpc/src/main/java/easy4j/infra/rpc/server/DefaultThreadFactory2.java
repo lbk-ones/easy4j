@@ -1,5 +1,6 @@
 package easy4j.infra.rpc.server;
 
+import io.github.lbkones.pure.Easy4jThreads;
 import io.netty.util.concurrent.DefaultThreadFactory;
 
 public class DefaultThreadFactory2 extends DefaultThreadFactory {
@@ -48,7 +49,7 @@ public class DefaultThreadFactory2 extends DefaultThreadFactory {
 
     @Override
     protected Thread newThread(Runnable r, String name) {
-        Thread thread = super.newThread(r, name);
+        Thread thread = Easy4jThreads.newThread(r, name, () -> super.newThread(r, name));
         if (this.uncaughtExceptionHandler != null) {
             thread.setUncaughtExceptionHandler(this.uncaughtExceptionHandler);
         }

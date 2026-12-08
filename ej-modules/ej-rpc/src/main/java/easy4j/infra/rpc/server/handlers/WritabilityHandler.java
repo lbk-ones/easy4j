@@ -1,11 +1,13 @@
 package easy4j.infra.rpc.server.handlers;
 
+import io.github.lbkones.pure.Easy4jThreads;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.*;
 import io.netty.util.Attribute;
 import io.netty.util.AttributeKey;
 import io.netty.util.concurrent.DefaultEventExecutorGroup;
+import io.netty.util.concurrent.DefaultThreadFactory;
 import io.netty.util.concurrent.EventExecutorGroup;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,7 +23,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class WritabilityHandler extends ChannelInboundHandlerAdapter {
     private static final Logger log = LoggerFactory.getLogger(WritabilityHandler.class);
     // 业务线程池：用于处理数据生产/发送，避免阻塞 Netty IO 线程
-    private static final EventExecutorGroup BUSINESS_EXECUTOR = new DefaultEventExecutorGroup(8);
+    private static final EventExecutorGroup BUSINESS_EXECUTOR = new DefaultEventExecutorGroup(8,
+            Easy4jThreads.threadFactory("defaultEventExecutorGroup-", new DefaultThreadFactory(DefaultEventExecutorGroup.class)));
     // 待发送数据的缓冲队列（限制容量，避免 OOM）
     private static final int QUEUE_CAPACITY = 10000;
     // 暂停状态标记（原子类保证线程安全）

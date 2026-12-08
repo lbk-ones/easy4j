@@ -1,5 +1,6 @@
 package easy4j.infra.dbaccess.orm;
 
+import io.github.lbkones.pure.Easy4jThreads;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.bean.copier.CopyOptions;
 import cn.hutool.crypto.digest.MD5;
@@ -27,7 +28,7 @@ public class OrmFactory {
 
     static {
         // 程序结束之后关闭连接池
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+        Easy4jThreads.addShutdownHook(() -> {
             for (IDBAccess value : CACHE_MAP.values()) {
                 DBAccessImpl value1 = (DBAccessImpl) value;
                 DataSource dataSource = value1.getAccessUtils().getAccessConfig().getDataSource();
@@ -38,7 +39,7 @@ public class OrmFactory {
                     }
                 }
             }
-        }));
+        }, "easy4j-orm-shutdown");
     }
 
 

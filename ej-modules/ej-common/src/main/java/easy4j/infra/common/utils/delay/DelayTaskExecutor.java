@@ -1,5 +1,6 @@
 package easy4j.infra.common.utils.delay;
 
+import io.github.lbkones.pure.Easy4jThreads;
 import easy4j.infra.common.utils.ThreadPoolUtils;
 import lombok.Getter;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
@@ -69,11 +70,8 @@ public class DelayTaskExecutor {
     private final ThreadPoolTaskExecutor threadPoolTaskExecutor;
 
     public DelayTaskExecutor() {
-        // 启动后台守护线程
-        workerThread = new Thread(this::loopRun, "delay-task-worker");
-        workerThread.setDaemon(true);
-        workerThread.start();
         threadPoolTaskExecutor = ThreadPoolUtils.createThreadPoolTaskExecutor("delay-task-runner-pool");
+        workerThread = Easy4jThreads.startThread(this::loopRun, "delay-task-worker", true);
 
     }
 

@@ -28,6 +28,10 @@
     </dependencyManagement>
 
     <dependencies>
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-pure</artifactId>
+        </dependency>
 
         <dependency>
             <groupId>io.github.lbk-ones</groupId>

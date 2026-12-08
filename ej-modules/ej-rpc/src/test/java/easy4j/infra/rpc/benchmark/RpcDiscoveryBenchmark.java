@@ -1,5 +1,6 @@
 package easy4j.infra.rpc.benchmark;
 
+import io.github.lbkones.pure.Easy4jThreads;
 import easy4j.infra.rpc.client.RpcClient;
 import easy4j.infra.rpc.codec.Codec;
 import easy4j.infra.rpc.enums.FrameType;
@@ -36,7 +37,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
@@ -154,7 +154,7 @@ public final class RpcDiscoveryBenchmark {
      */
     private static void failover(String blackholeIp, int blackholePort) throws Exception {
         E4jRpcConfig config = config(RegisterType.JDBC);
-        ExecutorService sinks = Executors.newCachedThreadPool();
+        ExecutorService sinks = Easy4jThreads.newCachedThreadPool("rpc-benchmark-sink-");
         try (RpcServer backup = new RpcServer(config);
              ServerSocket silent = new ServerSocket(0, 128, java.net.InetAddress.getLoopbackAddress())) {
             Host blackhole = new Host(blackholeIp, blackholePort);
@@ -407,7 +407,7 @@ public final class RpcDiscoveryBenchmark {
      * 并行执行所有评测任务，保留每次请求的原始耗时。
      */
     private static List<Long> parallel(List<Callable<List<Long>>> tasks) throws Exception {
-        ExecutorService executor = Executors.newFixedThreadPool(LANES);
+        ExecutorService executor = Easy4jThreads.newFixedThreadPool(LANES, "rpc-benchmark-lane-");
         try {
             List<Long> timings = new ArrayList<>();
             for (var result : executor.invokeAll(tasks)) {

@@ -4,6 +4,7 @@ package io.github.lbkones.config.httpnacos;
  * ==================== 核心客户端：统一入口 ====================
  */
 
+import io.github.lbkones.pure.Easy4jThreads;
 import cn.hutool.core.util.StrUtil;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.utils.SysLog;
@@ -20,7 +21,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
@@ -77,7 +77,7 @@ public class CompatibleNacosHttpClient {
     public CompatibleNacosHttpClient(String serverAddr, String namespace, String username, String password) throws Exception {
         this.serverAddr = serverAddr;
         this.namespace = namespace == null ? "" : namespace;
-        this.executorService = Executors.newCachedThreadPool();
+        this.executorService = Easy4jThreads.newCachedThreadPool("nacos-http-listener-");
         this.configCacheMap = new ConcurrentHashMap<>();
         this.listenerMap = new ConcurrentHashMap<>();
         this.lock = new ReentrantReadWriteLock();
@@ -95,7 +95,7 @@ public class CompatibleNacosHttpClient {
     public CompatibleNacosHttpClient(String serverAddr, String namespace, String accessKey, String secretKey, String signType) throws Exception {
         this.serverAddr = serverAddr;
         this.namespace = namespace == null ? "" : namespace;
-        this.executorService = Executors.newCachedThreadPool();
+        this.executorService = Easy4jThreads.newCachedThreadPool("nacos-http-listener-");
         this.configCacheMap = new ConcurrentHashMap<>();
         this.listenerMap = new ConcurrentHashMap<>();
         this.lock = new ReentrantReadWriteLock();

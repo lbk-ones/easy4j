@@ -17,6 +17,8 @@
 
 package easy4j.infra.common.shell;
 
+import io.github.lbkones.pure.Easy4jThreads;
+
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.BufferedReader;
@@ -25,9 +27,10 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.util.Map;
 import java.util.Set;
-import java.util.Timer;
-import java.util.TimerTask;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -126,8 +129,8 @@ public abstract class AbstractShell {
      */
     private void runCommand() throws IOException {
         ProcessBuilder builder = new ProcessBuilder(getExecString());
-        Timer timeOutTimer = null;
-        ShellTimeoutTimerTask timeoutTimerTask = null;
+        ScheduledExecutorService timeoutExecutor = null;
+        ScheduledFuture<?> timeoutTask = null;
         timedOut = new AtomicBoolean(false);
         completed = new AtomicBoolean(false);
 
@@ -142,10 +145,9 @@ public abstract class AbstractShell {
         ProcessContainer.putProcess(process);
 
         if (timeOutInterval > 0) {
-            timeOutTimer = new Timer();
-            timeoutTimerTask = new ShellTimeoutTimerTask(this);
-            // One time scheduling.
-            timeOutTimer.schedule(timeoutTimerTask, timeOutInterval);
+            timeoutExecutor = Easy4jThreads.newSingleThreadScheduledExecutor(
+                    "shell-timeout-", task -> Easy4jThreads.newThread(task, "shell-timeout", false));
+            timeoutTask = timeoutExecutor.schedule(this::terminateOnTimeout, timeOutInterval, TimeUnit.MILLISECONDS);
         }
         final BufferedReader errReader =
                 new BufferedReader(
@@ -157,34 +159,26 @@ public abstract class AbstractShell {
 
         // read error and input streams as this would free up the buffers
         // free the error stream buffer
-        Thread errThread = new Thread() {
-
-            @Override
-            public void run() {
-                try {
-                    String line = errReader.readLine();
-                    while ((line != null) && !isInterrupted()) {
-                        errMsg.append(line);
-                        errMsg.append(System.getProperty("line.separator"));
-                        line = errReader.readLine();
-                    }
-                } catch (IOException ioe) {
-                    log.warn("Error reading the error stream", ioe);
+        boolean daemon = Thread.currentThread().isDaemon();
+        Thread errThread = Easy4jThreads.newThread(() -> {
+            try {
+                String line = errReader.readLine();
+                while (line != null && !Thread.currentThread().isInterrupted()) {
+                    errMsg.append(line);
+                    errMsg.append(System.lineSeparator());
+                    line = errReader.readLine();
                 }
+            } catch (IOException ioe) {
+                log.warn("Error reading the error stream", ioe);
             }
-        };
-        Thread inThread = new Thread() {
-
-            @Override
-            public void run() {
-                try {
-                    parseExecResult(inReader);
-                } catch (IOException ioe) {
-                    log.warn("Error reading the in stream", ioe);
-                }
-                super.run();
+        }, "shell-stderr", daemon);
+        Thread inThread = Easy4jThreads.newThread(() -> {
+            try {
+                parseExecResult(inReader);
+            } catch (IOException ioe) {
+                log.warn("Error reading the in stream", ioe);
             }
-        };
+        }, "shell-stdout", daemon);
         try {
             errThread.start();
             inThread.start();
@@ -210,8 +204,9 @@ public abstract class AbstractShell {
         } catch (InterruptedException ie) {
             throw new IOException(ie.toString());
         } finally {
-            if ((timeOutTimer != null) && !timedOut.get()) {
-                timeOutTimer.cancel();
+            if (timeoutTask != null) {
+                timeoutTask.cancel(false);
+                timeoutExecutor.shutdown();
             }
             // close the input stream
             try {
@@ -271,31 +266,11 @@ public abstract class AbstractShell {
         this.timedOut.set(true);
     }
 
-    /**
-     * Timer which is used to timeout scripts spawned off by shell.
-     */
-    private static class ShellTimeoutTimerTask extends TimerTask {
-
-        private AbstractShell shell;
-
-        public ShellTimeoutTimerTask(AbstractShell shell) {
-            this.shell = shell;
-        }
-
-        @Override
-        public void run() {
-            Process p = shell.getProcess();
-            try {
-                p.exitValue();
-            } catch (Exception e) {
-                // Process has not terminated.
-                // So check if it has completed
-                // if not just destroy it.
-                if (p != null && !shell.completed.get()) {
-                    shell.setTimedOut();
-                    p.destroy();
-                }
-            }
+    private void terminateOnTimeout() {
+        Process activeProcess = getProcess();
+        if (activeProcess != null && activeProcess.isAlive() && !completed.get()) {
+            setTimedOut();
+            activeProcess.destroy();
         }
     }
 

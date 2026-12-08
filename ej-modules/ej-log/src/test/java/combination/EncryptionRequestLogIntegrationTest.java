@@ -1,5 +1,6 @@
 package combination;
 
+import io.github.lbkones.pure.Easy4jThreads;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.dbaccess.domain.SysLogRecord;
@@ -214,7 +215,7 @@ class EncryptionRequestLogIntegrationTest {
         assertTrue(record.getParams().contains("alice"));
         assertFalse(record.getParams().contains("secret"));
         assertTrue(result.getResponse().getContentAsString().contains("data"));
-        assertFalse(result.getResponse().getContentAsString().contains("ok"));
+        assertFalse(JacksonUtil.getMapper().readTree(result.getResponse().getContentAsString()).has("result"));
         assertEquals("ok", JacksonUtil.getMapper().readTree(decryptResponse(result.getResponse().getContentAsString())).get("result").asText());
     }
 
@@ -263,6 +264,7 @@ class EncryptionRequestLogIntegrationTest {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(1);
         executor.setMaxPoolSize(1);
+        executor.setThreadFactory(Easy4jThreads.threadFactory(executor.getThreadNamePrefix(), executor));
         executor.initialize();
         Easy4jContext context = mock(Easy4jContext.class);
         when(context.getThreadHashValue(anyString(), anyString())).thenReturn(Optional.of("test-trace"));

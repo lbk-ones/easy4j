@@ -13,8 +13,6 @@
     <url>https://github.com/lbk-ones/easy4j</url>
     <description>easy4j infra spring-cloud-pure-nacos</description>
     <properties>
-        <maven.compiler.source>8</maven.compiler.source>
-        <maven.compiler.target>8</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <spring-boot.version>3.5.16</spring-boot.version>
         <hutool.version>5.8.46</hutool.version>
@@ -33,6 +31,11 @@
     </dependencyManagement>
 
     <dependencies>
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-pure</artifactId>
+            <version>${revision}</version>
+        </dependency>
         <dependency>
             <groupId>junit</groupId>
             <artifactId>junit</artifactId>

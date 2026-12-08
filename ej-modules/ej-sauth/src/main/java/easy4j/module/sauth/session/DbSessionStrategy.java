@@ -14,6 +14,7 @@
  */
 package easy4j.module.sauth.session;
 
+import io.github.lbkones.pure.Easy4jThreads;
 import cn.hutool.core.convert.Convert;
 import cn.hutool.core.util.StrUtil;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -89,7 +90,7 @@ public class DbSessionStrategy extends AbstractSessionStrategy implements Initia
     }
 
     private void scheduleClear() {
-        Thread thread = new Thread(() -> {
+        Easy4jThreads.startThread(() -> {
             while (!Thread.currentThread().isInterrupted()) {
                 try {
                     TimeUnit.MINUTES.sleep(5L);
@@ -103,10 +104,7 @@ public class DbSessionStrategy extends AbstractSessionStrategy implements Initia
                 }
             }
             log.info("db-session-clear-thread 已退出");
-        });
-        thread.setDaemon(true);
-        thread.setName("db-session-clear-thread");
-        thread.start();
+        }, "db-session-clear-thread", true);
     }
 
     @Override

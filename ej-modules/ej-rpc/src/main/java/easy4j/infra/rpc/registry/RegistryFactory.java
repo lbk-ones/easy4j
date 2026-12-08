@@ -8,6 +8,7 @@ import easy4j.infra.rpc.registry.jdbc.JdbcOperate;
 import easy4j.infra.rpc.registry.jdbc.JdbcRegistry;
 import easy4j.infra.rpc.registry.nacos.NacosRegistry;
 import easy4j.infra.rpc.server.DefaultServerNode;
+import easy4j.infra.rpc.utils.RpcShutdown;
 
 import java.io.IOException;
 
@@ -37,6 +38,7 @@ public final class RegistryFactory {
             }
             return registry;
         }
+        RpcShutdown.register();
         if (requested == RegisterType.JDBC) {
             registry = new JdbcRegistry(new JdbcOperate(config), config.getRegistryJdbcCheckPeriod());
         } else if (requested == RegisterType.NACOS) {

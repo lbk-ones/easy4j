@@ -1,5 +1,6 @@
 package easy4j.infra.rpc.retry;
 
+import io.github.lbkones.pure.Easy4jThreads;
 import cn.hutool.core.util.StrUtil;
 import easy4j.infra.rpc.exception.RpcException;
 import lombok.Getter;
@@ -80,23 +81,13 @@ public class RetryableQueueConsumer<T> {
         this.queue = new LinkedBlockingQueue<>(queueCapacity);
 
         // 初始化消费线程池（核心线程数=消费线程数，避免频繁创建销毁）
-        this.consumerExecutor = new ThreadPoolExecutor(
+        this.consumerExecutor = Easy4jThreads.newThreadPool(
                 consumerThreadNum,
                 consumerThreadNum,
                 0L,
                 TimeUnit.MILLISECONDS,
                 new LinkedBlockingQueue<>(),
-                new ThreadFactory() {
-                    private final AtomicInteger threadNum = new AtomicInteger(1);
-
-                    @Override
-                    public Thread newThread(Runnable r) {
-                        Thread thread = new Thread(r, StrUtil.blankToDefault(threadPrefix, "") + "queue-consumer-" + threadNum.getAndIncrement());
-                        thread.setDaemon(false); // 非守护线程，保证消费完成
-                        thread.setPriority(Thread.NORM_PRIORITY);
-                        return thread;
-                    }
-                },
+                Easy4jThreads.threadFactory(StrUtil.blankToDefault(threadPrefix, "") + "queue-consumer-", false),
                 new ThreadPoolExecutor.DiscardPolicy() // 拒绝策略（可根据业务调整）
         );
     }

@@ -1,5 +1,6 @@
 package io.github.lbkones.nacos.v3x;
 
+import io.github.lbkones.pure.Easy4jThreads;
 import cn.hutool.core.thread.NamedThreadFactory;
 import cn.hutool.core.util.StrUtil;
 import com.alibaba.nacos.api.NacosFactory;
@@ -24,7 +25,6 @@ import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
 
 /**
  * Nacos 3.x 客户端配置中心实现
@@ -122,7 +122,7 @@ public class CcNacosClientV3xSpi extends AbstractCcSpi {
 
                     @Override
                     public Executor getExecutor() {
-                        return Executors.newSingleThreadExecutor(new NamedThreadFactory("nacos-config-listener", true));
+                        return Easy4jThreads.newSingleThreadExecutor("nacos-config-listener-", new NamedThreadFactory("nacos-config-listener", true));
                     }
                 });
             }

@@ -1,5 +1,6 @@
 package easy4j.infra.rpc.integrated.config;
 
+import io.github.lbkones.pure.Easy4jThreads;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.lang.Tuple;
 import cn.hutool.core.text.StrPool;
@@ -42,7 +43,7 @@ public abstract class AbstractRpcConfig implements IRpcConfig {
     public AbstractRpcConfig() {
         Class<? extends AbstractRpcConfig> aClass = this.getClass();
         synchronized (aClass){
-            Thread thread = new Thread(() -> {
+            Easy4jThreads.startThread(() -> {
                 while (!Thread.currentThread().isInterrupted()) {
                     try {
                         Tuple take = queue.take();
@@ -71,10 +72,7 @@ public abstract class AbstractRpcConfig implements IRpcConfig {
                         }
                     }
                 }
-            });
-            thread.setDaemon(true);
-            thread.setName("config-center-queue-take-thread");
-            thread.start();
+            }, "config-center-queue-take-thread", true);
         }
     }
 

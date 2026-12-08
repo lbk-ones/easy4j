@@ -14,6 +14,7 @@
  */
 package easy4j.module.seed.leaf;
 
+import io.github.lbkones.pure.Easy4jThreads;
 import cn.hutool.extra.spring.SpringUtil;
 import easy4j.infra.common.utils.SysLog;
 import easy4j.infra.context.AutoRegisterContext;
@@ -49,7 +50,8 @@ public class SegmentLeafGenIdServiceImpl extends LeafSeed implements LeafGenIdSe
      * 一个Segment维持时间为15分钟
      */
     private static final long SEGMENT_DURATION = 15 * 60 * 1000L;
-    private ExecutorService service = new ThreadPoolExecutor(5, Integer.MAX_VALUE, 60L, TimeUnit.SECONDS, new SynchronousQueue<Runnable>(), new UpdateThreadFactory());
+    private ExecutorService service = Easy4jThreads.newThreadPool(5, Integer.MAX_VALUE, 60L, TimeUnit.SECONDS,
+            new SynchronousQueue<>(), new UpdateThreadFactory(), new ThreadPoolExecutor.AbortPolicy());
     private volatile boolean initOK = false;
     private Map<String, SegmentBuffer> cache = new ConcurrentHashMap<>();
 
@@ -64,7 +66,7 @@ public class SegmentLeafGenIdServiceImpl extends LeafSeed implements LeafGenIdSe
 
         @Override
         public Thread newThread(Runnable r) {
-            return new Thread(r, "Thread-Segment-Update-" + nextThreadNum());
+            return Easy4jThreads.newThread(r, "Thread-Segment-Update-" + nextThreadNum(), Thread.currentThread().isDaemon());
         }
     }
 
@@ -81,12 +83,8 @@ public class SegmentLeafGenIdServiceImpl extends LeafSeed implements LeafGenIdSe
 
     // 每分钟更新缓存
     private void updateCacheFromDbAtEveryMinute() {
-        ScheduledExecutorService service = Executors.newSingleThreadScheduledExecutor(r -> {
-            Thread t = new Thread(r);
-            t.setName("check-idCache-thread");
-            t.setDaemon(true);
-            return t;
-        });
+        ScheduledExecutorService service = Easy4jThreads.newSingleThreadScheduledExecutor(
+                "check-idCache-thread-", task -> Easy4jThreads.newThread(task, "check-idCache-thread", true));
         service.scheduleWithFixedDelay(new Runnable() {
             @Override
             public void run() {

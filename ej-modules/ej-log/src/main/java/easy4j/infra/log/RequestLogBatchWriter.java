@@ -1,5 +1,6 @@
 package easy4j.infra.log;
 
+import io.github.lbkones.pure.Easy4jThreads;
 import easy4j.infra.base.properties.EjLogProperties;
 import easy4j.infra.dbaccess.domain.SysLogRecord;
 import lombok.extern.slf4j.Slf4j;
@@ -48,9 +49,7 @@ public class RequestLogBatchWriter implements AutoCloseable {
         this.batchInsert = batchInsert;
         this.singleInsert = singleInsert;
         queue = new ArrayBlockingQueue<>(Math.max(1, capacity));
-        worker = new Thread(this::run, "easy4j-request-log-batch");
-        worker.setDaemon(true);
-        worker.start();
+        worker = Easy4jThreads.startThread(this::run, "easy4j-request-log-batch", true);
     }
 
     /**

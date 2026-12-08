@@ -1,6 +1,7 @@
 package easy4j.infra.rpc.client;
 
 import easy4j.infra.rpc.codec.Codec;
+import easy4j.infra.rpc.utils.RpcShutdown;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Cache;
 import cn.hutool.core.util.StrUtil;
@@ -143,6 +144,12 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
                         channel.pipeline().addLast(heartbeat, handler, new RpcReconnectHandler(RpcClient.this));
                     }
                 });
+        try {
+            RpcShutdown.track(this, RpcShutdown.Phase.CLIENT);
+        } catch (RuntimeException e) {
+            close();
+            throw e;
+        }
     }
 
     /**
@@ -259,6 +266,7 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
         closed = true;
         closeAllChannels();
         workerGroup.shutdownGracefully(0, 5, TimeUnit.SECONDS);
+        RpcShutdown.untrack(this);
     }
 
     /**

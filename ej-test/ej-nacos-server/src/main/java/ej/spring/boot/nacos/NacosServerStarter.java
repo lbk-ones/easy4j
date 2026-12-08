@@ -1,6 +1,7 @@
 package ej.spring.boot.nacos;
 
 
+import io.github.lbkones.pure.Easy4jThreads;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
@@ -54,7 +55,7 @@ public class NacosServerStarter implements CommandLineRunner {
         startNacos(nacosDir);
 
         // 添加JVM关闭钩子，确保优雅停止
-        Runtime.getRuntime().addShutdownHook(new Thread(this::stopNacos));
+        Easy4jThreads.addShutdownHook(this::stopNacos, "easy4j-nacos-server-shutdown");
     }
 
     private void downloadNacos(Path targetPath) throws IOException {

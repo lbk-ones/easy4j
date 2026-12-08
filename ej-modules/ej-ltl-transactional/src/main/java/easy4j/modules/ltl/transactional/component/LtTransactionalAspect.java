@@ -15,6 +15,7 @@
 package easy4j.modules.ltl.transactional.component;
 
 
+import io.github.lbkones.pure.Easy4jThreads;
 import cn.hutool.core.date.LocalDateTimeUtil;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.ReflectUtil;
@@ -81,7 +82,7 @@ public class LtTransactionalAspect implements InitializingBean, CommandLineRunne
     @Override
     public void afterPropertiesSet() throws Exception {
         // scan queue for records to db
-        Thread thread = new Thread(() -> {
+        Easy4jThreads.startThread(() -> {
             while (true) {
                 batchPoll();
                 try {
@@ -90,12 +91,9 @@ public class LtTransactionalAspect implements InitializingBean, CommandLineRunne
                     e.printStackTrace();
                 }
             }
-        });
-        thread.setDaemon(true);
-        thread.setName("scan-linked-queue-thread");
-        thread.start();
+        }, "scan-linked-queue-thread", true);
 
-        Thread thread2 = new Thread(() -> {
+        Easy4jThreads.startThread(() -> {
             while (true) {
                 boolean b = IS_ING.get();
                 if (!b) {
@@ -117,10 +115,7 @@ public class LtTransactionalAspect implements InitializingBean, CommandLineRunne
                     }
                 }
             }
-        });
-        thread2.setDaemon(true);
-        thread2.setName("reply-ltl-thread");
-        thread2.start();
+        }, "reply-ltl-thread", true);
 
         log.info(SysLog.compact("本地消息表初始化完毕"));
     }

@@ -113,7 +113,7 @@ class RequestLogTest {
         Easy4j.environment = new MockEnvironment();
         EjLogProperties properties = Easy4j.getEjSysProperties().getRequestLog();
         assertNotNull(properties);
-        assertEquals("sync", properties.getWriteMode());
+        assertEquals("async", properties.getWriteMode());
         assertEquals(10000, properties.getBatch().getQueueSize());
         assertTrue(properties.getCleanup().isEnabled());
     }

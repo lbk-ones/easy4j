@@ -1,5 +1,6 @@
 package easy4j.infra.rpc.server;
 
+import io.github.lbkones.pure.Easy4jThreads;
 import java.util.Objects;
 import easy4j.infra.rpc.registry.Event;
 import cn.hutool.core.thread.NamedThreadFactory;
@@ -35,7 +36,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
@@ -372,7 +372,8 @@ public class DefaultServerNode implements ServerNode {
          */
         Registration(Registry registry, NodeHeartbeatManager heartbeat, String service, E4jRpcConfig config) {
             this.registry = registry;
-            executor = Executors.newSingleThreadScheduledExecutor(new NamedThreadFactory("e4j-rpc-heartbeat-", true));
+            executor = Easy4jThreads.newSingleThreadScheduledExecutor(
+                    "e4j-rpc-heartbeat-", new NamedThreadFactory("e4j-rpc-heartbeat-", true));
             // 端口已就绪，先尝试写入注册中心，再调度周期心跳。
             report(heartbeat, service);
             long period = config.getServer().getHeartInfoReportFixRateMilli();

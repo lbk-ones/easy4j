@@ -51,6 +51,7 @@ public abstract class NettyBootStrap {
     }
 
     public EventLoopGroup getEventLoop(Integer threadNums) {
+        // Selector and epoll waits can pin carriers. Keep Netty I/O on its dedicated platform threads.
         if (isEpoll()) {
             return new EpollEventLoopGroup(threadNums == null ? 0 : threadNums);
         } else {

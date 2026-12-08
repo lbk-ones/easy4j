@@ -14,6 +14,7 @@
  */
 package easy4j.module.jaeger;
 
+import io.github.lbkones.pure.Easy4jThreads;
 import cn.hutool.core.collection.CollUtil;
 import com.alibaba.ttl.threadpool.TtlExecutors;
 import easy4j.module.jaeger.opentracing.concurrent.TracedExecutorService;
@@ -49,21 +50,12 @@ public class ThreadPoolUtils {
     public ThreadPoolUtils() {
         int threads = Runtime.getRuntime().availableProcessors();
 
-        ThreadPoolExecutor executor = new ThreadPoolExecutor(
+        ThreadPoolExecutor executor = Easy4jThreads.newThreadPool(
                 threads * 20 + 1,
                 Integer.MAX_VALUE, 60L,
                 TimeUnit.MILLISECONDS,
                 new LinkedBlockingDeque<>(threads * 200),
-                new ThreadFactory() {
-                    long threadNum = 0L;
-
-                    @Override
-                    public Thread newThread(Runnable r) {
-                        threadNum++;
-                        //LoggerUtil.info(this.getClass(),"*** thread pool util begin create thread ***"+threadNum);
-                        return new Thread(r, "sys-thread-pool-util-get-" + threadNum);
-                    }
-                },
+                Easy4jThreads.threadFactory("sys-thread-pool-util-get-", Thread.currentThread().isDaemon()),
                 new ThreadPoolExecutor.CallerRunsPolicy());
 
 

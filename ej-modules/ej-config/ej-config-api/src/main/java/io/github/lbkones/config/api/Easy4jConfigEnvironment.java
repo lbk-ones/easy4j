@@ -14,6 +14,7 @@
  */
 package io.github.lbkones.config.api;
 
+import io.github.lbkones.pure.Easy4jThreads;
 import cn.hutool.core.util.StrUtil;
 import com.google.common.collect.Maps;
 import easy4j.infra.base.resolve.BootStrapSpecialVsResolve;
@@ -122,7 +123,7 @@ public class Easy4jConfigEnvironment extends AbstractEasy4jEnvironment {
                             SpringCloudContextRefresher.refresh(changedKeys);
                         }
                     });
-                    Runtime.getRuntime().addShutdownHook(new Thread(ccSpi::destroy));
+                    Easy4jThreads.addShutdownHook(ccSpi::destroy, "easy4j-config-shutdown");
                 } catch (Exception e) {
                     System.err.println(SysLog.compact("config center start error " + e.getMessage()));
                     e.printStackTrace();

@@ -14,6 +14,7 @@
  */
 package easy4j.infra.log;
 
+import io.github.lbkones.pure.Easy4jThreads;
 import easy4j.infra.base.properties.EjLogProperties;
 import easy4j.infra.context.AutoRegisterContext;
 import easy4j.infra.context.Easy4jContext;
@@ -56,6 +57,7 @@ public class Config implements AutoRegisterContext {
         executor.setMaxPoolSize(maxSize);
         executor.setQueueCapacity(queueSize);
         executor.setThreadNamePrefix("easy4j-request-log-");
+        executor.setThreadFactory(Easy4jThreads.threadFactory(executor.getThreadNamePrefix(), executor));
         // 队列满时显式拒绝，避免数据库故障拖慢业务请求线程。
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
         executor.setWaitForTasksToCompleteOnShutdown(true);
@@ -68,6 +70,7 @@ public class Config implements AutoRegisterContext {
         ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
         scheduler.setPoolSize(1);
         scheduler.setThreadNamePrefix("easy4j-log-cleanup-");
+        scheduler.setThreadFactory(Easy4jThreads.threadFactory(scheduler.getThreadNamePrefix(), scheduler));
         return scheduler;
     }
 

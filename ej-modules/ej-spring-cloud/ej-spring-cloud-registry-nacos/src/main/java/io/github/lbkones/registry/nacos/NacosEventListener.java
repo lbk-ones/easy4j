@@ -14,6 +14,7 @@
  */
 package io.github.lbkones.registry.nacos;
 
+import io.github.lbkones.pure.Easy4jThreads;
 import com.alibaba.cloud.nacos.NacosServiceManager;
 import com.alibaba.nacos.api.exception.NacosException;
 import com.alibaba.nacos.api.naming.NamingService;
@@ -89,7 +90,7 @@ public class NacosEventListener {
     }
 
     private void destroyed() {
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+        Easy4jThreads.addShutdownHook(() -> {
             try {
                 NamingService namingService = nacosServiceManager.getNamingService();
                 for (NacosServicesRegisterEvent servicesRegisterEvent : serviceList) {
@@ -98,6 +99,6 @@ public class NacosEventListener {
             } catch (NacosException e) {
                 log.error(SysLog.compact("nacos deregister service error"), e);
             }
-        }));
+        }, "easy4j-nacos-registry-shutdown");
     }
 }

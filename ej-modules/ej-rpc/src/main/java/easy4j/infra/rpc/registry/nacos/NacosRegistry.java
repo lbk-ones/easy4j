@@ -1,5 +1,6 @@
 package easy4j.infra.rpc.registry.nacos;
 
+import io.github.lbkones.pure.Easy4jThreads;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.core.thread.NamedThreadFactory;
 import com.alibaba.nacos.api.naming.listener.EventListener;
@@ -35,7 +36,6 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -136,8 +136,8 @@ public class NacosRegistry implements Registry {
             }
         }
         if (notifications == null) {
-            notifications = Executors.newSingleThreadScheduledExecutor(
-                    new NamedThreadFactory("e4j-rpc-nacos-events-", true));
+            notifications = Easy4jThreads.newSingleThreadScheduledExecutor(
+                    "e4j-rpc-nacos-events-", new NamedThreadFactory("e4j-rpc-nacos-events-", true));
             notifications.scheduleWithFixedDelay(this::checkConnection, 0, config.getCheckPeriod(), TimeUnit.MILLISECONDS);
         }
     }

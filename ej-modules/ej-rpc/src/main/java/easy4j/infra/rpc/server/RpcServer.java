@@ -1,5 +1,6 @@
 package easy4j.infra.rpc.server;
 
+import io.github.lbkones.pure.Easy4jThreads;
 import easy4j.infra.rpc.server.serverhandlers.EchoServerHandler;
 import easy4j.infra.rpc.enums.FrameType;
 import cn.hutool.core.thread.NamedThreadFactory;
@@ -7,6 +8,7 @@ import cn.hutool.core.util.StrUtil;
 import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.config.NettyBootStrap;
 import easy4j.infra.rpc.domain.RpcCallMetadata;
+import easy4j.infra.rpc.utils.RpcShutdown;
 import easy4j.infra.rpc.domain.RpcRequest;
 import easy4j.infra.rpc.domain.RpcResponse;
 import easy4j.infra.rpc.domain.Transport;
@@ -302,12 +304,15 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
             throw new RpcException("RPC heartbeat report period must be positive");
         }
         try {
+            RpcShutdown.track(this, RpcShutdown.Phase.SERVER);
             if (serverConfig.getRegisterType() != RegisterType.NONE) {
                 RegistryFactory.get(serverConfig).start();
             }
             int threads = Math.max(2, Runtime.getRuntime().availableProcessors());
-            executorService = new ThreadPoolExecutor(threads, threads * 2, 60, TimeUnit.SECONDS,
-                    new LinkedBlockingQueue<>(2048), new NamedThreadFactory("e4j-rpc-invoke-", true));
+            executorService = Easy4jThreads.newThreadPool(threads, threads * 2, 60, TimeUnit.SECONDS,
+                    new LinkedBlockingQueue<>(2048),
+                    Easy4jThreads.threadFactory("e4j-rpc-invoke-", new NamedThreadFactory("e4j-rpc-invoke-", true)),
+                    new ThreadPoolExecutor.AbortPolicy());
             bossGroup = getEventLoop(1);
             workerGroup = getEventLoop(Math.min(threads, 8));
             // Netty bootstraps are assigned event loops once per bind.
@@ -402,6 +407,7 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
         if (executorService != null) {
             executorService.shutdownNow();
         }
+        RpcShutdown.untrack(this);
     }
 
     /**

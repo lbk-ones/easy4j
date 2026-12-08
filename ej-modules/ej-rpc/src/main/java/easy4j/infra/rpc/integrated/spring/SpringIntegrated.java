@@ -19,6 +19,7 @@ import easy4j.infra.rpc.protocol.RpcProtocols;
 import easy4j.infra.rpc.registry.RegistryFactory;
 import easy4j.infra.rpc.server.DefaultServerNode;
 import easy4j.infra.rpc.server.RpcServer;
+import easy4j.infra.rpc.utils.RpcShutdown;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.BeansException;
@@ -30,6 +31,7 @@ import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
 import org.springframework.context.ApplicationListener;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.ContextRefreshedEvent;
@@ -65,6 +67,11 @@ public class SpringIntegrated implements ApplicationListener<ContextRefreshedEve
      * 负责扫描契约及提供 RPC 配置的根 Spring 容器。
      */
     private ApplicationContext springContext;
+
+    /**
+     * 由 JVM 停机钩子关闭根容器的回调，容器正常销毁时撤销登记。
+     */
+    private AutoCloseable shutdownContext;
     /**
      * 当前容器导出的本地服务和对应网络监听。
      */
@@ -122,6 +129,10 @@ public class SpringIntegrated implements ApplicationListener<ContextRefreshedEve
         }
         initialized = true;
         try {
+            if (springContext instanceof ConfigurableApplicationContext context) {
+                shutdownContext = context::close;
+                RpcShutdown.track(shutdownContext, RpcShutdown.Phase.CONTEXT);
+            }
             for (String name : List.of("springConnectionManager", "springRpcConfig", "springServerInstanceInit")) {
                 if (springContext.containsBean(name)) {
                     Object integration = springContext.getBean(name);
@@ -377,6 +388,8 @@ public class SpringIntegrated implements ApplicationListener<ContextRefreshedEve
         } finally {
             integrations.forEach(IntegratedFactory::unregister);
             integrations.clear();
+            RpcShutdown.untrack(shutdownContext);
+            shutdownContext = null;
         }
     }
 }

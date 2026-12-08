@@ -1,5 +1,6 @@
 package io.github.lbkones.config.api;
 
+import io.github.lbkones.pure.Easy4jThreads;
 import cn.hutool.core.lang.Tuple;
 import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
@@ -48,7 +49,7 @@ public abstract class AbstractConfigCenter implements ConfigCenter {
     public AbstractConfigCenter() {
         Class<? extends AbstractConfigCenter> aClass = this.getClass();
         synchronized (aClass){
-            Thread thread = new Thread(() -> {
+            Easy4jThreads.startThread(() -> {
                 while (!Thread.currentThread().isInterrupted()) {
                     try {
                         Tuple take = queue.take();
@@ -81,10 +82,7 @@ public abstract class AbstractConfigCenter implements ConfigCenter {
                         }
                     }
                 }
-            });
-            thread.setDaemon(true);
-            thread.setName("config-center-queue-take-thread");
-            thread.start();
+            }, "config-center-queue-take-thread", true);
         }
     }
 

@@ -1,5 +1,6 @@
 package io.github.lbkones.nacos.pure;
 
+import io.github.lbkones.pure.Easy4jThreads;
 import cn.hutool.core.thread.NamedThreadFactory;
 import cn.hutool.core.util.StrUtil;
 import com.alibaba.nacos.api.NacosFactory;
@@ -26,12 +27,11 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
 
 /**
  * 不兼容easy4j体系，只兼容标准参数
  */
-@Order(value = ConfigDataEnvironmentPostProcessor.ORDER + 1)
+@Order(value = ConfigDataEnvironmentPostProcessor.ORDER + 2)
 public class NacosConfigCenterEnvironment implements EnvironmentPostProcessor {
 
     private static ConfigService configService;
@@ -135,7 +135,7 @@ public class NacosConfigCenterEnvironment implements EnvironmentPostProcessor {
 
                             @Override
                             public Executor getExecutor() {
-                                return Executors.newSingleThreadExecutor(new NamedThreadFactory("ncl-", true));
+                                return Easy4jThreads.newSingleThreadExecutor("ncl-", new NamedThreadFactory("ncl-", true));
                             }
 
                             @Override

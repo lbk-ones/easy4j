@@ -1,5 +1,6 @@
 package easy4j.infra.rpc.registry;
 
+import io.github.lbkones.pure.Easy4jThreads;
 import cn.hutool.core.thread.NamedThreadFactory;
 import easy4j.infra.rpc.exception.RegistryException;
 import lombok.extern.slf4j.Slf4j;
@@ -14,7 +15,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -41,7 +41,10 @@ public abstract class PollingRegistry implements Registry {
     @Override
     public synchronized void start() {
         if (executor == null) {
-            executor = Executors.newSingleThreadScheduledExecutor(new NamedThreadFactory("e4j-rpc-registry-", true));
+            executor = Easy4jThreads.newSingleThreadScheduledExecutor(
+                    "e4j-rpc-registry-",
+                    new NamedThreadFactory("e4j-rpc-registry-", true)
+            );
             executor.scheduleWithFixedDelay(this::poll, 0, periodMillis, TimeUnit.MILLISECONDS);
         }
     }

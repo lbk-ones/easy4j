@@ -20,6 +20,8 @@ Spring 容器刷新时，`SpringIntegrated` 启动注册中心，导出 `@RpcSer
 
 Netty 绑定成功后，以实际绑定端口注册 `/e4j/node/<服务名>/<IP:端口>`。监听端口就绪后立即尝试首次注册，之后默认每 5 秒上报一次，更新上报时间、支持的协议、禁用标记、权重和连接数。正常关闭时停止上报并删除节点。 [端口绑定](src/main/java/easy4j/infra/rpc/server/RpcServer.java#L286) · [心跳注册与注销](src/main/java/easy4j/infra/rpc/server/DefaultServerNode.java#L373) · [心跳内容](src/main/java/easy4j/infra/rpc/heart/NodeHeartbeatManager.java#L104)
 
+进程正常退出时，`ej-rpc` 的 JVM 停机钩子关闭 Spring 容器或独立 RPC 服务端，停止心跳并尝试注销节点。强制终止进程时，由 Nacos 临时实例机制和消费者心跳过期判断兜底。
+
 ## 消费方读取和更新实例
 
 首次查询某个服务时，`DefaultServerNode` 建立订阅并读取当前实例。后续变更在后台更新完整快照，调用线程直接从本地快照筛选。注册中心读取失败时，在本地快照有效期内继续按心跳和本地摘除状态筛选。首次读取、成员变化和重复心跳分别通过 `loadNodes` 和订阅变更日志定位。

@@ -14,6 +14,7 @@
  */
 package easy4j.module.sca.broadcast;
 
+import io.github.lbkones.pure.Easy4jThreads;
 import feign.Client;
 import feign.Request;
 import feign.Response;
@@ -29,7 +30,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * BroadcastFeignClient
@@ -44,7 +44,7 @@ public class BroadcastFeignClient implements Client {
 
     private final Client delegate;
     private final DiscoveryClient discoveryClient;
-    private final ExecutorService executorService = Executors.newFixedThreadPool(10);
+    private final ExecutorService executorService = Easy4jThreads.newFixedThreadPool(10, "easy4j-feign-broadcast-");
 
     public BroadcastFeignClient(Client delegate, DiscoveryClient discoveryClient) {
         this.delegate = delegate;

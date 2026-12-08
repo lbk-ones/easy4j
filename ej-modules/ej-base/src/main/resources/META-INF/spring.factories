@@ -1,5 +1,6 @@
 org.springframework.boot.env.EnvironmentPostProcessor=\
 easy4j.infra.base.starter.env.Easy4jEnvironmentFirst,\
+easy4j.infra.base.starter.env.Easy4jEnvironmentFirst$AfterConfigData,\
 easy4j.infra.base.starter.env.Easy4jEnvironmentTwo,\
 easy4j.infra.base.starter.env.Easy4jEnvironmentDebug
 org.springframework.boot.SpringApplicationRunListener=easy4j.infra.base.starter.runner.ApplicationRunListenerForEj
