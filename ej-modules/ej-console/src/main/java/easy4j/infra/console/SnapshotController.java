@@ -47,6 +47,13 @@ public class SnapshotController {
         }
     }
 
+    /**
+     * 从所属应用的数据源获取连接，限制查询条数和运行时间并返回快照。
+     *
+     * @param sql 待执行的只读查询语句
+     * @param idempotency 是否查询幂等记录，用于确定快照展示范围
+     * @return 控制台快照记录
+     */
     private List<Map<String, Object>> query(String sql, boolean idempotency) throws Exception {
         DataSource source = Easy4j.currentApplicationContext().getBean(DataSource.class);
         int maxRows = maxRows();

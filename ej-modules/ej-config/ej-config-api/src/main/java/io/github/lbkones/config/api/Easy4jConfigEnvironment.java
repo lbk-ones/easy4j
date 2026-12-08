@@ -56,6 +56,12 @@ public class Easy4jConfigEnvironment extends AbstractEasy4jEnvironment {
         return null;
     }
 
+    /**
+     * 为当前环境串行启动独立配置中心客户端，避免共享环境重复初始化。
+     *
+     * @param environment 本次操作所属的 Spring 环境
+     * @param application 本轮启动的 Spring 应用实例
+     */
     @Override
     public void handlerEnvironMent(ConfigurableEnvironment environment, SpringApplication application) {
         synchronized (environment) {
@@ -63,8 +69,14 @@ public class Easy4jConfigEnvironment extends AbstractEasy4jEnvironment {
         }
     }
 
+    /**
+     * 建立订阅、加载启动快照并按上下文注册客户端的释放操作。
+     *
+     * @param environment 本次操作所属的 Spring 环境
+     */
     private void startClient(ConfigurableEnvironment environment) {
         MutablePropertySources sources = environment.getPropertySources();
+        // Spring Cloud 刷新副本复用运行环境的客户端，不在副本中再开订阅连接。
         if (isSca() || sources.contains(RESOURCE_NAME) || !EnvironmentResource.refreshOwners(environment).isEmpty()) {
             return;
         }
@@ -97,6 +109,7 @@ public class Easy4jConfigEnvironment extends AbstractEasy4jEnvironment {
                 }
                 synchronized (sources) {
                     if (!initialized.get()) {
+                        // 初始化期间的推送按数据标识暂存，等启动快照写入后再合并。
                         pending.put(key, new LinkedHashMap<>(properties));
                         return;
                     }
@@ -108,6 +121,7 @@ public class Easy4jConfigEnvironment extends AbstractEasy4jEnvironment {
                     Map<ConfigurableEnvironment, Set<String>> changedByEnvironment = new LinkedHashMap<>();
                     for (ConfigurableApplicationContext context : contexts) {
                         if (context.isActive() && !closed.get()) {
+                            // 共享环境只更新一次属性源，每个活动的所属上下文各自收取变更通知。
                             Set<String> changed = changedByEnvironment.computeIfAbsent(context.getEnvironment(),
                                     current -> update(current, key, properties));
                             if (!changed.isEmpty()) {
@@ -123,6 +137,7 @@ public class Easy4jConfigEnvironment extends AbstractEasy4jEnvironment {
                 throw new IllegalStateException("No configuration was returned by " + client.getName());
             }
             synchronized (sources) {
+                // 先按声明顺序为 Data ID 预留位置，延迟发布也按同一顺序参与覆盖。
                 client.getConfigOrder().forEach(key -> update(environment, key, Map.of()));
                 loaded.forEach((key, properties) -> {
                     if (key != null && !key.isBlank() && properties != null && !properties.isEmpty()) {
@@ -148,11 +163,24 @@ public class Easy4jConfigEnvironment extends AbstractEasy4jEnvironment {
         }
     }
 
+    /**
+     * 清除独立配置中心生成的普通属性源和高优先级属性源。
+     *
+     * @param sources 当前处理的有序属性源集合
+     */
     private void removeClientSources(MutablePropertySources sources) {
         sources.stream().map(PropertySource::getName).filter(name -> name.startsWith(E_NAME_2) || name.startsWith(PRIORITY_PREFIX))
                 .toList().forEach(sources::remove);
     }
 
+    /**
+     * 按数据标识更新远端属性源及派生键，计算本次更新涉及的配置键。
+     *
+     * @param environment 本次操作所属的 Spring 环境
+     * @param key 包含 Data ID 和分组的数据标识
+     * @param properties 当前 Data ID 的完整属性快照
+     * @return 添加、修改或删除的键集合
+     */
     private Set<String> update(ConfigurableEnvironment environment, String key, Map<String, Object> properties) {
         MutablePropertySources sources = environment.getPropertySources();
         String name = E_NAME_2 + key;
@@ -176,6 +204,7 @@ public class Easy4jConfigEnvironment extends AbstractEasy4jEnvironment {
                     }
                 });
                 insert(snapshot, new MapPropertySource(name, nativeValues), false);
+                // 先把原始远端 Easy4j 键按实际优先级放入快照，再解析跨键引用。
                 insert(snapshot, new MapPropertySource(priorityName, easy4jValues), true);
                 PropertySourcesPropertyResolver resolver = new PropertySourcesPropertyResolver(snapshot);
                 easy4jValues.replaceAll((property, value) -> resolver.resolvePlaceholders(value.toString()));
@@ -194,13 +223,20 @@ public class Easy4jConfigEnvironment extends AbstractEasy4jEnvironment {
             changed.addAll(newValues.keySet());
             changed.removeIf(property ->
                     Objects.equals(oldValues.get(property), Objects.toString(newValues.get(property), null)));
-            // Retain an empty source so a recreated Data ID resumes its configured position.
+            // 删除 Data ID 时保留空属性源，重发后仍使用声明时的顺序。
             insert(sources, new MapPropertySource(name, mapped), false);
             insert(sources, new MapPropertySource(priorityName, easy4jValues), true);
             return changed;
         }
     }
 
+    /**
+     * 替换已有源以保留顺序，新源则按远端 Easy4j 键和普通键的规则插入。
+     *
+     * @param sources 当前处理的有序属性源集合
+     * @param source 准备插入或替换的属性源
+     * @param priority 是否按高优先级远端源的规则插入
+     */
     private void insert(MutablePropertySources sources, MapPropertySource source, boolean priority) {
         if (sources.contains(source.getName())) {
             sources.replace(source.getName(), source);

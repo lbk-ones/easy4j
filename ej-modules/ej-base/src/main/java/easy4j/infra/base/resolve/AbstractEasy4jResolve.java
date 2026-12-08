@@ -150,6 +150,11 @@ public abstract class AbstractEasy4jResolve<T, R> implements Easy4jResolve<T, R>
     }
 
 
+    /**
+     * 绑定当前 Easy4j 环境中声明的 Spring Config Data 导入项。
+     *
+     * @return 配置导入项列表
+     */
     public static List<String> getConfigImports() {
 
         return Binder.get(Easy4j.currentEnvironment())

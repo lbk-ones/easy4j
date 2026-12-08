@@ -12,18 +12,42 @@ import java.util.Set;
 public class ConfigCenterFactory {
     private static final String RESOURCE_NAME = "easy4j-config-subscriptions";
 
+    /**
+     * 根据当前 Easy4j 环境获取配置订阅中心。
+     *
+     * @return 当前环境的订阅中心
+     */
     public static ConfigCenter get() {
         return get(Easy4j.currentEnvironment());
     }
 
+    /**
+     * 根据指定环境获取配置订阅中心，供回调显式指定归属。
+     *
+     * @param environment 本次操作所属的 Spring 环境
+     * @return 所属环境的订阅中心
+     */
     public static ConfigCenter get(Environment environment) {
         return center(environment);
     }
 
+    /**
+     * 更新指定环境的订阅缓存，删除已失效的键再合并当前配置。
+     *
+     * @param environment 本次操作所属的 Spring 环境
+     * @param removed 候选删除的订阅键集合
+     * @param values 待写入的配置键值
+     */
     public static void replace(Environment environment, Set<String> removed, Map<String, String> values) {
         center(environment).replace(removed, values);
     }
 
+    /**
+     * 在环境中查找或创建唯一的订阅中心，并把清理动作纳入环境资源生命周期。
+     *
+     * @param environment 本次操作所属的 Spring 环境
+     * @return 与环境关联的订阅中心
+     */
     private static DefaultConfigCenter center(Environment environment) {
         if (environment instanceof ConfigurableEnvironment configurable) {
             var sources = configurable.getPropertySources();
@@ -33,6 +57,7 @@ public class ConfigCenterFactory {
                     return center;
                 }
                 DefaultConfigCenter center = new DefaultConfigCenter(environment);
+                // 订阅中心跟随所属环境关闭，共享环境中的应用复用同一个中心。
                 EnvironmentResource.install(configurable, new EnvironmentResource<>(RESOURCE_NAME, center,
                         current -> center.close()));
                 return center;

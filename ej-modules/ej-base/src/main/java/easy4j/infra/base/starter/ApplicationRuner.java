@@ -45,6 +45,11 @@ public class ApplicationRuner implements InitializingBean, CommandLineRunner, Di
     private final Logger logger = LoggerFactory.getLogger(EasyStarterImport.class);
 
 
+    /**
+     * 输出启动后的组件访问提示，避免把连接信息和认证凭据写入日志。
+     *
+     * @param args 启动时传入的命令行参数
+     */
     @Override
     public void run(String... args) throws Exception {
         SysLog.settingLog();
@@ -58,6 +63,7 @@ public class ApplicationRuner implements InitializingBean, CommandLineRunner, Di
             String h2Enabled = Easy4j.getProperty(SysConstant.SPRING_H2_CONSOLE_ENABLED);
             String h2Path = Easy4j.getProperty(SysConstant.SPRING_H2_CONSOLE_PATH);
             if (StrUtil.equals(h2Enabled, "true")) {
+                // 启动提示只输出访问地址，避免凭据进入启动日志。
                 logger.info(SysLog.compact("h2 数据库管理地址 http://127.0.0.1:" + port + h2Path));
             }
 
@@ -99,6 +105,11 @@ public class ApplicationRuner implements InitializingBean, CommandLineRunner, Di
 
     }
 
+    /**
+     * 处理业务 Web 容器的初始化事件，根据实际协议、端口和上下文路径输出组件访问地址。
+     *
+     * @param event Web 容器初始化事件
+     */
     @Override
     public void onApplicationEvent(WebServerInitializedEvent event) {
         var context = event.getApplicationContext();

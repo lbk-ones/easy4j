@@ -337,6 +337,14 @@ public class QuartzJobProcessor implements ImportBeanDefinitionRegistrar, Enviro
         return triggerBuilder.build();
     }
 
+    /**
+     * 订阅当前环境中的任务 Cron 配置，使后续变更能更新对应触发器。
+     *
+     * @param group Quartz 任务及触发器所属的分组
+     * @param jobName Quartz 任务名称
+     * @param triggerName Quartz 触发器名称
+     * @return 当前获取到的 Cron 表达式
+     */
     private String cronHotReload(String group, String jobName, String triggerName) {
         String s = group + SP.DOT + jobName + SP.DOT;
         // subscribe and get

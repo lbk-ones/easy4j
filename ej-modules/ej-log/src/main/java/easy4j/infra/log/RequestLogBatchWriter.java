@@ -35,12 +35,22 @@ public class RequestLogBatchWriter implements AutoCloseable {
     private final Consumer<List<SysLogRecord>> batchInsert;
     private final Consumer<SysLogRecord> singleInsert;
 
+    /**
+     * 从当前应用读取批量日志参数，并记录写入工作线程所属的应用。
+     */
     public RequestLogBatchWriter() {
         this(EjLogProperties.current().getBatch(), Easy4j.currentApplicationContext());
     }
 
+    /**
+     * 创建使用指定批量配置的写入器；批量写入与回退单条写入均使用所属应用的上下文。
+     *
+     * @param batch 请求日志队列、批次大小和刷写间隔配置
+     * @param owner 负责当前资源的应用上下文
+     */
     private RequestLogBatchWriter(EjLogProperties.Batch batch, ApplicationContext owner) {
         this(batch.getQueueSize(), batch.getSize(), batch.getFlushMillis(),
+                // 批量写入和单条回退都在创建写入器的应用上下文中执行。
                 records -> {
                     try (var scope = Easy4j.useApplicationContext(owner)) {
                         DbLog.insertRequestBatch(records);

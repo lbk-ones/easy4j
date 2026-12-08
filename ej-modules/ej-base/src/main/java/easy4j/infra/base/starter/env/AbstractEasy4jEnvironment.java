@@ -55,6 +55,11 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
     public ConfigurableEnvironment configEnvironment;
     private SpringApplication application;
 
+    /**
+     * 返回本次环境处理所属的应用主类。
+     *
+     * @return 主类或从应用启动源确定的候选类
+     */
     protected Class<?> getMainApplicationClass() {
         return Easy4j.mainApplicationClass(application);
     }
@@ -72,14 +77,22 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
     public abstract void handlerEnvironMent(ConfigurableEnvironment environment, SpringApplication application);
 
     // 环境初始化
+    /**
+     * 保存本轮处理使用的环境与应用实例。
+     *
+     * @param environment 本次操作所属的 Spring 环境
+     * @param application 本轮启动的 Spring 应用实例
+     */
     public void initEnv(ConfigurableEnvironment environment, SpringApplication application) {
         this.configEnvironment = environment;
         this.application = application;
     }
 
     /**
-     * 根据name兼容获取资源
+     * 优先按文件路径查找普通文件，再在类路径中查找同名资源。
      *
+     * @param name 要查找的文件路径或类路径资源名称
+     * @return 可延迟打开的资源；找不到时返回 {@code null}
      * @author bokun.li
      * @date 2025/6/24
      */
@@ -125,8 +138,10 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
     }
 
     /**
-     * custom properties and file together load
+     * 在当前环境作用域中加载配置文件与子类提供的属性，再执行子类的环境处理回调。
      *
+     * @param environment 本次操作所属的 Spring 环境
+     * @param application 本轮启动的 Spring 应用实例
      * @author bokun.li
      * @date 2025/6/24
      */
@@ -159,6 +174,7 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
                     }
                     loader = new PropertiesPropertySourceLoader();
                 }
+                // 仅在文件后缀受支持时查找资源，文件内容由加载器按需打开。
                 Resource resource = loader == null ? null : getResourceFromName(name);
                 if (resource != null && resource.exists()) {
                     try {
@@ -176,7 +192,7 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
                 if (Objects.nonNull(properties) && !properties.isEmpty()) {
                     String name2 = name;
                     if (fileSourceName != null) {
-                        // override file properties
+                        // 子类提供的属性优先于本处理器加载的同名配置文件。
                         name2 += "--";
                         PropertiesPropertySource propertiesPropertySource = new PropertiesPropertySource(name2, properties);
                         propertySources.addBefore(fileSourceName, propertiesPropertySource);
@@ -193,11 +209,22 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
         }
     }
 
+    /**
+     * 将启动类注解默认值注册到所属环境，并为调用方提供默认值视图。
+     *
+     * @return 使用当前环境注解属性作为默认值的属性对象
+     */
     public Properties handlerDefaultAnnotationValues() {
         Easy4j.initExtProperties(configEnvironment, application);
         return new Properties(Easy4j.getExtProperties(configEnvironment));
     }
 
+    /**
+     * 提取启用和额外包含的 Spring Profile，按首次出现顺序去重。
+     *
+     * @param source 用于读取 Profile 的属性源，为空时查询当前启动参数
+     * @return 按配置顺序排列的 Profile 集合
+     */
     public Set<String> getProfileNameList(PropertySource<?> source) {
         Set<String> profiles = new LinkedHashSet<>();
         for (String key : List.of(SysConstant.SPRING_PROFILE_ACTIVE, SysConstant.SPRING_PROFILE_INCLUDES)) {
@@ -210,10 +237,22 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
         return profiles;
     }
 
+    /**
+     * 读取关闭 Easy4j 自动注入的开关。
+     *
+     * @param environment 本次操作所属的 Spring 环境
+     * @return 关闭自动注入时返回 {@code true}
+     */
     protected static boolean isInjectionDisabled(ConfigurableEnvironment environment) {
         return environment.getProperty(SysConstant.DISABLED_ENV_INJECT, Boolean.class, false);
     }
 
+    /**
+     * 按当前启动属性源的优先级读取参数，独立运行时回退到命令行、JVM 属性和系统环境。
+     *
+     * @param name 待查询的启动参数名称
+     * @return 参数值；未配置时返回 {@code null}
+     */
     public static String getInitParameterValue(String name) {
         if (Easy4j.currentEnvironment() instanceof ConfigurableEnvironment current) {
             MutablePropertySources startup = new MutablePropertySources();
@@ -232,6 +271,9 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
                 new StandardEnvironment().getProperty(name));
     }
 
+    /**
+     * 在远端导入前预读取本地 Config Data，构建 Easy4j 引导属性源。
+     */
     public void preLoadApplicationProfile() {
         MutablePropertySources sources = configEnvironment.getPropertySources();
         if (!sources.contains(FIRST_ENV_NAME)) {
@@ -251,6 +293,7 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
             }
             values.remove(Easy4jThreads.ENABLE_PROPERTY);
             Map<String, Object> aliases = new LinkedHashMap<>(values);
+            // 远端配置值尚未到位时保留原始占位符，暂不生成对应的 Spring 派生属性。
             aliases.values().removeIf(value -> value.toString().contains("${"));
             new BootStrapSpecialVsResolve().handler(aliases, null);
             values.putAll(aliases);
@@ -260,6 +303,11 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
         }
     }
 
+    /**
+     * 在正式 Config Data 加载后移除早期原始值，使用正式环境重新计算本地派生键。
+     *
+     * @param environment 本次操作所属的 Spring 环境
+     */
     static void finishConfigData(ConfigurableEnvironment environment) {
         MutablePropertySources sources = environment.getPropertySources();
         boolean disabled = isInjectionDisabled(environment);
@@ -282,7 +330,7 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
             Set<String> rawNames = new HashSet<>(values.keySet());
             new BootStrapSpecialVsResolve().handler(values, null);
             rawNames.forEach(values::remove);
-            // Keep the early source's position for the generated aliases and other modules' anchors.
+            // 用正式配置重算派生键，并沿用早期源名称，为其他处理器保留插入位置。
             String next = sources.stream().map(PropertySource::getName)
                     .filter(name -> name.startsWith("Config resource ") || name.equals("defaultProperties"))
                     .findFirst().orElse(null);
@@ -293,6 +341,7 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
                 sources.addBefore(next, aliases);
             }
         } catch (RuntimeException failure) {
+            // 如果重算失败，先恢复原有早期源，再向调用方传播异常。
             sources.addLast(early);
             throw failure;
         }
@@ -301,12 +350,25 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
     private static final class BootstrapPropertySource extends MapPropertySource {
         private final Set<String> inputSources;
 
+        /**
+         * 创建早期属性源并记录处理前的输入源名称。
+         *
+         * @param values 待写入的配置键值
+         * @param inputSources 引导处理前已存在的属性源名称
+         */
         private BootstrapPropertySource(Map<String, Object> values, Set<String> inputSources) {
             super(FIRST_ENV_NAME, values);
             this.inputSources = Set.copyOf(inputSources);
         }
     }
 
+    /**
+     * 从指定环境收集 Easy4j 键和需要转换的已知键，并使用给定环境解析引用。
+     *
+     * @param environment 本次操作所属的 Spring 环境
+     * @param placeholders 用于解析占位符的环境
+     * @return 按发现顺序排列的引导属性
+     */
     private static Map<String, Object> bootProperties(ConfigurableEnvironment environment,
             ConfigurableEnvironment placeholders) {
         Map<String, Object> values = new LinkedHashMap<>();
@@ -329,6 +391,14 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
         return values;
     }
 
+    /**
+     * 从候选源中选取优先级最高的原始值，交给指定环境解析其中的占位符。
+     *
+     * @param environment 本次操作所属的 Spring 环境
+     * @param placeholders 用于解析占位符的环境
+     * @param key 配置键或待更新数据标识
+     * @return 解析后的值；未找到时返回 {@code null}
+     */
     private static String resolveBootstrapProperty(ConfigurableEnvironment environment,
             ConfigurableEnvironment placeholders, String key) {
         for (PropertySource<?> source : environment.getPropertySources()) {

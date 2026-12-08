@@ -52,13 +52,30 @@ public class LogInterceptor extends AbstractEasy4JWebMvcHandler {
 
     private record CachedBody(ContentCachingRequestWrapper request, long contentLength) { }
 
+    /**
+     * 绑定请求所属的 Web 应用上下文后进入请求日志处理。
+     *
+     * @param request 当前请求
+     * @param response 当前响应
+     * @param handlerMethod MVC 已解析的请求处理方法
+     * @return 允许请求继续时返回 {@code true}
+     */
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, HandlerMethod handlerMethod) {
+        // 从请求定位所属 Web 应用，确保日志配置和组件来自同一上下文。
         try (var scope = Easy4j.useApplicationContext(RequestContextUtils.findWebApplicationContext(request))) {
             return handleRequest(request, response, handlerMethod);
         }
     }
 
+    /**
+     * 按日志模式、过滤规则及采样设置建立请求日志状态。
+     *
+     * @param request 当前请求
+     * @param response 当前响应
+     * @param handlerMethod MVC 已解析的请求处理方法
+     * @return 允许请求继续时返回 {@code true}
+     */
     private boolean handleRequest(HttpServletRequest request, HttpServletResponse response, HandlerMethod handlerMethod) {
         Method method = handlerMethod.getMethod();
         RequestLog annotation = method.getAnnotation(RequestLog.class);
@@ -158,6 +175,14 @@ public class LogInterceptor extends AbstractEasy4JWebMvcHandler {
         }
     }
 
+    /**
+     * 在请求所属的应用上下文中完成日志处理。
+     *
+     * @param request 当前请求
+     * @param response 当前响应
+     * @param ex 请求处理异常，正常完成时为空
+     * @param handlerMethod MVC 已解析的请求处理方法
+     */
     @Override
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Exception ex, HandlerMethod handlerMethod) {
         try (var scope = Easy4j.useApplicationContext(RequestContextUtils.findWebApplicationContext(request))) {
@@ -165,6 +190,13 @@ public class LogInterceptor extends AbstractEasy4JWebMvcHandler {
         }
     }
 
+    /**
+     * 完成请求日志快照，并按写入模式选择输出日志、提交批量写入或执行异步数据库写入。
+     *
+     * @param request 当前请求
+     * @param response 当前响应
+     * @param ex 请求处理异常，正常完成时为空
+     */
     private void completeRequest(HttpServletRequest request, HttpServletResponse response, Exception ex) {
         Object value = request.getAttribute(CONTEXT);
         if (!(value instanceof RequestContext context)) {
@@ -206,6 +238,7 @@ public class LogInterceptor extends AbstractEasy4JWebMvcHandler {
                 return;
             }
             try {
+                // 异步执行时线程会改变，提交前记录所属应用，写入时重新绑定。
                 var owner = Easy4j.currentApplicationContext();
                 owner.getBean("requestLogExecutor", ThreadPoolTaskExecutor.class).execute(() -> {
                     try (var scope = Easy4j.useApplicationContext(owner)) {

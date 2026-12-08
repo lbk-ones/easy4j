@@ -41,9 +41,10 @@ public class SpringCloudContextRefresher {
     }
 
     /**
-     * Rebind configuration properties, then invalidate RefreshScope bean instances.
-     * Does not reload configuration or run EnvironmentPostProcessors.
-     * @return true only when both notification and scope refresh succeed
+     * 根据当前应用上下文向 Spring Cloud 发布配置变更并刷新作用域。
+     *
+     * @param keys 发生变更的配置键集合
+     * @return 事件通知和作用域刷新都成功时返回 {@code true}
      */
     public static boolean refresh(Set<String> keys) {
         if (!hasSpringCloudEnvironment) return false;
@@ -51,6 +52,13 @@ public class SpringCloudContextRefresher {
         return refresh(context == null ? SpringUtil.getApplicationContext() : context, keys);
     }
 
+    /**
+     * 在指定应用中发布环境变更，再使现有 RefreshScope 实例失效。
+     *
+     * @param context 本次处理所属的上下文
+     * @param keys 发生变更的配置键集合
+     * @return 上下文可用且两步均成功时返回 {@code true}
+     */
     public static boolean refresh(ApplicationContext context, Set<String> keys) {
         if (!hasSpringCloudEnvironment) return false;
         Set<String> changedKeys = keys == null ? Collections.emptySet() : keys;
@@ -62,6 +70,7 @@ public class SpringCloudContextRefresher {
             Object scope = context.getBean(aClass);
             log.info("Begin refreshing Spring Cloud configuration, keys={}", changedKeys);
             Object event = eventClass.getConstructor(Object.class, Set.class).newInstance(context, changedKeys);
+            // 先通知配置属性重新绑定，再使 RefreshScope Bean 失效。
             context.publishEvent(event);
             ReflectUtil.invoke(scope, "refreshAll");
             log.info("Spring Cloud configuration refreshed, keys={}", changedKeys);

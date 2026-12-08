@@ -31,6 +31,9 @@ public class NacosConfigEnvironmentIntegrationTest {
     @Rule
     public TemporaryFolder files = new TemporaryFolder();
 
+    /**
+     * 验证推送复用监听线程、删除 Data ID 后撤销配置，以及关闭时停止监听。
+     */
     @Test
     public void removesDeletedDataIdAndReusesListenerExecutor() throws Exception {
         String address = System.getenv("NACOS_TEST_ADDRESS");
@@ -89,6 +92,9 @@ public class NacosConfigEnvironmentIntegrationTest {
         }
     }
 
+    /**
+     * 验证远端无配置时只让本次应用启动失败。
+     */
     @Test
     public void missingRemoteConfigurationFailsOnlyTheStartingApplication() throws Exception {
         String address = System.getenv("NACOS_TEST_ADDRESS");
@@ -111,6 +117,9 @@ public class NacosConfigEnvironmentIntegrationTest {
         assertTrue(error.getMessage().contains("No configuration was returned"));
     }
 
+    /**
+     * 验证共享环境关闭与主动刷新不会重建客户端，且 Data ID 重发后恢复原优先级。
+     */
     @Test
     public void sharedEnvironmentSurvivesCloseAndCloudRefreshWithoutReorderingDataIds() throws Exception {
         String address = System.getenv("NACOS_TEST_ADDRESS");
@@ -154,6 +163,7 @@ public class NacosConfigEnvironmentIntegrationTest {
                 assertEquals("first", environment.getProperty("review.winner"));
                 assertEquals("18081", environment.getProperty("easy4j.server-port"));
                 assertEquals("18082", environment.getProperty("server.port"));
+                // 关闭较早启动的应用后，共享环境仍应服务另一个运行中的应用。
                 one.close();
                 assertEquals("first", environment.getProperty("review.winner"));
 
@@ -180,6 +190,13 @@ public class NacosConfigEnvironmentIntegrationTest {
         }
     }
 
+    /**
+     * 创建指定共享环境和默认参数的非 Web 测试应用。
+     *
+     * @param environment 本次操作所属的 Spring 环境
+     * @param defaults 用于初始化应用的默认属性
+     * @return 等待启动的 Spring 应用实例
+     */
     private SpringApplication application(StandardEnvironment environment, Map<String, Object> defaults) {
         var application = new SpringApplication(App.class);
         application.setEnvironment(environment);
@@ -189,6 +206,12 @@ public class NacosConfigEnvironmentIntegrationTest {
         return application;
     }
 
+    /**
+     * 轮询检查异步配置值是否在规定时间内达到期望值。
+     *
+     * @param expected 期望读取到的配置值
+     * @param actual 用于读取当前实际值的函数
+     */
     private void await(Object expected, Supplier<?> actual) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(12);
         while (!Objects.equals(expected, actual.get()) && System.nanoTime() < deadline) {
@@ -197,6 +220,11 @@ public class NacosConfigEnvironmentIntegrationTest {
         assertEquals(expected, actual.get());
     }
 
+    /**
+     * 统计仍存活的 Nacos 配置监听线程。
+     *
+     * @return Nacos 配置监听线程数
+     */
     private long listenerThreads() {
         return Thread.getAllStackTraces().keySet().stream()
                 .filter(thread -> thread.isAlive() && thread.getName().startsWith("nacos-config-listener")).count();

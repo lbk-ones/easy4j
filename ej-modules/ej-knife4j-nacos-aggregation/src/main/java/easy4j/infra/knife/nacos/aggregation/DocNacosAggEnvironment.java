@@ -69,6 +69,11 @@ public class DocNacosAggEnvironment extends AbstractEasy4jEnvironment {
         overrideEnv(environment, properties);
     }
 
+    /**
+     * 准备 Knife4j 聚合所需的 Nacos 数据，并向本次处理所属环境发布读取的配置。
+     *
+     * @return 待写入环境的文档聚合属性
+     */
     @NotNull
     private Map<String, Object> prepare() {
         String envProperty = getEnvProperty(SysConstant.EASY4J_SCA_NACOS_URL);

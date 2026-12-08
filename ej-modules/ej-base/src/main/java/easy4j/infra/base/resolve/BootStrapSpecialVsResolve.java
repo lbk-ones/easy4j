@@ -27,6 +27,13 @@ import java.util.Set;
  * 引导阶段特殊参数对照
  */
 public class BootStrapSpecialVsResolve extends MapStringObjectAbstractResolve {
+    /**
+     * 转换引导阶段的 Easy4j 配置，在原映射中写入 Redis、端口、服务名和数据源等 Spring 属性。
+     *
+     * @param mapProperties 用于读取原始键并保存派生属性的映射
+     * @param p 解析器接口保留的上下文参数
+     * @return 追加派生属性后的原映射
+     */
     @Override
     public Map<String, Object> handler(Map<String, Object> mapProperties, String p) {
         Set<String> setCopy = new HashSet<>(mapProperties.keySet());

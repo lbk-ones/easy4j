@@ -26,6 +26,11 @@ public class RuntimeController {
         return execute("Quartz", this::readQuartz);
     }
 
+    /**
+     * 从所属应用的调度器读取 Quartz 运行信息。
+     *
+     * @return Quartz 快照或不可用原因
+     */
     private Map<String, Object> readQuartz() throws Exception {
         Class<?> type = optionalClass("easy4j.infra.quartz.Easy4jQzScheduler");
         Object scheduler = type == null ? null : Easy4j.currentApplicationContext().getBeanProvider(type).getIfAvailable();
@@ -54,6 +59,11 @@ public class RuntimeController {
         return execute("Redis", this::readRedis);
     }
 
+    /**
+     * 使用所属应用的连接工厂读取 Redis 运行信息。
+     *
+     * @return Redis 快照或不可用原因
+     */
     private Map<String, Object> readRedis() throws Exception {
         Class<?> factoryType = optionalClass("org.springframework.data.redis.connection.RedisConnectionFactory");
         Object factory = factoryType == null ? null : Easy4j.currentApplicationContext().getBeanProvider(factoryType).getIfAvailable();
@@ -99,6 +109,11 @@ public class RuntimeController {
         return execute("RPC 注册中心", this::readRpc);
     }
 
+    /**
+     * 读取所属应用已注册的 RPC 集成组件信息。
+     *
+     * @return RPC 模块快照或不可用原因
+     */
     private Map<String, Object> readRpc() throws Exception {
         Class<?> factory = optionalClass("easy4j.infra.rpc.integrated.IntegratedFactory");
         if (factory == null) {

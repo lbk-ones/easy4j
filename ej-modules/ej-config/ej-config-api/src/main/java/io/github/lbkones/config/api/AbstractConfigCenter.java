@@ -48,6 +48,9 @@ public abstract class AbstractConfigCenter implements ConfigCenter {
     private final Thread consumer;
 
 
+    /**
+     * 启动配置中心专用的异步回调线程。
+     */
     public AbstractConfigCenter() {
         consumer = Easy4jThreads.startThread(() -> {
             while (!Thread.currentThread().isInterrupted()) {
@@ -89,6 +92,11 @@ public abstract class AbstractConfigCenter implements ConfigCenter {
      */
     public abstract String defaultGet(String key);
 
+    /**
+     * 合并本次收到的配置键值并通知发生变化的订阅者。
+     *
+     * @param values 待写入的配置键值
+     */
     public synchronized void change(Map<String, String> values) {
         if (values != null && !values.isEmpty()) {
             values.forEach(this::update);
@@ -96,6 +104,12 @@ public abstract class AbstractConfigCenter implements ConfigCenter {
         }
     }
 
+    /**
+     * 删除已失效的订阅键，再合并本次读取的配置值。
+     *
+     * @param removed 候选删除的订阅键集合
+     * @param values 待写入的配置键值
+     */
     public synchronized void replace(Set<String> removed, Map<String, String> values) {
         for (String key : removed) {
             if (!values.containsKey(key)) {
@@ -105,6 +119,12 @@ public abstract class AbstractConfigCenter implements ConfigCenter {
         change(values);
     }
 
+    /**
+     * 更新单个缓存键，值发生变化时将对应回调加入队列。
+     *
+     * @param key 配置键或待更新数据标识
+     * @param value 配置值，删除键时为空
+     */
     private void update(String key, String value) {
         String previous;
         if (value == null) {
@@ -118,16 +138,28 @@ public abstract class AbstractConfigCenter implements ConfigCenter {
             List<String> subscriptions = keyVsKey.get(key);
             if (subscriptions != null) {
                 for (String subscription : subscriptions) {
+                    // 回调通过队列执行，避免订阅者阻塞配置写入。
                     queue.add(new Tuple(subscription, value, init ? "2" : "1", key));
                 }
             }
         }
     }
 
+    /**
+     * 执行单条订阅回调，供子类绑定其所属环境后调用。
+     *
+     * @param callback 要执行的配置订阅回调
+     * @param key 配置键或待更新数据标识
+     * @param value 配置值，删除键时为空
+     * @param kind 配置通知类型，例如初始化或后续变更
+     */
     protected void invokeCallback(ConfigCallbackFunction callback, String key, String value, String kind) {
         callback.callback(key, value, kind);
     }
 
+    /**
+     * 中断回调线程并清理待处理任务与订阅记录。
+     */
     public void close() {
         consumer.interrupt();
         queue.clear();

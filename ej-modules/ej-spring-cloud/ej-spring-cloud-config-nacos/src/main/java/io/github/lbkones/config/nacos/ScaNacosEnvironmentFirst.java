@@ -50,10 +50,9 @@ public class ScaNacosEnvironmentFirst extends AbstractEasy4jEnvironment {
     }
 
     /**
-     * 通过 Easy4jEnvironmentFirst 将数据加载进 EjSysProperties
-     * 然后这里再将 EjSysProperties的数据转为 nacos 的配置
+     * 根据所属环境中的 Nacos 配置生成 Spring Config Data 导入项和连接参数。
      *
-     * @return
+     * @return 供 Spring 消费的导入和连接属性；禁用或未启用 SCA 时返回 {@code null}
      */
     @Override
     public Properties getProperties() {

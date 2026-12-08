@@ -37,6 +37,12 @@ public class DefaultApplicationListenerForEj implements ApplicationListenerForEj
     private ConfigurableEnvironment startupEnvironment;
     private Easy4j.EnvironmentScope environmentScope;
 
+    /**
+     * 登记已就绪的上下文，结束启动期绑定并记录启动耗时。
+     *
+     * @param context 本次处理所属的上下文
+     * @param timeTaken Spring Boot 记录的启动时长
+     */
     @Override
     public void ready(ConfigurableApplicationContext context, Duration timeTaken) {
         Easy4j.registerContext(context, application);
@@ -48,6 +54,12 @@ public class DefaultApplicationListenerForEj implements ApplicationListenerForEj
         logger.info(SysLog.compact("系统启动耗时---{}", seconds + "s"));
     }
 
+    /**
+     * 记录启动应用，并在 Boot 未确定主类时从应用源补充主类。
+     *
+     * @param application 本轮启动的 Spring 应用实例
+     * @param args 启动时传入的命令行参数
+     */
     @Override
     public void construct(SpringApplication application, String[] args) {
         this.application = application;
@@ -56,6 +68,11 @@ public class DefaultApplicationListenerForEj implements ApplicationListenerForEj
         }
     }
 
+    /**
+     * 在环境准备完毕时为启动线程建立临时环境作用域。
+     *
+     * @param environment 本次操作所属的 Spring 环境
+     */
     @Override
     public void environmentPrepared(ConfigurableEnvironment environment) {
         closeEnvironmentScope();
@@ -63,14 +80,23 @@ public class DefaultApplicationListenerForEj implements ApplicationListenerForEj
         environmentScope = Easy4j.useEnvironment(environment);
     }
 
+    /**
+     * 切换到所属应用上下文，并绑定该环境持有的资源。
+     *
+     * @param context 本次处理所属的上下文
+     */
     @Override
     public void contextPrepared(ConfigurableApplicationContext context) {
         closeEnvironmentScope();
         startupEnvironment = context.getEnvironment();
         environmentScope = Easy4j.useApplicationContext(context);
+        // 应用上下文就绪前登记资源持有关系，以便失败或关闭时释放该应用的资源。
         EnvironmentResource.attach(context);
     }
 
+    /**
+     * 释放本监听器建立的启动期环境作用域。
+     */
     private void closeEnvironmentScope() {
         if (environmentScope != null) {
             environmentScope.close();
@@ -78,6 +104,12 @@ public class DefaultApplicationListenerForEj implements ApplicationListenerForEj
         }
     }
 
+    /**
+     * 启动失败时清理当前环境的资源与线程绑定，并将清理异常附加到启动异常。
+     *
+     * @param context 启动失败的上下文，创建前失败时为空
+     * @param exception 导致应用启动失败的异常
+     */
     @Override
     public void failed(ConfigurableApplicationContext context, Throwable exception) {
         try {

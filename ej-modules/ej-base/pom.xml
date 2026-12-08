@@ -59,6 +59,7 @@
             <artifactId>spring-boot-configuration-processor</artifactId>
         </dependency>
 
+        <!-- 环境链回归测试覆盖本地配置、应用上下文隔离和启动异常传播。 -->
         <dependency>
             <groupId>junit</groupId>
             <artifactId>junit</artifactId>

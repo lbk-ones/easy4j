@@ -18,6 +18,7 @@
     </properties>
 
     <dependencies>
+        <!-- 仅在联调测试中触发 Spring Cloud 主动刷新，以验证原 Nacos 客户端能够复用。 -->
         <dependency>
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-context</artifactId>

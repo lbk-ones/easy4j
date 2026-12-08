@@ -28,6 +28,9 @@ public class EnvironmentChainTest {
     @Rule
     public TemporaryFolder files = new TemporaryFolder();
 
+    /**
+     * 验证本地 YAML、多 Profile、配置导入和占位符的结果与 Boot 一致。
+     */
     @Test
     public void matchesConfigDataForLocalYamlProfilesImportsAndPlaceholders() throws Exception {
         File config = files.newFolder();
@@ -60,14 +63,33 @@ public class EnvironmentChainTest {
         }
     }
 
+    /**
+     * 验证并存应用的环境查找与失败传播，防止后启动应用污染旧上下文。
+     */
     @Test
     public void successfulContextDoesNotHideAnotherStartupsErrors() throws Exception {
         File config = files.newFolder();
         try (var first = start(config, "--review.value=one")) {
             assertEquals("one", Easy4j.getProperty("review.value"));
             var processor = new AbstractEasy4jEnvironment() {
+                /**
+                 * 为故意失败的测试处理器提供固定名称。
+                 *
+                 * @return 测试处理器的名称
+                 */
                 @Override public String getName() { return "throwing-processor"; }
+                /**
+                 * 声明测试处理器没有额外注入的属性。
+                 *
+                 * @return 固定返回 {@code null}
+                 */
                 @Override public Properties getProperties() { return null; }
+                /**
+                 * 抛出预定的环境处理异常，验证异常能够传播给调用方。
+                 *
+                 * @param env 传入的属性环境
+                 * @param application 本轮启动的 Spring 应用实例
+                 */
                 @Override
                 public void handlerEnvironMent(ConfigurableEnvironment env, SpringApplication application) {
                     throw new IllegalStateException("incomplete environment");
@@ -76,6 +98,7 @@ public class EnvironmentChainTest {
             assertThrows(IllegalStateException.class,
                     () -> processor.postProcessEnvironment(new StandardEnvironment(), new SpringApplication(App.class)));
             try (var second = start(config, "--review.value=two", "--easy4j.disabled.env.inject=true")) {
+                // 两个独立环境都活跃时，未绑定的静态调用必须明确报错。
                 assertThrows(IllegalStateException.class, () -> Easy4j.getProperty("review.value"));
                 try (var scope = Easy4j.useApplicationContext(second)) {
                     assertEquals("two", Easy4j.getProperty("review.value"));
@@ -89,6 +112,9 @@ public class EnvironmentChainTest {
         }
     }
 
+    /**
+     * 验证文件允许在转换不合法的别名前关闭属性注入。
+     */
     @Test
     public void fileCanDisableInjectionBeforeInvalidAliasesAreConverted() throws Exception {
         File config = files.newFolder();
@@ -101,6 +127,9 @@ public class EnvironmentChainTest {
         }
     }
 
+    /**
+     * 验证虚拟线程文件开关只改变对应 Spring 环境中的配置。
+     */
     @Test
     public void fileVirtualThreadFlagDoesNotBecomeAProcessProperty() throws Exception {
         String original = System.getProperty(Easy4jThreads.ENABLE_PROPERTY);
@@ -115,6 +144,9 @@ public class EnvironmentChainTest {
         }
     }
 
+    /**
+     * 验证线程栈中没有 main 入口时仍能启动应用。
+     */
     @Test
     public void bootsFromAThreadWithoutAMainStackFrame() throws Exception {
         File config = files.newFolder();
@@ -131,6 +163,9 @@ public class EnvironmentChainTest {
         thread.join(1000);
     }
 
+    /**
+     * 验证调试日志包含属性源名称且不包含敏感值。
+     */
     @Test
     public void debugReportsSourceNamesWithoutReadingTheirValues() {
         var environment = new StandardEnvironment();
@@ -151,6 +186,13 @@ public class EnvironmentChainTest {
         assertFalse(log.contains("example-only"));
     }
 
+    /**
+     * 创建使用指定配置目录的非 Web 测试应用。
+     *
+     * @param config 测试应用使用的配置目录
+     * @param args 启动时传入的命令行参数
+     * @return 启动完成的测试应用上下文
+     */
     private ConfigurableApplicationContext start(File config, String... args) {
         var app = new SpringApplication(App.class);
         app.setWebApplicationType(WebApplicationType.NONE);

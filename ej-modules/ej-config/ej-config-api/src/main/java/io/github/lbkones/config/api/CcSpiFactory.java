@@ -16,10 +16,20 @@ public class CcSpiFactory {
 
     private static volatile CcSpi ccSpi = null;
 
+    /**
+     * 通过服务加载机制创建本次启动所用的 SPI 客户端。
+     *
+     * @return 当前服务加载器找到的实现或默认实现
+     */
     static CcSpi newClient() {
         return ServiceLoader.load(CcSpi.class).findFirst().orElseGet(DefaultCcSpi::new);
     }
 
+    /**
+     * 优先从当前环境取得已启动的客户端，缺少客户端时使用传统默认实例。
+     *
+     * @return 环境关联的配置中心客户端
+     */
     public static CcSpi get() {
         if (Easy4j.currentEnvironment() instanceof ConfigurableEnvironment environment
                 && environment.getPropertySources().get(Easy4jConfigEnvironment.RESOURCE_NAME)

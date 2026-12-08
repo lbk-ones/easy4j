@@ -36,15 +36,29 @@ import java.util.regex.Pattern;
 public class LocalBootstrapConfig implements ConfigDataLocationResolver<LocalBootstrapConfig.RemoteLocation>, Ordered {
     private static final Pattern SCHEME = Pattern.compile("^[a-zA-Z][a-zA-Z0-9+.-]+:");
 
+    /**
+     * 在环境副本中执行 Boot Config Data，提前解析本地文件和 Profile。
+     *
+     * @param original 作为复制起点的正式环境
+     * @param application 本轮启动的 Spring 应用实例
+     * @return 载入本地配置后的独立环境副本
+     */
     static ConfigurableEnvironment load(ConfigurableEnvironment original, SpringApplication application) {
         ConfigurableEnvironment copy = copyOf(original, source -> true);
         DefaultBootstrapContext bootstrap = new DefaultBootstrapContext();
+        // 为本地引导阶段注册标记，使远端位置暂时使用占位资源。
         bootstrap.register(LocalBootstrapConfig.class, context -> new LocalBootstrapConfig());
         ConfigDataEnvironmentPostProcessor.applyTo(copy, new DefaultResourceLoader(application.getClassLoader()),
                 bootstrap, application.getAdditionalProfiles());
         return copy;
     }
 
+    /**
+     * 在未指定完整配置位置时，补充应用 JAR 同级目录和 config 子目录。
+     *
+     * @param environment 本次操作所属的 Spring 环境
+     * @param application 本轮启动的 Spring 应用实例
+     */
     static void useArchiveDirectory(ConfigurableEnvironment environment, SpringApplication application) {
         Binder binder = Binder.get(environment);
         if (binder.bind("spring.config.location", String[].class).isBound()) {
@@ -58,11 +72,18 @@ public class LocalBootstrapConfig implements ConfigDataLocationResolver<LocalBoo
         List<String> locations = new ArrayList<>();
         locations.add("optional:" + directory.toUri() + ";optional:" + directory.resolve("config").toUri()
                 .toString().replaceAll("/+$", "") + "/");
+        // 归档同级目录作为默认补充位置，用户显式追加的位置排在后面。
         locations.addAll(binder.bind(key, Bindable.listOf(String.class)).orElse(List.of()));
         environment.getPropertySources().addFirst(new MapPropertySource(
                 "easy4j-archive-config-locations", Map.of(key, locations)));
     }
 
+    /**
+     * 从主类的来源地址提取应用 JAR 所在目录，兼容 Boot 嵌套 JAR。
+     *
+     * @param application 本轮启动的 Spring 应用实例
+     * @return 归档所在目录；从类目录或未知来源运行时返回 {@code null}
+     */
     private static Path archiveDirectory(SpringApplication application) {
         Class<?> main = Easy4j.mainApplicationClass(application);
         if (main == null) {
@@ -86,12 +107,20 @@ public class LocalBootstrapConfig implements ConfigDataLocationResolver<LocalBoo
         return null;
     }
 
+    /**
+     * 复制环境的有序属性源、转换服务与 Profile，便于在独立环境中解析。
+     *
+     * @param original 作为复制起点的正式环境
+     * @param include 判断属性源是否需要复制的条件
+     * @return 按筛选条件创建的环境副本
+     */
     static ConfigurableEnvironment copyOf(ConfigurableEnvironment original, Predicate<PropertySource<?>> include) {
         ConfigurableEnvironment copy = new StandardEnvironment();
         MutablePropertySources sources = copy.getPropertySources();
         List<String> defaultNames = sources.stream().map(PropertySource::getName).toList();
         defaultNames.forEach(sources::remove);
         for (PropertySource<?> source : original.getPropertySources()) {
+            // Boot 聚合源仍引用原环境。复制实际属性源，让副本独立解析。
             if (!ConfigurationPropertySources.isAttachedConfigurationPropertySource(source) && include.test(source)) {
                 sources.addLast(source);
             }
@@ -103,11 +132,23 @@ public class LocalBootstrapConfig implements ConfigDataLocationResolver<LocalBoo
         return copy;
     }
 
+    /**
+     * 声明本地引导解析器的顺序，使远端导入先被引导占位逻辑识别。
+     *
+     * @return 最高优先级的排序值
+     */
     @Override
     public int getOrder() {
         return Ordered.HIGHEST_PRECEDENCE;
     }
 
+    /**
+     * 判断当前是否处于本地引导阶段，以及该位置是否需要延迟到正式阶段处理。
+     *
+     * @param context 用于判断是否处于本地引导阶段的解析上下文
+     * @param location 待解析的 Config Data 位置
+     * @return 本解析器应接管该远端位置时返回 {@code true}
+     */
     @Override
     public boolean isResolvable(ConfigDataLocationResolverContext context, ConfigDataLocation location) {
         if (!context.getBootstrapContext().isRegistered(LocalBootstrapConfig.class)) {
@@ -121,6 +162,13 @@ public class LocalBootstrapConfig implements ConfigDataLocationResolver<LocalBoo
                 && !location.hasPrefix("configtree:");
     }
 
+    /**
+     * 为远端位置创建引导用的资源占位，实际远端加载随后执行。
+     *
+     * @param context Spring Boot 传入的配置位置解析上下文
+     * @param location 待解析的 Config Data 位置
+     * @return 只包含当前远端占位资源的列表
+     */
     @Override
     public List<RemoteLocation> resolve(ConfigDataLocationResolverContext context, ConfigDataLocation location) {
         return List.of(new RemoteLocation(location));
@@ -129,16 +177,32 @@ public class LocalBootstrapConfig implements ConfigDataLocationResolver<LocalBoo
     public static final class RemoteLocation extends ConfigDataResource {
         private final ConfigDataLocation location;
 
+        /**
+         * 保存引导阶段识别出的远端位置及其可选标志。
+         *
+         * @param location 待解析的 Config Data 位置
+         */
         private RemoteLocation(ConfigDataLocation location) {
             super(location.isOptional());
             this.location = location;
         }
 
+        /**
+         * 按底层配置位置比较两个引导占位资源。
+         *
+         * @param other 与当前引导资源比较的对象
+         * @return 底层配置位置相同时返回 {@code true}
+         */
         @Override
         public boolean equals(Object other) {
             return other instanceof RemoteLocation remote && location.equals(remote.location);
         }
 
+        /**
+         * 为引导占位资源计算与位置相对应的哈希值。
+         *
+         * @return 来源位置的哈希值
+         */
         @Override
         public int hashCode() {
             return location.hashCode();
@@ -146,6 +210,13 @@ public class LocalBootstrapConfig implements ConfigDataLocationResolver<LocalBoo
     }
 
     public static final class Loader implements ConfigDataLoader<RemoteLocation> {
+        /**
+         * 为远端占位资源提供空配置，使本地引导阶段可以继续执行。
+         *
+         * @param context Spring Boot 传入的 Config Data 加载上下文
+         * @param resource 代表延迟加载远端位置的占位资源
+         * @return 不包含属性的 Config Data
+         */
         @Override
         public ConfigData load(ConfigDataLoaderContext context, RemoteLocation resource) {
             return ConfigData.EMPTY;

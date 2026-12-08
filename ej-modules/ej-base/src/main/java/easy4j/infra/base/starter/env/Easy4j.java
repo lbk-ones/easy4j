@@ -93,6 +93,11 @@ public class Easy4j implements ApplicationContextAware {
     private static volatile boolean contextRequired;
     private static final Map<ConfigurableApplicationContext, SpringApplication> contexts = new LinkedHashMap<>();
 
+    /**
+     * 读取当前环境的命令行属性，独立运行时解析缓存的启动参数。
+     *
+     * @return 保留等号等原始文本的命令行参数映射
+     */
     public static Map<String, String> getSpringInputArgsMap() {
         EnumerablePropertySource<?> source;
         if (currentEnvironment() instanceof ConfigurableEnvironment current
@@ -113,14 +118,25 @@ public class Easy4j implements ApplicationContextAware {
         return result;
     }
 
+    /**
+     * 返回当前线程绑定或可以唯一选定的 Easy4j 环境。
+     *
+     * @return 当前环境；尚无环境时返回 {@code null}
+     */
     public static Environment currentEnvironment() {
         Environment current = CURRENT_ENVIRONMENT.get();
+        // 多个独立环境并存时，未绑定的线程必须显式指定配置归属。
         if (current == null && environmentRequired) {
             throw new IllegalStateException("Multiple Easy4j environments are running. Pass or bind the owning Environment.");
         }
         return current == null ? environment : current;
     }
 
+    /**
+     * 从线程绑定或具有同一环境的运行上下文中定位 Spring 上下文。
+     *
+     * @return 所属应用上下文；尚未关联上下文时返回 {@code null}
+     */
     public static ApplicationContext currentApplicationContext() {
         ApplicationContext current = CURRENT_CONTEXT.get();
         Environment bound = CURRENT_ENVIRONMENT.get();
@@ -145,12 +161,19 @@ public class Easy4j implements ApplicationContextAware {
         return applicationContext;
     }
 
+    /**
+     * 为当前线程绑定应用上下文及关联环境，便于任务和回调使用所属应用的配置。
+     *
+     * @param current 本段执行所属的 Spring 应用上下文
+     * @return 关闭时恢复之前绑定的作用域
+     */
     public static EnvironmentScope useApplicationContext(ApplicationContext current) {
         if (current == null) {
             return () -> {};
         }
         ApplicationContext previous = CURRENT_CONTEXT.get();
         CURRENT_CONTEXT.set(current);
+        // 应用上下文和环境同时绑定，退出时按嵌套顺序恢复。
         EnvironmentScope environmentScope = useEnvironment(current.getEnvironment());
         return () -> {
             environmentScope.close();
@@ -162,6 +185,12 @@ public class Easy4j implements ApplicationContextAware {
         };
     }
 
+    /**
+     * 临时绑定当前线程的环境，支持在嵌套调用结束时恢复外层值。
+     *
+     * @param current 本段执行所属的环境
+     * @return 关闭时恢复之前环境的作用域
+     */
     public static EnvironmentScope useEnvironment(Environment current) {
         Environment previous = CURRENT_ENVIRONMENT.get();
         CURRENT_ENVIRONMENT.set(current);
@@ -176,11 +205,21 @@ public class Easy4j implements ApplicationContextAware {
 
     @FunctionalInterface
     public interface EnvironmentScope extends AutoCloseable {
+        /**
+         * 结束本次绑定并恢复进入作用域前的线程状态。
+         */
         @Override
         void close();
     }
 
+    /**
+     * 登记已就绪的应用上下文，并在关闭事件到达时移除登记。
+     *
+     * @param context 本次处理所属的上下文
+     * @param application 本轮启动的 Spring 应用实例
+     */
     public static synchronized void registerContext(ConfigurableApplicationContext context, SpringApplication application) {
+        // 只在登记的应用自身关闭时清除映射，子上下文传播的关闭事件不会清掉父应用。
         context.addApplicationListener(event -> {
             if (event instanceof ContextClosedEvent closed && closed.getApplicationContext() == context) {
                 unregisterContext(context);
@@ -190,11 +229,19 @@ public class Easy4j implements ApplicationContextAware {
         selectDefaultContext();
     }
 
+    /**
+     * 移除已关闭的应用，并重新确定旧静态入口可使用的默认环境。
+     *
+     * @param context 本次处理所属的上下文
+     */
     private static synchronized void unregisterContext(ConfigurableApplicationContext context) {
         contexts.remove(context);
         selectDefaultContext();
     }
 
+    /**
+     * 基于仍在运行的上下文重新计算环境和应用上下文是否可唯一确定。
+     */
     private static void selectDefaultContext() {
         ConfigurableApplicationContext selected = null;
         boolean ambiguousEnvironment = false;
@@ -204,6 +251,7 @@ public class Easy4j implements ApplicationContextAware {
             }
             selected = candidate;
         }
+        // 多个上下文可能共用同一个环境。环境读取和 Bean 查找各自判断是否有唯一归属。
         contextRequired = contexts.size() > 1;
         environmentRequired = ambiguousEnvironment;
         useDefaultContext(selected, contexts.get(selected));
@@ -216,6 +264,12 @@ public class Easy4j implements ApplicationContextAware {
         }
     }
 
+    /**
+     * 更新旧静态字段中保存的默认应用元数据和环境引用。
+     *
+     * @param context 本次处理所属的上下文
+     * @param application 本轮启动的 Spring 应用实例
+     */
     private static void useDefaultContext(ConfigurableApplicationContext context, SpringApplication application) {
         applicationContext = context;
         environment = context == null ? null : context.getEnvironment();
@@ -224,6 +278,12 @@ public class Easy4j implements ApplicationContextAware {
         mainClassPath = mainClass == null ? "" : mainClass.getPackageName();
     }
 
+    /**
+     * 获取主启动类，未显式指定时从 Spring 应用启动源选择一个类。
+     *
+     * @param application 本轮启动的 Spring 应用实例
+     * @return 主启动类或候选启动源；不存在时返回 {@code null}
+     */
     public static Class<?> mainApplicationClass(SpringApplication application) {
         if (application.getMainApplicationClass() != null) {
             return application.getMainApplicationClass();
@@ -263,6 +323,11 @@ public class Easy4j implements ApplicationContextAware {
     }
 
 
+    /**
+     * 接收 Spring 容器回调，为缺少启动期作用域的传统调用保存上下文。
+     *
+     * @param applicationContext Spring 容器传入的应用上下文
+     */
     @Override
     public void setApplicationContext(ApplicationContext applicationContext) throws BeansException {
         if (CURRENT_ENVIRONMENT.get() == null && !contextRequired) {
@@ -312,6 +377,16 @@ public class Easy4j implements ApplicationContextAware {
         return getPropertyWith(name, aclass, true, environment);
     }
 
+    /**
+     * 按所属环境读取并转换属性，必要时尝试标准键映射和 Easy4j 默认值。
+     *
+     * @param <T> 目标属性的类型
+     * @param name 待查询的配置键
+     * @param aclass 目标属性类型
+     * @param isRequired 是否要求该属性存在
+     * @param _environment 显式指定的属性来源，为空时使用当前绑定的环境
+     * @return 转换后的属性值；可选属性未配置时可能返回 {@code null}
+     */
     private static <T> T getPropertyWith(String name, Class<T> aclass, boolean isRequired, Environment _environment) {
         boolean isNullEnv = _environment == null;
         Environment final_environment = _environment;
@@ -428,16 +503,30 @@ public class Easy4j implements ApplicationContextAware {
 
     // load ext properties
     // load bootstrap class annotation metadata
+    /**
+     * 按当前已绑定环境初始化主类注解提供的默认属性。
+     */
     public static void initExtProperties() {
         if (currentEnvironment() instanceof ConfigurableEnvironment current && springApplication != null) {
             initExtProperties(current, springApplication);
         }
     }
 
+    /**
+     * 取出当前环境中的启动类注解默认属性。
+     *
+     * @return 注解默认属性的副本
+     */
     public static Properties getExtProperties() {
         return getExtProperties(currentEnvironment());
     }
 
+    /**
+     * 复制指定环境中已注册的启动类注解默认属性。
+     *
+     * @param environment 本次操作所属的 Spring 环境
+     * @return 属性副本；没有对应属性源时为空
+     */
     static Properties getExtProperties(Environment environment) {
         Properties result = new Properties();
         if (environment instanceof ConfigurableEnvironment current
@@ -447,6 +536,12 @@ public class Easy4j implements ApplicationContextAware {
         return result;
     }
 
+    /**
+     * 读取启动类注解，并将生成的属性放到所属环境的低优先级来源。
+     *
+     * @param environment 本次操作所属的 Spring 环境
+     * @param application 本轮启动的 Spring 应用实例
+     */
     static void initExtProperties(ConfigurableEnvironment environment, SpringApplication application) {
         MutablePropertySources sources = environment.getPropertySources();
         if (sources.contains(EJ_SYS_ANNOTATION_PROPERTIES)) {
@@ -529,14 +624,20 @@ public class Easy4j implements ApplicationContextAware {
     }
 
     /**
-     * 获取系统参数 系统启动阶段使用 最好不在下游服务调用 他是有一定消耗的
+     * 绑定当前环境中的 Easy4j 配置。
      *
-     * @return
+     * @return 当前环境的 Easy4j 配置对象
      */
     public static EjSysProperties getEjSysProperties() {
         return getEjSysPropertiesFromEnv(currentEnvironment());
     }
 
+    /**
+     * 使用指定环境绑定 Easy4j 配置，并在缺少环境或配置时使用默认值。
+     *
+     * @param env 传入的属性环境
+     * @return 绑定得到的配置对象或默认对象
+     */
     public static EjSysProperties getEjSysPropertiesFromEnv(Environment env) {
         if (env == null) env = currentEnvironment();
         if (env == null) return new EjSysProperties();
@@ -573,6 +674,11 @@ public class Easy4j implements ApplicationContextAware {
         return getEjSysPropertyName(field);
     }
 
+    /**
+     * 从所属 Spring 应用获取 Easy4j 上下文，兼容独立运行时的 Bean 查询。
+     *
+     * @return 用于读取应用和线程数据的 Easy4j 上下文
+     */
     public static Easy4jContext getContext() {
         ApplicationContext context = currentApplicationContext();
         if (context == null && CURRENT_ENVIRONMENT.get() != null) {
@@ -626,6 +732,11 @@ public class Easy4j implements ApplicationContextAware {
         return dbType.getDb();
     }
 
+    /**
+     * 使用当前环境的数据源 URL 识别数据库类型。
+     *
+     * @return 由数据源地址推断出的数据库类型
+     */
     private static DbType getDbType1() {
         String url = currentEnvironment().getRequiredProperty(SysConstant.DB_URL_STR);
 

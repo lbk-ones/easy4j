@@ -46,9 +46,16 @@ public class Config implements InitializingBean {
 
     }
 
+    /**
+     * 根据所属应用环境读取 MinIO 配置，并在地址和凭据齐备时创建客户端。
+     *
+     * @param environment 本次操作所属的 Spring 环境
+     * @return MinIO 客户端；配置不完整时返回 {@code null}
+     */
     @Bean
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     public EasyMinio easyMinio(Environment environment){
+        // 从注入的环境读取连接信息，确保多应用并存时使用当前应用的 MinIO 设置。
         String property = Easy4j.getEnvProperty(SysConstant.EASY4J_MINIO_URL, String.class, environment);
         String accessKey = Easy4j.getEnvProperty(SysConstant.EASY4J_MINIO_ACCESS_KEY, String.class, environment);
         String secretKey = Easy4j.getEnvProperty(SysConstant.EASY4J_MINIO_SECRET_KEY, String.class, environment);

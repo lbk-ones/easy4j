@@ -33,6 +33,7 @@
     </dependencyManagement>
 
     <dependencies>
+        <!-- 用于验证多个 Data ID 的优先级、占位符解析及删除配置后的刷新。 -->
         <dependency>
             <groupId>junit</groupId>
             <artifactId>junit</artifactId>

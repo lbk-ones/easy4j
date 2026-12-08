@@ -19,6 +19,12 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnProperty(prefix = "easy4j.console", name = "enabled", havingValue = "true")
 @Slf4j
 public class ConsoleConfig {
+    /**
+     * 读取所属应用的控制台配置，注册同一应用的控制台 Servlet 并设置认证参数。
+     *
+     * @param context 本次处理所属的上下文
+     * @return 带路径和认证参数的 Servlet 注册对象
+     */
     @Bean
     public ServletRegistrationBean<ConsoleServlet> consoleServlet(ApplicationContext context) {
         ConsoleProperties properties = Easy4j.getEjSysPropertiesFromEnv(context.getEnvironment()).getConsole();

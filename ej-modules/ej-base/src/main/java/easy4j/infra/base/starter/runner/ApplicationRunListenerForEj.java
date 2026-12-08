@@ -80,9 +80,9 @@ public class ApplicationRunListenerForEj implements SpringApplicationRunListener
     }
 
     /**
-     * 上下文容器准备结束
+     * 在应用上下文内容加载后，按监听器顺序分发对应的生命周期回调。
      *
-     * @param context the application context
+     * @param context 本次处理所属的上下文
      */
     @Override
     public void contextLoaded(ConfigurableApplicationContext context) {

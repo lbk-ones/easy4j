@@ -23,6 +23,11 @@ public interface CcSpi {
      */
     Map<String,Properties> getConfig();
 
+    /**
+     * 返回远端配置的预期加载顺序，供调用方预留属性源位置。
+     *
+     * @return 按配置顺序排列的数据标识列表
+     */
     default List<String> getConfigOrder() {
         return List.of();
     }
@@ -33,6 +38,11 @@ public interface CcSpi {
      */
     void start();
 
+    /**
+     * 在给定环境中启动配置中心客户端；旧实现通过默认方法沿用其启动入口。
+     *
+     * @param environment 本次操作所属的 Spring 环境
+     */
     default void start(Environment environment) {
         start();
     }

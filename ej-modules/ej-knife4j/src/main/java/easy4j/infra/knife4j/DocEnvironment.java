@@ -45,6 +45,11 @@ public class DocEnvironment extends AbstractEasy4jEnvironment {
         return "knife4j-config-environment";
     }
 
+    /**
+     * 生成 Knife4j 默认设置，并按所属应用的主类包扫描文档控制器。
+     *
+     * @return Knife4j 配置与文档分组属性
+     */
     @Override
     public Properties getProperties() {
 

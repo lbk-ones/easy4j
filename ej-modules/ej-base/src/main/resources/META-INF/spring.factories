@@ -1,3 +1,4 @@
+# 正式 Config Data 加载后重算引导派生属性，再按各处理器的顺序应用后续设置。
 org.springframework.boot.env.EnvironmentPostProcessor=\
 easy4j.infra.base.starter.env.Easy4jEnvironmentFirst,\
 easy4j.infra.base.starter.env.Easy4jEnvironmentFirst$ApplyConfigData,\
@@ -8,5 +9,6 @@ org.springframework.boot.SpringApplicationRunListener=easy4j.infra.base.starter.
 org.springframework.boot.autoconfigure.EnableAutoConfiguration=\
 easy4j.infra.base.properties.Config
 
+# 本地引导阶段用空配置占位，远端位置由后续的正式 Config Data 加载处理。
 org.springframework.boot.context.config.ConfigDataLocationResolver=easy4j.infra.base.starter.env.LocalBootstrapConfig
 org.springframework.boot.context.config.ConfigDataLoader=easy4j.infra.base.starter.env.LocalBootstrapConfig$Loader

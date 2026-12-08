@@ -42,22 +42,42 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 
+/**
+ * 在 Spring Boot 完成 Config Data 加载后，合并 Nacos 配置并生成 Easy4j 对应的 Spring 属性。
+ */
 @Order(ConfigDataEnvironmentPostProcessor.ORDER + 2)
 public class ScaNacosEnvironmentTwo extends AbstractEasy4jEnvironment {
     public static final String SYS_OVERIDE_PARAMS = "sca-nacos-environment-sys-overide";
     public static final String NOSYS_OVERIDE_PARAMS = "sca-nacos-environment-nosys-overide";
     private static final String MAPPED_PARAMS = "sca-nacos-environment-mapped";
 
+    /**
+     * 返回处理器使用的 Easy4j 远端覆盖源名称。
+     *
+     * @return Easy4j 远端覆盖源的名称
+     */
     @Override
     public String getName() {
         return SYS_OVERIDE_PARAMS;
     }
 
+    /**
+     * 声明通过环境回调动态生成属性源。
+     *
+     * @return {@code null}，表示没有可预先注入的固定属性
+     */
     @Override
     public Properties getProperties() {
         return null;
     }
 
+    /**
+     * 合并已加载的 Nacos 文档，按远端属性优先级解析占位符，再生成 Spring 派生属性。
+     * 刷新时同步更新所属上下文，并通知其中已删除的配置键。
+     *
+     * @param environment 本次处理的环境，启动时是应用环境，刷新时是临时副本
+     * @param application Spring Boot 传入的应用实例
+     */
     @Override
     public void handlerEnvironMent(ConfigurableEnvironment environment, SpringApplication application) {
         if (!getEnvProperty("spring.cloud.nacos.config.enabled", Boolean.class, true)) {
@@ -78,13 +98,14 @@ public class ScaNacosEnvironmentTwo extends AbstractEasy4jEnvironment {
                     names.add(source.getName());
                 }
             }
-            // Property sources are ordered from highest to lowest priority.
+            // 环境按优先级从高到低排列。反向合并，让同一 Data ID 中优先级较高的文档覆盖较低的文档。
             Collections.reverse(documents);
             for (PropertySource<?> document : documents) {
                 combined.putAll(PropertySourceConverter.toMap(document));
             }
         }
 
+        // 按键前缀拆分远端配置，分别保留 Easy4j 键和普通 Spring 键的覆盖顺序。
         Map<String, Object> system = new LinkedHashMap<>();
         Map<String, Object> other = new LinkedHashMap<>();
         combined.forEach((key, value) -> {
@@ -95,24 +116,28 @@ public class ScaNacosEnvironmentTwo extends AbstractEasy4jEnvironment {
             }
         });
         if (!system.isEmpty()) {
+            // Boot 的聚合属性源仍指向原环境。跳过它，让解析器只按本次快照的顺序查找属性。
             MutablePropertySources snapshot = new MutablePropertySources();
             for (PropertySource<?> source : sources) {
                 if (!ConfigurationPropertySources.isAttachedConfigurationPropertySource(source)) {
                     snapshot.addLast(source);
                 }
             }
+            // 先把未解析的远端键放入快照，再解析引用，确保同名远端 Easy4j 键优先于命令行值。
             apply(snapshot, names, new LinkedHashMap<>(system), Map.of(), other);
             PropertySourcesPropertyResolver resolver = new PropertySourcesPropertyResolver(snapshot);
             system.replaceAll((key, value) -> resolver.resolvePlaceholders(value.toString()));
         }
         Map<String, Object> aliases = new LinkedHashMap<>(system);
         new BootStrapSpecialVsResolve().handler(aliases, null);
+        // 派生源只保留转换新增的键。远端原有的 Spring 键由普通远端属性源提供。
         system.keySet().forEach(aliases::remove);
         other.keySet().forEach(aliases::remove);
         apply(sources, names, system, aliases, other);
 
         List<ConfigurableApplicationContext> owners = EnvironmentResource.refreshOwners(environment);
         if (owners.isEmpty()) {
+            // 启动时登记合并后的 Nacos 配置，供当前环境的订阅者读取。
             if (!combined.isEmpty()) {
                 ConfigCenterFactory.get(environment).change(combined);
             }
@@ -121,6 +146,7 @@ public class ScaNacosEnvironmentTwo extends AbstractEasy4jEnvironment {
 
         Set<String> remaining = new LinkedHashSet<>(combined.keySet());
         remaining.addAll(aliases.keySet());
+        // 多个上下文共享同一环境时，只清理一次属性源，各上下文分别接收删除事件。
         Map<ConfigurableEnvironment, Set<String>> deletedByEnvironment = new LinkedHashMap<>();
         for (ConfigurableApplicationContext owner : owners) {
             if (owner.isActive()) {
@@ -130,6 +156,7 @@ public class ScaNacosEnvironmentTwo extends AbstractEasy4jEnvironment {
                     Set<String> removed = new LinkedHashSet<>();
                     Set<String> removedFromSubscriptions = new LinkedHashSet<>();
                     synchronized (active) {
+                        // 移除仍在订阅列表中、但本次刷新未返回的原始 Nacos 文档。
                         for (PropertySource<?> source : active) {
                             String name = source.getName();
                             if (dataIds.stream().anyMatch(dataId -> isDocument(name, dataId)) && !names.contains(name)) {
@@ -147,6 +174,7 @@ public class ScaNacosEnvironmentTwo extends AbstractEasy4jEnvironment {
                             }
                         }
                         apply(active, names, system, aliases, other);
+                        // 其他 Data ID 仍提供的键继续有效，从删除事件中排除。
                         removed.removeAll(remaining);
                     }
                     ConfigCenterFactory.replace(current, removedFromSubscriptions, combined);
@@ -159,10 +187,26 @@ public class ScaNacosEnvironmentTwo extends AbstractEasy4jEnvironment {
         }
     }
 
+    /**
+     * 判断属性源是否属于指定的 Nacos 配置，兼容多文档 YAML 的文档编号后缀。
+     *
+     * @param name Spring 属性源名称
+     * @param dataId 包含分组的配置标识，格式为 {@code group@dataId}
+     * @return 属性源属于该配置时返回 {@code true}
+     */
     private boolean isDocument(String name, String dataId) {
         return name.equals(dataId) || name.startsWith(dataId + " (document #");
     }
 
+    /**
+     * 按约定顺序替换本处理器生成的三个远端属性源。
+     *
+     * @param sources 要更新的属性源集合，可以是启动环境、解析快照或刷新后的运行环境
+     * @param names 本轮加载的 Nacos 原始文档属性源名称，用于查找备用插入位置
+     * @param system 远端 Easy4j 键，放在属性源集合首位
+     * @param aliases 由 Easy4j 键转换得到的 Spring 派生属性
+     * @param other 远端原有的普通 Spring 属性
+     */
     private void apply(MutablePropertySources sources, Set<String> names, Map<String, Object> system,
             Map<String, Object> aliases, Map<String, Object> other) {
         sources.remove(SYS_OVERIDE_PARAMS);
@@ -172,12 +216,21 @@ public class ScaNacosEnvironmentTwo extends AbstractEasy4jEnvironment {
         if (!system.isEmpty()) {
             sources.addFirst(new OriginTrackedMapPropertySource(SYS_OVERIDE_PARAMS, system, true));
         }
+        // 优先使用 Easy4j 引导源作为插入位置，缺失时使用当前集合中首个已加载的 Nacos 文档源。
         String anchor = sources.contains(FIRST_ENV_NAME) ? FIRST_ENV_NAME : sources.stream()
                 .map(PropertySource::getName).filter(names::contains).findFirst().orElse(null);
         insert(sources, MAPPED_PARAMS, aliases, anchor);
         insert(sources, NOSYS_OVERIDE_PARAMS, other, anchor);
     }
 
+    /**
+     * 将非空属性源插入指定位置之前，未指定位置时追加到末尾。
+     *
+     * @param sources 要插入的属性源集合
+     * @param name 新属性源的名称
+     * @param values 新属性源包含的键值
+     * @param anchor 作为插入位置参照的源名称，允许为 {@code null}
+     */
     private void insert(MutablePropertySources sources, String name, Map<String, Object> values, String anchor) {
         if (!values.isEmpty()) {
             PropertySource<?> source = new OriginTrackedMapPropertySource(name, values, true);

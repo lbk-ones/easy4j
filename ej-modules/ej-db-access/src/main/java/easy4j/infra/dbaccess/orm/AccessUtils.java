@@ -955,6 +955,11 @@ public class AccessUtils implements Serializable {
         return TEMP;
     }
 
+    /**
+     * 使用当前绑定的 Easy4j 环境绑定 ORM 配置。
+     *
+     * @return 已绑定或回退的 ORM 配置对象
+     */
     public SpringOrmProperties getSpringOrmProperties() {
         try {
             Binder binder = Binder.get(Easy4j.currentEnvironment());

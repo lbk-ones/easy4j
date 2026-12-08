@@ -33,6 +33,9 @@ public class ScaNacosEnvironmentIntegrationTest {
     @Rule
     public TemporaryFolder files = new TemporaryFolder();
 
+    /**
+     * 验证没有本地引导配置时多个 Data ID 可以同时生效，且不同应用的订阅互不串值。
+     */
     @Test
     public void loadsMultipleDataIdsWithoutALocalBootstrapConfiguration() throws Exception {
         String address = System.getenv("NACOS_TEST_ADDRESS");
@@ -70,6 +73,7 @@ public class ScaNacosEnvironmentIntegrationTest {
                 var environment = context.getEnvironment();
                 assertEquals("first", environment.getProperty("review.first"));
                 assertEquals("second", environment.getProperty("review.second"));
+                // 命令行与远端同名时，远端引用与派生键都应采用远端值。
                 assertEquals("18081", environment.getProperty("easy4j.review.port"));
                 assertEquals("18081", environment.getProperty("easy4j.server-port"));
                 assertEquals("18081", environment.getProperty("server.port"));
@@ -103,6 +107,9 @@ public class ScaNacosEnvironmentIntegrationTest {
         }
     }
 
+    /**
+     * 验证远端占位符按远端优先级解析，并检查多文档 YAML 删除后的属性源清理和通知。
+     */
     @Test
     public void resolvesRemotePlaceholderAndRemovesDeletedYamlDocumentsOnRefresh() throws Exception {
         String address = System.getenv("NACOS_TEST_ADDRESS");
@@ -177,6 +184,14 @@ public class ScaNacosEnvironmentIntegrationTest {
         }
     }
 
+    /**
+     * 发布一条 Nacos 测试配置并轮询直至能够读取所发布的内容。
+     *
+     * @param client 用于发布和读取测试配置的 Nacos 客户端
+     * @param group 配置或调度任务所属的分组
+     * @param dataId 用于写入和轮询测试数据的 Data ID
+     * @param body 待发布的配置文本
+     */
     private void publish(ConfigService client, String group, String dataId, String body) throws Exception {
         assertTrue(client.publishConfig(dataId, group, body));
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);

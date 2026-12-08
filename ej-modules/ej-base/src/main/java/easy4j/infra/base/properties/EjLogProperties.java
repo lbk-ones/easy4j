@@ -99,7 +99,9 @@ public class EjLogProperties {
     }
 
     /**
-     * 从当前环境绑定，保留运行时更新配置的能力。
+     * 从当前绑定的 Easy4j 环境读取请求日志配置。
+     *
+     * @return 本次环境对应的请求日志配置
      */
     public static EjLogProperties current() {
         if (Easy4j.currentEnvironment() == null) {

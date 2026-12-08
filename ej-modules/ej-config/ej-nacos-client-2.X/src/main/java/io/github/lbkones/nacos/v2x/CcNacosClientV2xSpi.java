@@ -47,6 +47,11 @@ public class CcNacosClientV2xSpi extends AbstractCcSpi {
     private final ExecutorService listenerExecutor = Easy4jThreads.newSingleThreadExecutor(
             "nacos-config-listener-", new NamedThreadFactory("nacos-config-listener", true));
     NacosPropetiesParse nacosPropetiesParse;
+    /**
+     * 返回已经解析的 Data ID 及分组顺序。
+     *
+     * @return 按声明顺序排列的数据标识
+     */
     @Override
     public List<String> getConfigOrder() {
         return nacosPropetiesParse == null ? List.of() : nacosPropetiesParse.getDataIds().stream()
@@ -54,6 +59,11 @@ public class CcNacosClientV2xSpi extends AbstractCcSpi {
                 .toList();
     }
 
+    /**
+     * 按 Data ID 配置顺序读取客户端的非空快照。
+     *
+     * @return 以数据标识为键的配置快照
+     */
     @Override
     public Map<String, Properties> getConfig() {
         Map<String, Properties> result = new LinkedHashMap<>();
@@ -69,11 +79,19 @@ public class CcNacosClientV2xSpi extends AbstractCcSpi {
         return result;
     }
 
+    /**
+     * 使用当前 Easy4j 环境启动 Nacos 2.x 客户端。
+     */
     @Override
     public void start() {
         start(null);
     }
 
+    /**
+     * 在指定环境中创建 Nacos 2.x 客户端，并为各 Data ID 一次性读取配置和注册监听。
+     *
+     * @param environment 本次操作所属的 Spring 环境
+     */
     @Override
     public void start(Environment environment) {
         try {
@@ -87,9 +105,16 @@ public class CcNacosClientV2xSpi extends AbstractCcSpi {
                 final String dataId = dataId_.getDataId();
                 final String group = dataId_.getGroup();
                 final String dg = dataId + SP.AT + group;
+                // 使用同一个客户端请求获取初始内容并注册监听，避免分两步时遗漏中间更新。
                 String content = configService.getConfigAndSignListener(dataId, group, 5000, new Listener() {
+                    /**
+                     * 更新对应 Data ID 的缓存并通知上游处理配置变化。
+                     *
+                     * @param configInfo Nacos 返回的配置文本，空内容表示数据项无有效配置
+                     */
                     @Override
                     public void receiveConfigInfo(String configInfo) {
+                        // 空内容按整份 Data ID 删除处理，上游据此撤回该属性源的键值。
                         Properties props = StrUtil.isBlank(configInfo)
                                 ? new Properties() : parseConfig(dataId, configInfo);
                         configCache.put(dg, props);
@@ -107,12 +132,18 @@ public class CcNacosClientV2xSpi extends AbstractCcSpi {
                         }
                     }
 
+                    /**
+                     * 返回该客户端复用的配置回调执行器。
+                     *
+                     * @return 客户端的单线程监听执行器
+                     */
                     @Override
                     public Executor getExecutor() {
                         return listenerExecutor;
                     }
 
                 });
+                // 监听较早收到的快照优先保留，避免初次读取较晚返回时覆盖更新。
                 configCache.putIfAbsent(dg, StrUtil.isBlank(content)
                         ? new Properties() : parseConfig(dataId, content));
             }
@@ -122,6 +153,9 @@ public class CcNacosClientV2xSpi extends AbstractCcSpi {
         }
     }
 
+    /**
+     * 停止监听执行器，清空缓存并关闭 Nacos 2.x 配置服务。
+     */
     @Override
     public void destroy() {
         listenerExecutor.shutdownNow();

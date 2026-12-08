@@ -54,6 +54,11 @@ public class EnvironmentInit extends AbstractEasy4jEnvironment {
         return APP_CONFIG_FILE_NAME;
     }
 
+    /**
+     * 加载 Dubbo 启动所需的 Nacos 配置并注册更新监听。
+     *
+     * @return 供当前环境使用的 Dubbo 启动属性
+     */
     @Override
     public Properties getProperties() {
         DefLog logger = getLogger();
@@ -69,6 +74,11 @@ public class EnvironmentInit extends AbstractEasy4jEnvironment {
                     return null;
                 }
 
+                /**
+                 * 在 Dubbo 自定义配置发生变化时更新处理器所属环境。
+                 *
+                 * @param configInfo Nacos 返回的配置文本，空内容表示数据项无有效配置
+                 */
                 @Override
                 public void receiveConfigInfo(String configInfo) {
 
@@ -131,6 +141,12 @@ public class EnvironmentInit extends AbstractEasy4jEnvironment {
         return properties;
     }
 
+    /**
+     * 根据所属环境完成 Nacos 与 Dubbo 的额外配置，并监听后续的远端变更。
+     *
+     * @param environment 本次操作所属的 Spring 环境
+     * @param application 本轮启动的 Spring 应用实例
+     */
     @Override
     public void handlerEnvironMent(ConfigurableEnvironment environment, SpringApplication application) {
         try {
@@ -145,6 +161,11 @@ public class EnvironmentInit extends AbstractEasy4jEnvironment {
                     return null;
                 }
 
+                /**
+                 * 接收远端配置更新并将变更应用到该处理器所属的环境。
+                 *
+                 * @param configInfo Nacos 返回的配置文本，空内容表示数据项无有效配置
+                 */
                 @Override
                 public void receiveConfigInfo(String configInfo) {
                     MutablePropertySources propertySources = getConfigEnvironment().getPropertySources();

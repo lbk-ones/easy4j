@@ -46,6 +46,11 @@ public class CcHttpNacosSpi extends AbstractCcSpi {
     NacosPropetiesParse nacosPropetiesParse;
 
 
+    /**
+     * 根据已解析的 Nacos 配置返回 Data ID 的预期装载顺序。
+     *
+     * @return 按配置顺序排列的 Data ID 和分组标识
+     */
     @Override
     public List<String> getConfigOrder() {
         return nacosPropetiesParse == null ? List.of() : nacosPropetiesParse.getDataIds().stream()
@@ -73,11 +78,19 @@ public class CcHttpNacosSpi extends AbstractCcSpi {
         }
     }
 
+    /**
+     * 使用当前 Easy4j 环境启动 HTTP 配置中心客户端。
+     */
     @Override
     public void start() {
         start(null);
     }
 
+    /**
+     * 从指定环境解析连接参数，创建 HTTP 客户端并注册配置监听。
+     *
+     * @param environment 本次操作所属的 Spring 环境
+     */
     @Override
     public void start(Environment environment) {
         try {

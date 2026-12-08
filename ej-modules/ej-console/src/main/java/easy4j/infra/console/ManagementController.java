@@ -26,14 +26,26 @@ public class ManagementController {
         return ClassUtils.isPresent(name, ManagementController.class.getClassLoader());
     }
 
+    /**
+     * 检查指定类型是否已安装并在当前控制台所属上下文中注册。
+     *
+     * @param name 待检测 Bean 类型的全限定类名
+     * @return 当前应用可找到对应 Bean 时返回 {@code true}
+     */
     static boolean hasBean(String name) {
         return installed(name) && Easy4j.currentApplicationContext() != null
                 && Easy4j.currentApplicationContext().getBeanNamesForType(ClassUtils.resolveClassName(name, ManagementController.class.getClassLoader())).length > 0;
     }
 
+    /**
+     * 读取所属应用的路由数据源清单，返回数据源名称和实现类型。
+     *
+     * @return 控制台数据源查询结果或不可用原因
+     */
     @UMapping(url = "/api/datasources", method = MethodType.GET)
     public Map<String, Object> datasources() {
         try {
+            // 从当前请求绑定的应用读取数据源。
             DataSource source = Easy4j.currentApplicationContext().getBean(DataSource.class);
             if (!(source instanceof AbstractRoutingDataSource routing)) {
                 return unavailable("多数据源未启用");
@@ -47,6 +59,13 @@ public class ManagementController {
         }
     }
 
+    /**
+     * 从所属应用的 MeterRegistry 分页读取指定指标。
+     *
+     * @param requested 希望读取的指标名称
+     * @param page 要读取的页码
+     * @return 指标快照或不可用原因
+     */
     @UMapping(url = "/api/metrics", method = MethodType.GET)
     public Map<String, Object> metrics(@UParam("name") String requested, @UParam String page) {
         try {
@@ -192,6 +211,11 @@ public class ManagementController {
         }
     }
 
+    /**
+     * 检查当前应用的 Flyway 是否启用，并读取已注册的 Flyway 配置和迁移状态。
+     *
+     * @return Flyway 查询结果或不可用原因
+     */
     @UMapping(url = "/api/flyway", method = MethodType.GET)
     public Map<String, Object> flyway() {
         try {
@@ -224,6 +248,13 @@ public class ManagementController {
         }
     }
 
+    /**
+     * 通过所属应用的数据源执行已有的只读查询并封装结果。
+     *
+     * @param sql 待执行的只读查询语句
+     * @param scope 返回给控制台的查询范围说明
+     * @return 控制台需要的查询结果和作用域说明
+     */
     private Map<String, Object> query(String sql, String scope) throws Exception {
         int limit = limit();
         List<Map<String, Object>> rows = new ArrayList<>();

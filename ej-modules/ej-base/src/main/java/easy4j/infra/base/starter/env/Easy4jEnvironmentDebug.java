@@ -28,6 +28,12 @@ public class Easy4jEnvironmentDebug extends AbstractEasy4jEnvironment{
         return null;
     }
 
+    /**
+     * 启用启动调试时输出属性源名称及可枚举属性数量，避免读取或展示具体值。
+     *
+     * @param environment 本次操作所属的 Spring 环境
+     * @param application 本轮启动的 Spring 应用实例
+     */
     @Override
     public void handlerEnvironMent(ConfigurableEnvironment environment, SpringApplication application) {
         if (StrUtil.equals("true", environment.getProperty(SysConstant.EASY4J_ENV_DEBUG))) {

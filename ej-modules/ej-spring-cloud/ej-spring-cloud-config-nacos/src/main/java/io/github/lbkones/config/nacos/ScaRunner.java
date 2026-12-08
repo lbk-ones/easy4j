@@ -67,6 +67,9 @@ public class ScaRunner extends StandAbstractEasy4jResolve implements Initializin
                 return thread;
             });
 
+    /**
+     * 移除本轮应用注册的 Nacos 监听器，并停止其回调执行器。
+     */
     @Override
     public void destroy() {
         try {
@@ -81,12 +84,18 @@ public class ScaRunner extends StandAbstractEasy4jResolve implements Initializin
 
     }
 
+    /**
+     * 在所属应用启动后，根据当前环境的 Nacos 配置建立订阅。
+     *
+     * @param args 启动时传入的命令行参数
+     */
     @Override
     public void run(String... args) throws Exception {
         if (nacosConfigManager == null) return;
         NacosPropetiesParse build = NacosPropetiesParse.build(environment, true);
         List<NacosPropetiesParse.NacosDataId> dataIds = build.getDataIds();
         ConfigService configService = nacosConfigManager.getConfigService();
+        // 在注册监听时确定订阅中心。Nacos 回调线程无需推断所属应用。
         var configCenter = ConfigCenterFactory.get(environment);
         for (NacosPropetiesParse.NacosDataId dataId_ : dataIds) {
             String group = dataId_.getGroup();
@@ -94,11 +103,21 @@ public class ScaRunner extends StandAbstractEasy4jResolve implements Initializin
             String s = group + "@" + dataId;
             log.info(SysLog.compact("please check! config listen in " + s));
             Listener listener = new Listener() {
+                /**
+                 * 返回当前应用复用的 Nacos 监听线程执行器。
+                 *
+                 * @return 当前应用的回调执行器
+                 */
                 @Override
                 public Executor getExecutor() {
                     return executor;
                 }
 
+                /**
+                 * 解析 Nacos 变更通知，更新当前应用的配置订阅中心。
+                 *
+                 * @param configInfo Nacos 返回的配置文本，空内容表示数据项无有效配置
+                 */
                 @Override
                 public void receiveConfigInfo(String configInfo) {
 
