@@ -24,6 +24,7 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.env.ConfigurableEnvironment;
 
 import java.time.Duration;
+import java.util.concurrent.TimeUnit;
 
 /**
  * DefaultApplicationListenerForEj
@@ -36,6 +37,19 @@ public class DefaultApplicationListenerForEj implements ApplicationListenerForEj
     private SpringApplication application;
     private ConfigurableEnvironment startupEnvironment;
     private Easy4j.EnvironmentScope environmentScope;
+    private long startupNanos;
+    private long contextPreparedNanos;
+    private long contextStartedNanos;
+
+    @Override
+    public void starting() {
+        startupNanos = System.nanoTime();
+    }
+
+    @Override
+    public void started(ConfigurableApplicationContext context, Duration timeTaken) {
+        contextStartedNanos = System.nanoTime();
+    }
 
     /**
      * 登记已就绪的上下文，结束启动期绑定并记录启动耗时。
@@ -45,6 +59,7 @@ public class DefaultApplicationListenerForEj implements ApplicationListenerForEj
      */
     @Override
     public void ready(ConfigurableApplicationContext context, Duration timeTaken) {
+        long readyNanos = System.nanoTime();
         Easy4j.registerContext(context, application);
         closeEnvironmentScope();
         startupEnvironment = null;
@@ -52,6 +67,10 @@ public class DefaultApplicationListenerForEj implements ApplicationListenerForEj
         Logger logger = LoggerFactory.getLogger(this.getClass());
         long seconds = timeTaken.getSeconds();
         logger.info(SysLog.compact("系统启动耗时---{}", seconds + "s"));
+        logger.info(SysLog.compact("启动分段耗时 环境准备 {}ms，容器初始化 {}ms，启动回调 {}ms"),
+                TimeUnit.NANOSECONDS.toMillis(contextPreparedNanos - startupNanos),
+                TimeUnit.NANOSECONDS.toMillis(contextStartedNanos - contextPreparedNanos),
+                TimeUnit.NANOSECONDS.toMillis(readyNanos - contextStartedNanos));
     }
 
     /**
@@ -87,6 +106,8 @@ public class DefaultApplicationListenerForEj implements ApplicationListenerForEj
      */
     @Override
     public void contextPrepared(ConfigurableApplicationContext context) {
+        // 环境准备由后续 Spring 监听器处理，此时 Config Data 已加载完成。
+        contextPreparedNanos = System.nanoTime();
         closeEnvironmentScope();
         startupEnvironment = context.getEnvironment();
         environmentScope = Easy4j.useApplicationContext(context);

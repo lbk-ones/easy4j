@@ -122,34 +122,43 @@ public class OrmInternal extends StandAbstractEasy4jResolve {
             return;
 
         synchronized (INIT_DB_FILE_PATH) {
-            for (SqlFileEnums s : INIT_DB_FILE_PATH) {
-                boolean contains = INITED_FILE_PATH.contains(s);
-                if (contains) {
-                    continue;
+            Connection connection = null;
+            String databaseType = null;
+            try {
+                for (SqlFileEnums script : INIT_DB_FILE_PATH) {
+                    if (INITED_FILE_PATH.contains(script)) {
+                        continue;
+                    }
+                    String path = script.getPath();
+                    Class<?> autoDDLClass = script.getAutoDDLClass();
+                    if (StrUtil.isBlank(path) && autoDDLClass != null) {
+                        JdbcHelper.close(connection);
+                        connection = null;
+                        INITED_FILE_PATH.add(script);
+                        log.info(SysLog.compact("begin auto ddl class" + autoDDLClass.getName()));
+                        autoDDL(autoDDLClass);
+                        continue;
+                    }
+                    try {
+                        // 同批内置脚本使用同一数据库会话，避免为每个脚本重新连接和读取数据库类型。
+                        if (connection == null) {
+                            connection = jdbcDbAccess.getConnection();
+                            databaseType = JdbcHelper.getDatabaseType(connection);
+                        }
+                        path += "/" + databaseType + ".sql";
+                        DDlHelper.execDDL(connection, null, List.of(path), false);
+                        log.info(SysLog.compact("the " + path + " db initialization succeeded"));
+                    } catch (Exception e) {
+                        // 脚本失败后释放会话，后续脚本从新连接继续。
+                        JdbcHelper.close(connection);
+                        connection = null;
+                        log.info(SysLog.compact("the " + path + " db has been initialized"));
+                    } finally {
+                        INITED_FILE_PATH.add(script);
+                    }
                 }
-                String s1 = s.getPath();
-                Class<?> autoDDLClass = s.getAutoDDLClass();
-                if (StrUtil.isBlank(s1) && autoDDLClass != null) {
-                    INITED_FILE_PATH.add(s);
-                    log.info(SysLog.compact("begin auto ddl class" + autoDDLClass.getName()));
-                    autoDDL(autoDDLClass);
-                    continue;
-                }
-                Connection connection = null;
-                try {
-                    connection = jdbcDbAccess.getConnection();
-                    String databaseType = JdbcHelper.getDatabaseType(connection);
-                    s1 = s1 + "/" + databaseType + SP.DOT + "sql";
-                    DDlHelper.execDDL(connection, null, ListTs.asList(s1), true);
-//                    ClassPathResource classPathResource = new ClassPathResource(s1 + ".sql");
-//                    jdbcDbAccess.runScript(classPathResource);
-                    log.info(SysLog.compact("the " + s1 + " db initialization succeeded"));
-                } catch (Exception e) {
-                    log.info(SysLog.compact("the " + s1 + " db has been initialized"));
-                } finally {
-                    JdbcHelper.close(connection);
-                    INITED_FILE_PATH.add(s);
-                }
+            } finally {
+                JdbcHelper.close(connection);
             }
         }
 

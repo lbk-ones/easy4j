@@ -33,7 +33,9 @@ import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.FlywayException;
 import org.flywaydb.core.api.exception.FlywayValidateException;
 import org.springframework.boot.autoconfigure.flyway.FlywayMigrationStrategy;
+
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 重写部分flyway执行逻辑
@@ -55,10 +57,10 @@ public class Easy4jFlywayMigrationStrategy implements FlywayMigrationStrategy {
             String password = Easy4j.getProperty(FlywayConstant.FLYWAY_PASSWORD);
             TempDataSource tempDataSource = new TempDataSource(driverClassName, flywayUrl, user, password);
             log.info(SysLog.compact("The last execution of all dynamic SQL scripts"));
+            long ddlStart = System.nanoTime();
             OrmInternal.exeAll(tempDataSource);
-            log.info(SysLog.compact("Start Flyway migration!"));
-            flyway.repair();
-            flyway.migrate();
+            log.info(SysLog.compact("内置 SQL 初始化耗时 {}ms"), TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - ddlStart));
+            repairAndMigrate(flyway, "primary");
 
             dynamicDataSourceMigrate();
 
@@ -80,6 +82,17 @@ public class Easy4jFlywayMigrationStrategy implements FlywayMigrationStrategy {
         }
     }
 
+    private static void repairAndMigrate(Flyway flyway, String dataSourceName) {
+        long start = System.nanoTime();
+        try {
+            flyway.repair();
+            flyway.migrate();
+        } finally {
+            log.info(SysLog.compact("Flyway 数据源 {} 处理耗时 {}ms"), dataSourceName,
+                    TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+        }
+    }
+
     /**
      * 多数据源flyway迁移方案
      */
@@ -89,9 +102,10 @@ public class Easy4jFlywayMigrationStrategy implements FlywayMigrationStrategy {
         if (dynamicDataSource != null && dynamicDataSource.isEnabled()) {
             log.info(SysLog.compact("Multi data source migration rules: classpath:db/{datasource-name}/migrate/{datasource-type}/{flyway-sql-version-name}.sql"));
             Map<String, DataSourceProperties> datasource = dynamicDataSource.getDatasource();
-            if (CollUtil.isNotEmpty(datasource)) {
-                log.info(SysLog.compact("dynamic datasource is enabled so begin detect migrate sql files!"));
+            if (CollUtil.isEmpty(datasource)) {
+                return;
             }
+            log.info(SysLog.compact("dynamic datasource is enabled so begin detect migrate sql files!"));
             for (Map.Entry<String, DataSourceProperties> entry : datasource.entrySet()) {
                 String dataSourceName = entry.getKey();
                 if (StrUtil.isBlank(dataSourceName)) {
@@ -121,8 +135,7 @@ public class Easy4jFlywayMigrationStrategy implements FlywayMigrationStrategy {
                         .validateOnMigrate(false)
                         .outOfOrder(true)
                         .load();
-                load.repair();
-                load.migrate();
+                repairAndMigrate(load, dataSourceName);
             }
         }else{
             log.info(SysLog.compact("The flyway multi data source migration rule can be enabled, and the value of easy4j.dynamic data-source.enabled needs to be set to true"));
