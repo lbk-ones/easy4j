@@ -47,7 +47,7 @@ import java.util.Properties;
 //@Order(value = Integer.MIN_VALUE)
 public class LogbackEnvironment extends AbstractEasy4jEnvironment {
 
-    public static final String LOG_BACK_NAME = "ej-log-back-environment";
+    public static final String LOG_BACK_NAME = "easy4j-module-logback";
 
     @Override
     public String getName() {

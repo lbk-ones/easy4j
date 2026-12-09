@@ -20,7 +20,7 @@ public class Easy4jEnvironmentDebug extends AbstractEasy4jEnvironment{
 
     @Override
     public String getName() {
-        return "environment-debug";
+        return "easy4j-module-base-debug";
     }
 
     @Override

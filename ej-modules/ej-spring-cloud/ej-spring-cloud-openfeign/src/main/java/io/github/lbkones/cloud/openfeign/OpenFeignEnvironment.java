@@ -11,7 +11,7 @@ public class OpenFeignEnvironment extends AbstractEasy4jEnvironment {
 
     @Override
     public String getName() {
-        return "feign.yml";
+        return "easy4j-module-openfeign.yml";
     }
 
     @Override

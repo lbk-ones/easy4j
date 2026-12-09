@@ -11,6 +11,8 @@ easy4j:
   # 应用运行在宿主机上，直接连接 Kiri 映射到本机的端口。
   redis-server-url: 127.0.0.1:16379
   redis-connection-type: Single
+  boot:
+    debug: true
 spring:
   quartz:
     job-store-type: jdbc

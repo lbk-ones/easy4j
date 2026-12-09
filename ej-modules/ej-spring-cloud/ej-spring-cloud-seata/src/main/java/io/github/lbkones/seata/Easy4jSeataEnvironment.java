@@ -35,7 +35,7 @@ import java.util.Properties;
  * @date 2025/6/24
  */
 public class Easy4jSeataEnvironment extends AbstractEasy4jEnvironment {
-    public static final String SEATA_CONFIG_ENV_NAME = "seata-easy4j.properties";
+    public static final String SEATA_CONFIG_ENV_NAME = "easy4j-module-seata.properties";
 
     @Override
     public String getName() {

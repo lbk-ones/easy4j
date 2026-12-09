@@ -31,6 +31,44 @@ public class WhereBuilderTest {
         String driverClassNameByUrl = SqlType.getDriverClassNameByUrl(jdbcUrl);
         return new TempDataSource(driverClassNameByUrl, jdbcUrl, "sa", "");
     }
+
+    @Test
+    void lambdaColumnsProduceTheSameQueryAndUpdateAsStringColumns() {
+        AccessConfig config = new AccessConfig();
+        config.setDataSource(getH2DataSource());
+        RuntimeContext<SysLogRecord> context = new AccessUtils(config).toContext(new Access<SysLogRecord>()
+                .setClazz(SysLogRecord.class).setOperateType(OperateType.SELECT));
+
+        IFWhereBuild<SysLogRecord> query = FWhereBuild.get(SysLogRecord.class)
+                .eq(SysLogRecord::getStatus, "OK")
+                .select(SysLogRecord::getTag, SysLogRecord::getCreateDate, SysLogRecord::getId)
+                .groupBy(true, SysLogRecord::getTag, SysLogRecord::getCreateDate, SysLogRecord::getId)
+                .asc(false, SysLogRecord::getId)
+                .desc(SysLogRecord::getCreateDate, SysLogRecord::getId);
+        IWhereBuild stringQuery = WhereBuild.get().eq("status", "OK")
+                .select("tag", "createDate", "id").groupBy("tag", "createDate", "id").desc("createDate", "id");
+        List<Object> queryArgs = new ArrayList<>();
+        assertEquals(stringQuery.buildQuery(new ArrayList<>(), context, false),
+                query.buildQuery(queryArgs, context, false));
+        assertEquals(List.of("OK"), queryArgs);
+        assertEquals(List.of("tag", "createDate", "id"),
+                query.getSelectFields().stream().map(Condition::getColumn).toList());
+
+        IFUpdateBuild<SysLogRecord> update = FUpdateBuild.get(SysLogRecord.class)
+                .set(true, SysLogRecord::getStatus, "DONE")
+                .eq(SysLogRecord::getId, "log-id")
+                .select(false, SysLogRecord::getId)
+                .asc(true, SysLogRecord::getCreateDate, SysLogRecord::getId);
+        IUpdateBuild stringUpdate = UpdateBuild.get().set(true, "status", "DONE")
+                .eq("id", "log-id").asc("createDate", "id");
+        List<Object> updateArgs = new ArrayList<>();
+        assertEquals(stringUpdate.buildUpdate(new ArrayList<>(), context), update.buildUpdate(updateArgs, context));
+        assertEquals(stringUpdate.buildQuery(new ArrayList<>(), context, false),
+                update.buildQuery(updateArgs, context, false));
+        assertEquals(List.of("DONE", "log-id"), updateArgs);
+        assertEquals(List.of(), update.getSelectFields());
+    }
+
     @Test
     void buildQuery() {
         IFWhereBuild<SysLogRecord> fSqlBuilder = FWhereBuild.get(SysLogRecord.class);

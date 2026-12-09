@@ -39,7 +39,7 @@ import java.util.Properties;
 @Order(value = ConfigDataEnvironmentPostProcessor.ORDER - 1)
 public class ScaNacosRegistryEnvironment extends AbstractEasy4jEnvironment {
 
-    public static final String SCA_ENV = "sca-nacos-registry";
+    public static final String SCA_ENV = "easy4j-module-nacos-registry";
 
     @Override
     public String getName() {

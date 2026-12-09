@@ -18,9 +18,7 @@ import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.base.resolve.RedisPropertiesResolve;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.SysConstant;
 import easy4j.infra.common.utils.SysLog;
-import jodd.util.StringPool;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.SpringApplication;
 import org.springframework.core.env.ConfigurableEnvironment;
@@ -37,7 +35,7 @@ import java.util.Properties;
 @Slf4j
 public class Easys4jRedisEnvironment extends AbstractEasy4jEnvironment {
 
-    public static final String REDIS_ENV_NAME = SysConstant.PARAM_PREFIX + StringPool.DOT + "redis.env.name";
+    public static final String REDIS_ENV_NAME = "easy4j-module-redis";
 
     @Override
     public String getName() {

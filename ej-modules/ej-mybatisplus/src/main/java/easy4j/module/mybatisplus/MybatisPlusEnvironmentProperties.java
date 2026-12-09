@@ -28,7 +28,7 @@ import java.util.Properties;
  */
 public class MybatisPlusEnvironmentProperties extends AbstractEasy4jEnvironment {
 
-    public static final String P_NAME = "easy4j-mybatis-plus";
+    public static final String P_NAME = "easy4j-module-mybatis-plus";
 
     @Override
     public String getName() {

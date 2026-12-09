@@ -1,17 +1,21 @@
 package easy4j.infra.base.starter.env;
 
+import easy4j.infra.common.utils.SysConstant;
+import easy4j.infra.common.utils.SysLog;
 import org.springframework.boot.DefaultBootstrapContext;
 import org.springframework.boot.SpringApplication;
-import org.springframework.boot.context.properties.bind.Bindable;
-import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.config.ConfigData;
 import org.springframework.boot.context.config.ConfigDataEnvironmentPostProcessor;
+import org.springframework.boot.context.config.ConfigDataEnvironmentUpdateListener;
 import org.springframework.boot.context.config.ConfigDataLoader;
 import org.springframework.boot.context.config.ConfigDataLoaderContext;
 import org.springframework.boot.context.config.ConfigDataLocation;
 import org.springframework.boot.context.config.ConfigDataLocationResolver;
 import org.springframework.boot.context.config.ConfigDataLocationResolverContext;
 import org.springframework.boot.context.config.ConfigDataResource;
+import org.springframework.boot.context.config.StandardConfigDataResource;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.core.Ordered;
 import org.springframework.core.env.ConfigurableEnvironment;
@@ -20,11 +24,18 @@ import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.DefaultResourceLoader;
+import org.springframework.core.io.Resource;
+import org.springframework.util.PlaceholderResolutionException;
 
+import java.io.IOException;
 import java.net.URI;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.CodeSource;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
@@ -48,9 +59,87 @@ public class LocalBootstrapConfig implements ConfigDataLocationResolver<LocalBoo
         DefaultBootstrapContext bootstrap = new DefaultBootstrapContext();
         // 为本地引导阶段注册标记，使远端位置暂时使用占位资源。
         bootstrap.register(LocalBootstrapConfig.class, context -> new LocalBootstrapConfig());
+        FirstConfigFile firstConfigFile = new FirstConfigFile();
         ConfigDataEnvironmentPostProcessor.applyTo(copy, new DefaultResourceLoader(application.getClassLoader()),
-                bootstrap, application.getAdditionalProfiles());
+                bootstrap, application.getAdditionalProfiles(), firstConfigFile);
+        if (!AbstractEasy4jEnvironment.isInjectionDisabled(copy)
+                && "true".equals(copy.getProperty(SysConstant.EASY4J_ENV_DEBUG))) {
+            firstConfigFile.print(copy);
+        }
         return copy;
+    }
+
+    private static final class FirstConfigFile implements ConfigDataEnvironmentUpdateListener {
+        private final Map<PropertySource<?>, Integer> loadOrder = new IdentityHashMap<>();
+        private int firstFileIndex = Integer.MAX_VALUE;
+        private Resource firstFile;
+
+        @Override
+        public ConfigData.Options onConfigDataOptions(ConfigData configData, PropertySource<?> propertySource,
+                ConfigData.Options options) {
+            // 读取顺序不同于属性源最终加入环境的优先级顺序。
+            loadOrder.putIfAbsent(propertySource, loadOrder.size());
+            return options;
+        }
+
+        @Override
+        public void onPropertySourceAdded(PropertySource<?> propertySource, ConfigDataLocation location,
+                ConfigDataResource resource) {
+            int index = loadOrder.getOrDefault(propertySource, Integer.MAX_VALUE);
+            if (resource instanceof StandardConfigDataResource configFile && index < firstFileIndex) {
+                firstFileIndex = index;
+                firstFile = configFile.getResource();
+            }
+        }
+
+        private void print(ConfigurableEnvironment local) {
+            if (firstFile == null) {
+                return;
+            }
+            byte[] content;
+            try {
+                content = resolveLocalPlaceholders(firstFile.getContentAsByteArray(), local);
+            } catch (IOException e) {
+                System.out.println(SysLog.compact("could not read initial config file " + firstFile.getDescription()
+                        + ": " + e.getMessage()));
+                return;
+            }
+            var output = System.out;
+            synchronized (output) {
+                output.println(SysLog.compact("initial config file -> " + firstFile.getDescription()));
+                output.writeBytes(content);
+                if (content.length > 0 && content[content.length - 1] != '\n') {
+                    output.println();
+                }
+                output.flush();
+            }
+        }
+
+        private byte[] resolveLocalPlaceholders(byte[] content, ConfigurableEnvironment local) {
+            String original = decodeConfig(content);
+            try {
+                String resolved = local.resolvePlaceholders(original);
+                return original.equals(resolved) ? content : resolved.getBytes(StandardCharsets.UTF_8);
+            } catch (PlaceholderResolutionException e) {
+                System.out.println(SysLog.compact("could not resolve initial config placeholder " + e.getPlaceholder()));
+                return content;
+            }
+        }
+
+        private static String decodeConfig(byte[] content) {
+            ByteBuffer bytes = ByteBuffer.wrap(content);
+            if (bytes.remaining() >= Character.BYTES) {
+                char mark = bytes.getChar(0);
+                if (mark == '\uFEFF' || mark == '\uFFFE') {
+                    return StandardCharsets.UTF_16.decode(bytes).toString();
+                }
+            }
+            try {
+                return StandardCharsets.UTF_8.newDecoder().decode(bytes).toString();
+            } catch (CharacterCodingException e) {
+                return new String(content, StandardCharsets.ISO_8859_1);
+            }
+        }
     }
 
     /**

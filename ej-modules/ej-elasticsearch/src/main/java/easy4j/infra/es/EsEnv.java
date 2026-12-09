@@ -7,7 +7,7 @@ import org.springframework.core.env.ConfigurableEnvironment;
 import java.util.Properties;
 
 public class EsEnv extends AbstractEasy4jEnvironment {
-    public static final String NAME = "e4j-elasticsearch";
+    public static final String NAME = "easy4j-module-elasticsearch";
 
     @Override
     public String getName() {

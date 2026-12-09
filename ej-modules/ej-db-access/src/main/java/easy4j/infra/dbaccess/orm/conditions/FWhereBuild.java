@@ -16,7 +16,6 @@ package easy4j.infra.dbaccess.orm.conditions;
 
 import cn.hutool.core.lang.func.Func1;
 import cn.hutool.core.lang.func.LambdaUtil;
-import cn.hutool.core.util.ArrayUtil;
 import cn.hutool.core.util.StrUtil;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
@@ -34,7 +33,7 @@ import java.util.function.Consumer;
  * @author bokun.li
  * @date 2025-05-31 17:41:28
  */
-public class FWhereBuild<T> implements IFWhereBuild<T> {
+public class FWhereBuild<T> extends IFWhereBuild<T> {
     @Setter
     @JsonIgnore
     private Class<T> aclass = null;
@@ -347,47 +346,9 @@ public class FWhereBuild<T> implements IFWhereBuild<T> {
         });
     }
 
-    @SafeVarargs
-    public final String[] names(Func1<T, ?>... columns) {
-
-        String[] names = new String[]{};
-        for (Func1<T, ?> column : columns) {
-            String name = getName(column);
-            names = ArrayUtil.append(names, name);
-        }
-        return names;
-    }
-
-    @SafeVarargs
     @Override
-    public final IFWhereBuild<T> select(Func1<T, ?>... columns) {
-        return optionDo(true, () -> {
-            where.select(names(columns));
-        });
-    }
-
-    @SafeVarargs
-    @Override
-    public final IFWhereBuild<T> groupBy(Func1<T, ?>... column) {
-        return optionDo(true, () -> {
-            where.groupBy(names(column));
-        });
-    }
-
-    @SafeVarargs
-    @Override
-    public final IFWhereBuild<T> asc(Func1<T, ?>... column) {
-        return optionDo(true, () -> {
-            where.asc(names(column));
-        });
-    }
-
-    @SafeVarargs
-    @Override
-    public final IFWhereBuild<T> desc(Func1<T, ?>... column) {
-        return optionDo(true, () -> {
-            where.desc(names(column));
-        });
+    protected IWhereBuild columnBuilder() {
+        return where;
     }
 
     @Override
@@ -400,26 +361,6 @@ public class FWhereBuild<T> implements IFWhereBuild<T> {
     @Override
     public IFWhereBuild<T> last(boolean option, String last) {
         return optionDo(option, () -> this.last(last));
-    }
-
-    @Override
-    public IFWhereBuild<T> select(boolean option, Func1<T, ?>... columns) {
-        return optionDo(option, () -> this.select(columns));
-    }
-
-    @Override
-    public IFWhereBuild<T> groupBy(boolean option, Func1<T, ?>... column) {
-        return optionDo(option, () -> this.groupBy(column));
-    }
-
-    @Override
-    public IFWhereBuild<T> asc(boolean option, Func1<T, ?>... column) {
-        return optionDo(option, () -> this.asc(column));
-    }
-
-    @Override
-    public IFWhereBuild<T> desc(boolean option, Func1<T, ?>... column) {
-        return optionDo(option, () -> this.desc(column));
     }
 
     @Override

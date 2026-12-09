@@ -34,7 +34,7 @@ public class DocNacosAggEnvironment extends AbstractEasy4jEnvironment {
 
     @Override
     public String getName() {
-        return "easy4j-knife4j-nacos-aggregation";
+        return "easy4j-module-knife4j-nacos-aggregation";
     }
 
     /**

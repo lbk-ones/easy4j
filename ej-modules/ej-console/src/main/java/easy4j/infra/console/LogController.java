@@ -13,7 +13,6 @@ import easy4j.infra.dbaccess.orm.conditions.IFWhereBuild;
 import java.time.Instant;
 import java.util.Date;
 
-import static easy4j.infra.dbaccess.orm.conditions.IFWhereBuild.columns;
 
 /**
  * 提供日志摘要和详情，列表只读取展示需要的字段。
@@ -37,7 +36,7 @@ public class LogController {
                 .eq(hasText(filter.status()), SysLogRecord::getStatus, filter.status())
                 .eq(hasText(filter.traceId()), SysLogRecord::getTraceId, filter.traceId())
                 .eq(hasText(filter.tag()), SysLogRecord::getTag, filter.tag())
-                .desc(columns(SysLogRecord::getCreateDate, SysLogRecord::getId));
+                .desc(SysLogRecord::getCreateDate, SysLogRecord::getId);
         return OrmInternal.getNoTransactionOrm().queryPage(where, page(filter.page()), SysLogRecord.class);
     }
 
@@ -63,7 +62,7 @@ public class LogController {
                 .eq(hasText(filter.action()), OperationLogs::getAction, filter.action())
                 .eq(hasText(filter.operator()), OperationLogs::getOperatorName, filter.operator())
                 .eq(hasText(filter.businessId()), OperationLogs::getBusinessId, filter.businessId())
-                .desc(columns(OperationLogs::getCreatedAt, OperationLogs::getId));
+                .desc(OperationLogs::getCreatedAt, OperationLogs::getId);
         return OrmInternal.getNoTransactionOrm().queryPage(where, page(filter.page()), OperationLogs.class);
     }
 

@@ -59,7 +59,7 @@ public class JpaEnvironment extends AbstractEasy4jEnvironment {
     }
 
 
-    public static final String PROPERTIES_NAME = "jpa_env_properties";
+    public static final String PROPERTIES_NAME = "easy4j-module-jpa";
 
     @Override
     public String getName() {

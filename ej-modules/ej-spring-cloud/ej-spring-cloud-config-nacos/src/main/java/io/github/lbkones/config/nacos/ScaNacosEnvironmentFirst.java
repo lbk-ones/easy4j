@@ -42,7 +42,7 @@ import java.util.Properties;
 @Order(value = ConfigDataEnvironmentPostProcessor.ORDER - 2)
 public class ScaNacosEnvironmentFirst extends AbstractEasy4jEnvironment {
 
-    public static final String SCA_ENV = "sca-nacos-environment-first";
+    public static final String SCA_ENV = "easy4j-module-nacos-config-import";
 
     @Override
     public String getName() {

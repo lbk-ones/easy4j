@@ -24,7 +24,7 @@ public class Environment extends AbstractEasy4jEnvironment {
 
     @Override
     public String getName() {
-        return "easy4j-quartz-environment";
+        return "easy4j-module-quartz";
     }
 
     @Override

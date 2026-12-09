@@ -66,6 +66,12 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
 
     public static final String FIRST_ENV_NAME = "first-load-env-file-for-" + SysConstant.PARAM_PREFIX;
 
+    /**
+     * 返回环境处理器的名称，内置模块使用 {@code easy4j-module-<模块名>}。
+     * 需要自动读取模块配置文件时，名称包含 {@code .properties}、{@code .yml} 或 {@code .yaml} 后缀。
+     *
+     * @return 环境处理器名称或模块配置文件名
+     */
     public abstract String getName();
 
     public abstract Properties getProperties();

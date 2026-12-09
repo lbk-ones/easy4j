@@ -42,7 +42,7 @@ import java.util.*;
 public class DocEnvironment extends AbstractEasy4jEnvironment {
     @Override
     public String getName() {
-        return "knife4j-config-environment";
+        return "easy4j-module-knife4j";
     }
 
     /**

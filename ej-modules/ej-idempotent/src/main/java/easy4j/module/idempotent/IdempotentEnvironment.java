@@ -30,7 +30,7 @@ public class IdempotentEnvironment extends AbstractEasy4jEnvironment {
 
     @Override
     public String getName() {
-        return null;
+        return "easy4j-module-idempotent";
     }
 
     @Override

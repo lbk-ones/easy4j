@@ -19,7 +19,6 @@ import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.exception.EasyException;
-import easy4j.infra.common.utils.SP;
 import easy4j.infra.common.utils.SqlType;
 import easy4j.infra.common.utils.SysConstant;
 import org.springframework.boot.SpringApplication;
@@ -29,7 +28,7 @@ import java.util.Properties;
 
 public class FlywayEnviroment extends AbstractEasy4jEnvironment {
 
-    public static final String FLYWAY_ENV_NAME = SysConstant.PARAM_PREFIX + SP.DOT + "flyway-env-name";
+    public static final String FLYWAY_ENV_NAME = "easy4j-module-flyway";
 
     @Override
     public String getName() {

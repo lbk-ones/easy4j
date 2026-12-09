@@ -1,5 +1,6 @@
 package easy4j.infra.base.starter.env;
 
+import easy4j.infra.common.utils.SysConstant;
 import io.github.lbkones.pure.Easy4jThreads;
 import org.junit.Rule;
 import org.junit.Test;
@@ -9,8 +10,13 @@ import org.springframework.boot.WebApplicationType;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.DefaultResourceLoader;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -77,7 +83,7 @@ public class EnvironmentChainTest {
                  *
                  * @return 测试处理器的名称
                  */
-                @Override public String getName() { return "throwing-processor"; }
+                @Override public String getName() { return "easy4j-module-throwing-processor"; }
                 /**
                  * 声明测试处理器没有额外注入的属性。
                  *
@@ -186,6 +192,122 @@ public class EnvironmentChainTest {
         assertFalse(log.contains("example-only"));
     }
 
+    @Test
+    public void moduleConfigLoadsOnlyTheNamedFile() throws Exception {
+        var directory = files.newFolder().toPath();
+        String name = "easy4j-module-test.properties";
+        String legacyName = "test.properties";
+        var processor = new AbstractEasy4jEnvironment() {
+            @Override public String getName() { return name; }
+            @Override public Properties getProperties() { return null; }
+            @Override public void handlerEnvironMent(ConfigurableEnvironment env, SpringApplication app) {}
+
+            @Override
+            public Resource getResourceFromName(String filename) {
+                var file = directory.resolve(filename);
+                if (Files.isRegularFile(file)) {
+                    return new FileSystemResource(file);
+                }
+                return name.equals(filename)
+                        ? new ByteArrayResource("review.module=bundled".getBytes(StandardCharsets.UTF_8)) : null;
+            }
+        };
+        var app = new SpringApplication(App.class);
+        var bundled = new StandardEnvironment();
+        processor.postProcessEnvironment(bundled, app);
+        assertEquals("bundled", bundled.getProperty("review.module"));
+
+        Files.writeString(directory.resolve(legacyName), "review.module=legacy");
+        var legacy = new StandardEnvironment();
+        processor.postProcessEnvironment(legacy, app);
+        assertEquals("bundled", legacy.getProperty("review.module"));
+        assertNull(legacy.getPropertySources().get(legacyName));
+
+        Files.writeString(directory.resolve(name), "review.module=custom");
+        var custom = new StandardEnvironment();
+        processor.postProcessEnvironment(custom, app);
+        assertEquals("custom", custom.getProperty("review.module"));
+    }
+
+    @Test
+    public void bindsSystemPropertiesUsingTheirRuntimeKeys() {
+        var environment = new StandardEnvironment();
+        var defaults = Easy4j.getEjSysPropertiesFromEnv(environment);
+        assertFalse(defaults.getBoot().isDebug());
+        assertTrue(defaults.getFlyway().getChecksum().isDisabled());
+
+        environment.getPropertySources().addFirst(new MapPropertySource("system-property-test", Map.of(
+                SysConstant.EASY4J_ENV_DEBUG, true,
+                SysConstant.DISABLED_DB_AUTO_DDL, true,
+                SysConstant.DISABLED_ENV_INJECT, true,
+                SysConstant.EASY4J_SECURITY_OLD_SCHOOL, true,
+                SysConstant.EASY4J_FLYWAY_CHECKSUM_DISABLED, false,
+                SysConstant.EASY4J_NACOS_NAMESPACE, "test-namespace")));
+
+        var properties = Easy4j.getEjSysPropertiesFromEnv(environment);
+        assertTrue(properties.getBoot().isDebug());
+        assertTrue(properties.getDisabled().getDb().isAutoddl());
+        assertTrue(properties.getDisabled().getEnv().isInject());
+        assertTrue(properties.isSecurityOldSchoolEnable());
+        assertFalse(properties.getFlyway().getChecksum().isDisabled());
+        assertEquals("test-namespace", properties.getNacosNamespace());
+        assertEquals("test-namespace", properties.getNacosNameSpace());
+    }
+
+    @Test
+    public void debugPrintsTheFirstLocalConfigFileOnceWithOnlyLocalPlaceholdersResolved() throws Exception {
+        File config = files.newFolder();
+        String remoteLocation = "https://remote.example.invalid/application.properties";
+        byte[] remote = "review.imported=remote-override\nreview.remote=remote-value".getBytes(StandardCharsets.UTF_8);
+        var resources = new DefaultResourceLoader();
+        resources.addProtocolResolver((location, loader) -> remoteLocation.equals(location)
+                ? new ByteArrayResource(remote, remoteLocation) : null);
+        var app = new SpringApplication(resources, App.class);
+        String original = """
+                # 本地引导配置
+                spring:
+                  config:
+                    import:
+                      - imported.properties
+                      - %s
+                easy4j:
+                  boot:
+                    debug: true
+                review:
+                  message: "${review.imported}"
+                  remote-message: "${review.remote}"
+                  fallback-message: "${review.remote:local-default}"
+                """.formatted(remoteLocation).replace("\n", "\r\n");
+        String expected = original.replace("${review.imported}", "imported-value")
+                .replace("${review.remote:local-default}", "local-default");
+        Files.writeString(config.toPath().resolve("application.yaml"), original);
+        Files.writeString(config.toPath().resolve("imported.properties"), "review.imported=imported-value");
+
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        PrintStream previous = System.out;
+        try (PrintStream capture = new PrintStream(output, false, StandardCharsets.UTF_8)) {
+            System.setOut(capture);
+            try (var context = start(app, config)) {
+                assertEquals("remote-override", context.getEnvironment().getProperty("review.message"));
+                assertEquals("remote-value", context.getEnvironment().getProperty("review.remote-message"));
+            }
+            String log = output.toString(StandardCharsets.UTF_8);
+            assertTrue(log.contains("initial config file -> "));
+            assertTrue(log.contains(expected));
+            assertEquals(log.indexOf(expected), log.lastIndexOf(expected));
+            assertFalse(log.contains("review.imported=imported-value"));
+            assertFalse(log.contains("remote-value"));
+
+            output.reset();
+            try (var context = start(app, config, "--easy4j.boot.debug=false")) {
+                assertEquals("false", context.getEnvironment().getProperty("easy4j.boot.debug"));
+            }
+            assertFalse(output.toString(StandardCharsets.UTF_8).contains("initial config file -> "));
+        } finally {
+            System.setOut(previous);
+        }
+    }
+
     /**
      * 创建使用指定配置目录的非 Web 测试应用。
      *
@@ -194,7 +316,10 @@ public class EnvironmentChainTest {
      * @return 启动完成的测试应用上下文
      */
     private ConfigurableApplicationContext start(File config, String... args) {
-        var app = new SpringApplication(App.class);
+        return start(new SpringApplication(App.class), config, args);
+    }
+
+    private ConfigurableApplicationContext start(SpringApplication app, File config, String... args) {
         app.setWebApplicationType(WebApplicationType.NONE);
         app.setDefaultProperties(Map.of("spring.config.location", config.toURI().toString(),
                 "spring.main.banner-mode", "off"));

@@ -255,8 +255,9 @@ ps:
 
 - `@RpcProxy` 支持指定协议、序列化方式和服务版本，服务端按版本分发。新增 RPC URL 调用工具、`injvm` 本地调用和服务级 `echo` 探活。
 - 新增可选的虚拟线程支持。RPC 业务执行、广播 Feign、日志和 Nacos 等模块通过 `ej-pure` 的统一入口创建线程。启用后，有界线程池继续按各自的并发上限、队列容量和拒绝策略执行。Netty I/O EventLoop 使用专用平台线程。
-  - 在 `application.properties` 中设置 `easy4j.virtual-threads.enable=true` 开启，默认值为 `false`。开启时自动设置 Spring Boot 的 `spring.threads.virtual.enabled=true`，并将 `easy4j.virtual-threads.enable=true` 写入 JVM 系统属性，供 `ej-pure` 读取。
-  - 使用 JDK 21 或更高版本可启用虚拟线程，JDK 17 运行时使用平台线程。若需让 Spring 配置文件加载前创建的线程也使用虚拟线程，可通过 JVM 参数 `-Deasy4j.virtual-threads.enable=true` 启用。
+  - 在 `application.properties` 中设置 `easy4j.virtual-threads.enable=true`，会为当前 Spring 应用映射 `spring.threads.virtual.enabled=true`。默认关闭。
+  - `ej-pure` 创建虚拟线程需要 JDK 21 或更高版本，并通过 JVM 参数 `-Deasy4j.virtual-threads.enable=true` 启用。JDK 17 使用平台线程。
+- 开启 `easy4j.boot.debug=true` 后，本地引导阶段会输出一次最早加载且生效的本地配置文件路径和正文。日志仅用本地引导环境解析 `${...}`，本地缺少值时保留占位符或使用其默认值。文件里的明文配置值也会出现在日志中。
 
 ### 优化
 
@@ -265,6 +266,14 @@ ps:
 - 本地压测 P99 为 Nacos 发现 605 ms、JDBC 1 秒轮询发现 954 ms、提供方宕机切换 39 ms、建连黑洞切换 508 ms。[压测详情](./ej-modules/ej-rpc/service-discovery.md#本地压测)
 - Gateway 模块迁移至 `ej-modules/ej-spring-cloud/ej-spring-cloud-gateway`，Maven 坐标改为 `io.github.lbk-ones:ej-spring-cloud-gateway`。Gateway Starter 已更新模块依赖。
 - SCA Starter 改用拆分后的 Spring Cloud 模块，SCA Starter 和 TCC 示例统一使用 `ej-spring-cloud-seata`。直连与 Nacos 注册方式见 [Seata 配置说明](./ej-modules/ej-spring-cloud/readme.md#seata-分布式事务)。
+- 本地配置预加载复用 Spring Boot Config Data 的 Profile 和导入规则。远程导入在正式加载阶段执行，Easy4j 在正式配置到位后重新计算派生属性。
+- 统一内置环境处理器名称为 `easy4j-module-xxx`。`EjSysProperties` 补齐 `easy4j.boot.debug`、`easy4j.disabled.env.inject`、`easy4j.disabled.db.autoddl`、`easy4j.security-old-school-enable` 和 `easy4j.flyway.checksum.disabled` 的绑定，并对齐 `easy4j.nacos-namespace` 的配置名称。
+- `ej-db-access` 的 Lambda 查询和更新构造器支持在 `select`、`groupBy`、`asc` 和 `desc` 的链式调用中直接传入多个字段方法引用，消除 `Unchecked generics array creation for varargs parameter` 警告。
+
+### 升级说明
+
+- 自定义模块配置文件需改用新文件名。`datasource.properties` 改为 `easy4j-module-datasource.properties`，`feign.yml` 改为 `easy4j-module-openfeign.yml`，`sentinel.properties` 改为 `easy4j-module-sentinel.properties`，`seata-easy4j.properties` 改为 `easy4j-module-seata.properties`。
+- `IFWhereBuild` 和 `IFUpdateBuild` 改为抽象类。升级后需重新编译下游项目，自定义实现需从 `implements` 改为 `extends`。
 
 ### 移除
 

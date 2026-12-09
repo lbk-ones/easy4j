@@ -46,7 +46,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
-import static easy4j.infra.dbaccess.orm.conditions.IFWhereBuild.columns;
 
 /**
  * 日志写入工具类
@@ -477,7 +476,7 @@ public class DbLog implements Easy4jDbLog {
                 IFWhereBuild<SysLogRecord> asc = FWhereBuild.get(SysLogRecord.class)
                         .select(SysLogRecord::getId)
                         .lte(SysLogRecord::getCreateDate, cutoff)
-                        .asc(columns(SysLogRecord::getCreateDate, SysLogRecord::getId));
+                        .asc(SysLogRecord::getCreateDate, SysLogRecord::getId);
                 List<SysLogRecord> records = dbAccess().queryPage(asc,
                                 new easy4j.infra.dbaccess.Page<SysLogRecord>(1, batchSize), SysLogRecord.class)
                         .getRecords(SysLogRecord.class);

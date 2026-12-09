@@ -47,7 +47,7 @@ import java.util.Set;
  */
 @Order(ConfigDataEnvironmentPostProcessor.ORDER + 2)
 public class ScaNacosEnvironmentTwo extends AbstractEasy4jEnvironment {
-    public static final String SYS_OVERIDE_PARAMS = "sca-nacos-environment-sys-overide";
+    public static final String SYS_OVERIDE_PARAMS = "easy4j-module-nacos-config-system";
     public static final String NOSYS_OVERIDE_PARAMS = "sca-nacos-environment-nosys-overide";
     private static final String MAPPED_PARAMS = "sca-nacos-environment-mapped";
 

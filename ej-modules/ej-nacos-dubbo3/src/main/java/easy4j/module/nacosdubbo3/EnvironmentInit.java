@@ -45,7 +45,7 @@ public class EnvironmentInit extends AbstractEasy4jEnvironment {
 
     private NacosConfigService nacosConfigService;
 
-    public static final String APP_CONFIG_FILE_NAME = "nacos-app-config-file";
+    public static final String APP_CONFIG_FILE_NAME = "easy4j-module-nacos-dubbo3";
     public static final String CONFIG_NAME = "nacos-config-file";
     public static final String NACOS_HOST = "nacos-properties";
 

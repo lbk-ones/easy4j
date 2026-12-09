@@ -20,7 +20,6 @@ import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.utils.SysConstant;
 import easy4j.infra.common.utils.SysLog;
-import jodd.util.StringPool;
 import org.springframework.boot.SpringApplication;
 import org.springframework.core.env.ConfigurableEnvironment;
 
@@ -35,7 +34,7 @@ import java.util.Properties;
 public class BootAdminConfig extends AbstractEasy4jEnvironment {
     public static boolean isInit = false;
 
-    public static final String ENV_NAME = SysConstant.PARAM_PREFIX + StringPool.DOT + "spring.boot.admin.env";
+    public static final String ENV_NAME = "easy4j-module-spring-boot-admin";
 
     @Override
     public String getName() {

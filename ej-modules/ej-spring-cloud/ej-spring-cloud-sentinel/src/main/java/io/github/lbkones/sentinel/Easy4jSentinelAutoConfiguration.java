@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Configuration;
 public class Easy4jSentinelAutoConfiguration {
 
 
+    // 自动开启
     @Bean
     @ConditionalOnProperty(value = "spring.cloud.sentinel.filter.enabled",havingValue = "true")
     public BlockExceptionHandler globalBlockExceptionHandler(){

@@ -15,7 +15,7 @@ public class AlibabaSentinelEnvironment extends AbstractEasy4jEnvironment {
 
     @Override
     public String getName() {
-        return "sentinel.properties";
+        return "easy4j-module-sentinel.properties";
     }
 
     /**

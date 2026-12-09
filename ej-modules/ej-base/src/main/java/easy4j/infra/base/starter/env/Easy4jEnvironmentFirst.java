@@ -27,12 +27,12 @@ import java.util.Map;
 import java.util.Properties;
 
 /**
- * 先于spring配置加载 所以这个时候配置的手动拿取
+ * 先于spring配置加载 所以这个时候配置得手动拿取
  */
 @Order(value = ConfigDataEnvironmentPostProcessor.ORDER - 3)
 public class Easy4jEnvironmentFirst extends AbstractEasy4jEnvironment {
 
-    public static final String SCA_PROPERTIES_NAME = "easy4j-environment-first";
+    public static final String SCA_PROPERTIES_NAME = "easy4j-module-base-bootstrap";
     private static final String VIRTUAL_THREADS_SOURCE = "easy4j-virtual-threads";
 
     @Override

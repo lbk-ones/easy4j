@@ -41,7 +41,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 @Order(ConfigDataEnvironmentPostProcessor.ORDER - 2)
 public class Easy4jConfigEnvironment extends AbstractEasy4jEnvironment {
-    public static final String EASY4j_ENV_NAME = "easy4j-config-environment";
+    public static final String EASY4j_ENV_NAME = "easy4j-module-config-center";
     public static final String E_NAME_2 = "easy4j-cc-";
     static final String RESOURCE_NAME = "easy4j-config-client";
     private static final String PRIORITY_PREFIX = "easy4j-remote-priority-";

@@ -16,12 +16,14 @@ package easy4j.infra.dbaccess.orm.conditions;
 
 import cn.hutool.core.lang.func.Func1;
 
-public interface IFUpdateBuild<T> extends IWhere, StUpdateCondition<IFUpdateBuild<T>, Func1<T, ?>>, StCondition<IFUpdateBuild<T>, Func1<T, ?>> {
-
-    IFUpdateBuild<T> withLogicOperator(LogicOperator operator);
+public abstract class IFUpdateBuild<T> extends LambdaConditionBuild<T, IFUpdateBuild<T>>
+        implements IWhere, StUpdateCondition<IFUpdateBuild<T>, Func1<T, ?>> {
 
     @Override
-    default IFUpdateBuild<T> optionDo(boolean option, VoidFunc func) {
+    public abstract IFUpdateBuild<T> withLogicOperator(LogicOperator operator);
+
+    @Override
+    public IFUpdateBuild<T> optionDo(boolean option, VoidFunc func) {
         if (option && func != null) {
             func.call();
         }

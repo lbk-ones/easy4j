@@ -63,6 +63,12 @@ public class EjSysProperties {
     @SpringVs(desc = "是否是开发环境，如果是开发环境那么有些参数会降低提升应用启动速度")
     private boolean dev = false;
 
+    @NestedConfigurationProperty
+    private BootProperties boot = new BootProperties();
+
+    @NestedConfigurationProperty
+    private DisabledProperties disabled = new DisabledProperties();
+
     /**
      * 系统负责人作者
      */
@@ -320,7 +326,7 @@ public class EjSysProperties {
     @SpringVs(
             desc = "nacos配置中心namespace，如果设置了这个 则配置中心和注册中心可以不用填namespace"
     )
-    private String nacosNameSpace = "public";
+    private String nacosNamespace = "public";
 
     /**
      * jwt签名密钥串
@@ -357,6 +363,9 @@ public class EjSysProperties {
      */
     @SpringVs(desc = "简单权限认证 默认没开启 true为开启")
     private boolean simpleAuthEnable = false;
+
+    @SpringVs(desc = "是否启用传统 Web 登录的 Spring Security 配置，默认关闭")
+    private boolean securityOldSchoolEnable;
 
     /**
      * "简单权限认证服务端，默认不是，如果是服务端那么会自动建表，自动注册服务暴露"
@@ -587,6 +596,9 @@ public class EjSysProperties {
     @SpringVs(desc = "是否启用flyway启动时的内容检查，默认禁用，如果不禁用，已执行脚本更改过之后则启动失败")
     private boolean flywayChecksumDisabled = true;
 
+    @NestedConfigurationProperty
+    private FlywayProperties flyway = new FlywayProperties();
+
     /**
      * spring-cloud-gateway 流控规则
      */
@@ -789,6 +801,65 @@ public class EjSysProperties {
     @SpringVs(desc = "内嵌运维控制台配置")
     @NestedConfigurationProperty
     private ConsoleProperties console = new ConsoleProperties();
+
+    public String getNacosNamespace() {
+        return nacosNamespace;
+    }
+
+    public void setNacosNamespace(String nacosNamespace) {
+        this.nacosNamespace = nacosNamespace;
+    }
+
+    public String getNacosNameSpace() {
+        return getNacosNamespace();
+    }
+
+    public void setNacosNameSpace(String nacosNameSpace) {
+        setNacosNamespace(nacosNameSpace);
+    }
+
+    @Data
+    public static class BootProperties {
+        /** 是否输出 Easy4j 启动诊断日志。 */
+        @SpringVs(desc = "是否输出 Easy4j 启动诊断日志，默认关闭")
+        private boolean debug;
+    }
+
+    @Data
+    public static class DisabledProperties {
+        @NestedConfigurationProperty
+        private DatabaseProperties db = new DatabaseProperties();
+
+        @NestedConfigurationProperty
+        private EnvironmentProperties env = new EnvironmentProperties();
+
+        @Data
+        public static class DatabaseProperties {
+            /** 是否跳过 Easy4j 内部数据库表的自动创建。 */
+            @SpringVs(desc = "是否跳过 Easy4j 内部数据库表的自动创建，默认关闭")
+            private boolean autoddl;
+        }
+
+        @Data
+        public static class EnvironmentProperties {
+            /** 是否关闭 Easy4j 环境参数自动注入。 */
+            @SpringVs(desc = "是否关闭 Easy4j 环境参数自动注入，默认关闭")
+            private boolean inject;
+        }
+    }
+
+    @Data
+    public static class FlywayProperties {
+        @NestedConfigurationProperty
+        private ChecksumProperties checksum = new ChecksumProperties();
+
+        @Data
+        public static class ChecksumProperties {
+            /** 是否忽略已执行迁移脚本的校验和不匹配。 */
+            @SpringVs(desc = "是否忽略已执行迁移脚本的校验和不匹配，默认忽略")
+            private boolean disabled = true;
+        }
+    }
 
     /**
      * 根据常量获取 对应的springboot变量

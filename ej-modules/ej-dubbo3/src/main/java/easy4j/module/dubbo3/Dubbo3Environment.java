@@ -29,7 +29,7 @@ import java.util.Properties;
 public class Dubbo3Environment extends AbstractEasy4jEnvironment {
     @Override
     public String getName() {
-        return null;
+        return "easy4j-module-dubbo3";
     }
 
     @Override

@@ -27,6 +27,7 @@ import easy4j.infra.common.utils.SysLog;
 import org.springframework.boot.SpringApplication;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.io.ClassPathResource;
 
 import javax.sql.DataSource;
 
@@ -47,7 +48,8 @@ public class DataSourceEnvironment extends AbstractEasy4jEnvironment {
     // 使用的是什么数据源
     public static final Class<? extends DataSource> DATA_SOURCE_CLASS = DruidDataSource.class;
 
-    public static final String DS_NAME = "easy4j-datasource-environment";
+    public static final String DS_NAME = "easy4j-module-datasource";
+    private static final String DEFAULT_CONFIG_FILE = DS_NAME + ".properties";
 
 
     @Override
@@ -58,9 +60,9 @@ public class DataSourceEnvironment extends AbstractEasy4jEnvironment {
     @Override
     public Properties getProperties() {
         ClassLoader classLoader = this.getClass().getClassLoader();
-        InputStream resourceAsStream = classLoader.getResourceAsStream("datasource.properties");
+        ClassPathResource resource = new ClassPathResource(DEFAULT_CONFIG_FILE, classLoader);
         Properties properties = new Properties();
-        try {
+        try (InputStream resourceAsStream = resource.getInputStream()) {
             properties.load(resourceAsStream);
         } catch (IOException e) {
             throw new RuntimeException(e);

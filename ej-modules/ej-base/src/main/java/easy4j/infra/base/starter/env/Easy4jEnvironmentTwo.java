@@ -28,7 +28,7 @@ import java.util.Properties;
  */
 @Order(value = 13)
 public class Easy4jEnvironmentTwo extends AbstractEasy4jEnvironment {
-    public static final String EASY4j_ENV_NAME = "easy4j-init-environment";
+    public static final String EASY4j_ENV_NAME = "easy4j-module-base-init";
 
     @Override
     public String getName() {

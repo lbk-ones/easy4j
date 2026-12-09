@@ -3,7 +3,6 @@ package easy4j.infra.dbaccess.orm.conditions;
 
 import cn.hutool.core.lang.func.Func1;
 import cn.hutool.core.lang.func.LambdaUtil;
-import cn.hutool.core.util.ArrayUtil;
 import cn.hutool.core.util.StrUtil;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
@@ -15,7 +14,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 
-public class FUpdateBuild<T> implements IFUpdateBuild<T> {
+public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     @Setter
     @JsonIgnore
     private Class<T> aclass = null;
@@ -403,50 +402,9 @@ public class FUpdateBuild<T> implements IFUpdateBuild<T> {
         });
     }
 
-    @SafeVarargs
-    public final String[] names(Func1<T, ?>... columns) {
-        String[] names = new String[]{};
-        for (Func1<T, ?> column : columns) {
-            String name = getName(column);
-            names = ArrayUtil.append(names, name);
-        }
-        return names;
-    }
-
-    @SafeVarargs
     @Override
-    public final IFUpdateBuild<T> select(Func1<T, ?>... columns) {
-
-        return optionDo(true, () -> {
-            update.select(names(columns));
-        });
-    }
-
-    @SafeVarargs
-    @Override
-    public final IFUpdateBuild<T> groupBy(Func1<T, ?>... column) {
-
-        return optionDo(true, () -> {
-            update.groupBy(names(column));
-        });
-    }
-
-    @SafeVarargs
-    @Override
-    public final IFUpdateBuild<T> asc(Func1<T, ?>... column) {
-
-        return optionDo(true, () -> {
-            update.asc(names(column));
-        });
-    }
-
-    @SafeVarargs
-    @Override
-    public final IFUpdateBuild<T> desc(Func1<T, ?>... column) {
-
-        return optionDo(true, () -> {
-            update.desc(names(column));
-        });
+    protected IUpdateBuild columnBuilder() {
+        return update;
     }
 
     @Override
@@ -460,30 +418,6 @@ public class FUpdateBuild<T> implements IFUpdateBuild<T> {
     @Override
     public IFUpdateBuild<T> last(boolean option, String last) {
         return optionDo(option, () -> this.last(last));
-    }
-
-    @SafeVarargs
-    @Override
-    public final IFUpdateBuild<T> select(boolean option, Func1<T, ?>... columns) {
-        return optionDo(option, () -> this.select(columns));
-    }
-
-    @SafeVarargs
-    @Override
-    public final IFUpdateBuild<T> groupBy(boolean option, Func1<T, ?>... column) {
-        return optionDo(option, () -> this.groupBy(column));
-    }
-
-    @SafeVarargs
-    @Override
-    public final IFUpdateBuild<T> asc(boolean option, Func1<T, ?>... column) {
-        return optionDo(option, () -> this.asc(column));
-    }
-
-    @SafeVarargs
-    @Override
-    public final IFUpdateBuild<T> desc(boolean option, Func1<T, ?>... column) {
-        return optionDo(option, () -> this.desc(column));
     }
 
     @Override

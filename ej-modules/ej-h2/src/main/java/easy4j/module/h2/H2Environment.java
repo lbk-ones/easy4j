@@ -37,7 +37,7 @@ import java.util.Properties;
 @Order(value = 14)
 public class H2Environment extends AbstractEasy4jEnvironment {
 
-    public static final String H2_SERVER_NAME = "EASY4j_H2_ENV_NAME";
+    public static final String H2_SERVER_NAME = "easy4j-module-h2";
 
     @Override
     public String getName() {
