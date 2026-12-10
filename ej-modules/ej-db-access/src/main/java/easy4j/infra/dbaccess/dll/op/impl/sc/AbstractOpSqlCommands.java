@@ -27,6 +27,7 @@ import easy4j.infra.dbaccess.dll.op.meta.TableMetadata;
 import easy4j.infra.dbaccess.helper.DDlHelper;
 import easy4j.infra.dbaccess.helper.JdbcHelper;
 import lombok.Getter;
+import lombok.extern.slf4j.Slf4j;
 
 import javax.sql.DataSource;
 
@@ -38,6 +39,7 @@ import java.util.*;
  * 提供各数据库共用的 DDL 执行、自动建表补列、跨数据源结构复制和列存在性检查。
  */
 @Getter
+@Slf4j
 public abstract class AbstractOpSqlCommands implements OpSqlCommands {
 
 
@@ -184,7 +186,7 @@ public abstract class AbstractOpSqlCommands implements OpSqlCommands {
     }
 
     /**
-     * 根据上下文中的实体或表模型生成自动建表、补列脚本，按参数决定是否执行。
+     * 根据上下文中的实体或表模型生成自动建表、补列脚本。实际执行前记录库类型、表名和 SQL。
      *
      * @param isExe 为 {@code true} 时执行生成的脚本
      * @return 生成的脚本，字段为空时返回空字符串，没有结构变化时为 {@code null}
@@ -196,7 +198,10 @@ public abstract class AbstractOpSqlCommands implements OpSqlCommands {
         CheckUtils.notNull(table, "ddlTableInfo");
         if (CollUtil.isEmpty(table.getFieldInfoList())) return "";
         String sql = DdlPlanner.automaticSql(context);
-        if (isExe) exeDDLStr(sql);
+        if (isExe && StrUtil.isNotBlank(sql)) {
+            log.info("执行动态 DDL，数据库类型 {}，表 {}：\n{}", context.getDbType(), table.getTableName(), sql);
+            exeDDLStr(sql);
+        }
         return sql;
     }
 

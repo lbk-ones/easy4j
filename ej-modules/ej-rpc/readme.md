@@ -127,19 +127,33 @@ boolean updated = governance.control("hello", null, policy -> {
 
 治理策略由 JDBC 轮询或 Nacos Naming 订阅同步。写入进程会立即更新本地策略缓存，其他应用监听到变化后刷新，单条策略缓存也会在写入约 30 秒后过期。禁用和权重变更还要等待提供者上报新心跳，以及消费者观察到节点更新。用于发布摘流时，应确认消费者已经停止选择该实例，再关闭服务。
 
-### 服务调用监控（指标暴露）
+### RPC 指标采集与存储
 
-> - 总服务数 健康服务 异常服务 总调用数 平均响应时间 告警总数
-> - 服务列表（服务名称	服务类型	服务状态	实例数  QPS	平均延迟	成功率 | CPU使用率，内存使用率，磁盘使用率，连接数，权重）
-> - 实时监控（QPS，延迟，成功率，错误率）
-> - 服务依赖（依赖的服务名称）
-> - 调用链追踪
-> - 告警信息（紧急，警告，信息）服务异常、调用延迟升高、服务恢复、QPS 突增
+服务端和客户端通过 `RpcObserver` 提交调用结果，后台采集器封存窗口和实例快照。内置 JDBC 存储按采集进程和窗口幂等写入，并维护分钟和五分钟汇总。
 
+```yaml
+easy4j:
+  rpc:
+    monitor:
+      enabled: true
+      environment: production
+      interval: 15s
+      retention: 7d
+      minute-retention: 30d
+      five-minute-retention: 90d
+      storage:
+        type: jdbc
+        url: jdbc:postgresql://db-host:5432/rpc_monitor
+        username: rpc_writer
+        password: ${RPC_MONITOR_WRITE_PASSWORD}
+```
 
-### 监控大盘
+- 采集默认关闭。启用后，采集间隔为可整除 60 秒的正整数秒。同一环境的写入者应使用相同的粒度和保留配置。
+- JDBC 写入使用 `ej-db-access` ORM，由 ORM 根据实际连接选择数据库方言。Spring 启动时，内置写入端默认使用 `DynamicDDL` 从实体初始化窗口表和快照表，沿用已有表及复合键。启动时建表失败会在后续采集时重试。预先建表时可配置 `initialize-schema: false`，写入账号只需数据访问权限。省略 URL 时复用应用的主数据源，旧的平铺 `jdbc-url`、`username`、`password` 仍可读取。
+- 采集线程会有界重试失败批次。若由一个采集节点负责清理，其余节点可配置 `cleanup: false`。
+- Elasticsearch、MongoDB 等写入后端可提供自己的 `RpcMetricStore` Bean。默认采集器提交不可变的 `RpcMetricBatch`，后端根据窗口和实例身份幂等写入，自主管理文档结构、索引和保留策略。替换采集策略时可提供自己的 `RpcObserver` Bean。程序化使用时可构造 `RpcMonitorCollector`，通过 `E4jRpcConfig.setObserver` 装配，由调用方负责关闭。
 
-提供独立的监控页面
+监控页面和独立查询数据源见 [ej-rpc-monitor](../ej-rpc-monitor/README.md)。
 
 ### 快速开始
 

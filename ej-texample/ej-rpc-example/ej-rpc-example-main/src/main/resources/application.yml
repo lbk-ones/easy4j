@@ -1,0 +1,35 @@
+spring:
+  application:
+    name: rpc-monitor-example
+server:
+  address: 127.0.0.1
+  port: 9096
+logging:
+  level:
+    # 库存演示会主动制造超时，失败仍由监控指标和 DemoTraffic 的调试日志记录。
+    easy4j.infra.rpc.client.ResFuture: "OFF"
+easy4j:
+  console:
+    enabled: true
+    username: demo
+    password: ${RPC_DEMO_PASSWORD:rpc-demo}
+  rpc:
+    register-type: none
+    server:
+      port: ${RPC_DEMO_PORT:19296}
+      protocols: [easy4j, http]
+    monitor:
+      enabled: true
+      environment: demo
+      storage:
+        type: jdbc
+        url: jdbc:h2:mem:rpc-monitor-example;DB_CLOSE_DELAY=-1
+        username: sa
+  rpc-monitor:
+    query:
+      enabled: true
+      environment: demo
+      datasource:
+        type: jdbc
+        url: jdbc:h2:mem:rpc-monitor-example;DB_CLOSE_DELAY=-1
+        username: sa

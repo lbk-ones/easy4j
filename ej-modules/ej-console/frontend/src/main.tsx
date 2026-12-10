@@ -20,6 +20,7 @@ type Tool = { id: string; label: string; url: string; available: boolean };
  */
 const toolkitRoute = '/tools/intranet-toolkit';
 const toolkitUrl = './tools/intranet-toolkit.html';
+const rpcMonitorUrl = './tools/rpc-monitor.html';
 
 const info: Record<string, { icon: React.ReactNode; description: string }> = {
   logs: { icon: <FileTextOutlined />, description: '查询请求日志与操作记录' },
@@ -48,7 +49,15 @@ function Home() {
   return <div className="home mx-auto"><div className="intro"><div className="eyebrow">EASY4J CONSOLE</div><h1>运维工作台</h1><p>应用运行状态与开发工具，一处掌握。</p></div>
     {error && <Alert type="error" showIcon message={error} />}
     {!data && !error && <Spin />}
-    {data && <><h2>运维管理</h2><div className="card-grid">{data.records.map(item => <Link className={'portal-card' + (!item.installed ? ' unavailable' : '')} to={item.installed ? '/' + item.id : '#'} key={item.id} onClick={e => { if (!item.installed) e.preventDefault(); }}><div className="icon">{info[item.id]?.icon}</div><div><strong>{item.label}</strong><p>{info[item.id]?.description}</p>{!item.installed && <small>{item.reason || '模块未安装'}</small>}</div><span className="arrow">→</span></Link>)}</div></>}
+    <h2>运维管理</h2>
+    <div className="card-grid">
+      <a className="portal-card" href={rpcMonitorUrl} target="_blank" rel="noopener noreferrer">
+        <div className="icon"><ApiOutlined /></div>
+        <div><strong>微服务 RPC 监控</strong><p>查看调用趋势和实例状态</p></div>
+        <span className="arrow" aria-hidden="true">↗</span>
+      </a>
+      {data?.records.map(item => <Link className={'portal-card' + (!item.installed ? ' unavailable' : '')} to={item.installed ? '/' + item.id : '#'} key={item.id} onClick={e => { if (!item.installed) e.preventDefault(); }}><div className="icon">{info[item.id]?.icon}</div><div><strong>{item.label}</strong><p>{info[item.id]?.description}</p>{!item.installed && <small>{item.reason || '模块未安装'}</small>}</div><span className="arrow">→</span></Link>)}
+    </div>
     <h2>开发工具</h2>
     <div className="card-grid">
       <a className="portal-card" href={toolkitUrl} target="_blank" rel="noopener noreferrer">

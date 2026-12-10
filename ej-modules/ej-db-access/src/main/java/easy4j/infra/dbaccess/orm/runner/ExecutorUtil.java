@@ -83,7 +83,8 @@ public class ExecutorUtil {
     }
 
     /**
-     * 执行事务性批处理
+     * 分批执行同一条预编译语句。自动提交连接由本方法建立并提交本地事务，
+     * 已处于事务中的连接由其持有者决定提交或回滚。执行成功后语句交给调用者关闭。
      *
      * @param connection    数据库连接
      * @param sql           SQL语句
@@ -101,11 +102,13 @@ public class ExecutorUtil {
             BiConsumer<Integer, Integer> batchCallback
     ) throws SQLException {
 
-        boolean autoCommit = connection.getAutoCommit();
+        boolean localTransaction = connection.getAutoCommit();
         int totalCount = 0;
         PreparedStatement pstmt = connection.prepareStatement(sql);
         try {
-            connection.setAutoCommit(false);
+            if (localTransaction) {
+                connection.setAutoCommit(false);
+            }
             int count = 0;
             for (Executor executor : executors) {
                 executor.setParameters(pstmt);
@@ -150,12 +153,27 @@ public class ExecutorUtil {
                     batchCallback.accept(count, theBatchNumber);
                 }
             }
-            connection.commit();
-        } catch (SQLException e) {
-            connection.rollback();
+            if (localTransaction) {
+                connection.commit();
+            }
+        } catch (SQLException | RuntimeException | Error e) {
+            if (localTransaction) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackFailure) {
+                    e.addSuppressed(rollbackFailure);
+                }
+            }
+            try {
+                pstmt.close();
+            } catch (SQLException closeFailure) {
+                e.addSuppressed(closeFailure);
+            }
             throw e;
         } finally {
-            connection.setAutoCommit(autoCommit);
+            if (localTransaction) {
+                connection.setAutoCommit(true);
+            }
         }
         return new PsRes().setStatement(pstmt).setEffectRows(totalCount);
     }

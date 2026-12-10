@@ -802,6 +802,83 @@ public class EjSysProperties {
     @NestedConfigurationProperty
     private ConsoleProperties console = new ConsoleProperties();
 
+    /**
+     * RPC 运行参数和监控采集配置。
+     */
+    @NestedConfigurationProperty
+    @lombok.ToString.Exclude
+    private RpcProperties rpc = new RpcProperties();
+
+    /**
+     * 内嵌 RPC 监控查询配置，可随控制台独立启用。
+     */
+    @NestedConfigurationProperty
+    @lombok.ToString.Exclude
+    private RpcMonitorProperties rpcMonitor = new RpcMonitorProperties();
+
+    /**
+     * 虚拟线程开关。保留空值以区分未声明与显式关闭。
+     */
+    @NestedConfigurationProperty
+    private VirtualThreadsProperties virtualThreads = new VirtualThreadsProperties();
+
+    /**
+     * 数据库访问基准测试参数。普通应用启动时只保留默认模型。
+     */
+    @NestedConfigurationProperty
+    private PerfProperties perf = new PerfProperties();
+
+    /**
+     * 数据库访问全局覆盖配置，未声明时由数据库访问模块应用原有默认值。
+     */
+    @NestedConfigurationProperty
+    private OrmProperties orm;
+
+    /**
+     * MyBatis-Plus 的租户字段与忽略表配置。
+     */
+    @NestedConfigurationProperty
+    private MybatisProperties mp = new MybatisProperties();
+
+    /**
+     * 接口加解密配置。
+     */
+    @NestedConfigurationProperty
+    @lombok.ToString.Exclude
+    private ApiEncryptionProperties encryption = new ApiEncryptionProperties();
+
+    /**
+     * Nacos HTTP 客户端使用的 API 版本，省略时自动识别。
+     */
+    private String nacosHttpVersion;
+
+    /**
+     * 监控界面与只读查询的配置组。
+     */
+    @Data
+    public static class RpcMonitorProperties {
+        @NestedConfigurationProperty
+        private RpcMonitorQueryProperties query = new RpcMonitorQueryProperties();
+    }
+
+    /**
+     * 为启动阶段提供虚拟线程配置。
+     */
+    @Data
+    public static class VirtualThreadsProperties {
+        private Boolean enable;
+    }
+
+    /**
+     * 配置数据库基准测试的预热记录数、每轮记录数和轮次。
+     */
+    @Data
+    public static class PerfProperties {
+        private int warmup = 100;
+        private int records = 1000;
+        private int rounds = 3;
+    }
+
     public String getNacosNamespace() {
         return nacosNamespace;
     }

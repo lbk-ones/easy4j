@@ -258,7 +258,10 @@ ps:
   - 在 `application.properties` 中设置 `easy4j.virtual-threads.enable=true`，会为当前 Spring 应用映射 `spring.threads.virtual.enabled=true`。默认关闭。
   - `ej-pure` 创建虚拟线程需要 JDK 21 或更高版本，并通过 JVM 参数 `-Deasy4j.virtual-threads.enable=true` 启用。JDK 17 使用平台线程。
 - 开启 `easy4j.boot.debug=true` 后，本地引导阶段会输出一次最早加载且生效的本地配置文件路径和正文。日志仅用本地引导环境解析 `${...}`，本地缺少值时保留占位符或使用其默认值。文件里的明文配置值也会出现在日志中。
-- `DynamicDDL` 新增统一表结构模型和只读差异预览，可查看变更风险及对应 SQL。
+- `DynamicDDL` 新增统一表结构模型和只读差异预览，可查看变更风险及对应 SQL。实际自动建表或补列时，以 INFO 级别记录数据库类型、表名和执行的 SQL。
+- 新增 `ej-rpc-monitor` 监控后台，展示服务实例快照和客户端、服务端调用趋势。`ej-console` 集成微服务 RPC 监控和内网工具集入口，点击后在新标签页打开并沿用控制台认证。[监控配置](./ej-modules/ej-rpc-monitor/README.md)
+- 新增 `ej-rpc-monitor-spring-boot-starter`，支持独立部署监控端，入口为 `/e4j/rpc-monitor/`。采集端和查询端可分别配置数据源及凭证，查询端可使用只读账号。[部署文档](./ej-starter/ej-rpc-monitor-spring-boot-starter/README.md)
+- 新增 `ej-rpc-example-main` 演示子模块，使用 H2 展示 Easy4j 和 HTTP 调用、实例快照及客户端超时趋势。[运行示例](./ej-texample/ej-rpc-example/README.md)
 
 ### 优化
 
@@ -269,11 +272,17 @@ ps:
 - SCA Starter 改用拆分后的 Spring Cloud 模块，SCA Starter 和 TCC 示例统一使用 `ej-spring-cloud-seata`。直连与 Nacos 注册方式见 [Seata 配置说明](./ej-modules/ej-spring-cloud/readme.md#seata-分布式事务)。
 - 本地配置预加载复用 Spring Boot Config Data 的 Profile 和导入规则。远程导入在正式加载阶段执行，Easy4j 在正式配置到位后重新计算派生属性。
 - 统一内置环境处理器名称为 `easy4j-module-xxx`。`EjSysProperties` 补齐 `easy4j.boot.debug`、`easy4j.disabled.env.inject`、`easy4j.disabled.db.autoddl`、`easy4j.security-old-school-enable` 和 `easy4j.flyway.checksum.disabled` 的绑定，并对齐 `easy4j.nacos-namespace` 的配置名称。
+- RPC、监控、ORM、MyBatis-Plus、接口加解密、Nacos HTTP 版本及虚拟线程等 `easy4j.*` 配置归入 `ej-base` 的 `EjSysProperties`。项目规范明确统一使用 `Easy4jThreads` 创建线程和执行器，集合操作优先复用 `ListTs`，参数及业务前置条件校验优先复用 `CheckUtils`。
 - `ej-db-access` 的 Lambda 查询和更新构造器支持在 `select`、`groupBy`、`asc` 和 `desc` 的链式调用中直接传入多个字段方法引用，消除 `Unchecked generics array creation for varargs parameter` 警告。
+- 启用 RPC 监控采集后，默认每 15 秒封窗并批量写入关系库。原始、分钟和五分钟窗口分别保留 7 天、30 天和 90 天，采集间隔和各级保留期均可配置。`DynamicDDL` 根据实体建表，`ej-db-access` ORM 根据连接选择方言并执行读写。自定义 `RpcMetricStore` 可将不可变批次写入 Elasticsearch、MongoDB 等后端。
+- 控制台和 RPC 监控的结构化响应统一使用普通 Java 类，保留前端使用的 JSON 字段名。
+- 优化 ORM 和 Flyway 启动阶段对数据源连接的使用，并在启动日志中输出环境准备、容器初始化和启动回调的分段耗时。
 
 ### 修复
 
 - `DynamicDDL` 使用独立连接执行 DDL，修复 schema 匹配、批量复制、连接释放、复合主键和 SQL 转义问题。
+- RPC 监控的内置 JDBC 写入端在 Spring 启动时初始化监控表，首轮采集前也能正常查询。示例应用关闭预设超时产生的底层错误日志，超时仍计入客户端趋势。
+- ORM 批量操作加入现有事务时由调用方提交和回滚，确保 RPC 原始窗口、汇总数据和实例快照可以一并回滚。
 
 ### 升级说明
 

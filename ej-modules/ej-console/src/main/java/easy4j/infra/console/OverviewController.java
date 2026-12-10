@@ -8,15 +8,21 @@ import org.springframework.util.ClassUtils;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
+import static easy4j.infra.console.ConsoleResponses.*;
 
 /**
  * 展示模块是否已安装，实际连通性由模块页面单独检查。
  */
 public class OverviewController {
+    /**
+     * 检测当前应用的模块及外部工具入口。
+     *
+     * @param request 当前请求，用于获取 Servlet 映射和应用上下文路径
+     * @return 供首页展示的模块和工具清单
+     */
     @UMapping(url = "/api/modules", method = MethodType.GET)
-    public Map<String, Object> modules(HttpServletRequest request) {
-        List<Map<String, Object>> modules = List.of(
+    public Overview modules(HttpServletRequest request) {
+        List<ConsoleResponses.Module> modules = List.of(
                 module("logs", "日志中心", "easy4j.infra.log.RequestLog"),
                 module("idempotency", "幂等", "easy4j.module.idempotent.WebIdempotent"),
                 module("locks", "数据库锁", "easy4j.module.lock.db.DbLockImpl"),
@@ -40,23 +46,49 @@ public class OverviewController {
                 .map(mapping -> mapping.substring(0, mapping.length() - 1) + "login.html")
                 .findFirst().orElse(null);
         boolean knife4j = Boolean.parseBoolean(Easy4j.getProperty("knife4j.enable"));
-        List<Map<String, Object>> tools = new ArrayList<>();
+        List<Tool> tools = new ArrayList<>();
         tools.add(tool("codegen", "代码生成", contextPath + "/e4j/cg/index.html", codegen));
         tools.add(tool("druid", "Druid 监控", contextPath + (druidPath == null ? "/druid/login.html" : druidPath), druidPath != null));
         tools.add(tool("knife4j", "Knife4j", contextPath + "/doc.html", knife4j));
-        return Map.of("scope", "当前应用依赖", "records", modules, "tools", tools);
+        return new Overview("当前应用依赖", modules, tools);
     }
 
-    private Map<String, Object> availability(String id, String label, boolean enabled, String reason) {
-        return Map.of("id", id, "label", label, "installed", enabled, "reason", enabled ? "" : reason);
+    /**
+     * 将依赖实际运行状态的模块转为展示项。
+     *
+     * @param id 模块标识
+     * @param label 展示名称
+     * @param enabled 模块是否已启用
+     * @param reason 未启用时的提示
+     * @return 带检测结果的模块展示项
+     */
+    private ConsoleResponses.Module availability(String id, String label, boolean enabled, String reason) {
+        return new ConsoleResponses.Module(id, label, enabled, enabled ? "" : reason);
     }
 
-    private Map<String, Object> module(String id, String label, String className) {
+    /**
+     * 根据可选类型是否存在确定模块安装状态。
+     *
+     * @param id 模块标识
+     * @param label 展示名称
+     * @param className 用于检测可选模块的完整类名
+     * @return 模块展示项
+     */
+    private ConsoleResponses.Module module(String id, String label, String className) {
         boolean installed = ClassUtils.isPresent(className, getClass().getClassLoader());
-        return Map.of("id", id, "label", label, "installed", installed);
+        return new ConsoleResponses.Module(id, label, installed, null);
     }
 
-    private Map<String, Object> tool(String id, String label, String url, boolean available) {
-        return Map.of("id", id, "label", label, "url", url, "available", available);
+    /**
+     * 构造一个工具入口。
+     *
+     * @param id 工具标识
+     * @param label 展示名称
+     * @param url 浏览器访问的同源地址
+     * @param available 工具是否可以访问
+     * @return 工具展示项
+     */
+    private Tool tool(String id, String label, String url, boolean available) {
+        return new Tool(id, label, url, available);
     }
 }

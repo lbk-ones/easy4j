@@ -11,6 +11,7 @@ import easy4j.infra.rpc.enums.ExecutorSide;
 import easy4j.infra.rpc.enums.RpcResponseStatus;
 import easy4j.infra.rpc.exception.RpcException;
 import easy4j.infra.rpc.filter.*;
+import easy4j.infra.rpc.monitor.RpcObserver;
 import easy4j.infra.rpc.utils.Host;
 
 /**
@@ -71,7 +72,9 @@ public class RpcClientWrapper extends AbstractRpcWrapper {
                 if (local == null) {
                     throw new RpcException("No local RPC server for " + url);
                 }
-                response = local.invokeLocal(request);
+                var target = local;
+                response = RpcObserver.measure(target.getServerConfig().getObserver(), request, request.getServiceName(),
+                        null, RpcObserver.Kind.LOCAL_CLIENT, () -> target.invokeLocal(request));
             } else {
                 Host target = host != null ? host : url == null ? null : url.host();
                 response = target == null && rpcClient.sendRequestBroadCast(request, filterAttributes, url)

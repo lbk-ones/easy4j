@@ -15,6 +15,9 @@ import easy4j.infra.rpc.domain.Transport;
 import easy4j.infra.rpc.enums.RegisterType;
 import easy4j.infra.rpc.enums.RpcResponseStatus;
 import easy4j.infra.rpc.exception.RpcException;
+import easy4j.infra.rpc.heart.NodeHeartbeatInfo;
+import easy4j.infra.rpc.monitor.RpcObserver;
+import easy4j.infra.rpc.utils.Host;
 import easy4j.infra.rpc.heart.NettyHeartbeatHandler;
 import easy4j.infra.rpc.heart.NodeHeartbeatManager;
 import easy4j.infra.rpc.protocol.ProtocolDetector;
@@ -37,9 +40,11 @@ import java.lang.reflect.Modifier;
 import java.net.InetSocketAddress;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -118,6 +123,12 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
     private int boundPort;
 
     /**
+     * 当前绑定的监控实例身份及注销动作。身份在监听端口发布后跨线程读取。
+     */
+    private volatile String monitorInstance;
+    private Runnable removeMonitorInstance = () -> {};
+
+    /**
      * 创建服务端并保存配置，绑定由调用方启动。
      */
     public RpcServer(E4jRpcConfig serverConfig) {
@@ -192,7 +203,7 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
         if (request.mayBeHandler()) {
             return RpcResponse.error(transport.getMsgId(), RpcResponseStatus.UNSUPPORTED_OPERATION);
         }
-        return invokeExported(request, transport, true);
+        return invokeExported(request, transport, true, RpcObserver.Kind.SERVER);
     }
 
     /**
@@ -206,7 +217,7 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
             return new RpcServerWrapper(new ServerMethodInvoke(request, transport))
                     .invoke().setMsgId(transport.getMsgId());
         }
-        return invokeExported(request, transport, json);
+        return invokeExported(request, transport, json, RpcObserver.Kind.SERVER);
     }
 
     /**
@@ -215,7 +226,7 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
     public RpcResponse invokeLocal(RpcRequest request) {
         Transport transport = Transport.of(FrameType.CALL_REQUEST);
         return request.matchHandler(RpcCallMetadata.ECHO) ? invokeEcho(request, transport)
-                : invokeExported(request, transport, false);
+                : invokeExported(request, transport, false, RpcObserver.Kind.LOCAL_SERVER);
     }
 
     /**
@@ -263,10 +274,34 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
     }
 
     /**
-     * 进行服务版本和方法签名校验，然后交给服务端过滤链执行。
+     * 使用导出目录解析目标，记录已知服务的完成状态及服务端处理耗时。
+     *
+     * @param request 已解码的调用请求
+     * @param transport 本次传输及响应关联信息
+     * @param json 是否按接口签名转换 JSON 泛型参数
+     * @param kind 网络或进程内的服务端口径
+     * @return 服务端响应，包括版本或方法匹配失败
      */
-    private RpcResponse invokeExported(RpcRequest request, Transport transport, boolean json) {
+    private RpcResponse invokeExported(RpcRequest request, Transport transport, boolean json, RpcObserver.Kind kind) {
         String service = StrUtil.blankToDefault(request.getServiceName(), serverConfig.getServer().getServerName());
+        if (serverConfig.getObserver() == RpcObserver.NONE) {
+            return dispatchExported(request, transport, json, service);
+        }
+        String observedService = service != null && hasService(service) ? service : null;
+        return RpcObserver.measure(serverConfig.getObserver(), request, observedService, monitorInstance, kind,
+                () -> dispatchExported(request, transport, json, service));
+    }
+
+    /**
+     * 校验服务版本及签名，匹配成功后交给服务端过滤链执行。
+     *
+     * @param request 已解码的调用请求
+     * @param transport 本次传输及响应关联信息
+     * @param json 是否执行 JSON 泛型转换
+     * @param service 已补齐默认值的目标服务名
+     * @return 服务端响应
+     */
+    private RpcResponse dispatchExported(RpcRequest request, Transport transport, boolean json, String service) {
         String version = RpcCallMetadata.version(request);
         if (service != null && contracts.containsKey(service) && !versions(service).contains(version)) {
             return RpcResponse.error(transport.getMsgId(), RpcResponseStatus.SERVICE_VERSION_NOT_FOUND,
@@ -280,6 +315,15 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
         }
         ServerMethodInvoke invocation = new ServerMethodInvoke(request, transport, exported.method, exported.target, json);
         return new RpcServerWrapper(invocation).invoke().setMsgId(transport.getMsgId());
+    }
+
+    /**
+     * 记录业务分发边界之外的协议失败。无法解出服务时使用监听实例维度。
+     *
+     * @param result 协议拒绝、解码失败或响应写入失败
+     */
+    public void observeTransportFailure(RpcObserver.Result result) {
+        RpcObserver.publish(serverConfig.getObserver(), null, monitorInstance, RpcObserver.Kind.TRANSPORT, result, -1);
     }
 
     /**
@@ -347,6 +391,20 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
             if (StrUtil.isNotBlank(serverName)) {
                 services.add(serverName);
             }
+            if (serverConfig.getObserver() != RpcObserver.NONE) {
+                /*
+                 * 独立捕获本次绑定的快照提供者，关闭或重绑时后台读取不依赖可变字段。
+                 */
+                NodeHeartbeatManager source = heartbeat;
+                Set<String> exportedServices = Set.copyOf(services);
+                monitorInstance = new Host(RpcRequest.CurrentIpHolder.CURRENT_IP, boundPort).getAddress()
+                        + "/" + UUID.randomUUID();
+                removeMonitorInstance = serverConfig.getObserver().register(monitorInstance, () -> {
+                    Map<String, NodeHeartbeatInfo> snapshots = new HashMap<>();
+                    exportedServices.forEach(service -> snapshots.put(service, source.buildHeart(service)));
+                    return snapshots;
+                });
+            }
             for (String service : services) {
                 DefaultServerNode.INSTANCE.registry(heartbeat, service, serverConfig);
             }
@@ -384,6 +442,9 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
      */
     @Override
     public synchronized void close() {
+        removeMonitorInstance.run();
+        removeMonitorInstance = () -> {};
+        monitorInstance = null;
         if (listener != null) {
             listener.close();
             listener = null;

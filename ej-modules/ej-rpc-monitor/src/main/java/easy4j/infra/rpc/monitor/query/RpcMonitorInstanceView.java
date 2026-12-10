@@ -1,0 +1,99 @@
+package easy4j.infra.rpc.monitor.query;
+
+import easy4j.infra.dbaccess.dll.DDLTable;
+import lombok.Getter;
+import lombok.Setter;
+
+/**
+ * 读取实例快照的 ORM 投影，包含页面展示字段和失联判断所需的时间。
+ * 由监控查询数据源加载，供控制台响应组装使用。
+ */
+@Getter
+@Setter
+@DDLTable(tableName = "rpc_monitor_instance")
+final class RpcMonitorInstanceView {
+    /**
+     * 实例导出的服务名。
+     */
+    String serviceName;
+
+    /**
+     * 包含地址和启动标识的实例身份。
+     */
+    String instanceId;
+
+    /**
+     * 实例对外地址。
+     */
+    String hostName;
+
+    /**
+     * 实例实际监听的 RPC 端口。
+     */
+    Integer rpcPort;
+
+    /**
+     * 实例启动时间，单位为纪元毫秒。
+     */
+    Long startupAt;
+
+    /**
+     * 快照采样时间，单位为纪元毫秒。
+     */
+    Long sampledAt;
+
+    /**
+     * 判断实例失联的时间，单位为纪元毫秒。
+     */
+    Long staleAt;
+
+    /**
+     * 采样时的实例状态。
+     */
+    String nodeStatus;
+
+    /**
+     * 实例的有效路由权重。
+     */
+    Integer nodeWeight;
+
+    /**
+     * 采样时的连接数。
+     */
+    Integer connectionCount;
+
+    /**
+     * 宿主机 CPU 使用百分比。
+     */
+    Double cpuPercent;
+
+    /**
+     * JVM CPU 使用百分比。
+     */
+    Double jvmCpuPercent;
+
+    /**
+     * 宿主机内存使用百分比。
+     */
+    Double memoryPercent;
+
+    /**
+     * JVM 内存使用百分比。
+     */
+    Double jvmMemoryPercent;
+
+    /**
+     * 磁盘使用百分比。
+     */
+    Double diskPercent;
+
+    /**
+     * 协议列表的显示文本。
+     */
+    String protocols;
+
+    /**
+     * 导出版本的显示文本。
+     */
+    String serviceVersions;
+}

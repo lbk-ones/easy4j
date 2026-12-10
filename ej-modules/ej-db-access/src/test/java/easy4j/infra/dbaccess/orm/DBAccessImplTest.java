@@ -1,6 +1,7 @@
 package easy4j.infra.dbaccess.orm;
 
 import cn.hutool.core.util.StrUtil;
+import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.utils.ListTs;
 import easy4j.infra.common.utils.SqlType;
@@ -19,6 +20,7 @@ import easy4j.infra.dbaccess.orm.plugin.impl.VersionLockPlugin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.env.StandardEnvironment;
 
 import javax.sql.DataSource;
 
@@ -191,9 +193,10 @@ class DBAccessImplTest {
      */
     @Test
     void testContinuousSavePerformance() {
-        int warmup = Integer.getInteger("easy4j.perf.warmup", 100);
-        int records = Integer.getInteger("easy4j.perf.records", 1000);
-        int rounds = Integer.getInteger("easy4j.perf.rounds", 3);
+        var performance = Easy4j.getEjSysPropertiesFromEnv(new StandardEnvironment()).getPerf();
+        int warmup = performance.getWarmup();
+        int records = performance.getRecords();
+        int rounds = performance.getRounds();
         assertTrue(warmup >= 0, "warmup must be non-negative");
         assertTrue(records > 0, "records must be positive");
         assertTrue(rounds > 0, "rounds must be positive");

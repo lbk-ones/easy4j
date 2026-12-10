@@ -1,5 +1,7 @@
 package easy4j.infra.console;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import easy4j.infra.common.utils.json.JacksonUtil;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -7,6 +9,8 @@ import org.springframework.mock.web.MockServletConfig;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.List;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -14,6 +18,29 @@ import static org.junit.jupiter.api.Assertions.*;
  * 验证控制台静态页面和查询接口沿用同一套访问认证。
  */
 class ConsoleServletTest {
+    /**
+     * 校验 Java 实体输出沿用列表和权限字段的 JSON 名称，失败响应只包含可用状态及提示。
+     *
+     * @throws Exception 响应 JSON 读取失败
+     */
+    @Test
+    void typedSnapshotsRetainConsoleJsonFields() throws Exception {
+        var mapper = new ObjectMapper();
+        var user = new ConsoleResponses.User(1L, "reader", "查看者", null, true, 0);
+        var snapshot = new ConsoleResponses.Snapshot<>(true, null, "数据库用户", List.of(user), 20, false, null);
+        var data = mapper.readTree(JacksonUtil.toJsonContainNull(snapshot));
+        assertTrue(data.path("available").asBoolean());
+        assertEquals("1", data.path("records").path(0).path("user_id").asText());
+        assertTrue(data.path("records").path(0).path("is_enabled").asBoolean());
+        assertFalse(data.has("runningCount"));
+        assertFalse(data.has("message"));
+
+        var unavailable = new ConsoleResponses.Snapshot<>(false, "查询不可用", null, null, null, null, null);
+        var failure = mapper.readTree(JacksonUtil.toJsonContainNull(unavailable));
+        assertEquals(2, failure.size());
+        assertEquals("查询不可用", failure.path("message").asText());
+    }
+
     @Test
     void pageRequiresCredentialsAndLoadsFromClasspath() throws Exception {
         ConsoleServlet servlet = new ConsoleServlet();
@@ -86,5 +113,79 @@ class ConsoleServletTest {
         } finally {
             servlet.destroy();
         }
+    }
+
+    /**
+     * 验证监控入口、构建产物及接口来自同一个受认证的 Servlet。
+     * 使用非根上下文路径检查入口生成的资源地址可由控制台实际读取。
+     *
+     * @throws Exception Servlet 初始化或处理请求失败
+     */
+    @Test
+    void rpcMonitorPageAndTrendUseConsoleAuthentication() throws Exception {
+        ConsoleServlet servlet = new ConsoleServlet();
+        MockServletConfig config = new MockServletConfig();
+        config.addInitParameter("enableBasicAuth", "true");
+        config.addInitParameter("username", "reader");
+        config.addInitParameter("password", "test-password");
+        servlet.init(config);
+        try {
+            for (String path : new String[]{"/tools/rpc-monitor.html", "/api/rpc-monitor/trend"}) {
+                MockHttpServletRequest request = new MockHttpServletRequest("GET", "/app/e4j/console" + path);
+                request.setContextPath("/app");
+                request.setServletPath("/e4j/console");
+                request.setPathInfo(path);
+                MockHttpServletResponse response = new MockHttpServletResponse();
+                servlet.service(request, response);
+                assertEquals(401, response.getStatus());
+                String authorization = "Basic " + Base64.getEncoder().encodeToString(
+                        "reader:test-password".getBytes(StandardCharsets.UTF_8));
+                request.addHeader("Authorization", authorization);
+                response = new MockHttpServletResponse();
+                servlet.service(request, response);
+                assertEquals(200, response.getStatus());
+                String content = response.getContentAsString(StandardCharsets.UTF_8);
+                assertTrue(content
+                        .contains(path.endsWith(".html") ? "<title>微服务 RPC 监控 · Easy4j</title>" : "\"available\":false"));
+                if (path.endsWith(".html")) {
+                    verifyMonitorAssets(servlet, content, authorization);
+                }
+            }
+        } finally {
+            servlet.destroy();
+        }
+    }
+
+    /**
+     * 按入口中的相对地址访问前端构建产物，验证脚本和样式经过相同认证配置。
+     *
+     * @param servlet 当前测试的控制台 Servlet
+     * @param html 监控入口的实际响应内容
+     * @param authorization 测试登录的 Basic 认证头
+     * @throws Exception 静态资源请求或响应读取失败
+     */
+    private void verifyMonitorAssets(ConsoleServlet servlet, String html, String authorization) throws Exception {
+        var assets = Pattern.compile("(?:src|href)=\"\\./(rpc-monitor-assets/[^\"]+)\"").matcher(html);
+        boolean script = false;
+        boolean stylesheet = false;
+        while (assets.find()) {
+            String asset = "/tools/" + assets.group(1);
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/app/e4j/console" + asset);
+            request.setContextPath("/app");
+            request.setServletPath("/e4j/console");
+            request.setPathInfo(asset);
+            var response = new MockHttpServletResponse();
+            servlet.service(request, response);
+            assertEquals(401, response.getStatus());
+            request.addHeader("Authorization", authorization);
+            response = new MockHttpServletResponse();
+            servlet.service(request, response);
+            assertEquals(200, response.getStatus());
+            assertTrue(response.getContentAsByteArray().length > 0);
+            script |= asset.endsWith(".js");
+            stylesheet |= asset.endsWith(".css");
+        }
+        assertTrue(script);
+        assertTrue(stylesheet);
     }
 }

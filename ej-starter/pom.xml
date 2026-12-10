@@ -16,6 +16,7 @@
         <module>sca-spring-boot-starter</module>
         <module>sca-gateway-spring-boot-starter</module>
         <module>knife4j-nacos-aggregation-starter</module>
+        <module>ej-rpc-monitor-spring-boot-starter</module>
     </modules>
     <name>ej-starter</name>
     <url>https://github.com/lbk-ones/easy4j</url>

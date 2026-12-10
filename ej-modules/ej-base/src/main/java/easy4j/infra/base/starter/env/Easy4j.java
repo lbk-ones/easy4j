@@ -45,7 +45,6 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.core.env.SimpleCommandLinePropertySource;
-import org.springframework.boot.context.properties.bind.BindResult;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
@@ -641,13 +640,7 @@ public class Easy4j implements ApplicationContextAware {
     public static EjSysProperties getEjSysPropertiesFromEnv(Environment env) {
         if (env == null) env = currentEnvironment();
         if (env == null) return new EjSysProperties();
-        Binder binder = Binder.get(env);
-        BindResult<EjSysProperties> easy4j = binder.bind(SysConstant.PARAM_PREFIX, EjSysProperties.class);
-        try {
-            return easy4j.get();
-        } catch (Exception e) {
-            return defaultEjSysProperties;
-        }
+        return Binder.get(env).bind(SysConstant.PARAM_PREFIX, EjSysProperties.class).orElseGet(EjSysProperties::new);
     }
 
 

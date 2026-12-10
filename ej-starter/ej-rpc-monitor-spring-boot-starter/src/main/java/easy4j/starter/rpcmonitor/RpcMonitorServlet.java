@@ -1,0 +1,60 @@
+package easy4j.starter.rpcmonitor;
+
+import easy4j.infra.base.starter.env.Easy4j;
+import easy4j.infra.common.utils.servletmvc.Easy4jServlet;
+import easy4j.infra.rpc.monitor.query.RpcMonitorController;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.context.ApplicationContext;
+
+import java.io.IOException;
+
+/**
+ * 从监控模块加载页面与资源，使用同一认证入口分发监控查询。
+ */
+final class RpcMonitorServlet extends Easy4jServlet {
+    private final ApplicationContext context;
+
+    /**
+     * 登记监控控制器和入口文档，Servlet 生命周期由嵌入式容器管理。
+     *
+     * @param context 提供监控查询 Bean 的应用上下文
+     */
+    RpcMonitorServlet(ApplicationContext context) {
+        super("easy4j-console-ui");
+        this.context = context;
+        setObtainClasses(new Class<?>[]{RpcMonitorController.class});
+        setRedirectHome("tools/rpc-monitor.html");
+    }
+
+    /**
+     * 在所属应用的上下文作用域内分发请求，结束后恢复调用线程原有作用域。
+     *
+     * @param request 当前请求
+     * @param response 当前响应
+     * @throws ServletException Servlet 分发失败
+     * @throws IOException 响应写入失败
+     */
+    @Override
+    protected void service(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+        try (var scope = Easy4j.useApplicationContext(context)) {
+            super.service(request, response);
+        }
+    }
+
+    /**
+     * 让浏览器每次重新验证引用哈希资源的入口文档。
+     *
+     * @param response 当前静态资源响应
+     * @param resourcePath 相对于资源根目录的路径
+     */
+    @Override
+    protected void setResponseHeaders(HttpServletResponse response, String resourcePath) {
+        super.setResponseHeaders(response, resourcePath);
+        if ("tools/rpc-monitor.html".equals(resourcePath)) {
+            response.setHeader("Cache-Control", "no-cache");
+            response.setDateHeader("Expires", 0);
+        }
+    }
+}

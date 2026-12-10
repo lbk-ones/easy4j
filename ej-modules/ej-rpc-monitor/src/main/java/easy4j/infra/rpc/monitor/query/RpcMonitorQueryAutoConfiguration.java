@@ -1,0 +1,84 @@
+package easy4j.infra.rpc.monitor.query;
+
+import easy4j.infra.base.properties.EjSysProperties;
+import easy4j.infra.base.properties.RpcMonitorQueryProperties;
+import easy4j.infra.base.starter.env.Easy4j;
+import easy4j.infra.dbaccess.orm.OrmFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Condition;
+import org.springframework.context.annotation.ConditionContext;
+import org.springframework.context.annotation.Conditional;
+import org.springframework.core.env.Environment;
+import org.springframework.core.type.AnnotatedTypeMetadata;
+
+import javax.sql.DataSource;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * 装配监控后台的查询数据源。显式查询设置独立于写入端，
+ * 旧版平铺配置用于兼容升级。
+ */
+@AutoConfiguration(after = DataSourceAutoConfiguration.class)
+@Conditional(RpcMonitorQueryAutoConfiguration.QueryEnabled.class)
+public class RpcMonitorQueryAutoConfiguration {
+    private static final Set<String> LEGACY_JDBC_TYPES = Set.of("mysql", "postgresql", "h2");
+
+    /**
+     * 按配置建立只读查询实现，同一个项目可提供自定义查询 Bean 替换默认实现。
+     *
+     * @param environment 用于读取查询和兼容配置的 Spring 环境
+     * @param dataSources 显式 URL 缺省时可选的应用数据源
+     * @return 可由控制台调用的已配置查询对象
+     * @throws IllegalArgumentException 未提供受支持的查询后端类型，或地址不是 JDBC URL
+     * @throws IllegalStateException 没有可供查询的数据源
+     */
+    @Bean
+    @ConditionalOnMissingBean(RpcMonitorQuery.class)
+    RpcMonitorQuery rpcMonitorQuery(Environment environment, ObjectProvider<DataSource> dataSources) {
+        EjSysProperties configuration = Easy4j.getEjSysPropertiesFromEnv(environment);
+        RpcMonitorQueryProperties properties = configuration.getRpcMonitor().getQuery();
+        properties.applyDefaults(configuration.getRpc().getMonitor());
+        properties.validate();
+        var settings = properties.getDatasource();
+        String type = settings.getType().trim().toLowerCase(Locale.ROOT);
+        String url = settings.getUrl();
+        if (!"jdbc".equals(type) && !LEGACY_JDBC_TYPES.contains(type)) {
+            throw new IllegalArgumentException("不支持的监控查询数据源类型，请使用 JDBC 类型或提供 RpcMonitorQuery 实现");
+        }
+        /*
+         * 旧的数据库名称沿用同一个 JDBC 查询实现，实际方言由 ORM 根据连接识别。
+         */
+        if (url != null && !url.isBlank() && !url.startsWith("jdbc:")) {
+            throw new IllegalArgumentException("监控查询数据源地址必须是 JDBC URL");
+        }
+        DataSource source = url == null || url.isBlank() ? dataSources.getIfUnique()
+                : OrmFactory.getTempDataSource(url, settings.getUsername(), settings.getPassword());
+        if (source == null) {
+            throw new IllegalStateException("启用监控查询需要查询数据源 URL 或唯一的主数据源");
+        }
+        return new JdbcRpcMonitorQuery(source, properties);
+    }
+
+    /**
+     * 允许新版查询开关覆盖旧版共用开关。显式配置了新版写入端时查询端单独启用。
+     */
+    static class QueryEnabled implements Condition {
+        /**
+         * 判断是否为当前应用提供监控查询。
+         *
+         * @param context Spring 条件评估上下文
+         * @param metadata 被评估的配置类元数据
+         * @return 查询开关启用，或当前仍使用旧版共用配置
+         */
+        @Override
+        public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+            EjSysProperties configuration = Easy4j.getEjSysPropertiesFromEnv(context.getEnvironment());
+            return configuration.getRpcMonitor().getQuery().isQueryEnabled(configuration.getRpc().getMonitor());
+        }
+    }
+}

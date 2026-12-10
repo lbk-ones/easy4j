@@ -1,0 +1,80 @@
+package easy4j.infra.rpc.monitor;
+
+import easy4j.infra.dbaccess.orm.OrmFactory;
+import easy4j.infra.base.properties.RpcCollectionProperties;
+import easy4j.infra.base.properties.RpcProperties;
+import easy4j.infra.base.starter.env.Easy4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.core.env.Environment;
+
+import javax.sql.DataSource;
+
+/**
+ * 在启用 RPC 监控采集的 Spring 应用中装配观测器。
+ * Spring 管理后台任务和自定义存储的生命周期。
+ */
+@AutoConfiguration(after = DataSourceAutoConfiguration.class)
+@ConditionalOnProperty(prefix = RpcProperties.PREFIX + ".monitor", name = "enabled", havingValue = "true")
+public class RpcMonitorCollectionAutoConfiguration {
+    private static final Logger LOG = LoggerFactory.getLogger(RpcMonitorCollectionAutoConfiguration.class);
+
+    /**
+     * 优先装配应用提供的存储，否则使用 JDBC 实现并在启动阶段尝试建表。
+     * 已提供观测器时直接使用应用的采集策略。
+     *
+     * @param stores 已注册的自定义存储，可为空
+     * @param dataSources 应用提供的数据源，可为空
+     * @param environment 提供消费方应用名的 Spring 环境
+     * @return 随容器关闭的指标采集器
+     * @throws IllegalStateException 存储类型需要自定义实现或 JDBC 数据源缺失
+     */
+    @Bean(destroyMethod = "close")
+    @ConditionalOnMissingBean(RpcObserver.class)
+    @ConditionalOnProperty(prefix = RpcProperties.PREFIX + ".monitor", name = "collect", matchIfMissing = true, havingValue = "true")
+    RpcMonitorCollector rpcMonitorCollector(ObjectProvider<RpcMetricStore> stores,
+                                            ObjectProvider<DataSource> dataSources, Environment environment) {
+        RpcCollectionProperties properties = Easy4j.getEjSysPropertiesFromEnv(environment).getRpc().getMonitor();
+        RpcMetricStore store = stores.getIfAvailable();
+        if (store == null) {
+            var settings = properties.getStorage();
+            if (!"jdbc".equalsIgnoreCase(settings.getType())) {
+                throw new IllegalStateException("配置的 RPC 指标存储类型需要提供 RpcMetricStore 实现");
+            }
+            /*
+             * 新写入地址使用配套凭证；仅在使用原有地址时读取旧版平铺凭证。
+             */
+            String url = settings.getUrl();
+            DataSource source;
+            if (url != null && !url.isBlank()) {
+                source = OrmFactory.getTempDataSource(url, settings.getUsername(), settings.getPassword());
+            } else if (properties.getJdbcUrl() != null && !properties.getJdbcUrl().isBlank()) {
+                source = OrmFactory.getTempDataSource(properties.getJdbcUrl(), properties.getUsername(), properties.getPassword());
+            } else {
+                source = dataSources.getIfUnique();
+            }
+            if (source == null) {
+                throw new IllegalStateException("启用 RPC 指标写入需要监控 JDBC 地址或唯一的主数据源");
+            }
+            properties.validate();
+            var jdbcStore = new JdbcRpcMetricStore(source, properties);
+            /*
+             * 控制台在首个采集窗口结束前也可查询空表。建表失败时保留后续批次的重试机会。
+             */
+            try {
+                jdbcStore.initializeSchema();
+            } catch (RuntimeException e) {
+                LOG.warn("启动时初始化 RPC 监控表失败，将在后续采集时重试", e);
+            }
+            store = jdbcStore;
+        }
+        String application = environment.getProperty("spring.application.name", "rpc-client");
+        return new RpcMonitorCollector(store, properties, application);
+    }
+}

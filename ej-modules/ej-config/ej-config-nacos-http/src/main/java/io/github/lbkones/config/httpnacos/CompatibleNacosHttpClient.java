@@ -115,7 +115,7 @@ public class CompatibleNacosHttpClient {
         NacosVersionDetector detector = new NacosVersionDetector(serverAddr);
         this.detectedVersion = detector.detect();
 
-        String property = Easy4j.getProperty("easy4j.nacos-http-version","");
+        String property = Easy4j.getEjSysProperties().getNacosHttpVersion();
         if(StrUtil.isNotBlank(property)){
             this.detectedVersion = NacosVersionDetector.NacosVersion.from(property);
             System.out.println(SysLog.compact("Version specification: " + this.detectedVersion));

@@ -11,6 +11,8 @@ import io.netty.channel.socket.ServerSocketChannel;
 import io.netty.channel.socket.SocketChannel;
 import io.netty.channel.socket.nio.NioServerSocketChannel;
 import io.netty.channel.socket.nio.NioSocketChannel;
+import io.netty.util.concurrent.DefaultThreadFactory;
+import io.github.lbkones.pure.Easy4jThreads;
 
 public abstract class NettyBootStrap {
 
@@ -50,15 +52,20 @@ public abstract class NettyBootStrap {
         return Epoll.isAvailable();
     }
 
+    /**
+     * 为 Netty 创建独立的 I/O 事件循环。选择器与 epoll 等待固定使用 Netty 的平台线程。
+     *
+     * @param threadNums 事件循环线程数，为空或零时采用 Netty 默认值
+     * @return 由 RPC 客户端或服务端关闭的事件循环组
+     */
     public EventLoopGroup getEventLoop(Integer threadNums) {
-        // Selector and epoll waits can pin carriers. Keep Netty I/O on its dedicated platform threads.
+        int count = threadNums == null ? 0 : threadNums;
         if (isEpoll()) {
-            return new EpollEventLoopGroup(threadNums == null ? 0 : threadNums);
-        } else {
-            return new NioEventLoopGroup(threadNums == null ? 0 : threadNums);
-
+            return new EpollEventLoopGroup(count, Easy4jThreads.platformThreadFactory("e4j-rpc-epoll-",
+                    new DefaultThreadFactory(EpollEventLoopGroup.class)));
         }
-
+        return new NioEventLoopGroup(count, Easy4jThreads.platformThreadFactory("e4j-rpc-nio-",
+                new DefaultThreadFactory(NioEventLoopGroup.class)));
     }
 
 }

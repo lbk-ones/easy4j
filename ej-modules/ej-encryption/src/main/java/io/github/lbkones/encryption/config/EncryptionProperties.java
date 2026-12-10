@@ -1,61 +1,37 @@
 package io.github.lbkones.encryption.config;
 
-import cn.hutool.core.collection.ListUtil;
 import cn.hutool.core.text.StrPool;
 import cn.hutool.core.util.StrUtil;
-import com.sun.source.doctree.IndexTree;
-import io.github.lbkones.encryption.enums.EncryptProviderType;
-import lombok.Data;
-import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.stereotype.Component;
+import easy4j.infra.base.properties.ApiEncryptionProperties;
+import org.springframework.beans.BeanUtils;
 
-import java.util.List;
-import java.util.Objects;
 import java.util.stream.Stream;
 
-@Data
-@Component
-@ConfigurationProperties(prefix = "easy4j.encryption")
-public class EncryptionProperties {
+/**
+ * 加密模块的运行时视图，补充框架内部接口的排除规则。
+ */
+public class EncryptionProperties extends ApiEncryptionProperties {
+    /**
+     * 使用统一的默认加密配置。
+     */
+    public EncryptionProperties() {
+    }
 
     /**
-     * 如果为false 则关闭接口返参入参加解密
+     * 从当前应用的统一模型提取加密模块的配置。
+     *
+     * @param properties 统一绑定的 API 加密配置
      */
-    private boolean enabled = false;
+    public EncryptionProperties(ApiEncryptionProperties properties) {
+        BeanUtils.copyProperties(properties, this);
+    }
 
     /**
-     * 是否禁用接口加解密，true代表不需要接口加解密，false代表需要接口加解密，默认为true
+     * 合并框架内建排除项与应用配置的排除包。
+     *
+     * @return 逗号分隔的包名前缀
      */
-    private boolean disabledApiEnc = true;
-
-    /**
-     * RSA私钥（用于解密请求和加密响应）
-     */
-    private String privateKey;
-
-    /**
-     * RSA公钥（用于解密请求和加密响应）
-     */
-    private String publicKey;
-
-    /**
-     * 加密方式，默认为 rsa-private
-     */
-    private String encryptionType = EncryptProviderType.RSA_PRIVATE.getCode();
-
-
-    /**
-     * RSA-1024 P1填充 128
-     * RSA-2048 P1填充 256
-     * rsa算法分段加解密的块大小
-     */
-    private Integer rsaBlockSize = 256;
-
-    /**
-     * 不需要加解密的接口所在类包名的前缀,多个用逗号分隔
-     */
-    private String skipList;
-
+    @Override
     public String getSkipList() {
         return String.join(StrPool.COMMA, Stream.of(
                 "com.alibaba.druid",
@@ -65,7 +41,7 @@ public class EncryptionProperties {
                 "org.springdoc.",
                 "de.codecentric.boot.admin.",
                 "org.springframework.boot.actuate",
-                skipList
+                super.getSkipList()
         ).filter(StrUtil::isNotBlank).toList());
     }
 }

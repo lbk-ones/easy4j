@@ -12,10 +12,15 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
+/**
+ * Easy4j 统一的线程与执行器工厂。创建时根据运行环境选择线程类型，
+ * 执行器的关闭与任务回收由调用方负责，JVM 停机钩子则随进程管理。
+ */
 public final class Easy4jThreads {
     public static final String ENABLE_PROPERTY = "easy4j.virtual-threads.enable";
 
     private static final ThreadFactory VIRTUAL_THREADS = loadVirtualThreadFactory();
+    private static final AtomicLong PLATFORM_POOL_NUMBER = new AtomicLong(1);
 
     private Easy4jThreads() {
     }
@@ -24,12 +29,16 @@ public final class Easy4jThreads {
         return VIRTUAL_THREADS == null || !Boolean.getBoolean(ENABLE_PROPERTY);
     }
 
+    /**
+     * 创建未启动的线程。虚拟线程关闭或不可用时按指定守护属性创建平台线程。
+     *
+     * @param task 启动后执行的任务
+     * @param name 线程名
+     * @param daemon 采用平台线程时的守护属性
+     * @return 由调用方启动的线程
+     */
     public static Thread newThread(Runnable task, String name, boolean daemon) {
-        return newThread(task, name, () -> {
-            Thread thread = new Thread(task, name);
-            thread.setDaemon(daemon);
-            return thread;
-        });
+        return newThread(task, name, () -> newPlatformThread(task, name, daemon));
     }
 
     public static Thread newThread(Runnable task, String name, Supplier<Thread> platformThread) {
@@ -47,8 +56,31 @@ public final class Easy4jThreads {
         return thread;
     }
 
+    /**
+     * 将资源关闭任务注册为 JVM 停机钩子，由 JVM 在退出时启动。
+     *
+     * @param task JVM 退出时需要执行的资源释放任务
+     * @param name 钩子线程名
+     */
     public static void addShutdownHook(Runnable task, String name) {
-        Runtime.getRuntime().addShutdownHook(newThread(task, name, false));
+        /*
+         * 停机钩子在 JVM 关闭过程中运行，使用独立平台线程执行完整的资源释放流程。
+         */
+        Runtime.getRuntime().addShutdownHook(newPlatformThread(task, name, false));
+    }
+
+    /**
+     * 创建尚未启动的平台线程，供虚拟线程不可用的场景和 JVM 停机过程使用。
+     *
+     * @param task 启动后执行的任务
+     * @param name 线程名
+     * @param daemon 是否作为守护线程运行
+     * @return 未启动的平台线程
+     */
+    private static Thread newPlatformThread(Runnable task, String name, boolean daemon) {
+        Thread thread = new Thread(task, name);
+        thread.setDaemon(daemon);
+        return thread;
     }
 
     public static ThreadFactory threadFactory(String prefix, ThreadFactory platformFactory) {
@@ -63,6 +95,13 @@ public final class Easy4jThreads {
         };
     }
 
+    /**
+     * 提供统一命名的线程工厂，按配置切换虚拟线程与平台线程。
+     *
+     * @param prefix 线程名前缀
+     * @param daemon 使用平台线程时的守护属性
+     * @return 可交给线程池或框架组件的线程工厂
+     */
     public static ThreadFactory threadFactory(String prefix, boolean daemon) {
         AtomicLong number = new AtomicLong(1);
         ThreadFactory platformFactory = Executors.defaultThreadFactory();
@@ -72,6 +111,23 @@ public final class Easy4jThreads {
             thread.setDaemon(daemon);
             return thread;
         });
+    }
+
+    /**
+     * 包装必须使用平台线程的组件工厂，保留其线程类型、优先级及守护属性，只统一线程命名。
+     *
+     * @param prefix 线程名前缀，后接线程池编号与池内序号
+     * @param factory 组件提供的底层平台线程工厂
+     * @return 始终创建平台线程的命名工厂
+     */
+    public static ThreadFactory platformThreadFactory(String prefix, ThreadFactory factory) {
+        String poolPrefix = prefix + PLATFORM_POOL_NUMBER.getAndIncrement() + "-";
+        AtomicLong number = new AtomicLong(1);
+        return task -> {
+            Thread thread = factory.newThread(task);
+            thread.setName(poolPrefix + number.getAndIncrement());
+            return thread;
+        };
     }
 
     public static ExecutorService newFixedThreadPool(int size, String prefix) {
@@ -88,6 +144,28 @@ public final class Easy4jThreads {
 
     public static ScheduledExecutorService newSingleThreadScheduledExecutor(String prefix, ThreadFactory platformFactory) {
         return Executors.newSingleThreadScheduledExecutor(threadFactory(prefix, platformFactory));
+    }
+
+    /**
+     * 创建按顺序执行任务的单线程执行器，调用方负责关闭。
+     *
+     * @param prefix 线程名前缀
+     * @param daemon 使用平台线程时是否为守护线程
+     * @return 支持虚拟线程配置的执行器
+     */
+    public static ExecutorService newSingleThreadExecutor(String prefix, boolean daemon) {
+        return Executors.newSingleThreadExecutor(threadFactory(prefix, daemon));
+    }
+
+    /**
+     * 创建只使用一个工作线程的定时执行器，周期任务之间不会并发执行。
+     *
+     * @param prefix 线程名前缀
+     * @param daemon 使用平台线程时是否为守护线程
+     * @return 由调用方关闭的定时执行器
+     */
+    public static ScheduledExecutorService newSingleThreadScheduledExecutor(String prefix, boolean daemon) {
+        return Executors.newSingleThreadScheduledExecutor(threadFactory(prefix, daemon));
     }
 
     public static ThreadPoolExecutor newThreadPool(int coreSize, int maxSize, long keepAlive, TimeUnit unit,

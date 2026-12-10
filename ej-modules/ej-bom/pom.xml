@@ -414,6 +414,16 @@
             </dependency>
             <dependency>
                 <groupId>io.github.lbk-ones</groupId>
+                <artifactId>ej-rpc-monitor</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.lbk-ones</groupId>
+                <artifactId>ej-rpc-monitor-spring-boot-starter</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.lbk-ones</groupId>
                 <artifactId>ej-sactuator</artifactId>
                 <version>${revision}</version>
             </dependency>

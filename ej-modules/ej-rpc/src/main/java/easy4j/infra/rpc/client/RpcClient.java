@@ -31,6 +31,8 @@ import easy4j.infra.rpc.protocol.RpcProtocol;
 import easy4j.infra.rpc.protocol.RpcProtocols;
 import easy4j.infra.rpc.registry.jdbc.ServiceManagement;
 import easy4j.infra.rpc.exception.RpcNotSentException;
+import easy4j.infra.rpc.exception.RpcNoProviderException;
+import easy4j.infra.rpc.monitor.RpcObserver;
 import easy4j.infra.rpc.exception.RpcOutcomeUnknownException;
 import easy4j.infra.rpc.serializable.SerializableFactory;
 import easy4j.infra.rpc.server.DefaultServerNode;
@@ -292,8 +294,28 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
 
     /**
      * 按已解析的引用选择直连或发现路径。
+     *
+     * @param request 本次调用请求
+     * @param host 显式地址，为空时通过服务发现路由
+     * @param attributes 旧版代理配置，可为空
+     * @param url 已解析的引用配置，可为空
+     * @return 同步 RPC 响应
      */
     RpcResponse sendRequestSync(RpcRequest request, Host host, FilterAttributes attributes, RpcUrl url) {
+        return RpcObserver.measure(rpcConfig.getObserver(), request, request == null ? null : request.getServiceName(),
+                null, RpcObserver.Kind.CLIENT, () -> routeSync(request, host, attributes, url));
+    }
+
+    /**
+     * 校验调用元数据并按传输路由执行，交由外层记录一次逻辑调用结果。
+     *
+     * @param request 本次调用请求
+     * @param host 显式地址，为空时使用注册发现
+     * @param attributes 旧版代理配置，可为空
+     * @param url 已解析的引用配置，可为空
+     * @return 同步 RPC 响应
+     */
+    private RpcResponse routeSync(RpcRequest request, Host host, FilterAttributes attributes, RpcUrl url) {
         RpcCallMetadata.ensure(request);
         String service = request.getServiceName();
         if (host != null) {
@@ -335,8 +357,8 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
                 if (failure != null) {
                     throw failure;
                 }
-                throw new RpcException("No available " + protocol + " provider for " + service
-                        + " version=" + version + " serialization=" + serialization).setWillRetry(true);
+                throw new RpcNoProviderException("No available " + protocol + " provider for " + service
+                        + " version=" + version + " serialization=" + serialization);
             }
             Host host = new Host(protocol + "://" + node.getHost().getAddress());
             InstanceKey key = key(service, protocol, node);
@@ -356,7 +378,8 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
                         service, version, protocol, serialization, previous, host);
             }
             try {
-                RpcResponse response = RpcProtocols.get(protocol).invoke(this, request, host, deadline.remainingMillis());
+                RpcResponse response = invokeAttempt(RpcProtocols.get(protocol), request, host, deadline,
+                        previous == null ? RpcObserver.Kind.ATTEMPT : RpcObserver.Kind.FAILOVER);
                 responseTimeouts.invalidate(key);
                 return response.setCost(deadline.elapsedMillis());
             } catch (RpcNotSentException e) {
@@ -392,13 +415,30 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
         InvocationDeadline deadline = new InvocationDeadline(timeout, host);
         for (int attempt = 0; ; attempt++) {
             try {
-                return protocol.invoke(this, request, host, deadline.remainingMillis()).setCost(deadline.elapsedMillis());
+                return invokeAttempt(protocol, request, host, deadline,
+                        attempt == 0 ? RpcObserver.Kind.ATTEMPT : RpcObserver.Kind.RETRY).setCost(deadline.elapsedMillis());
             } catch (RpcNotSentException e) {
                 if (retryType != RetryType.BLOCK || attempt >= maxRetries) {
                     throw e;
                 }
             }
         }
+    }
+
+    /**
+     * 执行一次有剩余预算的传输尝试，并记录对应的尝试类型。
+     *
+     * @param protocol 已选择的传输协议
+     * @param request 业务调用请求
+     * @param host 本次尝试的目标地址
+     * @param deadline 同一次逻辑调用共享的截止时间
+     * @param kind 首次尝试、同址重试或故障转移
+     * @return 本次传输返回的 RPC 响应
+     */
+    private RpcResponse invokeAttempt(RpcProtocol protocol, RpcRequest request, Host host,
+                                      InvocationDeadline deadline, RpcObserver.Kind kind) {
+        return RpcObserver.measure(rpcConfig.getObserver(), request, request.getServiceName(), null, kind,
+                () -> protocol.invoke(this, request, host, deadline.remainingMillis()));
     }
 
     /**
@@ -593,14 +633,36 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
     }
 
     /**
-     * 异步发送沿用已解析的引用预算。
+     * 异步发送沿用引用预算，完成回调只记录发送结果。
+     *
+     * @param request 本次调用请求
+     * @param host 目标实例地址
+     * @param attributes 旧版代理配置，可为空
+     * @param url 已解析的引用配置，可为空
+     * @return 原协议提供的发送结果
      */
     private ChannelFuture sendRequestASync(RpcRequest request, Host host, FilterAttributes attributes, RpcUrl url) {
         RpcCallMetadata.ensure(request);
         ServiceManagement policy = ServiceManagement.getServiceManagement(request.getServiceName(), host, rpcConfig);
         RpcProtocol protocol = protocol(host);
         long timeout = timeout(policy, attributes, url);
-        return protocol.sendAsync(this, request, host, timeout);
+        RpcObserver observer = rpcConfig.getObserver();
+        if (observer == RpcObserver.NONE || request.mayBeHandler()) {
+            return protocol.sendAsync(this, request, host, timeout);
+        }
+        String service = request.getServiceName();
+        long start = System.nanoTime();
+        try {
+            ChannelFuture future = protocol.sendAsync(this, request, host, timeout);
+            future.addListener(sent -> RpcObserver.publish(observer, service, null, RpcObserver.Kind.SEND,
+                    sent.isSuccess() ? RpcObserver.Result.SUCCESS : RpcObserver.classify(null, sent.cause()),
+                    System.nanoTime() - start));
+            return future;
+        } catch (RuntimeException e) {
+            RpcObserver.publish(observer, service, null, RpcObserver.Kind.SEND, RpcObserver.classify(null, e),
+                    System.nanoTime() - start);
+            throw e;
+        }
     }
 
     /**

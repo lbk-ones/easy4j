@@ -47,7 +47,7 @@ import org.apache.ibatis.session.SqlSessionFactory;
 import org.apache.ibatis.type.JdbcType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.AutoConfigureBefore;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.core.env.Environment;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
@@ -64,13 +64,23 @@ import java.util.List;
  */
 @Configuration
 @AutoConfigureBefore(value = {MybatisPlusAutoConfiguration.class})
-@EnableConfigurationProperties({MybatisPlusProperties.class})
 @Slf4j
 public class Config {
 
 
     @Autowired
     MybatisPlusProperties mybatisPlusProperties;
+
+    /**
+     * 保留原有 MyBatis-Plus 配置 Bean，使用当前应用的统一属性模型。
+     *
+     * @param environment 当前应用环境
+     * @return 可注入的 MyBatis-Plus 配置
+     */
+    @Bean(name = "easy4j.mp-easy4j.module.mybatisplus.MybatisPlusProperties")
+    public static MybatisPlusProperties mybatisPlusProperties(Environment environment) {
+        return new MybatisPlusProperties(Easy4j.getEjSysPropertiesFromEnv(environment).getMp());
+    }
 
     public final static List<String> IGNORE_TABLES = ListTs.newCopyOnWriteArrayList();
 

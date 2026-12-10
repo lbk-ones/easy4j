@@ -1,96 +1,28 @@
 package easy4j.infra.dbaccess.orm;
 
-import easy4j.infra.common.utils.SP;
-import easy4j.infra.common.utils.SysConstant;
-import lombok.Data;
-import org.springframework.boot.context.properties.ConfigurationProperties;
-
-import java.util.List;
+import easy4j.infra.base.properties.OrmProperties;
+import org.springframework.beans.BeanUtils;
 
 /**
- * 全局配置，无默认值，默认值使用 AccessConfig
- *
- * @since 2.1.4
+ * 保留数据库访问模块原有的 ORM 配置类型，字段统一由基础模块定义。
  */
-@Data
-@ConfigurationProperties(prefix = SpringOrmProperties.ORM_PREFIX)
-public class SpringOrmProperties {
-
-    public static final String ORM_PREFIX = SysConstant.PARAM_PREFIX + SP.DOT + "orm";
+public class SpringOrmProperties extends OrmProperties {
+    public static final String ORM_PREFIX = "easy4j.orm";
 
     /**
-     * 是否加入spring当前事务,默认 true
+     * 创建没有全局覆盖项的 ORM 配置。
      */
-    private Boolean inTransaction;
+    public SpringOrmProperties() {
+    }
 
     /**
-     * 是否打印sql 默认true
+     * 将统一配置交给原有数据库访问接口。
+     *
+     * @param properties 基础模块绑定的覆盖项，可为空
      */
-    private Boolean printSqlIs;
-
-    /**
-     * 默认只打印慢sql,如果需要打印全部sql，请改为false 默认true
-     */
-    private Boolean onlyPrintSlowSql;
-
-    /**
-     * 慢sql的定义时间
-     */
-    private Long slowSqlTime;
-
-    /**
-     * 字段名称是否转下划线
-     */
-    private Boolean fieldNameToUnderline;
-
-    /**
-     *  oracle的字段是否自动大写 默认自动大写
-     */
-    private Boolean oracleAutoUpperCase;
-
-    /**
-     * db2的字段是否自动大写 默认自动大写
-     */
-    private Boolean db2AutoUpperCase;
-
-    /**
-     * postgresql的字段是否自动小写 默认自动小写
-     */
-    private Boolean pgAutoLowerCase;
-
-    /**
-     * h2的字段是否自动大写 默认自动小写
-     */
-    private Boolean h2AutoUpperCase;
-
-    // oracle 写入策略 默认第一种
-    // 1: 循环单条写入（带主键回写）
-    // 2: insert into value () select x1,x2 from dual union all select x1,x2 from dual 这种写法不带回写
-    private Integer oracleWriteStrategy;
-
-    /**
-     * 要启动的plugin名称集合
-     */
-    private List<String> plugins;
-
-    /**
-     * 忽略tenant插件的的表名集合
-     */
-    private List<String> ignoreTenantIdTables;
-
-    /**
-     * 忽略tenant插件的的表前缀集合
-     */
-    private List<String> ignoreTenantIdTablePrefix;
-
-    /**
-     * 全局tenant字段的名称
-     */
-    private String globalTenantIdName;
-
-    /**
-     * 是否开启忽略字段转义，默认不开启
-     */
-    private Boolean ignoreEscape;
-
+    public SpringOrmProperties(OrmProperties properties) {
+        if (properties != null) {
+            BeanUtils.copyProperties(properties, this);
+        }
+    }
 }

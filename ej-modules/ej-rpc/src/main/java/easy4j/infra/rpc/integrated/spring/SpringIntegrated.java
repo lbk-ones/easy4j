@@ -2,6 +2,8 @@ package easy4j.infra.rpc.integrated.spring;
 
 import cn.hutool.core.util.ReflectUtil;
 import cn.hutool.core.util.StrUtil;
+import easy4j.infra.base.properties.RpcProperties;
+import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.rpc.client.GeneralizedInvoke;
 import easy4j.infra.rpc.client.RpcClientFactory;
 import easy4j.infra.rpc.client.RpcProxyFactory;
@@ -26,8 +28,7 @@ import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.core.env.Environment;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
 import org.springframework.context.ApplicationListener;
@@ -51,7 +52,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * 根容器刷新时初始化注册中心和已启用的监听器，容器销毁时释放 RPC 资源。
  */
 @Configuration
-@EnableConfigurationProperties(E4jRpcConfigSpring.class)
 @Slf4j
 public class SpringIntegrated implements ApplicationListener<ContextRefreshedEvent>, ApplicationContextAware,
         BeanPostProcessor, DisposableBean {
@@ -109,6 +109,17 @@ public class SpringIntegrated implements ApplicationListener<ContextRefreshedEve
     @Bean
     public SpringE4jRpcConfig springRpcConfig() {
         return new SpringE4jRpcConfig();
+    }
+
+    /**
+     * 保留原有 Spring RPC 配置 Bean，从统一配置生成其运行时快照。
+     *
+     * @param environment 当前应用环境
+     * @return 可供既有 Spring 调用方注入的配置
+     */
+    @Bean(name = RpcProperties.PREFIX + "-easy4j.infra.rpc.integrated.spring.E4jRpcConfigSpring")
+    public E4jRpcConfigSpring rpcRuntimeConfiguration(Environment environment) {
+        return new E4jRpcConfigSpring(Easy4j.getEjSysPropertiesFromEnv(environment).getRpc());
     }
 
     /**
@@ -306,8 +317,7 @@ public class SpringIntegrated implements ApplicationListener<ContextRefreshedEve
             String protocol = springContext.getEnvironment().resolvePlaceholders(annotation.protocol());
             String version = springContext.getEnvironment().resolvePlaceholders(annotation.version());
             String serialization = springContext.getEnvironment().resolvePlaceholders(annotation.serialization());
-            E4jRpcConfig config = Binder.get(springContext.getEnvironment()).bind("easy4j.rpc", E4jRpcConfig.class)
-                    .orElseGet(E4jRpcConfig::new);
+            E4jRpcConfig config = new E4jRpcConfig(Easy4j.getEjSysPropertiesFromEnv(springContext.getEnvironment()).getRpc());
             if (StrUtil.isBlank(rawUrl) && StrUtil.isNotBlank(service)) {
                 E4jRpcConfig.ReferenceUrl reference = config.getReference().get(service);
                 if (reference != null) {

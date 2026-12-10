@@ -35,8 +35,6 @@ import easy4j.infra.dbaccess.orm.sql.SqlFactory;
 import easy4j.infra.dbaccess.orm.vendor.Vendor;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.context.properties.bind.BindResult;
-import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.jdbc.datasource.lookup.AbstractRoutingDataSource;
@@ -962,9 +960,8 @@ public class AccessUtils implements Serializable {
      */
     public SpringOrmProperties getSpringOrmProperties() {
         try {
-            Binder binder = Binder.get(Easy4j.currentEnvironment());
-            BindResult<SpringOrmProperties> easy4j = binder.bind(SpringOrmProperties.ORM_PREFIX, SpringOrmProperties.class);
-            return easy4j.get();
+            var options = Easy4j.getEjSysProperties().getOrm();
+            return options == null ? null : new SpringOrmProperties(options);
         } catch (Exception ignored) {
 
         }

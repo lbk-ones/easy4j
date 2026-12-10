@@ -1,7 +1,7 @@
 package easy4j.infra.rpc.integrated.spring;
 
 import cn.hutool.core.util.StrUtil;
-import easy4j.infra.rpc.config.E4jRpcConfig;
+import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.rpc.integrated.spring.annotations.EnableEasy4jRpc;
 import easy4j.infra.rpc.integrated.spring.annotations.RpcService;
 import org.springframework.beans.factory.config.BeanDefinition;
@@ -11,7 +11,6 @@ import org.springframework.context.annotation.ClassPathScanningCandidateComponen
 import org.springframework.context.annotation.ImportBeanDefinitionRegistrar;
 import org.springframework.context.EnvironmentAware;
 import org.springframework.core.env.Environment;
-import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.type.AnnotationMetadata;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.stereotype.Component;
@@ -41,10 +40,10 @@ public class SpringRpcServiceProcessor implements ImportBeanDefinitionRegistrar,
     @Override
     public void registerBeanDefinitions(AnnotationMetadata importingClassMetadata, BeanDefinitionRegistry registry) {
         Map<String, Object> annotationAttributes = importingClassMetadata.getAnnotationAttributes(EnableEasy4jRpc.class.getName());
-        // 此时 Spring 集成尚未注册到工厂，直接从当前环境读取已激活的配置。
-        E4jRpcConfig config = Binder.get(environment).bind("easy4j.rpc", E4jRpcConfig.class)
-                .orElseGet(E4jRpcConfig::new);
-        if (config.getServer().isDisabled()) {
+        /*
+         * 此时 RPC 集成尚未启动，直接从当前应用的统一配置读取提供方开关。
+         */
+        if (Easy4j.getEjSysPropertiesFromEnv(environment).getRpc().getServer().isDisabled()) {
             return;
         }
         if (null != annotationAttributes) {

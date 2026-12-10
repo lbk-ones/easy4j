@@ -12,10 +12,14 @@ import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Date;
+
+import static easy4j.infra.console.ConsoleResponses.*;
 
 /**
  * 运维模块的只读快照，不返回连接凭据、会话令牌和用户密码。
@@ -43,17 +47,17 @@ public class ManagementController {
      * @return 控制台数据源查询结果或不可用原因
      */
     @UMapping(url = "/api/datasources", method = MethodType.GET)
-    public Map<String, Object> datasources() {
+    public Snapshot<DataSourceItem> datasources() {
         try {
             // 从当前请求绑定的应用读取数据源。
             DataSource source = Easy4j.currentApplicationContext().getBean(DataSource.class);
             if (!(source instanceof AbstractRoutingDataSource routing)) {
                 return unavailable("多数据源未启用");
             }
-            List<Map<String, Object>> rows = new ArrayList<>();
-            rows.add(Map.of("name", "默认数据源", "type", routing.getResolvedDefaultDataSource().getClass().getSimpleName()));
-            routing.getResolvedDataSources().forEach((key, value) -> rows.add(Map.of("name", String.valueOf(key), "type", value.getClass().getSimpleName())));
-            return Map.of("available", true, "scope", "当前应用已注册数据源", "records", rows);
+            List<DataSourceItem> rows = new ArrayList<>();
+            rows.add(new DataSourceItem("默认数据源", routing.getResolvedDefaultDataSource().getClass().getSimpleName()));
+            routing.getResolvedDataSources().forEach((key, value) -> rows.add(new DataSourceItem(String.valueOf(key), value.getClass().getSimpleName())));
+            return new Snapshot<>(true, null, "当前应用已注册数据源", rows, null, null, null);
         } catch (Exception e) {
             return failed("数据源", e);
         }
@@ -67,11 +71,11 @@ public class ManagementController {
      * @return 指标快照或不可用原因
      */
     @UMapping(url = "/api/metrics", method = MethodType.GET)
-    public Map<String, Object> metrics(@UParam("name") String requested, @UParam String page) {
+    public Metrics metrics(@UParam("name") String requested, @UParam String page) {
         try {
             String registryName = "io.micrometer.core.instrument.MeterRegistry";
             if (!installed("easy4j.infra.actuator.MetricsProvider") || !hasBean(registryName)) {
-                return unavailable("指标模块或指标注册表未启用");
+                return metricsUnavailable("指标模块或指标注册表未启用");
             }
             Class<?> registryType = ClassUtils.resolveClassName(registryName, getClass().getClassLoader());
             Class<?> meterType = ClassUtils.resolveClassName("io.micrometer.core.instrument.Meter", getClass().getClassLoader());
@@ -124,76 +128,71 @@ public class ManagementController {
                 String prefix = separator > 0 ? name.substring(0, separator) : name;
                 groupedMeters.computeIfAbsent(prefix, key -> new ArrayList<>()).add(meter);
             }
-            List<Map<String, Object>> rows = new ArrayList<>();
-            List<Map<String, Object>> groups = new ArrayList<>();
+            List<Meter> rows = new ArrayList<>();
+            List<MeterGroup> groups = new ArrayList<>();
             int start = (int) Math.min((long) (pageNo - 1) * limit, groupedMeters.size());
             List<String> prefixes = new ArrayList<>(groupedMeters.keySet());
             for (String prefix : prefixes.subList(start, Math.min(start + limit, prefixes.size()))) {
-            List<Map<String, Object>> groupRows = new ArrayList<>();
-            for (Object meter : groupedMeters.get(prefix)) {
-                Object id = meterType.getMethod("getId").invoke(meter);
-                String name = (String) meterIdType.getMethod("getName").invoke(id);
-                Map<String, Object> row = new LinkedHashMap<>();
-                row.put("name", name);
-                row.put("type", String.valueOf(meterIdType.getMethod("getType").invoke(id)));
-                row.put("description", meterIdType.getMethod("getDescription").invoke(id));
-                row.put("unit", meterIdType.getMethod("getBaseUnit").invoke(id));
-                // 展示 id 标签值以区分同名指标，其他标签仍只展示名称。
-                List<?> tags = (List<?>) meterIdType.getMethod("getTags").invoke(id);
-                Class<?> tagType = ClassUtils.resolveClassName("io.micrometer.core.instrument.Tag", getClass().getClassLoader());
-                List<String> tagNames = new ArrayList<>();
-                for (Object tag : tags) {
-                    String key = String.valueOf(tagType.getMethod("getKey").invoke(tag));
-                    String value = "id".equals(key) ? String.valueOf(tagType.getMethod("getValue").invoke(tag)) : null;
-                    tagNames.add(value == null ? key : key + "：" + value);
+                List<Meter> groupRows = new ArrayList<>();
+                for (Object meter : groupedMeters.get(prefix)) {
+                    Object id = meterType.getMethod("getId").invoke(meter);
+                    String name = (String) meterIdType.getMethod("getName").invoke(id);
+                    String type = String.valueOf(meterIdType.getMethod("getType").invoke(id));
+                    String description = (String) meterIdType.getMethod("getDescription").invoke(id);
+                    String unit = (String) meterIdType.getMethod("getBaseUnit").invoke(id);
+                    // 展示 id 标签值以区分同名指标，其他标签仍只展示名称。
+                    List<?> tags = (List<?>) meterIdType.getMethod("getTags").invoke(id);
+                    Class<?> tagType = ClassUtils.resolveClassName("io.micrometer.core.instrument.Tag", getClass().getClassLoader());
+                    List<String> tagNames = new ArrayList<>();
+                    for (Object tag : tags) {
+                        String key = String.valueOf(tagType.getMethod("getKey").invoke(tag));
+                        String value = "id".equals(key) ? String.valueOf(tagType.getMethod("getValue").invoke(tag)) : null;
+                        tagNames.add(value == null ? key : key + "：" + value);
+                    }
+                    List<Measurement> values = new ArrayList<>();
+                    Iterable<?> measurements = (Iterable<?>) meterType.getMethod("measure").invoke(meter);
+                    for (Object measurement : measurements) {
+                        double value = ((Number) measurementType.getMethod("getValue").invoke(measurement)).doubleValue();
+                        String statistic = String.valueOf(measurementType.getMethod("getStatistic").invoke(measurement));
+                        values.add(new Measurement(statistic, Double.isFinite(value) ? value : null));
+                    }
+                    var row = new Meter(name, type, description, unit, tagNames, values);
+                    rows.add(row);
+                    groupRows.add(row);
                 }
-                row.put("tags", tagNames);
-                List<Map<String, Object>> values = new ArrayList<>();
-                Iterable<?> measurements = (Iterable<?>) meterType.getMethod("measure").invoke(meter);
-                for (Object measurement : measurements) {
-                    double value = ((Number) measurementType.getMethod("getValue").invoke(measurement)).doubleValue();
-                    Map<String, Object> item = new LinkedHashMap<>();
-                    item.put("statistic", String.valueOf(measurementType.getMethod("getStatistic").invoke(measurement)));
-                    item.put("value", Double.isFinite(value) ? value : null);
-                    values.add(item);
-                }
-                row.put("measurements", values);
-                rows.add(row);
-                groupRows.add(row);
-            }
-            groups.add(Map.of("prefix", prefix, "records", groupRows));
+                groups.add(new MeterGroup(prefix, groupRows));
             }
             boolean hasMore = start + limit < prefixes.size();
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("available", true);
-            result.put("scope", "当前应用指标注册表");
-            result.put("summary", summary);
-            result.put("records", rows);
-            result.put("groups", groups);
-            result.put("totalGroups", prefixes.size());
-            result.put("limit", limit);
-            result.put("hasMore", hasMore);
-            result.put("page", pageNo);
+            Object systemMetrics = null;
+            Boolean systemMetricsUnavailable = null;
             // 系统快照与注册表使用不同的数据源，单独失败时仍保留指标列表。
             try {
                 String providerName = "easy4j.infra.actuator.MetricsProvider";
                 if (hasBean(providerName)) {
                     Class<?> providerType = ClassUtils.resolveClassName(providerName, getClass().getClassLoader());
                     Object provider = Easy4j.currentApplicationContext().getBean(providerType);
-                    result.put("systemMetrics", providerType.getMethod("getSystemMetrics").invoke(provider));
+                    systemMetrics = providerType.getMethod("getSystemMetrics").invoke(provider);
                 }
             } catch (Exception e) {
                 log.debug("读取系统指标快照失败", e);
-                result.put("systemMetricsUnavailable", true);
+                systemMetricsUnavailable = true;
             }
-            return result;
+            return new Metrics(true, null, "当前应用指标注册表", summary, rows, groups,
+                    prefixes.size(), limit, hasMore, pageNo, systemMetrics, systemMetricsUnavailable);
         } catch (Exception e) {
-            return failed("指标", e);
+            log.warn("查询指标失败", e);
+            return metricsUnavailable("指标查询失败，请检查服务端日志");
         }
     }
 
+    /**
+     * 查询认证模块的用户或数据库会话，映射页面允许查看的字段。
+     *
+     * @param kind 为 sessions 时查询会话，其余取值查询用户
+     * @return 权限模块列表快照或不可用原因
+     */
     @UMapping(url = "/api/security", method = MethodType.GET)
-    public Map<String, Object> security(@UParam String kind) {
+    public Snapshot<?> security(@UParam String kind) {
         try {
             if (!hasBean("easy4j.module.sauth.core.SecurityService")) {
                 return unavailable("认证模块未启用");
@@ -202,10 +201,16 @@ public class ManagementController {
             if (sessions && hasBean("easy4j.module.sauth.session.RedisSessionStrategy")) {
                 return unavailable("当前使用 Redis 会话存储，暂不支持会话列表");
             }
-            String sql = sessions
-                    ? "select session_id, username, user_id, ip, is_invalid, create_time, last_update_time from sys_security_session order by session_id desc"
-                    : "select user_id, username, username_cn, nick_name, is_enabled, is_deleted from sys_security_user order by user_id desc";
-            return query(sql, sessions ? "数据库会话" : "数据库用户");
+            if (sessions) {
+                return query("select session_id, username, user_id, ip, is_invalid, create_time, last_update_time "
+                                + "from sys_security_session order by session_id desc", "数据库会话",
+                        row -> new Session(row.getObject(1, Long.class), row.getString(2), row.getObject(3, Long.class),
+                                row.getString(4), row.getObject(5, Integer.class), row.getTimestamp(6), row.getTimestamp(7)));
+            }
+            return query("select user_id, username, username_cn, nick_name, is_enabled, is_deleted "
+                            + "from sys_security_user order by user_id desc", "数据库用户",
+                    row -> new User(row.getObject(1, Long.class), row.getString(2), row.getString(3),
+                            row.getString(4), row.getObject(5, Boolean.class), row.getObject(6, Integer.class)));
         } catch (Exception e) {
             return failed("权限", e);
         }
@@ -217,7 +222,7 @@ public class ManagementController {
      * @return Flyway 查询结果或不可用原因
      */
     @UMapping(url = "/api/flyway", method = MethodType.GET)
-    public Map<String, Object> flyway() {
+    public Snapshot<Migration> flyway() {
         try {
             String typeName = "org.flywaydb.core.Flyway";
             if (!Boolean.parseBoolean(Easy4j.getProperty("easy4j.flyway-enable")) || !hasBean(typeName)) {
@@ -226,18 +231,19 @@ public class ManagementController {
             Class<?> type = ClassUtils.resolveClassName(typeName, getClass().getClassLoader());
             Class<?> service = ClassUtils.resolveClassName("org.flywaydb.core.api.MigrationInfoService", getClass().getClassLoader());
             Class<?> info = ClassUtils.resolveClassName("org.flywaydb.core.api.MigrationInfo", getClass().getClassLoader());
-            List<Map<String, Object>> rows = new ArrayList<>();
+            List<Migration> rows = new ArrayList<>();
             for (Object flyway : Easy4j.currentApplicationContext().getBeansOfType(type).values()) {
                 Object infos = service.getMethod("all").invoke(type.getMethod("info").invoke(flyway));
                 int length = java.lang.reflect.Array.getLength(infos);
                 for (int i = 0; i < length; i++) {
                     Object migration = java.lang.reflect.Array.get(infos, i);
-                    Map<String, Object> row = new LinkedHashMap<>();
-                    for (String field : List.of("Version", "Description", "Type", "State", "Script", "InstalledOn", "ExecutionTime")) {
-                        Object value = info.getMethod("get" + field).invoke(migration);
-                        row.put(Character.toLowerCase(field.charAt(0)) + field.substring(1), value == null || value instanceof Number || value instanceof java.util.Date ? value : String.valueOf(value));
-                    }
-                    rows.add(row);
+                    rows.add(new Migration(java.util.Objects.toString(info.getMethod("getVersion").invoke(migration), null),
+                            (String) info.getMethod("getDescription").invoke(migration),
+                            java.util.Objects.toString(info.getMethod("getType").invoke(migration), null),
+                            java.util.Objects.toString(info.getMethod("getState").invoke(migration), null),
+                            (String) info.getMethod("getScript").invoke(migration),
+                            (Date) info.getMethod("getInstalledOn").invoke(migration),
+                            (Number) info.getMethod("getExecutionTime").invoke(migration)));
                     if (rows.size() > limit()) break;
                 }
                 if (rows.size() > limit()) break;
@@ -253,20 +259,20 @@ public class ManagementController {
      *
      * @param sql 待执行的只读查询语句
      * @param scope 返回给控制台的查询范围说明
+     * @param mapper 将当前结果集行映射为页面记录的函数
+     * @param <T> 查询生成的记录类型
      * @return 控制台需要的查询结果和作用域说明
+     * @throws SQLException 获取连接、查询或转换查询结果失败
      */
-    private Map<String, Object> query(String sql, String scope) throws Exception {
+    private <T> Snapshot<T> query(String sql, String scope, RowMapper<T> mapper) throws SQLException {
         int limit = limit();
-        List<Map<String, Object>> rows = new ArrayList<>();
+        List<T> rows = new ArrayList<>();
         try (Connection connection = Easy4j.currentApplicationContext().getBean(DataSource.class).getConnection(); Statement statement = connection.createStatement()) {
             statement.setMaxRows(limit + 1);
             statement.setQueryTimeout(5);
             try (ResultSet result = statement.executeQuery(sql)) {
-                int count = result.getMetaData().getColumnCount();
                 while (result.next()) {
-                    Map<String, Object> row = new LinkedHashMap<>();
-                    for (int i = 1; i <= count; i++) row.put(result.getMetaData().getColumnLabel(i).toLowerCase(), result.getObject(i));
-                    rows.add(row);
+                    rows.add(mapper.read(result));
                 }
             }
         }
@@ -277,18 +283,69 @@ public class ManagementController {
         return Math.min(200, Math.max(1, Easy4j.getEjSysProperties().getConsole().getMaxPageSize()));
     }
 
-    private Map<String, Object> snapshot(String scope, List<Map<String, Object>> rows, int limit) {
+    /**
+     * 使用额外读取的一条记录判断是否还有数据。
+     *
+     * @param scope 数据范围说明
+     * @param rows 允许截除最后一条探测记录的列表
+     * @param limit 本次返回的最大记录数
+     * @param <T> 列表项类型
+     * @return 已限制记录数的列表快照
+     */
+    private <T> Snapshot<T> snapshot(String scope, List<T> rows, int limit) {
         boolean hasMore = rows.size() > limit;
         if (hasMore) rows.remove(rows.size() - 1);
-        return Map.of("available", true, "scope", scope, "records", rows, "limit", limit, "hasMore", hasMore);
+        return new Snapshot<>(true, null, scope, rows, limit, hasMore, null);
     }
 
-    private Map<String, Object> unavailable(String message) {
-        return Map.of("available", false, "message", message);
+    /**
+     * 将列表模块的不可用状态返回给客户端。
+     *
+     * @param message 可以公开的错误说明
+     * @param <T> 正常情况下的列表项类型
+     * @return 仅包含状态和原因的快照
+     */
+    private <T> Snapshot<T> unavailable(String message) {
+        return new Snapshot<>(false, message, null, null, null, null, null);
     }
 
-    private Map<String, Object> failed(String module, Exception exception) {
+    /**
+     * 在服务端保留模块查询异常，并生成可公开的响应。
+     *
+     * @param module 查询失败的模块
+     * @param exception 原始查询异常
+     * @param <T> 正常情况下的列表项类型
+     * @return 仅包含状态和原因的快照
+     */
+    private <T> Snapshot<T> failed(String module, Exception exception) {
         log.warn("查询{}失败", module, exception);
         return unavailable(module + "查询失败，请检查服务端日志");
+    }
+
+    /**
+     * 创建指标注册表不可用时的响应。
+     *
+     * @param message 页面提示
+     * @return 不包含指标数据的状态
+     */
+    private Metrics metricsUnavailable(String message) {
+        return new Metrics(false, message, null, null, null, null, null, null, null, null, null, null);
+    }
+
+    /**
+     * 在只读查询中映射当前 JDBC 结果行。
+     *
+     * @param <T> 页面记录类型
+     */
+    @FunctionalInterface
+    private interface RowMapper<T> {
+        /**
+         * 读取当前行需要公开的字段。
+         *
+         * @param result 已移动到当前行的结果集
+         * @return 当前行对应的页面记录
+         * @throws SQLException 字段读取或转换失败
+         */
+        T read(ResultSet result) throws SQLException;
     }
 }

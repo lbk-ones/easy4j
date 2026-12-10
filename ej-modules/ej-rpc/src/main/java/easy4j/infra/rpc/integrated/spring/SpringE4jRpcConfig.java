@@ -1,14 +1,14 @@
 package easy4j.infra.rpc.integrated.spring;
 
 import cn.hutool.core.util.StrUtil;
+import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.integrated.IntegratedFactory;
 import easy4j.infra.rpc.integrated.config.AbstractRpcConfig;
 import easy4j.infra.rpc.integrated.config.DefaultRpcConfig;
+import easy4j.infra.rpc.monitor.RpcObserver;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.BeanNameAware;
-import org.springframework.boot.context.properties.bind.BindResult;
-import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
 import org.springframework.core.env.Environment;
@@ -35,16 +35,18 @@ public class SpringE4jRpcConfig extends AbstractRpcConfig implements Application
 
     }
 
+    /**
+     * 绑定当前 Spring 应用的 RPC 配置，并装配可选观测器。
+     * 独立监控模块负责观测器的启动和关闭。
+     *
+     * @return 本次读取的 RPC 配置
+     */
     @Override
     public E4jRpcConfig getConfig() {
         Environment environment = context.getEnvironment();
-        Binder binder = Binder.get(environment);
-        BindResult<E4jRpcConfig> bind = binder.bind("easy4j.rpc", E4jRpcConfig.class);
-        if (bind.isBound()) {
-            return bind.get();
-        } else {
-            return new E4jRpcConfig();
-        }
+        E4jRpcConfig config = new E4jRpcConfig(Easy4j.getEjSysPropertiesFromEnv(environment).getRpc());
+        config.setObserver(context.getBeanProvider(RpcObserver.class).getIfUnique(() -> RpcObserver.NONE));
+        return config;
     }
 
     @Override

@@ -60,12 +60,7 @@ public class ScaRunner extends StandAbstractEasy4jResolve implements Initializin
     @Autowired
     Environment environment;
     private final List<Runnable> removals = new ArrayList<>();
-    private final ExecutorService executor = Easy4jThreads.newSingleThreadExecutor(
-            "nacos-listen-", task -> {
-                Thread thread = new Thread(task, "nacos-listen");
-                thread.setDaemon(true);
-                return thread;
-            });
+    private final ExecutorService executor = Easy4jThreads.newSingleThreadExecutor("nacos-listen-", true);
 
     /**
      * 移除本轮应用注册的 Nacos 监听器，并停止其回调执行器。

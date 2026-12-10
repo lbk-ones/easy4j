@@ -1,5 +1,7 @@
 package easy4j.infra.rpc.utils;
 
+import io.github.lbkones.pure.Easy4jThreads;
+
 import easy4j.infra.rpc.registry.RegistryFactory;
 import lombok.extern.slf4j.Slf4j;
 
@@ -47,7 +49,7 @@ public final class RpcShutdown {
             throw new IllegalStateException("RPC is shutting down");
         }
         if (!registered) {
-            Runtime.getRuntime().addShutdownHook(new Thread(RpcShutdown::shutdown, "e4j-rpc-shutdown"));
+            Easy4jThreads.addShutdownHook(RpcShutdown::shutdown, "e4j-rpc-shutdown");
             registered = true;
         }
     }

@@ -60,16 +60,6 @@ public class ThreadPoolUtils {
 
 
         this.executorService = TtlExecutors.getTtlExecutorService(new TracedExecutorService(executor, tracer));
-        /*
-            ScheduledExecutorService monitorExecutor = Executors.newScheduledThreadPool(1);
-            monitorExecutor.scheduleAtFixedRate(() -> {
-                logger.info("线程池监控 - " + DateUtil.now() +
-                        "  线程池大小: " + executorService.getPoolSize()+
-                        "  活动线程数: " + executorService.getActiveCount()+
-                        "  已完成任务数: " + executorService.getCompletedTaskCount()+
-                        "  任务队列大小: " + executorService.getQueue().size());
-            }, 0, 60*10, TimeUnit.SECONDS);
-        */
     }
 
     /**

@@ -9,6 +9,9 @@ import easy4j.infra.dbaccess.domain.PageRes;
 import easy4j.infra.dbaccess.domain.SysLogRecord;
 import easy4j.infra.dbaccess.orm.conditions.FWhereBuild;
 import easy4j.infra.dbaccess.orm.conditions.IFWhereBuild;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 import java.util.Date;
@@ -27,17 +30,17 @@ public class LogController {
     @UMapping(url = "/api/logs/requests", method = MethodType.POST)
     public PageRes requests(@UBody RequestLogQuery query) {
         RequestLogQuery filter = query == null ? RequestLogQuery.EMPTY : query;
-        Date[] range = timeRange(filter.from(), filter.to());
+        Date[] range = timeRange(filter.getFrom(), filter.getTo());
         IFWhereBuild<SysLogRecord> where = FWhereBuild.get(SysLogRecord.class)
                 .select(SysLogRecord::getId, SysLogRecord::getCreateDate, SysLogRecord::getTag,
                         SysLogRecord::getStatus, SysLogRecord::getProcessTime, SysLogRecord::getTraceId)
                 .gte(SysLogRecord::getCreateDate, range[0])
                 .lte(SysLogRecord::getCreateDate, range[1])
-                .eq(hasText(filter.status()), SysLogRecord::getStatus, filter.status())
-                .eq(hasText(filter.traceId()), SysLogRecord::getTraceId, filter.traceId())
-                .eq(hasText(filter.tag()), SysLogRecord::getTag, filter.tag())
+                .eq(hasText(filter.getStatus()), SysLogRecord::getStatus, filter.getStatus())
+                .eq(hasText(filter.getTraceId()), SysLogRecord::getTraceId, filter.getTraceId())
+                .eq(hasText(filter.getTag()), SysLogRecord::getTag, filter.getTag())
                 .desc(SysLogRecord::getCreateDate, SysLogRecord::getId);
-        return OrmInternal.getNoTransactionOrm().queryPage(where, page(filter.page()), SysLogRecord.class);
+        return OrmInternal.getNoTransactionOrm().queryPage(where, page(filter.getPage()), SysLogRecord.class);
     }
 
     @UMapping(url = "/api/logs/operations", method = MethodType.GET)
@@ -50,20 +53,20 @@ public class LogController {
     @UMapping(url = "/api/logs/operations", method = MethodType.POST)
     public PageRes operations(@UBody OperationLogQuery query) {
         OperationLogQuery filter = query == null ? OperationLogQuery.EMPTY : query;
-        Date[] range = timeRange(filter.from(), filter.to());
+        Date[] range = timeRange(filter.getFrom(), filter.getTo());
         IFWhereBuild<OperationLogs> where = FWhereBuild.get(OperationLogs.class)
                 .select(OperationLogs::getId, OperationLogs::getCreatedAt, OperationLogs::getModule,
                         OperationLogs::getAction, OperationLogs::getSuccess, OperationLogs::getCostTime,
                         OperationLogs::getOperatorName)
                 .gte(OperationLogs::getCreatedAt, range[0])
                 .lte(OperationLogs::getCreatedAt, range[1])
-                .eq(hasText(filter.status()), OperationLogs::getSuccess, filter.status())
-                .eq(hasText(filter.module()), OperationLogs::getModule, filter.module())
-                .eq(hasText(filter.action()), OperationLogs::getAction, filter.action())
-                .eq(hasText(filter.operator()), OperationLogs::getOperatorName, filter.operator())
-                .eq(hasText(filter.businessId()), OperationLogs::getBusinessId, filter.businessId())
+                .eq(hasText(filter.getStatus()), OperationLogs::getSuccess, filter.getStatus())
+                .eq(hasText(filter.getModule()), OperationLogs::getModule, filter.getModule())
+                .eq(hasText(filter.getAction()), OperationLogs::getAction, filter.getAction())
+                .eq(hasText(filter.getOperator()), OperationLogs::getOperatorName, filter.getOperator())
+                .eq(hasText(filter.getBusinessId()), OperationLogs::getBusinessId, filter.getBusinessId())
                 .desc(OperationLogs::getCreatedAt, OperationLogs::getId);
-        return OrmInternal.getNoTransactionOrm().queryPage(where, page(filter.page()), OperationLogs.class);
+        return OrmInternal.getNoTransactionOrm().queryPage(where, page(filter.getPage()), OperationLogs.class);
     }
 
     @UMapping(url = "/api/logs/request-detail", method = MethodType.GET)
@@ -100,13 +103,37 @@ public class LogController {
         return value != null && !value.isBlank();
     }
 
-    public record RequestLogQuery(String from, String to, String status, String traceId, String tag, Integer page) {
-        private static final RequestLogQuery EMPTY = new RequestLogQuery(null, null, null, null, null, null);
+    /**
+     * 请求日志列表的筛选条件，日期接受 ISO 8601 格式。
+     */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static final class RequestLogQuery {
+        private static final RequestLogQuery EMPTY = new RequestLogQuery();
+        private String from;
+        private String to;
+        private String status;
+        private String traceId;
+        private String tag;
+        private Integer page;
     }
 
-    public record OperationLogQuery(String from, String to, String status, String module, String action,
-                                    String operator, String businessId, Integer page) {
-        private static final OperationLogQuery EMPTY =
-                new OperationLogQuery(null, null, null, null, null, null, null, null);
+    /**
+     * 操作日志列表的筛选条件，日期接受 ISO 8601 格式。
+     */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static final class OperationLogQuery {
+        private static final OperationLogQuery EMPTY = new OperationLogQuery();
+        private String from;
+        private String to;
+        private String status;
+        private String module;
+        private String action;
+        private String operator;
+        private String businessId;
+        private Integer page;
     }
 }

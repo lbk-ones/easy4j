@@ -148,6 +148,12 @@
 
 
     <profiles>
+        <profile>
+            <id>rpc-example</id>
+            <modules>
+                <module>ej-texample/ej-rpc-example</module>
+            </modules>
+        </profile>
         <!--暂时没用到-->
         <!--<profile>
             <id>dev-snapshots</id>

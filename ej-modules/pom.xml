@@ -47,6 +47,7 @@
         <module>ej-knife4j-nacos-aggregation</module>
         <module>ej-elasticsearch</module>
         <module>ej-rpc</module>
+        <module>ej-rpc-monitor</module>
         <module>ej-bom</module>
         <module>ej-config</module>
         <module>ej-encryption</module>

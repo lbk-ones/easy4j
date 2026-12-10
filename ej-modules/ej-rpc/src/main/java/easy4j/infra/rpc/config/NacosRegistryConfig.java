@@ -1,5 +1,6 @@
 package easy4j.infra.rpc.config;
 
+import easy4j.infra.base.properties.RpcProperties;
 import lombok.Data;
 
 /**
@@ -8,6 +9,27 @@ import lombok.Data;
  */
 @Data
 public class NacosRegistryConfig {
+    /**
+     * 使用统一默认值创建 Nacos 注册中心配置。
+     */
+    public NacosRegistryConfig() {
+        this(new RpcProperties.Nacos());
+    }
+
+    /**
+     * 复制注册中心连接和发现设置。
+     *
+     * @param properties 统一绑定的 Nacos 配置
+     */
+    NacosRegistryConfig(RpcProperties.Nacos properties) {
+        serverAddr = properties.getServerAddr();
+        namespace = properties.getNamespace();
+        group = properties.getGroup();
+        username = properties.getUsername();
+        password = properties.getPassword();
+        checkPeriod = properties.getCheckPeriod();
+        connectTimeout = properties.getConnectTimeout();
+    }
     /**
      * Nacos 服务地址，例如 127.0.0.1:8848。
      */
@@ -19,7 +41,7 @@ public class NacosRegistryConfig {
     /**
      * 节点发现分组，治理策略使用同名分组加 _POLICY 后缀。
      */
-    private String group = "EASY4J_RPC";
+    private String group;
     /**
      * 启用 Nacos 鉴权时使用的用户名。
      */
@@ -31,9 +53,9 @@ public class NacosRegistryConfig {
     /**
      * Naming 连接状态检查间隔，单位为毫秒。
      */
-    private long checkPeriod = 5000;
+    private long checkPeriod;
     /**
      * 启动时等待 Naming 客户端连接可用的最长时间，单位为毫秒。
      */
-    private long connectTimeout = 10000;
+    private long connectTimeout;
 }

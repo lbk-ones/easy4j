@@ -2,6 +2,7 @@ package easy4j.infra.console;
 
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.utils.servletmvc.Easy4jServlet;
+import easy4j.infra.rpc.monitor.query.RpcMonitorController;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -29,7 +30,8 @@ public class ConsoleServlet extends Easy4jServlet {
      */
     ConsoleServlet(ApplicationContext context) {
         super("easy4j-console-ui");
-        setObtainClasses(new Class[]{LogController.class, SnapshotController.class, RuntimeController.class, OverviewController.class, ManagementController.class});
+        setObtainClasses(new Class[]{LogController.class, SnapshotController.class, RuntimeController.class,
+                OverviewController.class, ManagementController.class, RpcMonitorController.class});
         this.context = context;
         setRedirectHome("index.html");
     }
@@ -60,7 +62,8 @@ public class ConsoleServlet extends Easy4jServlet {
     @Override
     protected void setResponseHeaders(HttpServletResponse response, String resourcePath) {
         super.setResponseHeaders(response, resourcePath);
-        if ("index.html".equals(resourcePath) || "tools/intranet-toolkit.html".equals(resourcePath)) {
+        if ("index.html".equals(resourcePath) || "tools/intranet-toolkit.html".equals(resourcePath)
+                || "tools/rpc-monitor.html".equals(resourcePath)) {
             response.setHeader("Cache-Control", "no-cache");
             response.setDateHeader("Expires", 0);
         }

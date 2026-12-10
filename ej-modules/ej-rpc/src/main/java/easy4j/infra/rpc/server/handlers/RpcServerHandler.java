@@ -1,5 +1,7 @@
 package easy4j.infra.rpc.server.handlers;
 
+import easy4j.infra.rpc.monitor.RpcObserver;
+
 import easy4j.infra.rpc.codec.CallFrame;
 import easy4j.infra.rpc.domain.RpcCallMetadata;
 import easy4j.infra.rpc.domain.RpcRequest;
@@ -101,24 +103,39 @@ public class RpcServerHandler extends ChannelInboundHandlerAdapter {
     }
 
     /**
-     * 报文级失败由固定 JSON 错误帧传递，客户端可独立于选定序列化器解码。
+     * 记录报文级失败并返回固定 JSON 错误帧，客户端可独立于选定序列化器解码。
+     *
+     * @param context 当前 RPC 连接
+     * @param msgId 与原请求关联的消息编号
+     * @param status 已判定的协议错误状态
+     * @param message 需要返回给调用方的诊断摘要
      */
     private void fail(ChannelHandlerContext context, long msgId, RpcResponseStatus status, String message) {
         RpcResponse response = RpcResponse.error(msgId, status, message);
+        rpcServer.observeTransportFailure(RpcObserver.classify(response, null));
         byte[] payload = SerializableFactory.getJackson().serializable(response);
         write(context, Transport.of(FrameType.CALL_ERROR, payload).setMsgId(msgId));
     }
 
     /**
-     * 在活动连接上写入完整响应。
+     * 在活动连接上写入完整响应，并记录业务响应无处投递或写入失败的事件。
+     *
+     * @param ctx 当前 RPC 连接
+     * @param transport 待发送的调用响应或心跳帧
      */
     private void write(ChannelHandlerContext ctx, Transport transport) {
+        boolean call = transport.getFrameType() != FrameType.RESPONSE_HEART.getFrameType();
         if (ctx.channel().isActive()) {
             ctx.writeAndFlush(transport).addListener((ChannelFutureListener) future -> {
                 if (!future.isSuccess()) {
+                    if (call) {
+                        rpcServer.observeTransportFailure(RpcObserver.Result.WRITE_FAILURE);
+                    }
                     log.debug("Unable to write RPC response {}", transport.getMsgId(), future.cause());
                 }
             });
+        } else if (call) {
+            rpcServer.observeTransportFailure(RpcObserver.Result.WRITE_FAILURE);
         }
     }
 

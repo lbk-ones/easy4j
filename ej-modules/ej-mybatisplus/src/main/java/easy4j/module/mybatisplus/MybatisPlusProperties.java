@@ -1,35 +1,24 @@
 package easy4j.module.mybatisplus;
 
-import easy4j.infra.common.utils.SP;
-import easy4j.infra.common.utils.SysConstant;
-import lombok.Data;
-import org.springframework.boot.context.properties.ConfigurationProperties;
+import easy4j.infra.base.properties.MybatisProperties;
+import org.springframework.beans.BeanUtils;
 
-import java.util.ArrayList;
-import java.util.List;
-
-@ConfigurationProperties(
-        prefix = SysConstant.PARAM_PREFIX+ SP.DOT+"mp"
-)
-@Data
-public class MybatisPlusProperties {
-
+/**
+ * 保留 MyBatis-Plus 的应用注入类型，实际配置由基础模块绑定。
+ */
+public class MybatisPlusProperties extends MybatisProperties {
+    /**
+     * 使用基础模块的默认 MyBatis 属性。
+     */
+    public MybatisPlusProperties() {
+    }
 
     /**
-     * 是否开启多租户模式
+     * 创建供模块使用的配置快照。
+     *
+     * @param properties 统一绑定的 MyBatis 属性
      */
-    private boolean multiTenantEnabled = false;
-
-    /**
-     * 多租户的字段名称
-     */
-    private String tenantIdFieldName = "tenant_id";
-
-    /**
-     * 单租户的时候，默认租户ID的值
-     */
-    private Long defaultTenantId = 1L;
-
-    private List<String> tenantIgnoreTables = new ArrayList<>();
-
+    public MybatisPlusProperties(MybatisProperties properties) {
+        BeanUtils.copyProperties(properties, this);
+    }
 }

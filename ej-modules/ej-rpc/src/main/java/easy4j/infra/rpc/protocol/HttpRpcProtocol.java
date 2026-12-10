@@ -1,5 +1,7 @@
 package easy4j.infra.rpc.protocol;
 
+import easy4j.infra.rpc.monitor.RpcObserver;
+
 import easy4j.infra.rpc.client.RpcClient;
 import easy4j.infra.rpc.client.InvocationDeadline;
 import easy4j.infra.rpc.exception.RpcNotSentException;
@@ -103,22 +105,23 @@ public class HttpRpcProtocol implements RpcProtocol {
                 }
                 handling = true;
                 if (!message.decoderResult().isSuccess()) {
-                    reply(ctx, HttpResponseStatus.BAD_REQUEST, null);
+                    reply(ctx, null, HttpResponseStatus.BAD_REQUEST, null);
                 } else if (!PATH.equals(message.uri())) {
-                    reply(ctx, HttpResponseStatus.NOT_FOUND, null);
+                    reply(ctx, null, HttpResponseStatus.NOT_FOUND, null);
                 } else if (!HttpMethod.POST.equals(message.method())) {
-                    reply(ctx, HttpResponseStatus.METHOD_NOT_ALLOWED, null);
+                    reply(ctx, null, HttpResponseStatus.METHOD_NOT_ALLOWED, null);
                 } else if (!isJson(message)) {
-                    reply(ctx, HttpResponseStatus.UNSUPPORTED_MEDIA_TYPE, null);
+                    reply(ctx, null, HttpResponseStatus.UNSUPPORTED_MEDIA_TYPE, null);
                 } else if (!message.content().isReadable()) {
-                    reply(ctx, HttpResponseStatus.BAD_REQUEST, null);
+                    reply(ctx, null, HttpResponseStatus.BAD_REQUEST, null);
                 } else {
                     byte[] body = ByteBufUtil.getBytes(message.content());
                     boolean extended = "1".equals(message.headers().get(CALL_HEADER));
                     try {
                         server.getExecutorService().execute(() -> process(ctx, server, body, extended));
                     } catch (RejectedExecutionException e) {
-                        reply(ctx, HttpResponseStatus.SERVICE_UNAVAILABLE,
+                        server.observeTransportFailure(RpcObserver.Result.REJECTED);
+                        reply(ctx, server, HttpResponseStatus.SERVICE_UNAVAILABLE,
                                 RpcResponse.error(0, RpcResponseStatus.RESOURCE_EXHAUSTED));
                     }
                 }
@@ -150,30 +153,43 @@ public class HttpRpcProtocol implements RpcProtocol {
                 throw new IllegalArgumentException("Missing RPC request");
             }
         } catch (RuntimeException e) {
-            reply(context, HttpResponseStatus.BAD_REQUEST, RpcResponse.error(0, RpcResponseStatus.DECODE_ERROR));
+            server.observeTransportFailure(RpcObserver.Result.DECODE);
+            reply(context, server, HttpResponseStatus.BAD_REQUEST, RpcResponse.error(0, RpcResponseStatus.DECODE_ERROR));
             return;
         }
 
         Transport transport = Transport.of(FrameType.CALL_REQUEST, body);
+        RpcServer observer = request.mayBeHandler() ? null : server;
         try {
             SerializableType type = RpcCallMetadata.serialization(request);
             if (type != null && type != SerializableType.JACKSON) {
-                reply(context, HttpResponseStatus.OK, RpcResponse.error(transport.getMsgId(),
+                reply(context, observer, HttpResponseStatus.OK, RpcResponse.error(transport.getMsgId(),
                         RpcResponseStatus.UNSUPPORTED_SERIALIZATION, "HTTP RPC requires jackson serialization"));
                 return;
             }
             log.debug("HTTP RPC request {} service={} version={} clientRpcVersion={}", transport.getMsgId(),
                     request.getServiceName(), RpcCallMetadata.version(request), RpcCallMetadata.clientVersion(request));
             RpcResponse response = server.invokeHttp(request, transport);
-            reply(context, HttpResponseStatus.OK, response);
+            reply(context, observer, HttpResponseStatus.OK, response);
         } catch (RuntimeException e) {
-            reply(context, HttpResponseStatus.INTERNAL_SERVER_ERROR,
+            reply(context, observer, HttpResponseStatus.INTERNAL_SERVER_ERROR,
                     RpcResponse.error(transport.getMsgId(), RpcResponseStatus.SERVER_ERROR));
         }
     }
 
-    private void reply(ChannelHandlerContext context, HttpResponseStatus status, RpcResponse response) {
+    /**
+     * 写入 HTTP 响应并在写入完成后关闭连接。对已确认的 RPC 请求记录写入失败。
+     *
+     * @param context 当前 HTTP 连接
+     * @param server 当前 RPC 服务端，普通 HTTP 请求及探活时为空
+     * @param status HTTP 响应状态
+     * @param response RPC 响应，允许为空
+     */
+    private void reply(ChannelHandlerContext context, RpcServer server, HttpResponseStatus status, RpcResponse response) {
         if (!context.channel().isActive()) {
+            if (server != null) {
+                server.observeTransportFailure(RpcObserver.Result.WRITE_FAILURE);
+            }
             return;
         }
         byte[] body = response == null ? new byte[0] : SerializableFactory.getJackson().serializable(response);
@@ -187,7 +203,15 @@ public class HttpRpcProtocol implements RpcProtocol {
         if (status.equals(HttpResponseStatus.METHOD_NOT_ALLOWED)) {
             message.headers().set(HttpHeaderNames.ALLOW, HttpMethod.POST.name());
         }
-        context.writeAndFlush(message).addListener(ChannelFutureListener.CLOSE);
+        var write = context.writeAndFlush(message);
+        if (server != null) {
+            write.addListener(future -> {
+                if (!future.isSuccess()) {
+                    server.observeTransportFailure(RpcObserver.Result.WRITE_FAILURE);
+                }
+            });
+        }
+        write.addListener(ChannelFutureListener.CLOSE);
     }
 
     @Override

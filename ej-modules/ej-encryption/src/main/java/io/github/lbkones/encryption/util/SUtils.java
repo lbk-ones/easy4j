@@ -1,13 +1,12 @@
 package io.github.lbkones.encryption.util;
 
+import easy4j.infra.base.starter.env.Easy4j;
 import io.github.lbkones.encryption.config.EncryptionProperties;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.beans.BeansException;
-import org.springframework.boot.context.properties.bind.BindResult;
-import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
 import org.springframework.core.env.Environment;
@@ -33,9 +32,7 @@ public class SUtils implements ApplicationContextAware {
     public static EncryptionProperties getEncryptProperties(){
         try{
             Environment environment = context.getEnvironment();
-            Binder binder = Binder.get(environment);
-            BindResult<EncryptionProperties> easy4j = binder.bind("easy4j.encryption", EncryptionProperties.class);
-            return easy4j.get();
+            return new EncryptionProperties(Easy4j.getEjSysPropertiesFromEnv(environment).getEncryption());
         }catch (Exception e){
             return new EncryptionProperties();
         }

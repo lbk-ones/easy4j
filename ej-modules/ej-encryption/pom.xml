@@ -48,6 +48,10 @@
             <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-pure</artifactId>
         </dependency>
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-base</artifactId>
+        </dependency>
 
         <dependency>
             <groupId>org.projectlombok</groupId>

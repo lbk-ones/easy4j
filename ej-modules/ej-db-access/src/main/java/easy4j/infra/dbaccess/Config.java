@@ -4,6 +4,7 @@ import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 import easy4j.infra.common.utils.ListTs;
 import easy4j.infra.common.utils.SysLog;
+import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.context.AutoRegisterContext;
 import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.dbaccess.orm.*;
@@ -11,7 +12,7 @@ import easy4j.infra.dbaccess.orm.plugin.IPlugin;
 import easy4j.infra.dbaccess.orm.plugin.Plugins;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.core.env.Environment;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -22,7 +23,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Configuration
-@EnableConfigurationProperties({SpringOrmProperties.class})
 public class Config implements AutoRegisterContext {
 
 
@@ -34,6 +34,17 @@ public class Config implements AutoRegisterContext {
     public Config(DataSource dataSource, SpringOrmProperties ormProperties) {
         this.dataSource = dataSource;
         this.ormProperties = ormProperties;
+    }
+
+    /**
+     * 保留原有 ORM 配置 Bean，使用当前应用的统一属性模型。
+     *
+     * @param environment 当前应用环境
+     * @return 可注入的 ORM 配置
+     */
+    @Bean(name = SpringOrmProperties.ORM_PREFIX + "-easy4j.infra.dbaccess.orm.SpringOrmProperties")
+    public static SpringOrmProperties springOrmProperties(Environment environment) {
+        return new SpringOrmProperties(Easy4j.getEjSysPropertiesFromEnv(environment).getOrm());
     }
 
 

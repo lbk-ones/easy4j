@@ -1,42 +1,103 @@
 package easy4j.infra.rpc.config;
 
 import cn.hutool.core.util.StrUtil;
+import easy4j.infra.base.properties.RpcProperties;
 import easy4j.infra.rpc.enums.LbType;
 import easy4j.infra.rpc.enums.RegisterType;
 import easy4j.infra.rpc.enums.RetryType;
 import easy4j.infra.rpc.enums.SerializableType;
 import easy4j.infra.rpc.integrated.IntegratedFactory;
+import easy4j.infra.rpc.monitor.RpcObserver;
 import lombok.Data;
 import org.springframework.boot.context.properties.NestedConfigurationProperty;
 
 import java.io.Serializable;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 @Data
 public class E4jRpcConfig {
 
+    /**
+     * 创建独立启动所用的默认 RPC 配置。
+     */
     public E4jRpcConfig() {
-        this.server = new E4jServerConfig();
-        this.client = new E4jClientConfig();
+        this(new RpcProperties());
+    }
+
+    /**
+     * 将统一配置转换为 RPC 的运行时模型，保留程序化调用使用的强类型接口。
+     *
+     * @param properties 已从应用环境绑定的统一 RPC 配置
+     * @throws IllegalArgumentException 选择了 RPC 不支持的枚举值
+     */
+    public E4jRpcConfig(RpcProperties properties) {
+        serializableType = enumValue(SerializableType.class, properties.getSerializableType());
+        registerType = enumValue(RegisterType.class, properties.getRegisterType());
+        lbType = enumValue(LbType.class, properties.getLbType());
+        retryType = enumValue(RetryType.class, properties.getRetryType());
+        tcpNodeDelay = properties.isTcpNodeDelay();
+        soKeepLive = properties.isSoKeepLive();
+        soTimeOut = properties.getSoTimeOut();
+        soSndBuf = properties.getSoSndBuf();
+        soRcvBuf = properties.getSoRcvBuf();
+        writeBufferHighWaterMark = properties.getWriteBufferHighWaterMark();
+        writeBufferLowWaterMark = properties.getWriteBufferLowWaterMark();
+        registryJdbcUrl = properties.getRegistryJdbcUrl();
+        registryJdbcUsername = properties.getRegistryJdbcUsername();
+        registryJdbcPassword = properties.getRegistryJdbcPassword();
+        registryJdbcCheckPeriod = properties.getRegistryJdbcCheckPeriod();
+        kryoPoolMaxNum = properties.getKryoPoolMaxNum();
+        invokeRetryMaxCount = properties.getInvokeRetryMaxCount();
+        registryNacos = new NacosRegistryConfig(properties.getRegistryNacos());
+        server = new E4jServerConfig(properties.getServer());
+        client = new E4jClientConfig(properties.getClient());
+        properties.getReference().forEach((service, ref) -> {
+            ReferenceUrl referenceUrl = new ReferenceUrl();
+            referenceUrl.setUrl(ref.getUrl());
+            reference.put(service, referenceUrl);
+        });
+    }
+
+    /**
+     * 兼容配置绑定对大小写和分隔符的宽松匹配，保持运行时接口使用原有枚举类型。
+     *
+     * @param type RPC 枚举类型
+     * @param value 配置中的名称，可为空
+     * @param <T> 具体的 RPC 枚举类型
+     * @return 匹配的枚举值，空配置返回 null
+     * @throws IllegalArgumentException 未知的枚举配置
+     */
+    static <T extends Enum<T>> T enumValue(Class<T> type, String value) {
+        if (StrUtil.isBlank(value)) {
+            return null;
+        }
+        String token = value.replaceAll("[^a-zA-Z0-9]", "").toUpperCase(Locale.ROOT);
+        for (T constant : type.getEnumConstants()) {
+            if (constant.name().replace("_", "").equalsIgnoreCase(token)) {
+                return constant;
+            }
+        }
+        throw new IllegalArgumentException("Unsupported RPC configuration " + type.getSimpleName() + ": " + value);
     }
 
     /**
      * 序列化方式 默认kryo
      *
      */
-    private SerializableType serializableType = SerializableType.KRYO;
+    private SerializableType serializableType;
 
     /**
      * 注册中心类型 默认为jdbc
      */
-    private RegisterType registerType = RegisterType.JDBC;
+    private RegisterType registerType;
 
     /**
      * 负载均衡的方式
      */
-    private LbType lbType = LbType.ROUND_ROBIN;
+    private LbType lbType;
 
     /**
      * 禁用Nagle算法，确保小数据包即使发送，降低延迟
@@ -46,7 +107,7 @@ public class E4jRpcConfig {
     /**
      * 启用tcp心跳保活
      */
-    private boolean soKeepLive = true;
+    private boolean soKeepLive;
 
     /**
      * Socket 读操作超时,已连接后的数据读写操作
@@ -54,7 +115,7 @@ public class E4jRpcConfig {
      * NIO下无效(默认配置它不生效)
      */
     @Deprecated
-    private Integer soTimeOut = 2048;
+    private Integer soTimeOut;
 
 
     /**
@@ -73,12 +134,12 @@ public class E4jRpcConfig {
      * 写缓冲区高水位线（超过则触发 ChannelWritabilityChanged 事件）
      * 控制写操作背压，默认值约 64KB，需配合 isWritable() 判断避免内存溢出
      */
-    private Integer writeBufferHighWaterMark = 128 * 1024;
+    private Integer writeBufferHighWaterMark;
 
     /**
      * 恢复 “可写” 状态的阈值：缓冲区字节数 < 该值时，通道恢复可写
      */
-    private Integer writeBufferLowWaterMark = 64 * 1024;
+    private Integer writeBufferLowWaterMark;
 
 
     /**
@@ -99,23 +160,23 @@ public class E4jRpcConfig {
     /**
      * 注册中心jdbc 扫描间隔时间 单位 milliseconds 默认10秒
      */
-    private long registryJdbcCheckPeriod = 1000 * 10L;
+    private long registryJdbcCheckPeriod;
 
     /**
      * 选择 Nacos 注册中心时使用的连接和轮询配置。
      */
     @NestedConfigurationProperty
-    private NacosRegistryConfig registryNacos = new NacosRegistryConfig();
+    private NacosRegistryConfig registryNacos;
 
     /**
      * kryo池最大数量
      */
-    private Integer kryoPoolMaxNum = 100;
+    private Integer kryoPoolMaxNum;
 
     /**
      * 最大重试 默认三次
      */
-    private Integer invokeRetryMaxCount = 3;
+    private Integer invokeRetryMaxCount;
 
     /**
      * 只有 BLOCK 会重试明确未发送的请求。ASYNC 保留用于读取旧配置。
@@ -133,6 +194,13 @@ public class E4jRpcConfig {
      */
     @NestedConfigurationProperty
     private E4jClientConfig client;
+
+    /**
+     * 当前应用的观测器，独立运行时可显式设置，默认不启用采集。
+     */
+    @lombok.EqualsAndHashCode.Exclude
+    @lombok.ToString.Exclude
+    private RpcObserver observer = RpcObserver.NONE;
 
 
     private Map<String,ReferenceUrl> reference = new HashMap<>();

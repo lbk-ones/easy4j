@@ -15,7 +15,6 @@
 package easy4j.infra.base.starter.env;
 
 import easy4j.infra.common.utils.SysConstant;
-import io.github.lbkones.pure.Easy4jThreads;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.context.config.ConfigDataEnvironmentPostProcessor;
 import org.springframework.boot.env.EnvironmentPostProcessor;
@@ -107,7 +106,7 @@ public class Easy4jEnvironmentFirst extends AbstractEasy4jEnvironment {
         @Override
         public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
             Boolean enabled = isInjectionDisabled(environment) ? null
-                    : environment.getProperty(Easy4jThreads.ENABLE_PROPERTY, Boolean.class);
+                    : Easy4j.getEjSysPropertiesFromEnv(environment).getVirtualThreads().getEnable();
             configureVirtualThreads(environment, enabled);
         }
     }

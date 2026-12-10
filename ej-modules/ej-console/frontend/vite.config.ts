@@ -11,5 +11,5 @@ export default defineConfig({
     base: './',
     plugins: [react(), UnoCSS()],
     build: {outDir: '../src/main/resources/easy4j-console-ui', emptyOutDir: false},
-    server: {proxy: {'/api': consoleBackend, '/tools/intranet-toolkit.html': consoleBackend}}
+    server: {proxy: {'/api': consoleBackend, '/tools/intranet-toolkit.html': consoleBackend, '/tools/rpc-monitor.html': consoleBackend}}
 });

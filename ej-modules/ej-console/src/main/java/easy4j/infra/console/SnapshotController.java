@@ -12,38 +12,48 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Date;
-import java.util.LinkedHashMap;
+
 import java.util.List;
-import java.util.Map;
+import static easy4j.infra.console.ConsoleResponses.*;
 
 /**
  * 只读查询当前数据库中的锁和幂等记录。
  */
 @Slf4j
 public class SnapshotController {
+    /**
+     * 读取幂等记录，为页面提供已掩码的键和到期状态。
+     *
+     * @return 幂等快照或不可用原因
+     */
     @UMapping(url = "/api/idempotency", method = MethodType.GET)
-    public Map<String, Object> idempotency() {
+    public Snapshot<Expiration> idempotency() {
         if (!ClassUtils.isPresent("easy4j.module.idempotent.WebIdempotent", getClass().getClassLoader())) {
-            return Map.of("available", false, "message", "幂等模块未安装");
+            return new Snapshot<>(false, "幂等模块未安装", null, null, null, null, null);
         }
         // 不返回完整业务键，避免在列表中暴露敏感信息。
         try {
-            List<Map<String, Object>> rows = query("select ide_key, expire_date from sys_key_idempotent order by expire_date", true);
+            List<Expiration> rows = query("select ide_key, expire_date from sys_key_idempotent order by expire_date", true);
             return snapshot("DB 当前记录", rows);
         } catch (Exception e) {
             log.warn("查询幂等记录失败", e);
-            return Map.of("available", false, "message", "幂等数据库记录不可用");
+            return new Snapshot<>(false, "幂等数据库记录不可用", null, null, null, null, null);
         }
     }
 
+    /**
+     * 读取当前数据库中的锁记录。
+     *
+     * @return 数据库锁快照或不可用原因
+     */
     @UMapping(url = "/api/locks", method = MethodType.GET)
-    public Map<String, Object> locks() {
+    public Snapshot<Expiration> locks() {
         try {
-            List<Map<String, Object>> rows = query("select id, create_date, expire_date, remark from sys_lock order by expire_date", false);
+            List<Expiration> rows = query("select id, create_date, expire_date, remark from sys_lock order by expire_date", false);
             return snapshot("业务数据库当前记录", rows);
         } catch (Exception e) {
             log.warn("查询数据库锁失败", e);
-            return Map.of("available", false, "message", "数据库锁记录不可用");
+            return new Snapshot<>(false, "数据库锁记录不可用", null, null, null, null, null);
         }
     }
 
@@ -54,42 +64,45 @@ public class SnapshotController {
      * @param idempotency 是否查询幂等记录，用于确定快照展示范围
      * @return 控制台快照记录
      */
-    private List<Map<String, Object>> query(String sql, boolean idempotency) throws Exception {
+    private List<Expiration> query(String sql, boolean idempotency) throws Exception {
         DataSource source = Easy4j.currentApplicationContext().getBean(DataSource.class);
         int maxRows = maxRows();
-        List<Map<String, Object>> records = new ArrayList<>();
+        List<Expiration> records = new ArrayList<>();
         try (Connection connection = source.getConnection(); Statement statement = connection.createStatement()) {
             statement.setMaxRows(maxRows + 1);
             statement.setQueryTimeout(5);
             try (ResultSet result = statement.executeQuery(sql)) {
                 while (result.next()) {
-                    Map<String, Object> record = new LinkedHashMap<>();
                     String key = result.getString(1);
-                    record.put("key", idempotency ? mask(key) : key);
                     Date expires = result.getTimestamp(idempotency ? 2 : 3);
-                    record.put("expireDate", expires);
-                    record.put("status", expires == null ? "无到期时间" : expires.before(new Date()) ? "已过期" : "未到期");
-                    if (expires != null) {
-                        record.put("remainingSeconds", Math.max(0, (expires.getTime() - System.currentTimeMillis()) / 1000));
+                    long now = System.currentTimeMillis();
+                    String status = expires == null ? "无到期时间" : expires.getTime() < now ? "已过期" : "未到期";
+                    Long remaining = expires == null ? null : Math.max(0, (expires.getTime() - now) / 1000);
+                    if (idempotency) {
+                        records.add(new Expiration(mask(key), expires, status, remaining));
+                    } else {
+                        records.add(new Lock(key, expires, status, remaining, result.getTimestamp(2), result.getString(4)));
                     }
-                    if (!idempotency) {
-                        record.put("createDate", result.getTimestamp(2));
-                        record.put("remark", result.getString(4));
-                    }
-                    records.add(record);
                 }
             }
         }
         return records;
     }
 
-    private Map<String, Object> snapshot(String scope, List<Map<String, Object>> records) {
+    /**
+     * 将多读取的一条记录用于判断是否有更多数据。
+     *
+     * @param scope 结果数据范围
+     * @param records 可调整的结果列表
+     * @return 已限制记录数量的快照
+     */
+    private Snapshot<Expiration> snapshot(String scope, List<Expiration> records) {
         int limit = maxRows();
         boolean hasMore = records.size() > limit;
         if (hasMore) {
             records.remove(records.size() - 1);
         }
-        return Map.of("available", true, "scope", scope, "records", records, "limit", limit, "hasMore", hasMore);
+        return new Snapshot<>(true, null, scope, records, limit, hasMore, null);
     }
 
     private int maxRows() {

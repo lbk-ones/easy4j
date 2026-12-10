@@ -35,6 +35,33 @@ public class EnvironmentChainTest {
     public TemporaryFolder files = new TemporaryFolder();
 
     /**
+     * 验证多个原本由模块单独绑定的配置组可从同一应用属性对象读取，
+     * 同时保留既有配置键和独立的 RPC 读写设置。
+     */
+    @Test
+    public void bindsFrameworkSettingsThroughCommonProperties() {
+        StandardEnvironment environment = new StandardEnvironment();
+        environment.getPropertySources().addFirst(new MapPropertySource("centralized-config", Map.of(
+                "easy4j.rpc.server.port", "19092",
+                "easy4j.rpc.monitor.storage.url", "jdbc:h2:mem:writer",
+                "easy4j.rpc-monitor.query.enabled", "true",
+                "easy4j.rpc-monitor.query.datasource.url", "jdbc:h2:mem:reader",
+                "easy4j.orm.slow-sql-time", "50",
+                "easy4j.mp.multi-tenant-enabled", "true",
+                "easy4j.encryption.encryption-type", "rsa-private",
+                "easy4j.virtual-threads.enable", "false"
+        )));
+        var properties = Easy4j.getEjSysPropertiesFromEnv(environment);
+        assertEquals(Integer.valueOf(19092), properties.getRpc().getServer().getPort());
+        assertEquals("jdbc:h2:mem:writer", properties.getRpc().getMonitor().getStorage().getUrl());
+        assertEquals("jdbc:h2:mem:reader", properties.getRpcMonitor().getQuery().getDatasource().getUrl());
+        assertEquals(Long.valueOf(50), properties.getOrm().getSlowSqlTime());
+        assertTrue(properties.getMp().isMultiTenantEnabled());
+        assertEquals("rsa-private", properties.getEncryption().getEncryptionType());
+        assertEquals(Boolean.FALSE, properties.getVirtualThreads().getEnable());
+    }
+
+    /**
      * 验证本地 YAML、多 Profile、配置导入和占位符的结果与 Boot 一致。
      */
     @Test
@@ -157,13 +184,13 @@ public class EnvironmentChainTest {
     public void bootsFromAThreadWithoutAMainStackFrame() throws Exception {
         File config = files.newFolder();
         CompletableFuture<String> result = new CompletableFuture<>();
-        Thread thread = new Thread(() -> {
+        Thread thread = Easy4jThreads.newThread(() -> {
             try (var context = start(config, "--review.value=worker")) {
                 result.complete(context.getEnvironment().getProperty("review.value"));
             } catch (Throwable failure) {
                 result.completeExceptionally(failure);
             }
-        });
+        }, "e4j-environment-test-", false);
         thread.start();
         assertEquals("worker", result.get(10, TimeUnit.SECONDS));
         thread.join(1000);
