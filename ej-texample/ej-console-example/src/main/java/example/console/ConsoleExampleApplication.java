@@ -12,7 +12,7 @@ import org.springframework.boot.SpringApplication;
 @Easy4JStarter(serverPort = 9088, serverName = "console-example")
 @EnableEasy4jOperateLog
 @EnableCodeGen
-//@EnableEasy4jRpc
+@EnableEasy4jRpc
 public class ConsoleExampleApplication {
     public static void main(String[] args) {
         SpringApplication.run(ConsoleExampleApplication.class, args);

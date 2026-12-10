@@ -42,17 +42,25 @@ public class ConsoleServlet extends Easy4jServlet {
      */
     @Override
     protected void service(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
-        // 控制台由 Servlet 直接分发请求，进入控制器前需要显式绑定所属应用。
+        /*
+         * 控制台由 Servlet 直接分发请求，进入控制器前需要显式绑定所属应用。
+         */
         try (var scope = Easy4j.useApplicationContext(context)) {
             super.service(request, response);
         }
     }
 
+    /**
+     * 保留通用静态资源响应头，并要求入口文档重新验证缓存。
+     * 首页引用带哈希的资源，内网工具集通过固定路径发布，升级后都应读取当前文档。
+     *
+     * @param response 需要设置响应头的静态资源响应
+     * @param resourcePath 去掉前导斜杠后的类路径资源相对地址
+     */
     @Override
     protected void setResponseHeaders(HttpServletResponse response, String resourcePath) {
         super.setResponseHeaders(response, resourcePath);
-        if ("index.html".equals(resourcePath)) {
-            // 首页引用带哈希的资源，重新验证首页可避免升级后继续加载旧入口。
+        if ("index.html".equals(resourcePath) || "tools/intranet-toolkit.html".equals(resourcePath)) {
             response.setHeader("Cache-Control", "no-cache");
             response.setDateHeader("Expires", 0);
         }

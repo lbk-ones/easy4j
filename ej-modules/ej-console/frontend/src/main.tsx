@@ -14,6 +14,13 @@ import './style.less';
 
 type Module = { id: string; label: string; installed: boolean; reason?: string };
 type Tool = { id: string; label: string; url: string; available: boolean };
+
+/*
+ * 控制台负责页面内路由。静态文件使用相对地址，保留应用上下文路径和 Servlet 认证。
+ */
+const toolkitRoute = '/tools/intranet-toolkit';
+const toolkitUrl = './tools/intranet-toolkit.html';
+
 const info: Record<string, { icon: React.ReactNode; description: string }> = {
   logs: { icon: <FileTextOutlined />, description: '查询请求日志与操作记录' },
   idempotency: { icon: <SafetyCertificateOutlined />, description: '查看数据库幂等记录' },
@@ -29,6 +36,11 @@ const info: Record<string, { icon: React.ReactNode; description: string }> = {
   druid: { icon: <DatabaseOutlined />, description: '查看数据源运行状态' },
   knife4j: { icon: <ToolOutlined />, description: '查看与调试接口文档' },
 };
+/**
+ * 展示运维模块和开发工具。内网工具集的卡片在新标签页打开独立工具文档。
+ *
+ * @returns 控制台首页
+ */
 function Home() {
   const [data, setData] = useState<{records: Module[]; tools: Tool[]} | null>(null);
   const [error, setError] = useState('');
@@ -36,11 +48,58 @@ function Home() {
   return <div className="home mx-auto"><div className="intro"><div className="eyebrow">EASY4J CONSOLE</div><h1>运维工作台</h1><p>应用运行状态与开发工具，一处掌握。</p></div>
     {error && <Alert type="error" showIcon message={error} />}
     {!data && !error && <Spin />}
-    {data && <><h2>运维管理</h2><div className="card-grid">{data.records.map(item => <Link className={'portal-card' + (!item.installed ? ' unavailable' : '')} to={item.installed ? '/' + item.id : '#'} key={item.id} onClick={e => { if (!item.installed) e.preventDefault(); }}><div className="icon">{info[item.id]?.icon}</div><div><strong>{item.label}</strong><p>{info[item.id]?.description}</p>{!item.installed && <small>{item.reason || '模块未安装'}</small>}</div><span className="arrow">→</span></Link>)}</div>
-    <h2>开发工具</h2><div className="card-grid">{(data.tools || []).map(item => <a className={'portal-card' + (!item.available ? ' unavailable' : '')} href={item.available ? item.url : undefined} target="_blank" rel="noopener noreferrer" key={item.id}><div className="icon">{info[item.id]?.icon}</div><div><strong>{item.label}</strong><p>{info[item.id]?.description}</p>{!item.available && <small>功能未启用</small>}</div><span className="arrow">↗</span></a>)}</div></>}
+    {data && <><h2>运维管理</h2><div className="card-grid">{data.records.map(item => <Link className={'portal-card' + (!item.installed ? ' unavailable' : '')} to={item.installed ? '/' + item.id : '#'} key={item.id} onClick={e => { if (!item.installed) e.preventDefault(); }}><div className="icon">{info[item.id]?.icon}</div><div><strong>{item.label}</strong><p>{info[item.id]?.description}</p>{!item.installed && <small>{item.reason || '模块未安装'}</small>}</div><span className="arrow">→</span></Link>)}</div></>}
+    <h2>开发工具</h2>
+    <div className="card-grid">
+      <a className="portal-card" href={toolkitUrl} target="_blank" rel="noopener noreferrer">
+        <div className="icon"><ToolOutlined /></div>
+        <div><strong>内网工具集</strong><p>SQL、JSON、日志与文件处理</p></div>
+        <span className="arrow" aria-hidden="true">↗</span>
+      </a>
+      {data?.tools?.map(item => <a className={'portal-card' + (!item.available ? ' unavailable' : '')} href={item.available ? item.url : undefined} target="_blank" rel="noopener noreferrer" key={item.id}><div className="icon">{info[item.id]?.icon}</div><div><strong>{item.label}</strong><p>{info[item.id]?.description}</p>{!item.available && <small>功能未启用</small>}</div><span className="arrow">↗</span></a>)}
+    </div>
   </div>;
 }
-function App() { return <ConfigProvider locale={zhCN} theme={{token: {colorPrimary:'#722ed1', borderRadius: 10, fontFamily:'Microsoft YaHei, sans-serif'}}}><HashRouter><header className="header"><Link to="/" className="brand"><span><AppstoreOutlined /></span> Easy4j <small>运维工作台</small></Link></header><main><Suspense fallback={<Spin />}><Routes><Route path="/" element={<Home />} /><Route path="/logs/*" element={<div className="page"><Link className="back" to="/">← 返回工作台</Link><Logs /></div>} />{['datasources', 'metrics', 'security', 'flyway'].map(section => <Route key={section} path={'/' + section} element={<div className="page"><Link className="back" to="/">← 返回工作台</Link><Management section={section} /></div>} />)}<Route path="/:section" element={<div className="page"><Link className="back" to="/">← 返回工作台</Link><Snapshot /></div>} /><Route path="*" element={<Empty description="页面不存在" />} /></Routes></Suspense></main></HashRouter></ConfigProvider>; }
+/**
+ * 在独立文档中展示原始工具页面，使工具和控制台的样式与脚本各自生效。
+ * 工具页面沿用浏览器的剪贴板、本地文件选择和下载功能。
+ *
+ * @returns 带返回入口和独立打开入口的工具页面
+ */
+function IntranetToolkit() {
+  return <div className="page toolkit-page">
+    <div className="toolkit-nav">
+      <Link className="back" to="/">← 返回工作台</Link>
+      <a href={toolkitUrl} target="_blank" rel="noopener noreferrer">在新标签页打开 ↗</a>
+    </div>
+    <iframe className="toolkit-frame" title="内网工具集" src={toolkitUrl} allow="clipboard-write" />
+  </div>;
+}
+
+/**
+ * 按页面内路由装载首页、开发工具或运维模块。
+ *
+ * @returns 控制台应用根组件
+ */
+function App() {
+  return <ConfigProvider locale={zhCN} theme={{token: {colorPrimary:'#722ed1', borderRadius: 10, fontFamily:'Microsoft YaHei, sans-serif'}}}>
+    <HashRouter>
+      <header className="header"><Link to="/" className="brand"><span><AppstoreOutlined /></span> Easy4j <small>运维工作台</small></Link></header>
+      <main>
+        <Suspense fallback={<Spin />}>
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path={toolkitRoute} element={<IntranetToolkit />} />
+            <Route path="/logs/*" element={<div className="page"><Link className="back" to="/">← 返回工作台</Link><Logs /></div>} />
+            {['datasources', 'metrics', 'security', 'flyway'].map(section => <Route key={section} path={'/' + section} element={<div className="page"><Link className="back" to="/">← 返回工作台</Link><Management section={section} /></div>} />)}
+            <Route path="/:section" element={<div className="page"><Link className="back" to="/">← 返回工作台</Link><Snapshot /></div>} />
+            <Route path="*" element={<Empty description="页面不存在" />} />
+          </Routes>
+        </Suspense>
+      </main>
+    </HashRouter>
+  </ConfigProvider>;
+}
 createRoot(document.getElementById('root')!).render(<App />);
 
 

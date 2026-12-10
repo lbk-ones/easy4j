@@ -5,6 +5,8 @@ body { margin: 0; min-width: 320px; background: radial-gradient(ellipse at 50% 0
 .brand { color: #251c39; font-size: 18px; font-weight: 700; text-decoration: none; white-space: nowrap; }
 .brand span { display:inline-grid; place-items:center; background:#722ed1; color:white; border-radius:10px; width:34px; height:34px; margin-right:8px; }
 .brand small { color:#867e95; margin-left:10px; font-size:13px; font-weight:400; }
+.toolkit-nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-bottom: 12px; }
+.toolkit-frame { display: block; width: 100%; height: max(420px, calc(100dvh - 136px)); border: 1px solid #eeeaf5; border-radius: 12px; background: #fff; }
 .home,.page { max-width:1120px; margin:auto; padding: 52px 24px 80px; }
 .intro { text-align:center; padding: 20px 0 45px; }
 .eyebrow { color:#8a62c5; font-size:11px; letter-spacing: .18em; font-weight:700; }
@@ -22,6 +24,8 @@ h2 { font-size:16px; margin: 34px 0 16px; color:#39304a; }
 @media(max-width:850px) { .card-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } } @media(max-width:550px) { .card-grid { grid-template-columns:1fr; } .home,.page { padding:24px 16px 48px; } .intro { padding:20px 0; } h1 { font-size:27px; } }
 
 .detail-section { margin-bottom: 24px; } .detail-section h3 { margin: 0 0 12px; font-size: 15px; } .detail-value { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.page.toolkit-page { max-width: 1600px; padding-top: 20px; padding-bottom: 16px; }
+.toolkit-nav a { color: #722ed1; margin: 0; }
 
 
 @media (max-width: 550px) { .surface, .surface .ant-card-body { min-width: 0; } .surface .ant-card-body { padding: 16px; } .filters .ant-form-item:first-child { width: 100%; } .filters .ant-picker { width: 100%; min-width: 0; } .filters { flex-wrap: wrap; } }
