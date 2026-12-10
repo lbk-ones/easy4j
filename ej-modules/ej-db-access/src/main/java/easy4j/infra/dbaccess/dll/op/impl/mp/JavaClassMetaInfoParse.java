@@ -28,7 +28,6 @@ import easy4j.infra.common.header.CheckUtils;
 import easy4j.infra.common.utils.ListTs;
 import easy4j.infra.common.utils.SP;
 import easy4j.infra.dbaccess.annotations.JdbcColumn;
-import easy4j.infra.dbaccess.dialect.DialectFactory;
 import easy4j.infra.dbaccess.dialect.Dialect;
 import easy4j.infra.dbaccess.dll.DDLField;
 import easy4j.infra.dbaccess.dll.DDLFieldInfo;
@@ -38,12 +37,10 @@ import easy4j.infra.dbaccess.dll.idx.DDLIndex;
 import easy4j.infra.dbaccess.dll.idx.DDLIndexInfo;
 import easy4j.infra.dbaccess.dll.op.OpConfig;
 import easy4j.infra.dbaccess.dll.op.OpContext;
+import easy4j.infra.dbaccess.dll.op.DdlMetadata;
 import easy4j.infra.dbaccess.dll.op.api.MetaInfoParse;
-import easy4j.infra.dbaccess.dll.op.meta.DatabaseColumnMetadata;
-import easy4j.infra.dbaccess.dll.op.meta.PrimaryKeyMetadata;
-import easy4j.infra.dbaccess.dll.op.meta.TableMetadata;
+import easy4j.infra.dbaccess.dll.op.impl.idx.AbstractOpDdlIndex;
 
-import easy4j.infra.dbaccess.helper.JdbcHelper;
 import easy4j.infra.dbaccess.orm.conditions.wd.Wd;
 import easy4j.infra.dbaccess.orm.vendor.Vendor;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -55,51 +52,62 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Lob;
 
 import java.lang.reflect.Field;
-import java.sql.SQLException;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
 /**
- * JavaClassMetaInfoParse
- * 从java类中解析表信息
+ * 扫描实体类、字段和相关映射注解，生成用于建表或结构预览的期望模型。
  *
  * @author bokun.li
- * @date 2025/8/23
  */
 @Getter
 public class JavaClassMetaInfoParse implements MetaInfoParse {
 
     OpContext opContext;
 
+    /**
+     * 创建尚未设定上下文的实体解析器。
+     */
     public JavaClassMetaInfoParse() {
     }
 
+    /**
+     * 使用已建立的上下文创建实体解析器。
+     *
+     * @param opContext 包含实体类、数据库方言和目标模式的操作上下文
+     */
     public JavaClassMetaInfoParse(OpContext opContext) {
         this.opContext = opContext;
     }
 
+    /**
+     * 指定解析实体和查询目标表时使用的上下文。
+     *
+     * @param opContext 提供实体类型及目标连接信息的操作上下文
+     */
     @Override
     public void setOpContext(OpContext opContext) {
         this.opContext = opContext;
     }
 
+    /**
+     * 读取实体的表、列、主键和索引声明，并同步当前数据库元数据。
+     *
+     * @return 实体类对应的期望表结构
+     */
     @Override
     public DDLTableInfo parse() {
-        try {
-            return getDdlTableInfo();
-        } catch (SQLException e) {
-            throw JdbcHelper.translateSqlException("DDLTableInfo Parse", "", e);
-        }
-
+        return getDdlTableInfo();
     }
 
     /**
-     * 解析索引注解
+     * 将表注解声明的索引转换为可供方言处理的索引模型，保留原注解。
      *
+     * @param domainClass 可能包含索引声明的实体类
+     * @return 从表注解提取的索引定义列表
      * @author bokun.li
-     * @date 2025/8/19
      */
     private List<DDLIndexInfo> getIndexInfoList(Class<?> domainClass) {
         List<DDLIndexInfo> objects = ListTs.newList();
@@ -117,7 +125,12 @@ public class JavaClassMetaInfoParse implements MetaInfoParse {
     }
 
 
-    private DDLTableInfo getDdlTableInfo() throws SQLException {
+    /**
+     * 组装实体表模型，解析索引归属及字段定义，并按有效表名查询实际结构。
+     *
+     * @return 包含字段和索引声明的期望表模型
+     */
+    private DDLTableInfo getDdlTableInfo() {
         CheckUtils.checkByLambda(this.opContext, OpContext::getDomainClass);
         Class<?> aclass = this.opContext.getDomainClass();
         DDLTableInfo ddlTableInfo = new DDLTableInfo();
@@ -127,11 +140,6 @@ public class JavaClassMetaInfoParse implements MetaInfoParse {
             ddlTableInfo = BeanUtil.mapToBean(annotationAttributes, DDLTableInfo.class, true, CopyOptions.create().ignoreError());
         }
         ddlTableInfo.setTableName(getTableName(aclass,this.opContext.getDialect()));
-        Dialect dialect = DialectFactory.get(this.opContext.getConnection());
-        List<DatabaseColumnMetadata> columns = dialect.getColumnsNoCache(this.opContext.getConnectionCatalog(), this.opContext.getConnectionSchema(), ddlTableInfo.getTableName());
-        this.opContext.setDbColumns(columns);
-        List<PrimaryKeyMetadata> primaryKes = dialect.getPrimaryKes(this.opContext.getConnectionCatalog(), this.opContext.getConnectionSchema(), ddlTableInfo.getTableName());
-        this.opContext.setPrimaryKes(primaryKes);
         ddlTableInfo.setDomainClass(aclass);
 
         ddlTableInfo.setDbVersion(this.opContext.getDbVersion());
@@ -140,33 +148,47 @@ public class JavaClassMetaInfoParse implements MetaInfoParse {
         List<DDLIndexInfo> ddlIndexInfos = getIndexInfoList(aclass);
         Map<String, DDLIndexInfo> columnVsIndexMap = Maps.newHashMap();
 
-        // handler index info
+        /*
+         * 先整理索引归属，再解析字段，使两处使用相同的索引名和列名规则。
+         */
         handlerIndexInfo(ddlIndexInfos, ddlTableInfo, columnVsIndexMap);
 
         ddlTableInfo.setDdlIndexInfoList(ddlIndexInfos);
         List<DDLFieldInfo> ddlFieldInfos = getDdlFieldInfoList(ddlTableInfo, aclass, columnVsIndexMap);
         ddlTableInfo.setFieldInfoList(ddlFieldInfos);
 
-        List<TableMetadata> tableInfos1 = dialect.getTableInfos(ddlTableInfo.getTableName());
-        this.opContext.setTableMetadata(ListTs.get(tableInfos1, 0));
+        DdlMetadata.updateContext(opContext, DdlMetadata.read(opContext, ddlTableInfo.getTableName(), false));
         return ddlTableInfo;
     }
 
+    /**
+     * 补齐索引的模式和表名，确定稳定的索引名，并将转换后的字段名关联到索引定义。
+     *
+     * @param ddlIndexInfos 从实体提取的索引定义列表
+     * @param ddlTableInfo 提供有效表名和目标模式的表模型
+     * @param columnVsIndexMap 用于保存索引字段与索引定义关系的映射
+     */
     private void handlerIndexInfo(List<DDLIndexInfo> ddlIndexInfos, DDLTableInfo ddlTableInfo, Map<String, DDLIndexInfo> columnVsIndexMap) {
         OpConfig opConfig = this.getOpContext().getOpConfig();
         for (DDLIndexInfo ddlIndexInfo : ddlIndexInfos) {
             ddlIndexInfo.setTableName(ddlTableInfo.getTableName());
-            String[] keys1 = ddlIndexInfo.getKeys();
-            String idname = opConfig.compatibleGetIdxName(ddlIndexInfo, keys1, ddlIndexInfo.getIndexTypeName(), opConfig, ddlIndexInfo.getName());
-            ddlIndexInfo.setName(idname);
+            ddlIndexInfo.setSchema(ddlTableInfo.getSchema());
+            ddlIndexInfo.setName(AbstractOpDdlIndex.indexName(ddlIndexInfo, opConfig));
             String[] keys = ddlIndexInfo.getKeys();
             if (ListTs.isNotEmpty(keys)) {
                 for (String key : keys) {
-                    columnVsIndexMap.put(key, ddlIndexInfo);
+                    columnVsIndexMap.put(opConfig.getColumnName(key), ddlIndexInfo);
                 }
             }
         }
     }
+    /**
+     * 通过实体映射规则获得表名，并按当前命名配置和方言生成 SQL 标识符。
+     *
+     * @param clazz 需要解析表名的实体类型
+     * @param dialect 提供标识符转义规则的数据库方言
+     * @return 实体对应的表名标识符，实体类型为空时返回 {@code null}
+     */
     public String getTableName(Class<?> clazz, Dialect dialect) {
         OpConfig opConfig = this.opContext.getOpConfig();
         if (clazz == null) return null;
@@ -177,6 +199,15 @@ public class JavaClassMetaInfoParse implements MetaInfoParse {
         return sb.toString();
     }
 
+    /**
+     * 实例化实体以读取初始值，遍历参与持久化映射的字段并生成字段模型。
+     * 显式声明的数字默认值优先于实例字段的初始值。
+     *
+     * @param ddlTableInfo 提供字段归属和数据库版本的表模型
+     * @param aclass 需要提取字段的实体类
+     * @param columnVsIndexMap 按已规范化列名组织的索引定义
+     * @return 按解析顺序排列的字段模型列表
+     */
     private List<DDLFieldInfo> getDdlFieldInfoList(DDLTableInfo ddlTableInfo, Class<?> aclass, Map<String, DDLIndexInfo> columnVsIndexMap) {
         Object newInstance = ReflectUtil.newInstance(aclass);
         List<DDLFieldInfo> objects = ListTs.newLinkedList();
@@ -187,6 +218,7 @@ public class JavaClassMetaInfoParse implements MetaInfoParse {
                 if (null != annotation) {
                     Map<String, Object> annotationAttributes = AnnotationUtils.getAnnotationAttributes(annotation);
                     DDLFieldInfo ddlFieldInfo1 = BeanUtil.mapToBean(annotationAttributes, DDLFieldInfo.class, true, CopyOptions.create().ignoreError());
+                    ddlFieldInfo1.setDefNum(annotation.defInt());
                     fieldMetaInfoExtraParse(ddlTableInfo, newInstance, field, ddlFieldInfo1, columnVsIndexMap);
                     objects.add(ddlFieldInfo1);
                 } else {
@@ -200,17 +232,22 @@ public class JavaClassMetaInfoParse implements MetaInfoParse {
     }
 
     /**
-     * handler field meta info
-     * mybatis-plus jpa
-     * don't parse DDLField annotation
+     * 补齐字段的 Java 类型、名称、默认值、注释和索引对应关系，并兼容其他持久化框架的注解。
+     * 主键字段的联合主键顺序由实体字段顺序确定。
      *
+     * @param ddlTableInfo 字段所属的表模型
+     * @param newInstance 用于读取字段初始值的实体实例
+     * @param field 需要解析的反射字段
+     * @param ddlFieldInfo 待填充的字段模型
+     * @param columnVsIndexMap 按规范化列名索引的索引定义映射
      * @author bokun.li
-     * @date 2025/8/20
      */
     public void fieldMetaInfoExtraParse(DDLTableInfo ddlTableInfo, Object newInstance, Field field, DDLFieldInfo ddlFieldInfo, Map<String, DDLIndexInfo> columnVsIndexMap) {
         Class<?> type = Wd.type(field.getType());
         ddlFieldInfo.setFieldClass(type);
-        // comment
+        /*
+         * 字段未使用 DDL 注解指定注释时，从描述注解补齐。
+         */
         String comment = ddlFieldInfo.getComment();
         if (StrUtil.isBlank(comment) && field.isAnnotationPresent(Desc.class))
             comment = field.getAnnotation(Desc.class).value();
@@ -218,11 +255,15 @@ public class JavaClassMetaInfoParse implements MetaInfoParse {
             comment = field.getAnnotation(Schema.class).description();
         ddlFieldInfo.setComment(comment);
 
-        // mybatis-plus compatible
+        /*
+         * 读取 MyBatis-Plus 映射注解中的字段和主键信息。
+         */
         {
             if (StrUtil.isBlank(ddlFieldInfo.getName()) && field.isAnnotationPresent(TableField.class))
                 ddlFieldInfo.setName(field.getAnnotation(TableField.class).value());
-            // is-auto-increment
+            /*
+             * 从主键注解推导是否启用数据库自增。
+             */
             if (!ddlFieldInfo.isAutoIncrement()) {
                 if (field.isAnnotationPresent(TableId.class)) {
                     TableId annotation = field.getAnnotation(TableId.class);
@@ -236,7 +277,9 @@ public class JavaClassMetaInfoParse implements MetaInfoParse {
             }
         }
 
-        // jdbc-column compatible
+        /*
+         * 读取 JDBC 字段注解，为当前字段补齐名称和主键属性。
+         */
         {
             if (field.isAnnotationPresent(JdbcColumn.class)) {
                 JdbcColumn annotation = field.getAnnotation(JdbcColumn.class);
@@ -254,7 +297,9 @@ public class JavaClassMetaInfoParse implements MetaInfoParse {
             }
         }
 
-        // jpa compatible
+        /*
+         * 读取 JPA 列、主键及生成策略注解。
+         */
         {
             if (field.isAnnotationPresent(Column.class)) {
                 Column annotation = field.getAnnotation(Column.class);
@@ -301,7 +346,9 @@ public class JavaClassMetaInfoParse implements MetaInfoParse {
                 }
             }
 
-            // long text
+            /*
+             * 将大文本注解映射为大对象字段属性。
+             */
             if (!ddlFieldInfo.isLob() && field.isAnnotationPresent(Lob.class)) {
                 ddlFieldInfo.setLob(true);
             }
@@ -311,13 +358,15 @@ public class JavaClassMetaInfoParse implements MetaInfoParse {
             }
         }
 
-        // get default value
+        /*
+         * 仅在注解未提供相关默认值时从实例初始值补齐文本或数字默认值。
+         */
         Object fieldValue = ReflectUtil.getFieldValue(newInstance, field);
         if (null != fieldValue) {
-            if (fieldValue instanceof CharSequence) {
+            if (fieldValue instanceof CharSequence && StrUtil.isBlank(ddlFieldInfo.getDef())) {
                 ddlFieldInfo.setDef(fieldValue.toString());
             }
-            if (type == int.class || type == Integer.class) {
+            if ((type == int.class || type == Integer.class) && ddlFieldInfo.getDefNum() == -1) {
                 int fieldValue1 = (int) fieldValue;
                 ddlFieldInfo.setDefNum(fieldValue1);
             }
@@ -328,7 +377,9 @@ public class JavaClassMetaInfoParse implements MetaInfoParse {
         if (StrUtil.isBlank(ddlFieldInfo.getName())) {
             ddlFieldInfo.setName(field.getName());
         }
-        // 强制转换大小写
+        /*
+         * 按实体字段配置应用当前方言的大小写规则。
+         */
         OpConfig opConfig = this.opContext.getOpConfig();
         if (opConfig.isPgAutoLowerCase() && Objects.equals(this.opContext.getDbType(), DbType.POSTGRE_SQL.getDb())) {
             ddlFieldInfo.setName(ddlFieldInfo.getName().toLowerCase());
@@ -342,23 +393,30 @@ public class JavaClassMetaInfoParse implements MetaInfoParse {
         if (opConfig.isDb2AutoUpperCase() && Objects.equals(this.opContext.getDbType(), DbType.DB2.getDb())) {
             ddlFieldInfo.setName(ddlFieldInfo.getName().toUpperCase());
         }
-        // patch index name
+        /*
+         * 使用同一命名规则定位关联索引及键内序号。
+         */
         String name = ddlFieldInfo.getName();
-        DDLIndexInfo ddlIndexInfo = columnVsIndexMap.get(name);
+        DDLIndexInfo ddlIndexInfo = columnVsIndexMap.get(opConfig.getColumnName(name));
         if (null != ddlIndexInfo) {
             ddlFieldInfo.setIndexName(ddlIndexInfo.getName());
             String[] keys = ddlIndexInfo.getKeys();
-            int i = ListTs.asList(keys).indexOf(name);
+            int i = ListTs.mapToList(ListTs.asList(keys), opConfig::getColumnName).indexOf(opConfig.getColumnName(name));
             ddlFieldInfo.setIndexSort(i == -1 ? 0 : (short) i);
         } else {
             ddlFieldInfo.setIndexName("none");
             ddlFieldInfo.setIndexSort((short) 0);
         }
-        // primary key no need add not null segment
+        /*
+         * 表级主键约束隐含非空要求。归零键内序号可保留实体中主键字段的顺序。
+         */
         if (ddlFieldInfo.isPrimary()) {
             ddlFieldInfo.setNotNull(false);
+            ddlFieldInfo.setIndexSort((short) 0);
         }
-        // patch tableName schema
+        /*
+         * 使用已解析的模式、表名和版本补齐字段所属位置。
+         */
         ddlFieldInfo.setTableName(ddlTableInfo.getTableName());
         ddlFieldInfo.setSchema(ddlTableInfo.getSchema());
 

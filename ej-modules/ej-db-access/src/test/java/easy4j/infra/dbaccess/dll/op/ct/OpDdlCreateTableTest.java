@@ -4,7 +4,7 @@ import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.utils.ListTs;
 import easy4j.infra.dbaccess.dll.DDLFieldInfo;
 import easy4j.infra.dbaccess.dll.DDLTableInfo;
-import easy4j.infra.dbaccess.dll.op.OpConfig;
+import easy4j.infra.dbaccess.dll.op.DdlTestContexts;
 import easy4j.infra.dbaccess.dll.op.OpContext;
 import easy4j.infra.dbaccess.dll.op.OpSelector;
 import easy4j.infra.dbaccess.dll.op.api.OpDdlCreateTable;
@@ -16,10 +16,15 @@ import java.util.Date;
 import java.util.List;
 
 /**
- * 建表语句测试
+ * 使用统一字段样本检查各数据库方言生成的建表及注释语句。
  */
 class OpDdlCreateTableTest {
 
+    /**
+     * 构造覆盖常用数字、字符串、时间及约束组合的表字段样本。
+     *
+     * @return 可按各方言测试需要调整的字段列表
+     */
     public List<DDLFieldInfo> getDdlFieldInfoList(){
         List<DDLFieldInfo> objects = ListTs.newList();
         objects.add(new DDLFieldInfo()
@@ -195,18 +200,21 @@ class OpDdlCreateTableTest {
         return objects;
     }
 
+    /**
+     * 使用 MySQL 的模拟 JDBC 元数据生成包含列类型和表属性的建表 SQL。
+     */
     @Test
     void getCreateTableDDLMysql() {
 
-        OpContext opContext = new OpContext();
-        opContext.setDbType(DbType.MYSQL.getDb());
-        opContext.setOpConfig(new OpConfig());
+        OpContext opContext = DdlTestContexts.forDialect(DbType.MYSQL, "MySQL");
         DDLTableInfo ddlTableInfo = new DDLTableInfo();
         ddlTableInfo.setTableName("test_table_name");
         ddlTableInfo.setComment("测试MYSQL的表");
         ddlTableInfo.setIfNotExists(true);
         ddlTableInfo.setSchema("");
         List<DDLFieldInfo> ddlFieldInfoList = getDdlFieldInfoList();
+        ddlFieldInfoList.stream().filter(field -> field.getFieldClass() == byte.class)
+                .forEach(field -> field.setDataType("TINYINT"));
         ddlTableInfo.setFieldInfoList(ddlFieldInfoList);
         opContext.setDdlTableInfo(ddlTableInfo);
         OpDdlCreateTable opColumnConstraints = OpSelector.selectOpCreateTable(opContext);
@@ -216,17 +224,19 @@ class OpDdlCreateTableTest {
         System.out.println(ListTs.join(";\n", createTableComments));
     }
 
+    /**
+     * 使用 Oracle 的模拟 JDBC 元数据和字段版本配置生成建表及注释 SQL。
+     */
     @Test
     void getCreateTableDDLOracle() {
 
-        OpContext opContext = new OpContext();
-        opContext.setDbType(DbType.ORACLE.getDb());
-        opContext.setOpConfig(new OpConfig());
+        OpContext opContext = DdlTestContexts.forDialect(DbType.ORACLE, "Oracle");
         DDLTableInfo ddlTableInfo = new DDLTableInfo();
         ddlTableInfo.setTableName("test_table_name");
         ddlTableInfo.setComment("测试ORACLE的表");
         ddlTableInfo.setSchema("");
         List<DDLFieldInfo> ddlFieldInfoList = getDdlFieldInfoList();
+        ddlFieldInfoList.forEach(field -> field.setDbVersion(opContext.getDbVersion()));
         ddlTableInfo.setFieldInfoList(ddlFieldInfoList);
         opContext.setDdlTableInfo(ddlTableInfo);
         OpDdlCreateTable opColumnConstraints = OpSelector.selectOpCreateTable(opContext);
@@ -235,12 +245,13 @@ class OpDdlCreateTableTest {
         List<String> createTableComments = opColumnConstraints.getCreateTableComments();
         System.out.println(ListTs.join(";\n", createTableComments));
     }
+    /**
+     * 使用 PostgreSQL 的模拟 JDBC 元数据生成建表及注释 SQL。
+     */
     @Test
     void getCreateTableDDLPG() {
 
-        OpContext opContext = new OpContext();
-        opContext.setDbType(DbType.POSTGRE_SQL.getDb());
-        opContext.setOpConfig(new OpConfig());
+        OpContext opContext = DdlTestContexts.forDialect(DbType.POSTGRE_SQL, "PostgreSQL");
         DDLTableInfo ddlTableInfo = new DDLTableInfo();
         ddlTableInfo.setTableName("test_table_name");
         ddlTableInfo.setComment("测试PG的表");
@@ -255,6 +266,9 @@ class OpDdlCreateTableTest {
         System.out.println(ListTs.join(";\n", createTableComments));
     }
 
+    /**
+     * 保留已有的空测试方法。
+     */
     @Test
     void test222(){
 

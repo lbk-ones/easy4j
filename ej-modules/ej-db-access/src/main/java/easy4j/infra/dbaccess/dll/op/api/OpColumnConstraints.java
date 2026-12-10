@@ -4,53 +4,67 @@ import easy4j.infra.dbaccess.dll.DDLFieldInfo;
 import easy4j.infra.dbaccess.dll.op.OpContext;
 
 /**
- * OpColumnConstraints
- * 列约束
+ * 约定各数据库方言如何将字段模型转换成列名、类型、默认值、约束和列定义。
  *
  * @author bokun.li
- * @date 2025/8/23
  */
 public interface OpColumnConstraints extends IOpContext {
 
+    /**
+     * 判断实现是否支持给定上下文的数据库方言。
+     *
+     * @param opContext 提供数据库类型和版本的操作上下文
+     * @return 实现支持该数据库时返回 {@code true}
+     */
     boolean match(OpContext opContext);
 
     /**
-     * 获取列约束
+     * 生成字段的数据类型之后使用的约束及方言属性。
      *
-     * @param ddlFieldInfo
-     * @return
+     * @param ddlFieldInfo 包含默认值、非空要求和约束的字段模型
+     * @return 可以附加到列定义中的约束片段
      */
     String getColumnConstraints(DDLFieldInfo ddlFieldInfo);
 
     /**
-     * 获取字段名称
+     * 按方言和命名选项生成列的 SQL 标识符。
      *
-     * @param ddlFieldInfo
-     * @return
+     * @param ddlFieldInfo 提供原始名称的字段模型
+     * @return 转义后的列名
      */
     String getFieldName(DDLFieldInfo ddlFieldInfo);
 
     /**
-     * 获取字段类型
+     * 根据字段属性生成 SQL 数据类型。
      *
-     * @param ddlFieldInfo
-     * @return
+     * @param ddlFieldInfo 提供 Java 类型、数据库类型及长度等属性的字段模型
+     * @return 当前数据库使用的列类型文本
      */
     String getDataType(DDLFieldInfo ddlFieldInfo);
 
     /**
-     * 获取字段类型 后面的额外属性 在列约束前面
+     * 生成紧随类型、位于列约束之前的方言属性。
      *
-     * @param ddlFieldInfo
-     * @return
+     * @param ddlFieldInfo 待生成列定义的字段模型
+     * @return 额外类型属性，未提供时为空
      */
     String getDataTypeExtra(DDLFieldInfo ddlFieldInfo);
 
     /**
-     * 获取创建表或者修改表时候的完全型sql
+     * 取得用于结构预览的默认值表达式。接口默认返回模型定义，方言可以覆盖此行为。
      *
-     * @param ddlFieldInfo
-     * @return
+     * @param field 待获取默认值的字段定义
+     * @return 不含默认值关键字的表达式，未设置时为空
+     */
+    default String getDefaultExpression(DDLFieldInfo field) {
+        return field.getDef();
+    }
+
+    /**
+     * 将列名、数据类型、额外属性及约束合并为完整列定义。
+     *
+     * @param ddlFieldInfo 待生成的字段模型
+     * @return 可用于建表或加列的列定义
      */
     String getCreateColumnSql(DDLFieldInfo ddlFieldInfo);
 

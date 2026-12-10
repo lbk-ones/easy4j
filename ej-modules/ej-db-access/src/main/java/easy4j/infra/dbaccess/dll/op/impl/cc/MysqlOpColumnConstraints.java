@@ -31,13 +31,18 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * 解析mysql特有的列约束，以及字段类型和字段属性
+ * 在通用列规则上支持 MySQL 的字段类型、自增、列内注释和生成列。
  *
  * @author bokun.li
- * @date 2025/8/23
  */
 public class MysqlOpColumnConstraints extends AbstractOpColumnConstraints {
 
+    /**
+     * 判断当前上下文是否使用 MySQL。
+     *
+     * @param opContext 包含数据库类型的操作上下文
+     * @return 数据库类型为 MySQL 时返回 {@code true}
+     */
     @Override
     public boolean match(OpContext opContext) {
         String dbType = opContext.getDbType();
@@ -45,10 +50,11 @@ public class MysqlOpColumnConstraints extends AbstractOpColumnConstraints {
     }
 
     /**
-     * 重载 模板参数 赋值
+     * 在公共参数上填入 MySQL 自增、列注释、时间默认值和生成列属性。
+     * 列注释用单引号字面量保存，内容中的单引号按 SQL 规则转义。
      *
-     * @param ddlFieldInfo
-     * @return
+     * @param ddlFieldInfo 需要生成 MySQL 列属性的字段定义
+     * @return 结合通用规则和 MySQL 规则的模板参数
      */
     @Override
     public Map<String, String> getTemplateParams(DDLFieldInfo ddlFieldInfo) {
@@ -63,16 +69,12 @@ public class MysqlOpColumnConstraints extends AbstractOpColumnConstraints {
 
         String comment = ddlFieldInfo.getComment();
         if (StrUtil.isNotBlank(comment)) {
-            if (!StrUtil.isWrap(comment, SP.SINGLE_QUOTE)) {
-                templateParams.put(COMMENTS, "comment " + StrUtil.wrap(comment, SP.SINGLE_QUOTE, SP.SINGLE_QUOTE));
-            } else {
-                templateParams.put(COMMENTS, "comment " + comment);
-            }
+            templateParams.put(COMMENTS, "comment " + getOpContext().getOpConfig().wrapSingleQuote(comment));
         }
 
-        //  BLOB, TEXT, GEOMETRY or JSON  can't have a default value
-        //  POINT、LINESTRING、POLYGON
-        //  PRIMARY KEY always can't have a default value
+        /*
+         * 沿用当前生成规则，移除这些大对象或 JSON 列以及主键列的默认值。
+         */
         MySQLFieldType oracleFieldType = getMysqlFieldType(fieldClass, ddlFieldInfo);
         if (ListTs.asList(MySQLFieldType.BLOB, MySQLFieldType.TEXT, MySQLFieldType.LONGTEXT, MySQLFieldType.JSON).contains(oracleFieldType) || ddlFieldInfo.isPrimary()) {
             templateParams.remove(DEFAULT);
@@ -85,8 +87,12 @@ public class MysqlOpColumnConstraints extends AbstractOpColumnConstraints {
             }
         }
 
-        // generated always as (expr)
-        // mysql default virtual model
+        /*
+         * 将生成表达式置于字段属性之前，并拼接显式指定的列存储方式。
+         */
+        /*
+         * 未指定列存储方式时交由 MySQL 按其默认规则处理。
+         */
         String generatedAlwaysAs = ddlFieldInfo.getGeneratedAlwaysAs();
         if (StrUtil.isNotBlank(generatedAlwaysAs)) {
             String generatedAlwaysAsModel = StrUtil.blankToDefault(ddlFieldInfo.getGeneratedAlwaysAsModel(), "");
@@ -101,6 +107,12 @@ public class MysqlOpColumnConstraints extends AbstractOpColumnConstraints {
         return templateParams;
     }
 
+    /**
+     * 根据 MySQL 日期或时间列类型选取当前值表达式。
+     *
+     * @param mysqlFieldType 数据库日期、时间或时间戳类型
+     * @return 对应的当前日期或时间表达式，不支持时为 {@code null}
+     */
     public String getCurrentTimeFunctionName(MySQLFieldType mysqlFieldType) {
         MySQLFieldType datetime = MySQLFieldType.DATETIME;
         MySQLFieldType timestamp = MySQLFieldType.TIMESTAMP;
@@ -113,6 +125,12 @@ public class MysqlOpColumnConstraints extends AbstractOpColumnConstraints {
     }
 
 
+    /**
+     * 根据字段实际配置选取 MySQL 类型并生成其定义。
+     *
+     * @param ddlFieldInfo 包含类型、长度、精度和可选属性的字段定义
+     * @return 可用于 SQL 的 MySQL 类型文本
+     */
     @Override
     public String getDataType(DDLFieldInfo ddlFieldInfo) {
         Class<?> fieldClass = ddlFieldInfo.getFieldClass();
@@ -121,6 +139,13 @@ public class MysqlOpColumnConstraints extends AbstractOpColumnConstraints {
         return getDataTypeByMySQLFieldType(mysqlFieldType, ddlFieldInfo);
     }
 
+    /**
+     * 将选定的 MySQL 类型结合长度、精度、枚举值等字段属性生成类型文本。
+     *
+     * @param mysqlFieldType 已选定的 MySQL 数据类型
+     * @param ddlFieldInfo 包含类型参数的字段定义
+     * @return 填好必要参数的 MySQL 类型声明
+     */
     public String getDataTypeByMySQLFieldType(MySQLFieldType mysqlFieldType, DDLFieldInfo ddlFieldInfo) {
         OpConfig opConfig = this.getOpContext().getOpConfig();
         String fieldTypeTemplate = StrUtil.blankToDefault(mysqlFieldType.getFieldTypeTemplate(), mysqlFieldType.getFieldType());
@@ -167,6 +192,13 @@ public class MysqlOpColumnConstraints extends AbstractOpColumnConstraints {
     }
 
 
+    /**
+     * 优先识别 JSON 和大对象标记，再根据显式数据库类型或 Java 类型选择 MySQL 类型。
+     *
+     * @param fieldClass 字段的 Java 类型
+     * @param ddlFieldInfo 包括显式数据库类型及相关标记的字段定义
+     * @return 匹配的 MySQL 类型，无法识别时为空
+     */
     public MySQLFieldType getMysqlFieldType(Class<?> fieldClass, DDLFieldInfo ddlFieldInfo) {
         String dataType = ddlFieldInfo.getDataType();
         if (ddlFieldInfo.isJson()) {

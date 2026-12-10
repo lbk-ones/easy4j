@@ -1,9 +1,7 @@
 package easy4j.infra.dbaccess.dll.op.impl.sc;
 
 import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
-import com.google.common.collect.Maps;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.header.CheckUtils;
@@ -15,11 +13,12 @@ import easy4j.infra.dbaccess.dialect.Dialect;
 import easy4j.infra.dbaccess.dll.DDLFieldInfo;
 import easy4j.infra.dbaccess.dll.DDLTableInfo;
 import easy4j.infra.dbaccess.dll.idx.DDLIndexInfo;
-import easy4j.infra.dbaccess.dll.op.OpConfig;
+import easy4j.infra.dbaccess.dll.op.DdlConnections;
+import easy4j.infra.dbaccess.dll.op.DdlMetadata;
+import easy4j.infra.dbaccess.dll.op.DdlPlanner;
+import easy4j.infra.dbaccess.dll.op.TableIdentity;
 import easy4j.infra.dbaccess.dll.op.OpContext;
 import easy4j.infra.dbaccess.dll.op.OpSelector;
-import easy4j.infra.dbaccess.dll.op.api.OpDdlAlter;
-import easy4j.infra.dbaccess.dll.op.api.OpDdlCreateTable;
 import easy4j.infra.dbaccess.dll.op.api.OpSqlCommands;
 import easy4j.infra.dbaccess.dll.op.impl.mp.DataSourceMetaInfoParse;
 import easy4j.infra.dbaccess.dll.op.meta.DatabaseColumnMetadata;
@@ -28,57 +27,76 @@ import easy4j.infra.dbaccess.dll.op.meta.TableMetadata;
 import easy4j.infra.dbaccess.helper.DDlHelper;
 import easy4j.infra.dbaccess.helper.JdbcHelper;
 import lombok.Getter;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import javax.sql.DataSource;
 
 import java.io.IOException;
 import java.sql.*;
 import java.util.*;
-import java.util.stream.Collectors;
 
+/**
+ * 提供各数据库共用的 DDL 执行、自动建表补列、跨数据源结构复制和列存在性检查。
+ */
 @Getter
 public abstract class AbstractOpSqlCommands implements OpSqlCommands {
 
-    private final Logger log = LoggerFactory.getLogger(this.getClass());
 
+    /**
+     * 记录当前命令所使用的数据库连接和表模型。批量复制会创建独立上下文。
+     */
     OpContext opContext;
 
+    /**
+     * 声明这组通用命令可以用于任意已有方言上下文。
+     *
+     * @param opContext 候选数据库的操作上下文
+     * @return 始终返回 {@code true}
+     */
     @Override
     public boolean match(OpContext opContext) {
         return true;
     }
 
+    /**
+     * 绑定后续命令使用的资源和表结构。
+     *
+     * @param opContext 包含连接、方言和表信息的操作上下文
+     */
     @Override
     public void setOpContext(OpContext opContext) {
         this.opContext = opContext;
     }
 
+    /**
+     * 在当前实例持有的独立连接上执行 DDL。连接在实例关闭时统一释放。
+     *
+     * @param segment 待执行的 DDL 文本，空白时直接返回
+     */
     @Override
     public void exeDDLStr(String segment) {
-        String ddl = StrUtil.trim(segment);
-        if (StrUtil.isBlank(segment)) return;
-        ddl = StrUtil.addSuffixIfNot(ddl, SP.SEMICOLON);
-        if (StrUtil.isNotBlank(ddl)) {
-            try {
-                DDlHelper.execDDL(getOpContext().getConnection(), ddl, null, false);
-            } catch (IOException e) {
-                throw new RuntimeException(e);
-            }
-        }
+        execute(opContext.getConnection(), opContext.getDataSource(), segment, false, true);
     }
 
+    /**
+     * 检查上下文中存在可读写的普通表和已读取的列信息。
+     *
+     * @param dict 保留的动态数据参数，本方法仅检查表及列元数据
+     * @return 上下文中的实际列元数据
+     */
     public List<DatabaseColumnMetadata> checkDynamic(Map<String, Object> dict) {
         OpContext opContext1 = this.getOpContext();
-        // table is if exist？
+        /*
+         * 缺少表元数据时无法继续检查列定义。
+         */
         TableMetadata tableMetadata = opContext1.getTableMetadata();
         if (null == tableMetadata) {
             throw EasyException.wrap(BusCode.A00060, opContext1.getTableName());
         }
-        // only table can insert or update!
+        /*
+         * 动态读写入口要求实际对象为普通表。
+         */
         String tableType = tableMetadata.getTableType();
-        if (!StrUtil.equalsIgnoreCase(tableType, "TABLE")) {
+        if (!DdlMetadata.isTable(tableMetadata)) {
             throw EasyException.wrap(BusCode.A00047, tableType);
         }
         List<DatabaseColumnMetadata> dbColumns = opContext1.getDbColumns();
@@ -90,21 +108,53 @@ public abstract class AbstractOpSqlCommands implements OpSqlCommands {
         return dbColumns;
     }
 
+    /**
+     * 使用调用方提供的连接执行 DDL，并在通过事务检查后按参数决定是否关闭该连接。
+     *
+     * @param newConnection 候选 DDL 连接，传入空值时跳过执行，处于业务事务时拒绝使用
+     * @param segment 待执行的 DDL 文本
+     * @param isCloseConnection 执行辅助工具是否负责释放传入连接
+     */
     @Override
     public void exeDDLStr(Connection newConnection, String segment, boolean isCloseConnection) {
-        if (newConnection == null) return;
-        String ddl = StrUtil.trim(segment);
-        if (StrUtil.isBlank(segment)) return;
-        ddl = StrUtil.addSuffixIfNot(ddl, SP.SEMICOLON);
-        if (StrUtil.isNotBlank(ddl)) {
-            try {
-                DDlHelper.execDDL(newConnection, ddl, null, isCloseConnection);
-            } catch (IOException e) {
-                throw new RuntimeException(e);
+        execute(newConnection, opContext.getDataSource(), segment, isCloseConnection,
+                newConnection == opContext.getConnection());
+    }
+
+    /**
+     * 在调用会启用自动提交的 DDL 辅助工具前，检查连接是否由 Spring 事务绑定或由调用方控制事务。
+     * 空连接和空白语句直接跳过。
+     *
+     * @param connection 候选 JDBC 连接
+     * @param dataSource 用于检查 Spring 事务绑定及转换 SQL 异常的数据源
+     * @param segment 待执行的 DDL 脚本
+     * @param close 是否由 DDL 执行辅助工具关闭连接
+     * @param owned 该连接是否由 DDL 路径独立获取
+     * @throws IllegalStateException 连接绑定到 Spring 事务，或外部连接关闭了自动提交
+     */
+    private void execute(Connection connection, DataSource dataSource, String segment, boolean close, boolean owned) {
+        if (connection == null || StrUtil.isBlank(segment)) return;
+        try {
+            if (DdlConnections.isTransactionBound(connection, dataSource) || (!owned && !connection.getAutoCommit())) {
+                throw new IllegalStateException("DDL requires a connection outside the caller's transaction");
             }
+            DDlHelper.execDDL(connection, StrUtil.addSuffixIfNot(segment.trim(), SP.SEMICOLON), null, close);
+        } catch (SQLException e) {
+            throw JdbcHelper.translateSqlException("execute DDL", segment, e, dataSource);
+        } catch (IOException e) {
+            throw new RuntimeException(e);
         }
     }
 
+    /**
+     * 按实际存在的数据库列整理参数值、列名和 SQL 占位符。
+     *
+     * @param dict 按输入字段名组织的参数值映射
+     * @param dbColumnNmes 当前数据库已存在的列名列表
+     * @param objects 要追加参数值的结果列表
+     * @param fieldNames 要追加匹配字段名的结果列表
+     * @param zwf 要追加占位符的结果列表
+     */
     private static void prepare(Map<String, Object> dict, List<String> dbColumnNmes, List<Object> objects, List<String> fieldNames, List<String> zwf) {
         Set<String> keys = dict.keySet();
         for (String key : keys) {
@@ -134,116 +184,27 @@ public abstract class AbstractOpSqlCommands implements OpSqlCommands {
     }
 
     /**
-     * 通过 java Class对象 自动执行ddl语句 没有就建表，有就检测要新增得字段，只新增不修改
+     * 根据上下文中的实体或表模型生成自动建表、补列脚本，按参数决定是否执行。
      *
-     * @return
+     * @param isExe 为 {@code true} 时执行生成的脚本
+     * @return 生成的脚本，字段为空时返回空字符串，没有结构变化时为 {@code null}
      */
     @Override
     public String autoDDLByJavaClass(boolean isExe) {
-        OpContext opContext1 = this.getOpContext();
-        // the parameter domainClass must be passed into the dynamic ddl
-        CheckUtils.checkByPath(opContext1, "domainClass", "ddlTableInfo");
-        DDLTableInfo ddlTableInfo = opContext1.getDdlTableInfo();
-        CheckUtils.notNull(ddlTableInfo, "ddlTableInfo");
-        List<DDLFieldInfo> fieldInfoList = ddlTableInfo.getFieldInfoList();
-        if (CollUtil.isEmpty(fieldInfoList)) return "";
-        OpConfig opConfig = opContext1.getOpConfig();
-        CheckUtils.notNull(opConfig, "opConfig");
-        List<DatabaseColumnMetadata> dbColumns = opContext1.getDbColumns();
-        String sqlSegment = null;
-        OpDdlCreateTable opDdlCreateTable = OpSelector.selectOpCreateTable(opContext1);
-        if (CollUtil.isNotEmpty(dbColumns)) {
-            // pick need add columns
-            OpDdlAlter opDdlAlter = OpSelector.selectOpDdlAlter(opContext1);
-            List<DDLFieldInfo> collect = fieldInfoList.stream().filter(e -> dbColumns
-                    .stream()
-                    .noneMatch(e2 -> {
-                        String name = e.getName();
-                        String columnName = opConfig.getColumnName(name);
-                        return StrUtil.equalsIgnoreCase(e2.getColumnName(), columnName);
-                    })).collect(Collectors.toList());
-            if (CollUtil.isNotEmpty(collect)) {
-                List<String> map = ListTs.map(collect, opDdlAlter::addColumn);
-                List<String> map2 = ListTs.map(collect, opDdlCreateTable::getFieldComment).stream().filter(ObjectUtil::isNotEmpty).collect(Collectors.toList());
-                if (CollUtil.isNotEmpty(map2)) map.addAll(map2);
-                sqlSegment = String.join(SP.SEMICOLON + SP.NEWLINE, map);
-            }
-        } else {
-            String createTableDDL = opDdlCreateTable.getCreateTableDDL();
-            List<String> createTableComments = opDdlCreateTable.getCreateTableComments();
-            List<String> createTableIndexList = opDdlCreateTable.getIndexList();
-            sqlSegment = ListTs.asList(
-                            StrUtil.removeSuffix(createTableDDL, SP.SEMICOLON),
-                            ListTs.join(SP.SEMICOLON + SP.NEWLINE, createTableComments),
-                            ListTs.join(SP.SEMICOLON + SP.NEWLINE, createTableIndexList))
-                    .stream()
-                    .filter(ObjectUtil::isNotEmpty)
-                    .collect(Collectors.joining(SP.SEMICOLON + SP.NEWLINE));
-        }
-        sqlSegment = StrUtil.addSuffixIfNot(sqlSegment, SP.SEMICOLON);
-        // exe
-        if (isExe) exeDDLStr(sqlSegment);
-        return sqlSegment;
+        OpContext context = getOpContext();
+        DDLTableInfo table = context.getDdlTableInfo();
+        CheckUtils.notNull(table, "ddlTableInfo");
+        if (CollUtil.isEmpty(table.getFieldInfoList())) return "";
+        String sql = DdlPlanner.automaticSql(context);
+        if (isExe) exeDDLStr(sql);
+        return sql;
     }
 
     /**
-     * 改变上下文
+     * 返回历史逻辑用于描述表名大小写处理的方言标记。
      *
-     * @param copyDbConfig
-     */
-    public boolean changeContext(CopyDbConfig copyDbConfig) {
-        String ToDbType;
-        Connection toConnection = null;
-        Dialect opDbMeta = null;
-        DataSource toDataSource = null;
-        String catalog = null;
-        String schema1 = null;
-        if (copyDbConfig != null) {
-            CheckUtils.checkByLambda(copyDbConfig, CopyDbConfig::getDataSource);
-            toDataSource = copyDbConfig.getDataSource();
-            if (toDataSource == this.opContext.getDataSource()) {
-                return false;
-            }
-            try {
-                toConnection = toDataSource.getConnection();
-                ToDbType = JdbcHelper.getDatabaseType(toConnection);
-                if (StrUtil.isBlank(ToDbType)) {
-                    throw new IllegalArgumentException(" !! not support database " + copyDbConfig);
-                }
-                opDbMeta = DialectFactory.get(toConnection);
-                catalog = toConnection.getCatalog();
-                schema1 = toConnection.getSchema();
-
-            } catch (SQLException e) {
-                throw JdbcHelper.translateSqlException("copyDataSourceDDL get source connection", null, e);
-            }
-        }
-        assert opDbMeta != null;
-        String dbType = opDbMeta.getDbType();
-        String productVersion = opDbMeta.getProductVersion();
-        this.opContext.setDbType(dbType);
-        this.opContext.setDbVersion(productVersion);
-        this.opContext.setSchema(StrUtil.blankToDefault(schema1, catalog));
-        this.opContext.setConnectionCatalog(catalog);
-        this.opContext.setConnectionSchema(schema1);
-        this.opContext.setDialect(opDbMeta);
-        this.opContext.setDataSource(toDataSource);
-        // 反写回去
-        copyDbConfig.setConnection(toConnection);
-        this.opContext.setConnection(toConnection);
-        return true;
-    }
-
-    /**
-     * 数据库存储时候自动转换
-     * 比如oracle、h2、db2 会自动转成大写等
-     * mysql默认大小写不敏感，如果mysql开启了全部小写那么就敏感了 所以这里很难去抉择
-     * sqlserver的大小写也不敏感
-     * 如果返回 unknown 那么代表大小写不敏感 TestTable 和 TestTABLE 是两个不同的表
-     * 如果返回 upper或者lower那么代表 TestTable 和 TestTABLE 从逻辑上说是一个表
-     *
-     * @param dbType
-     * @return
+     * @param dbType 需要查询的数据库类型
+     * @return 对应的大小写标记，未识别时返回空字符串
      */
     public String getTableNameUpperOrLower(String dbType) {
         String caseStr = "";
@@ -258,199 +219,142 @@ public abstract class AbstractOpSqlCommands implements OpSqlCommands {
         } else if (StrUtil.equals(dbType, DbType.POSTGRE_SQL.getDb())) {
             caseStr = "lower";
         } else if (StrUtil.equals(dbType, DbType.SQL_SERVER.getDb())) {
-            // sqlserver会统一大小写之后在检查是否存在所以它也是区分大小写的
+            /*
+             * SQL Server 返回历史调用方识别的专用大小写标记。
+             */
             caseStr = "unknown2";
         }
         return caseStr;
     }
 
+    /**
+     * 按表名模式读取源表结构，并依据目标方言生成脚本。
+     * 指定目标数据源时单独打开目标连接，脚本生成完成后再按配置执行并关闭连接。
+     *
+     * @param tablePrefix 用于筛选源表的 JDBC 名称匹配模式数组，留空时枚举全部匹配类型的表
+     * @param tableType 需要复制的对象类型，留空时选择普通表
+     * @param copyDbConfig 目标数据源、模式、命名和执行选项，为空时只从源上下文生成 SQL
+     * @return 逐表生成的 DDL 脚本列表
+     */
     @Override
     public List<String> copyDataSourceDDL(String[] tablePrefix, String[] tableType, CopyDbConfig copyDbConfig) {
-        CheckUtils.checkByLambda(this.opContext, OpContext::getDataSource, OpContext::getConnection);
-        if (ListTs.isEmpty(tableType)) tableType = new String[]{"TABLE"};
-        Connection oldConnection = this.opContext.getConnection();
-        Dialect select = DialectFactory.get(oldConnection);
-        List<TableMetadata> allTableList = ListTs.newList();
-        // get all or custom tableInfo
-        if (ListTs.isEmpty(tablePrefix)) {
-            List<TableMetadata> allTableInfo = select.getAllTableInfoByTableType(null, tableType);
-            ListTs.addAll(allTableList, allTableInfo);
-        } else {
-            for (String prefix : tablePrefix) {
-                List<TableMetadata> allTableInfo = select.getAllTableInfoByTableType(prefix, tableType);
-                ListTs.addAll(allTableList, allTableInfo);
-            }
+        String[] types = ListTs.isEmpty(tableType) ? new String[]{"TABLE", "BASE TABLE"} : tableType;
+        List<TableMetadata> sourceTables = new ArrayList<>();
+        for (String pattern : ListTs.isEmpty(tablePrefix) ? new String[]{null} : tablePrefix) {
+            sourceTables.addAll(DdlMetadata.tables(opContext, pattern, types));
         }
-        DataSource oldDataSource = this.opContext.getDataSource();
-        String oldDbType = this.opContext.getDbType();
-        String oldDbVersion = this.opContext.getDbVersion();
-        String oldSchema = this.opContext.getSchema();
-        String oldConnectionCatalog = this.opContext.getConnectionCatalog();
-        String oldConnectionSchema = this.opContext.getConnectionSchema();
-        DDLTableInfo oldDdlTableInfo = this.opContext.getDdlTableInfo();
-        String oldTableName = this.opContext.getTableName();
-        TableMetadata oldTableMetadata = this.opContext.getTableMetadata();
-        List<String> joinRes = ListTs.newList();
-        boolean isChangeContext = false;
-        boolean isExe = false;
-        try {
-            // load target dataSource all table
-            Map<String, TableMetadata> map = Maps.newHashMap();
-            String copyTargetDbType = null;
-            if (null != copyDbConfig) {
-                CheckUtils.checkByLambda(copyDbConfig, CopyDbConfig::getDataSource);
-                DataSource dataSource = copyDbConfig.getDataSource();
-                try (Connection connection = dataSource.getConnection()) {
-                    Dialect select1 = DialectFactory.get(connection);
-                    copyTargetDbType = select.getDbType();
-                    List<TableMetadata> allTableInfoByTableType = select1.getAllTableInfoByTableType(null, new String[]{"TABLE"});
-                    map = ListTs.toMap(allTableInfoByTableType, TableMetadata::getTableName);
-                } catch (SQLException e) {
-                    throw JdbcHelper.translateSqlException("newDataSourceGetConnection", null, e);
-                }
-            }
-            List<List<String>> objects = ListTs.newList();
-            List<DDLTableInfo> ddlTableInfos = ListTs.newList();
-            OpConfig opConfig = opContext.getOpConfig();
-            Set<String> distinct = new HashSet<>();
-            // parse to DDLTableInfo
-            for (TableMetadata tableMetadata : allTableList) {
-                String tableName = tableMetadata.getTableName();
-                String lowerCase = tableName.toLowerCase();
-                String tableNameUpperOrLower = getTableNameUpperOrLower(copyTargetDbType);
-                if (distinct.contains(lowerCase) && !StrUtil.equals("unknown", tableNameUpperOrLower)) {
-                    log.info("table name repeat so skip the table " + tableName);
-                    continue;
-                } else {
-                    distinct.add(lowerCase);
-                }
-                TableMetadata matchMapIgnoreCase = opConfig.getMatchMapIgnoreCase(map, tableName);
-                if (null != matchMapIgnoreCase) {
-                    log.info("skip table " + tableName);
-                    continue;
-                }
-                DataSourceMetaInfoParse dataSourceMetaInfoParse = new DataSourceMetaInfoParse(oldDataSource, tableMetadata.getTableName(), this.opContext);
-                dataSourceMetaInfoParse.setCopyTargetDbType(copyTargetDbType);
-                dataSourceMetaInfoParse.setEscapeTableName(copyDbConfig != null && copyDbConfig.isEscapeTableName());
-
-                DDLTableInfo parse = dataSourceMetaInfoParse.parse();
-                List<DDLFieldInfo> fieldInfoList = parse.getFieldInfoList();
-                if (CollUtil.isEmpty(fieldInfoList)) {
-                    log.info("the table's fields is empty " + tableMetadata.getTableName());
-                    continue;
-                }
-                parse.setTableMetadata(tableMetadata);
-                ddlTableInfos.add(parse);
-            }
-            String newTablePrefix = null;
-            String newTableSuffix = null;
-            // prepare transfer db context
-            if (null != copyDbConfig) {
-                newTablePrefix = copyDbConfig.getTablePrefix();
-                newTableSuffix = copyDbConfig.getTableSuffix();
-                isChangeContext = changeContext(copyDbConfig);
-                isExe = copyDbConfig.isExe();
-            }
-            for (DDLTableInfo ddlTableInfo : ddlTableInfos) {
-                String tableName = ddlTableInfo.getTableName();
-                TableMetadata tableMetadata = ddlTableInfo.getTableMetadata();
-                if (isChangeContext) {
-                    String schema = this.opContext.getSchema();
-                    String dbType = this.opContext.getDbType();
-                    String dbVersion = this.opContext.getDbVersion();
-                    if (StrUtil.isNotBlank(newTablePrefix)) tableName = newTablePrefix += tableName;
-                    if (StrUtil.isNotBlank(newTableSuffix)) tableName = tableName + newTableSuffix;
-                    List<DDLFieldInfo> fieldInfoList = ddlTableInfo.getFieldInfoList();
-                    String finalTableName = tableName;
-                    ListTs.foreach(fieldInfoList, e -> {
-                        e.setSource("1");
-                        e.setTableName(finalTableName);
-                        e.setSchema(schema);
-                        e.setDbType(dbType);
-                        e.setDbVersion(dbVersion);
-                    });
-                    List<DDLIndexInfo> ddlIndexInfoList = ddlTableInfo.getDdlIndexInfoList();
-                    ListTs.foreach(ddlIndexInfoList, e -> {
-                        e.setSchema(schema);
-                        e.setTableName(finalTableName);
-                    });
-
-                    tableMetadata.setTableName(finalTableName);
-                    tableMetadata.setTableSchem(schema);
-                    ddlTableInfo.setTableName(finalTableName);
-                    ddlTableInfo.setSchema(schema);
-                    ddlTableInfo.setDbType(dbType);
-                    ddlTableInfo.setDbVersion(dbVersion);
-                }
-                // force enable if not exists
-                ddlTableInfo.setIfNotExists(true);
-                this.opContext.setDdlTableInfo(ddlTableInfo);
-                this.opContext.setTableName(tableName);
-                this.opContext.setTableMetadata(tableMetadata);
-                OpDdlCreateTable opDdlCreateTable = OpSelector.selectOpCreateTable(this.opContext);
-                List<String> res = ListTs.newList();
-                // create table
-                String createTableDDL = opDdlCreateTable.getCreateTableDDL();
-                ListTs.add(res, createTableDDL);
-                // comments
-                List<String> createTableComments = opDdlCreateTable.getCreateTableComments();
-                ListTs.addAll(res, createTableComments);
-                // index
-                List<String> indexList = opDdlCreateTable.getIndexList();
-                ListTs.addAll(res, indexList);
-                objects.add(res);
-            }
-            for (List<String> object : objects) {
-                List<String> collect = object.stream().map(e -> StrUtil.addSuffixIfNot(e, SP.SEMICOLON)).collect(Collectors.toList());
-                String join = ListTs.join("\n", collect);
-                join = StrUtil.addSuffixIfNot(join, SP.SEMICOLON);
-                joinRes.add(join);
-            }
-        } finally {
-            if (isChangeContext) {
-                Connection newConnection = this.opContext.getConnection();
-                if (isExe && ListTs.isNotEmpty(joinRes)) {
-                    exeDDLStr(newConnection, ListTs.join("\n", joinRes), true);
-                } else {
-                    // Directly close third-party connections
-                    JdbcHelper.close(newConnection);
-                }
-                // Put the original newConnection back in place for external calls to automatically close
-                this.opContext.setDataSource(oldDataSource);
-                this.opContext.setConnection(oldConnection);
-                this.opContext.setDbType(oldDbType);
-                this.opContext.setDbVersion(oldDbVersion);
-                this.opContext.setSchema(oldSchema);
-                this.opContext.setConnectionCatalog(oldConnectionCatalog);
-                this.opContext.setConnectionSchema(oldConnectionSchema);
-                this.opContext.setDataSource(oldDataSource);
-                this.opContext.setConnection(oldConnection);
-                this.opContext.setDdlTableInfo(oldDdlTableInfo);
-                this.opContext.setTableName(oldTableName);
-                this.opContext.setTableMetadata(oldTableMetadata);
-            }
+        if (copyDbConfig == null) {
+            return renderCopy(sourceTables, copyContext(opContext.getDataSource(), opContext.getConnection(),
+                    opContext.getSchema()), null);
         }
-
-        return joinRes;
+        DataSource target = copyDbConfig.getDataSource();
+        CheckUtils.notNull(target, "copy dataSource");
+        try (Connection connection = DdlConnections.open(target)) {
+            OpContext targetContext = copyContext(target, connection, copyDbConfig.getSchema());
+            List<String> scripts = renderCopy(sourceTables, targetContext, copyDbConfig);
+            if (copyDbConfig.isExe() && !scripts.isEmpty()) {
+                execute(connection, target, String.join("\n", scripts), false, true);
+            }
+            return scripts;
+        } catch (SQLException e) {
+            throw JdbcHelper.translateSqlException("copyDataSourceDDL", null, e, target);
+        }
     }
 
+    /**
+     * 在指定连接上建立复制专用上下文，独立解析该连接的方言、版本和有效模式。
+     *
+     * @param dataSource 连接所属的数据源
+     * @param connection 该复制上下文使用的源或目标连接
+     * @param schema 指定模式，留空时使用连接默认模式
+     * @return 与当前实例上下文独立的复制上下文
+     */
+    private OpContext copyContext(DataSource dataSource, Connection connection, String schema) {
+        Dialect dialect = DialectFactory.get(connection);
+        try {
+            OpContext context = new OpContext().setConnection(connection).setDataSource(dataSource)
+                    .setConnectionCatalog(connection.getCatalog()).setConnectionSchema(connection.getSchema())
+                    .setDialect(dialect).setDbType(dialect.getDbType()).setDbVersion(dialect.getProductVersion())
+                    .setOpConfig(opContext.getOpConfig());
+            return context.setSchema(DdlMetadata.schema(context, schema));
+        } catch (SQLException e) {
+            throw JdbcHelper.translateSqlException("initialize DDL copy", null, e, dataSource);
+        }
+    }
+
+    /**
+     * 去重源表，按前后缀计算目标名称，并对最终目标标识做冲突和存在性检查。
+     * 源表结构按源方言读取，输出按目标方言生成；复制期间使用独立上下文。
+     *
+     * @param sourceTables 由筛选条件得到的源数据库对象
+     * @param target 用于目标查重及生成 SQL 的复制上下文
+     * @param config 复制命名和转义选项，为空时按源方言导出
+     * @return 需要生成的各表脚本
+     * @throws IllegalArgumentException 多个源表映射到同一个目标标识
+     */
+    private List<String> renderCopy(List<TableMetadata> sourceTables, OpContext target, CopyDbConfig config) {
+        List<String> scripts = new ArrayList<>();
+        Set<TableIdentity> visited = new HashSet<>();
+        Set<TableIdentity> destinations = new HashSet<>();
+        for (TableMetadata sourceTable : sourceTables) {
+            String sourceName = sourceTable.getTableName();
+            TableIdentity sourceIdentity = new TableIdentity(sourceTable.getTableCat(), sourceTable.getTableSchem(), sourceName);
+            if (!visited.add(sourceIdentity)) continue;
+            String name = config == null ? sourceName : StrUtil.nullToEmpty(config.getTablePrefix()) + sourceName
+                    + StrUtil.nullToEmpty(config.getTableSuffix());
+            boolean forceEscape = config != null && config.isEscapeTableName();
+            String targetName = target.getOpConfig().escapeCn(name, target.getConnection(), forceEscape);
+            if (!destinations.add(DdlMetadata.identity(target, targetName))) {
+                throw new IllegalArgumentException("Multiple source tables map to " + targetName);
+            }
+            if (config != null && DdlMetadata.findTable(target, targetName) != null) {
+                continue;
+            }
+
+            OpContext source = copyContext(opContext.getDataSource(), opContext.getConnection(), opContext.getSchema());
+            source.setConnectionCatalog(sourceTable.getTableCat());
+            String sourceSchema = DbType.MYSQL.getDb().equals(source.getDbType())
+                    ? sourceTable.getTableCat() : sourceTable.getTableSchem();
+            source.setSchema(source.getOpConfig().escapeCn(sourceSchema, source.getConnection(), true));
+            DataSourceMetaInfoParse parser = new DataSourceMetaInfoParse(opContext.getDataSource(), sourceName, source);
+            parser.setCopyTargetDbType(target.getDbType());
+            DDLTableInfo table = parser.parse();
+            if (CollUtil.isEmpty(table.getFieldInfoList())) continue;
+
+            table.setTableName(targetName).setSchema(target.getSchema()).setIfNotExists(true)
+                    .setEscapeTableName(forceEscape).setDbType(target.getDbType()).setDbVersion(target.getDbVersion());
+            for (DDLFieldInfo field : table.getFieldInfoList()) {
+                field.setSource("1");
+                field.setTableName(targetName);
+                field.setSchema(target.getSchema());
+                field.setDbType(target.getDbType());
+                field.setDbVersion(target.getDbVersion());
+            }
+            for (DDLIndexInfo index : table.getDdlIndexInfoList()) {
+                index.setSchema(target.getSchema()).setTableName(targetName);
+                if (config != null && (!name.equals(sourceName) || !Objects.equals(source.getDbType(), target.getDbType()))) {
+                    index.setName(null);
+                }
+            }
+            target.setTableName(targetName).setDdlTableInfo(table);
+            scripts.add(DdlPlanner.script(DdlPlanner.createStatements(OpSelector.selectOpCreateTable(target))));
+        }
+        return scripts;
+    }
+
+    /**
+     * 查询当前表最新的列元数据，按方言和列名配置匹配指定字段。
+     *
+     * @param ddlFieldInfo 提供要查找的列名的字段定义
+     * @return 当前表存在该列时返回 {@code true}
+     */
     @Override
     public boolean theColumnIsExists(DDLFieldInfo ddlFieldInfo) {
-        OpContext opContext1 = this.getOpContext();
-        CheckUtils.checkByLambda(opContext1, OpContext::getConnectionCatalog, OpContext::getConnectionSchema, OpContext::getTableName);
-        Connection connection = opContext1.getConnection();
-        Dialect select = DialectFactory.get(connection);
-        List<DatabaseColumnMetadata> dbColumns;
-        try {
-            dbColumns = select.getColumnsNoCache(opContext1.getConnectionCatalog(), opContext1.getConnectionSchema(), opContext1.getTableName());
-        } catch (SQLException e) {
-            throw JdbcHelper.translateSqlException("theColumnIsExists", null, e);
-        }
-        if (ListTs.isEmpty(dbColumns)) {
-            log.error("need in construct input table name! or the tableName need has var：" + opContext1.getTableName());
-            return false;
-        }
-        String name = ddlFieldInfo.getName();
-        return dbColumns.stream().anyMatch(e -> StrUtil.equalsIgnoreCase(e.getColumnName(), name));
+        OpContext context = getOpContext();
+        CheckUtils.notNull(context.getTableName(), "tableName");
+        DdlMetadata.Snapshot snapshot = DdlMetadata.read(context, context.getTableName(), false);
+        DdlMetadata.updateContext(context, snapshot);
+        String name = DdlMetadata.columnName(context, ddlFieldInfo.getName());
+        return snapshot.columns().stream().anyMatch(column -> column.getColumnName().equals(name));
     }
 }

@@ -14,50 +14,40 @@
  */
 package easy4j.infra.dbaccess.dll.op.impl.mp;
 
-import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
-import com.google.common.collect.Maps;
 import easy4j.infra.common.enums.DbType;
-import easy4j.infra.dbaccess.dialect.DialectFactory;
 import easy4j.infra.dbaccess.dialect.Dialect;
 import easy4j.infra.dbaccess.dll.*;
 import easy4j.infra.dbaccess.dll.op.meta.DatabaseColumnMetadata;
 import easy4j.infra.dbaccess.dll.op.meta.IndexInfoMetaInfo;
 import easy4j.infra.dbaccess.dll.op.meta.PrimaryKeyMetadata;
-import easy4j.infra.dbaccess.dll.op.meta.TableMetadata;
 
 import easy4j.infra.dbaccess.dll.idx.IndexType;
 
-import cn.hutool.core.bean.BeanUtil;
-import cn.hutool.core.bean.copier.CopyOptions;
 import easy4j.infra.common.header.CheckUtils;
 import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.dbaccess.dll.idx.DDLIndex;
 import easy4j.infra.dbaccess.dll.idx.DDLIndexInfo;
+import easy4j.infra.dbaccess.dll.op.DdlKeys;
+import easy4j.infra.dbaccess.dll.op.DdlMetadata;
 import easy4j.infra.dbaccess.dll.op.OpConfig;
 import easy4j.infra.dbaccess.dll.op.OpContext;
 import easy4j.infra.dbaccess.dll.op.api.MetaInfoParse;
 import easy4j.infra.dbaccess.dll.op.impl.sc.AbstractOpSqlCommands;
 import easy4j.infra.dbaccess.dll.op.impl.sc.CopyDbConfig;
 
-import easy4j.infra.dbaccess.helper.JdbcHelper;
 import lombok.Getter;
 import lombok.Setter;
-import org.springframework.core.annotation.AnnotationUtils;
 
 import javax.sql.DataSource;
 
 import jakarta.validation.constraints.NotNull;
 
-import java.sql.SQLException;
 import java.util.*;
 
 /**
- * DataSourceMetaInfoParse
- * 从数据源中解析表信息
+ * 从 JDBC 实际元数据反向生成表模型，用于还原结构或将结构复制到其他数据库。
  *
  * @author bokun.li
- * @date 2025/8/23
  */
 public class DataSourceMetaInfoParse implements MetaInfoParse {
 
@@ -81,7 +71,7 @@ public class DataSourceMetaInfoParse implements MetaInfoParse {
 
 
     /**
-     * 在copy数据源的时候会用到这个字段
+     * 跨数据源复制时使用的目标数据库类型，用于按目标数据库限制处理字段。
      *
      * @see AbstractOpSqlCommands#copyDataSourceDDL(String[], String[], CopyDbConfig)
      */
@@ -94,9 +84,19 @@ public class DataSourceMetaInfoParse implements MetaInfoParse {
     @Setter
     boolean escapeTableName;
 
+    /**
+     * 构建元数据解析器，供后续设置上下文、数据源及表名。
+     */
     public DataSourceMetaInfoParse() {
     }
 
+    /**
+     * 指定读取实际表结构所需的数据源、表名和上下文。
+     *
+     * @param dataSource 读取源表结构使用的数据源
+     * @param tableName 需要反向解析的源表名
+     * @param opContext 包含源连接、目录、模式和方言的操作上下文
+     */
     public DataSourceMetaInfoParse(@NotNull DataSource dataSource, @NotNull String tableName, @NotNull OpContext opContext) {
         CheckUtils.notNull(dataSource, "dataSource");
         CheckUtils.notNull(tableName, "tableName");
@@ -105,6 +105,12 @@ public class DataSourceMetaInfoParse implements MetaInfoParse {
         this.tableName = tableName;
     }
 
+    /**
+     * 使用已有上下文和指定表名构建解析器。
+     *
+     * @param tableName 需要查找的源表名
+     * @param opContext 已经配置数据源及连接参数的操作上下文
+     */
     public DataSourceMetaInfoParse(@NotNull String tableName, @NotNull OpContext opContext) {
         CheckUtils.notNull(tableName, "tableName");
         CheckUtils.checkByPath(opContext, "dataSource");
@@ -112,83 +118,55 @@ public class DataSourceMetaInfoParse implements MetaInfoParse {
         this.tableName = tableName;
     }
 
+    /**
+     * 替换反向读取表结构使用的上下文。
+     *
+     * @param opContext 提供源连接、方言和目标范围的操作上下文
+     */
     @Override
     public void setOpContext(OpContext opContext) {
         this.opContext = opContext;
     }
 
+    /**
+     * 读取源表的新快照并转换为字段和索引模型，保留主键列次序。
+     * 排除承载主键的索引以及缺少可复现键或带过滤条件的索引，避免重复或错误重建。
+     *
+     * @return 从实际元数据转换出的表结构模型
+     */
     @Override
     public DDLTableInfo parse() {
-        try {
-            return getDdlTableInfo();
-        } catch (SQLException e) {
-            throw JdbcHelper.translateSqlException("DDLTableInfo Parse", "", e);
-        }
-
-    }
-
-    /**
-     * 解析索引注解
-     *
-     * @author bokun.li
-     * @date 2025/8/19
-     */
-    private List<DDLIndexInfo> getIndexInfoList(Class<?> domainClass) {
-        List<DDLIndexInfo> objects = ListTs.newList();
-        if (domainClass.isAnnotationPresent(DDLTable.class)) {
-            DDLTable annotation = domainClass.getAnnotation(DDLTable.class);
-            DDLIndex[] indexes = annotation.indexes();
-            for (DDLIndex index : indexes) {
-                Map<String, Object> annotationAttributes = AnnotationUtils.getAnnotationAttributes(index);
-                DDLIndexInfo ddlIndexInfo = BeanUtil.mapToBean(annotationAttributes, DDLIndexInfo.class, true, CopyOptions.create().ignoreError());
-                ddlIndexInfo.setDdlIndex(index);
-                objects.add(ddlIndexInfo);
+        CheckUtils.notNull(this.tableName);
+        DdlMetadata.Snapshot snapshot = DdlMetadata.read(opContext, tableName, true);
+        DdlMetadata.updateContext(opContext, snapshot);
+        Map<String, PrimaryKeyMetadata> primaryKeys = ListTs.toMap(snapshot.primaryKey(), PrimaryKeyMetadata::getColumnName);
+        OpConfig opConfig = opContext.getOpConfig();
+        String dbType = opContext.getDbType();
+        String dbVersion = opContext.getDbVersion();
+        List<DDLFieldInfo> map = ListTs.map(snapshot.columns(), column -> getDdlFieldInfoFromColumnMeta(
+                column, dbType, dbVersion, opConfig, primaryKeys));
+        List<String> primaryColumns = snapshot.primaryKey().stream()
+                .sorted(Comparator.comparingInt(PrimaryKeyMetadata::getKeySeq))
+                .map(PrimaryKeyMetadata::getColumnName).toList();
+        String primaryName = snapshot.primaryKey().isEmpty() ? null : snapshot.primaryKey().get(0).getPkName();
+        List<DDLIndexInfo> indexInfos = new ArrayList<>();
+        Map<String, List<IndexInfoMetaInfo>> indexes = new LinkedHashMap<>();
+        for (IndexInfoMetaInfo row : snapshot.indexes()) {
+            if (StrUtil.isNotBlank(row.getIndexName())) {
+                indexes.computeIfAbsent(row.getIndexName(), key -> new ArrayList<>()).add(row);
             }
         }
-        return objects;
-    }
-
-
-    private DDLTableInfo getDdlTableInfo() throws SQLException {
-        CheckUtils.notNull(this.tableName);
-        //CheckUtils.checkByLambda(this.opContext, OpContext::getDdlTableInfo);
-        Dialect opDbMeta = DialectFactory.get(this.opContext.getConnection());
-        List<DatabaseColumnMetadata> columns = opDbMeta.getColumnsNoCache(this.opContext.getConnectionCatalog(), this.opContext.getConnectionSchema(), this.tableName);
-        List<PrimaryKeyMetadata> primaryKes = opDbMeta.getPrimaryKes(this.opContext.getConnectionCatalog(), this.opContext.getConnectionSchema(), this.tableName);// 转换索引列信息
-        List<IndexInfoMetaInfo> indexInfoMetaInfos = opDbMeta.getIndexInfos(this.opContext.getConnectionCatalog(), this.opContext.getConnectionSchema(), this.tableName);
-
-        Map<String, PrimaryKeyMetadata> primaryKeyMetadataMap = ListTs.toMap(primaryKes, PrimaryKeyMetadata::getColumnName);
-        Map<String, IndexInfoMetaInfo> indexInfoMetaInfoMap = ListTs.toMap(indexInfoMetaInfos, IndexInfoMetaInfo::getColumnName);
-        String dbType = this.opContext.getDbType();
-        String dbVersion = this.opContext.getDbVersion();
-        OpConfig opConfig = this.opContext.getOpConfig();
-        String schema = this.opContext.getSchema();
-        // 转换字段列信息
-        List<DDLFieldInfo> map = ListTs.map(columns, e -> getDdlFieldInfoFromColumnMeta(e, dbType, dbVersion, opConfig, primaryKeyMetadataMap, indexInfoMetaInfoMap));
-
-        // 主键排在前面
-        map.sort((o1, o2) -> {
-            Integer primary = o1.isPrimary() ? 1 : 0;
-            Integer primary2 = o2.isPrimary() ? 1 : 0;
-            return primary2.compareTo(primary);
+        indexes.forEach((name, rows) -> {
+            rows.sort(Comparator.comparingInt(IndexInfoMetaInfo::getOrdinalPosition));
+            List<String> keys = rows.stream().map(IndexInfoMetaInfo::getColumnName).toList();
+            boolean unique = !rows.get(0).isNonUnique();
+            if ((unique && keys.equals(primaryColumns) && DdlKeys.isPrimaryIndex(name, primaryName, dbType))
+                    || rows.stream().anyMatch(row -> StrUtil.isBlank(row.getColumnName())
+                    || StrUtil.isNotBlank(row.getFilterCondition()))) return;
+            indexInfos.add(new DDLIndexInfo().setSchema(opContext.getSchema()).setTableName(tableName)
+                    .setName(name).setType(unique ? IndexType.UNIQUE : IndexType.BTREE)
+                    .setKeys(keys.toArray(String[]::new)));
         });
-
-        Map<String, List<IndexInfoMetaInfo>> stringListMap = ListTs.groupBy(indexInfoMetaInfos, IndexInfoMetaInfo::getIndexName);
-
-        Map<String, List<IndexInfoMetaInfo>> indexMap = ListTs.groupBy(indexInfoMetaInfos, IndexInfoMetaInfo::getColumnName);
-
-        Map<String, Boolean> existMap = Maps.newHashMap();
-
-        List<DDLIndexInfo> indexInfos = ListTs.map(indexInfoMetaInfos, e -> getDdlIndexInfoFromIndexMeta(e, stringListMap, schema, primaryKeyMetadataMap, indexMap, existMap));
-
-        existMap.clear();
-        indexMap.clear();
-        stringListMap.clear();
-        primaryKeyMetadataMap.clear();
-        indexInfoMetaInfoMap.clear();
-
-        this.opContext.setDbColumns(columns);
-        this.opContext.setPrimaryKes(primaryKes);
         DDLTableInfo ddlTableInfo = new DDLTableInfo();
         ddlTableInfo.setEscapeTableName(this.escapeTableName);
         ddlTableInfo.setDbType(dbType);
@@ -201,84 +179,22 @@ public class DataSourceMetaInfoParse implements MetaInfoParse {
             e.setSchema(ddlTableInfo.getSchema());
         });
         ddlTableInfo.setFieldInfoList(map);
-        //ddlTableInfo.setDllConfig(new DDLConfig());
         ddlTableInfo.setOpConfig(this.opContext.getOpConfig());
-        List<TableMetadata> tableInfos = opDbMeta.getTableInfos(tableName);
-        TableMetadata tableMetadata = ListTs.get(tableInfos, 0);
-        if (null != tableMetadata) {
-            ddlTableInfo.setComment(tableMetadata.getRemarks());
-        }
-        List<TableMetadata> tableInfos1 = opDbMeta.getTableInfos(ddlTableInfo.getTableName());
-        this.opContext.setTableMetadata(ListTs.get(tableInfos1, 0));
-
-
+        ddlTableInfo.setTableMetadata(snapshot.table());
+        if (snapshot.table() != null) ddlTableInfo.setComment(snapshot.table().getRemarks());
         return ddlTableInfo;
     }
-
     /**
-     * getDdlIndexInfoFromIndexMeta
-     * fix: primary key can't create index
+     * 从 JDBC 列及主键元数据恢复字段模型。复制到指定方言时按目标数据库限制转换大对象主键类型。
      *
-     * @param e             index info meta
-     * @param stringListMap group byu indexInfoMetaInfo
-     * @param schema        schema info
-     * @return
+     * @param e 待转换的 JDBC 列元数据
+     * @param dbType 用于解释源列类型的数据库类型
+     * @param dbVersion 源数据库版本
+     * @param opConfig 用于匹配列名和主键信息的操作配置
+     * @param primaryKeyMetadataMap 按列名组织的源表主键信息
+     * @return 包含列类型、默认值、空值限制、注释和键内序号的字段模型
      */
-    private DDLIndexInfo getDdlIndexInfoFromIndexMeta(IndexInfoMetaInfo e, Map<String, List<IndexInfoMetaInfo>> stringListMap, String schema, Map<String, PrimaryKeyMetadata> primaryKeyMetadataMap, Map<String, List<IndexInfoMetaInfo>> indexMap, Map<String, Boolean> existMap) {
-        String columnName = e.getColumnName();
-        PrimaryKeyMetadata primaryKeyMetadata = primaryKeyMetadataMap.get(columnName);
-        if (null != primaryKeyMetadata) {
-            return null;
-        }
-        // unique index 交给表约束实现
-        if (!e.isNonUnique()) {
-            return null;
-        } else {
-            // 如果普通索引被唯一索引索引过那么这里也跳过
-            List<IndexInfoMetaInfo> indexInfoMetaInfos = indexMap.get(columnName);
-            if (CollUtil.isNotEmpty(indexInfoMetaInfos)) {
-                if (indexInfoMetaInfos.stream().anyMatch(e2 -> !e2.isNonUnique())) {
-                    return null;
-                }
-            }
-            // 当然 也不能重复
-            Boolean b = existMap.get(columnName);
-            if (b != null && b) {
-                return null;
-            }
-            existMap.put(columnName, true);
-        }
-        String indexName = e.getIndexName();
-        List<IndexInfoMetaInfo> orDefault = stringListMap.getOrDefault(indexName, ListTs.newList());
-        if (CollUtil.isNotEmpty(orDefault)) {
-            orDefault.sort(Comparator.comparingInt(IndexInfoMetaInfo::getOrdinalPosition));
-        }
-        DDLIndexInfo ddlIndexInfo = new DDLIndexInfo();
-        ddlIndexInfo.setSchema(schema);
-        ddlIndexInfo.setTableName(tableName);
-        ddlIndexInfo.setName(e.getIndexName());
-        ddlIndexInfo.setIndexTypeName("");
-        ddlIndexInfo.setIndexNamePrefix("");
-        ddlIndexInfo.setUsing("");
-        ddlIndexInfo.setKeys(ListTs.mapToList(orDefault, IndexInfoMetaInfo::getColumnName).toArray(new String[]{}));
-        ddlIndexInfo.setType(IndexType.BTREE);
-        ddlIndexInfo.setArgs(new String[0]);
-//            ddlIndexInfo.setDdlIndex(new DDLIndex());
-        return ddlIndexInfo;
-    }
-
-    /**
-     * getDdlFieldInfoFromColumnMeta
-     *
-     * @param e                     meta info
-     * @param dbType                db type
-     * @param dbVersion             db version
-     * @param opConfig              op config
-     * @param primaryKeyMetadataMap primarykey meta Info map
-     * @param indexInfoMetaInfoMap  indexinfo meta info map
-     * @return
-     */
-    private DDLFieldInfo getDdlFieldInfoFromColumnMeta(DatabaseColumnMetadata e, String dbType, String dbVersion, OpConfig opConfig, Map<String, PrimaryKeyMetadata> primaryKeyMetadataMap, Map<String, IndexInfoMetaInfo> indexInfoMetaInfoMap) {
+    private DDLFieldInfo getDdlFieldInfoFromColumnMeta(DatabaseColumnMetadata e, String dbType, String dbVersion, OpConfig opConfig, Map<String, PrimaryKeyMetadata> primaryKeyMetadataMap) {
         String typeName = e.getTypeName();
         String columnName = e.getColumnName();
         int columnSize = e.getColumnSize();
@@ -287,7 +203,7 @@ public class DataSourceMetaInfoParse implements MetaInfoParse {
         DDLFieldInfo ddlFieldInfo = new DDLFieldInfo();
         ddlFieldInfo.setDbType(dbType);
         ddlFieldInfo.setDbVersion(dbVersion);
-        Dialect dialect = DialectFactory.get(this.opContext.getConnection());
+        Dialect dialect = this.opContext.getDialect();
         ddlFieldInfo.setFieldClass(dialect.getJavaClassByTypeNameAndDbType(typeName+"#"+columnSize));
         ddlFieldInfo.setName(columnName);
         ddlFieldInfo.setPrimary(opConfig.isMatchMapIgnoreCase(primaryKeyMetadataMap, columnName));
@@ -308,16 +224,13 @@ public class DataSourceMetaInfoParse implements MetaInfoParse {
         ddlFieldInfo.setDefNum(-1);
         ddlFieldInfo.setDefTime(false);
         ddlFieldInfo.setNotNull(e.getNullable() == 0 || "NO".equals(e.getIsNullable()));
-        IndexInfoMetaInfo matchMapIgnoreCase = opConfig.getMatchMapIgnoreCase(indexInfoMetaInfoMap, columnName);
-        if (!ddlFieldInfo.isPrimary()) {
-            ddlFieldInfo.setUnique(matchMapIgnoreCase != null && !matchMapIgnoreCase.isNonUnique());
-        }
         ddlFieldInfo.setCheck(null);
-        ddlFieldInfo.setIndex(matchMapIgnoreCase != null);
         ddlFieldInfo.setConstraint(new String[0]);
         ddlFieldInfo.setComment(e.getRemarks());
         boolean lob = dialect.isLob(typeName);
-        // 如果copy的目标库是oracle 那么主键是不能是clob大字段类型
+        /*
+         * 复制大对象主键时，按目标库可索引的文本类型生成字段。例如 Oracle 目标使用普通可变长度字符列。
+         */
         if (lob && DbType.ORACLE.getDb().equals(this.copyTargetDbType) && ddlFieldInfo.isPrimary()) {
             ddlFieldInfo.setLob(false);
             ddlFieldInfo.setFieldClass(String.class);
@@ -338,11 +251,9 @@ public class DataSourceMetaInfoParse implements MetaInfoParse {
         }
         ddlFieldInfo.setJson(dialect.isJson(typeName));
         ddlFieldInfo.setGenConstraint(false);
-        IndexInfoMetaInfo indexInfoMetaInfo = new IndexInfoMetaInfo();
-        indexInfoMetaInfo.setIndexName("none");
-        indexInfoMetaInfo.setOrdinalPosition((short) 0);
-        ddlFieldInfo.setIndexName(indexInfoMetaInfoMap.getOrDefault(columnName, indexInfoMetaInfo).getIndexName());
-        ddlFieldInfo.setIndexSort(indexInfoMetaInfoMap.getOrDefault(columnName, indexInfoMetaInfo).getOrdinalPosition());
+        PrimaryKeyMetadata primary = primaryKeyMetadataMap.get(columnName);
+        if (primary != null) ddlFieldInfo.setIndexSort(primary.getKeySeq());
+        ddlFieldInfo.setSource("1");
         return ddlFieldInfo;
     }
 }

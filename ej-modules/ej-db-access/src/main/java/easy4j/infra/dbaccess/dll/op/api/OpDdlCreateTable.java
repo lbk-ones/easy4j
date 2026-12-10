@@ -20,37 +20,74 @@ import easy4j.infra.dbaccess.dll.op.OpContext;
 import java.util.List;
 
 /**
- * OpDdlCreateTable
- * 表创建
+ * 约定方言如何生成建表、索引和注释语句，并提供注释原文供结构预览使用。
  *
  * @author bokun.li
- * @date 2025/8/23
  */
 public interface OpDdlCreateTable  extends IOpContext,IOpMatch  {
     /**
-     * 获取建表语句
-     * @return
+     * 按当前表模型生成建表 SQL。
+     *
+     * @return 建表语句
      */
     String getCreateTableDDL();
 
     /**
-     * 获取表注释
-     * @return
+     * 取得需要在建表完成后单独执行的注释语句。
+     *
+     * @return 表及字段注释语句列表，部分方言在建表语句中内联注释
      */
     List<String> getCreateTableComments();
 
     /**
-     * 获取单个字段得注释
-     * @return
+     * 获取单条表注释语句。接口默认返回空字符串，由支持独立注释的方言实现覆盖。
+     *
+     * @return 表注释 SQL，没有独立注释语句时为空字符串
+     */
+    default String getTableComment() {
+        return "";
+    }
+
+    /**
+     * 读取表注释原文，供跨方言结构比对使用。
+     *
+     * @return 表注释原文，接口默认返回 {@code null}
+     */
+    default String getTableComments() {
+        return null;
+    }
+
+    /**
+     * 读取字段注释原文，供跨方言结构比对使用。
+     *
+     * @param field 提供注释的字段模型
+     * @return 字段注释原文
+     */
+    default String getFieldComments(DDLFieldInfo field) {
+        return field.getComment();
+    }
+
+    /**
+     * 生成指定字段可以独立执行的注释语句。
+     *
+     * @param ddlFieldInfo 提供字段位置和注释原文的定义
+     * @return 字段注释 SQL，无法独立生成时为空
      */
     String getFieldComment(DDLFieldInfo ddlFieldInfo);
 
     /**
-     * 获取表索引
-     * @return
+     * 收集表模型中声明的索引语句。
+     *
+     * @return 按模型顺序生成的索引 SQL 列表
      */
     List<String> getIndexList();
 
+    /**
+     * 提供默认的方言匹配规则，具体实现可以覆盖。
+     *
+     * @param opContext 提供数据库类型的操作上下文
+     * @return 默认实现返回 {@code false}，由具体方言声明是否支持
+     */
     @Override
     default boolean match(OpContext opContext) {
         return false;

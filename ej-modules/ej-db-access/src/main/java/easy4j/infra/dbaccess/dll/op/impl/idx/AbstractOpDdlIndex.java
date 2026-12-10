@@ -4,7 +4,7 @@ import cn.hutool.core.util.StrUtil;
 import com.google.common.collect.Maps;
 import easy4j.infra.common.header.CheckUtils;
 import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SP;
+import easy4j.infra.common.enums.DbType;
 import easy4j.infra.dbaccess.dll.idx.DDLIndexInfo;
 import easy4j.infra.dbaccess.dll.op.OpConfig;
 import easy4j.infra.dbaccess.dll.op.OpContext;
@@ -15,6 +15,9 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+/**
+ * 提供建索引 SQL 的公共模板、名称生成和字段转义逻辑。
+ */
 @Getter
 public abstract class AbstractOpDdlIndex implements OpDdlIndex {
 
@@ -27,9 +30,13 @@ public abstract class AbstractOpDdlIndex implements OpDdlIndex {
     public static final String USING = "USING";
     public static final String COLUMNS = "COLUMNS";
 
-    // 保存参数名称的map
+    /*
+     * 登记当前模板支持的占位符名称。
+     */
     private static final Map<String, String> FIELD_MAP = Maps.newHashMap();
-    // 额外的参数 这个会覆盖 getTemplateParams 方法获取的参数
+    /*
+     * 保存方言额外提供的模板值，同名值优先于从模型提取的值。
+     */
     private final Map<String, String> extParamMap = Maps.newHashMap();
 
     static {
@@ -40,46 +47,60 @@ public abstract class AbstractOpDdlIndex implements OpDdlIndex {
         FIELD_MAP.put(COLUMNS, COLUMNS);
     }
 
+    /**
+     * 绑定用来选择索引语法和转义标识符的上下文。
+     *
+     * @param opContext 包含数据库方言、连接和表模型的操作上下文
+     */
     @Override
     public void setOpContext(OpContext opContext) {
         this.opContext = opContext;
     }
 
+    /**
+     * 根据当前方言决定索引方法子句在建索引语句中的位置。
+     *
+     * @return 带索引类型、名称、表名和索引键占位符的 SQL 模板
+     */
     public String getTemplate(){
-        return "create [INDEX_TYPE_NAME] index [INDEX_NAME] ON [USING] [TABLE_NAME] ([COLUMNS])";
+        if (DbType.MYSQL.getDb().equals(opContext.getDbType())) {
+            return "create [INDEX_TYPE_NAME] index [INDEX_NAME] [USING] ON [TABLE_NAME] ([COLUMNS])";
+        }
+        return "create [INDEX_TYPE_NAME] index [INDEX_NAME] ON [TABLE_NAME] [USING] ([COLUMNS])";
     }
 
     /**
-     * 如果模板参数不是默认的那些参数名称，那么子类就要调用这个方法给模板参数传值
+     * 登记方言扩展占位符及其值。
      *
+     * @param field 模板中的扩展占位符名称
+     * @param value 将填入占位符的 SQL 片段
      * @author bokun.li
-     * @date 2025-08-24
      */
     public void put(String field, String value) {
         FIELD_MAP.putIfAbsent(field, field);
         extParamMap.putIfAbsent(field, value);
     }
 
+    /**
+     * 生成索引类型、索引名、限定表名、索引方法和有序键列表等模板参数。
+     *
+     * @param ddlIndexInfo 要转换为索引语句的模型定义
+     * @return 索引 SQL 模板参数
+     */
     public Map<String, String> getTemplateParams(DDLIndexInfo ddlIndexInfo) {
         Map<@Nullable String, @Nullable String> res = Maps.newHashMap();
         OpConfig opConfig = this.getOpContext().getOpConfig();
-        String name = ddlIndexInfo.getName();
         String[] keys = ddlIndexInfo.getKeys();
         CheckUtils.checkTrue(keys == null || keys.length == 0, "keys not allow be empty");
-        String indexTypeName = StrUtil.blankToDefault(ddlIndexInfo.getIndexTypeName(), "");
-        if (StrUtil.isBlank(name)) {
-            name = opConfig.compatibleGetIdxName(ddlIndexInfo, keys, indexTypeName, opConfig, name);
-        }
+        String indexTypeName = indexTypeName(ddlIndexInfo);
         if (StrUtil.isNotBlank(indexTypeName)) {
             res.put(INDEX_TYPE_NAME,indexTypeName);
         }
 
-        res.put(INDEX_NAME,opConfig.get63UnderLineName(name));
+        res.put(INDEX_NAME, opConfig.escapeCn(indexName(ddlIndexInfo, opConfig), opContext.getConnection(), false));
 
-        String schema = StrUtil.blankToDefault(ddlIndexInfo.getSchema(), "");
-        String tableName = ddlIndexInfo.getTableName();
-        String join = (StrUtil.isBlank(schema) ? "" : schema + SP.DOT) + tableName;
-        res.put(TABLE_NAME,opConfig.splitStrAndEscape(join,SP.DOT,this.opContext.getConnection(), false));
+        res.put(TABLE_NAME, opConfig.qualifiedTableName(ddlIndexInfo.getSchema(), ddlIndexInfo.getTableName(),
+                opContext.getConnection(), opContext.getDdlTableInfo() != null && opContext.getDdlTableInfo().isEscapeTableName()));
 
 
         String using = ddlIndexInfo.getUsing();
@@ -95,9 +116,39 @@ public abstract class AbstractOpDdlIndex implements OpDdlIndex {
         return res;
     }
 
+    /**
+     * 优先读取显式类型名称，否则根据索引枚举识别唯一索引。
+     *
+     * @param index 提供显式类型或枚举类型的索引定义
+     * @return 可填入 SQL 的类型文本，普通索引返回空字符串
+     */
+    public static String indexTypeName(DDLIndexInfo index) {
+        if (StrUtil.isNotBlank(index.getIndexTypeName())) return index.getIndexTypeName();
+        return index.getType() != null && "UNIQUE".equalsIgnoreCase(index.getType().getIndexName()) ? "UNIQUE" : "";
+    }
+
+    /**
+     * 保留显式索引名。对于自动生成的名称，根据表名及键顺序构造稳定名称，并限制长度。
+     *
+     * @param index 提供显式名称或命名依据的索引定义
+     * @param config 提供默认命名和名称长度处理的操作配置
+     * @return 用于 SQL 渲染和结构比对的有效索引名
+     */
+    public static String indexName(DDLIndexInfo index, OpConfig config) {
+        if (StrUtil.isNotBlank(index.getName())) return index.getName();
+        return config.get63UnderLineName(config.compatibleGetIdxName(index, index.getKeys(),
+                indexTypeName(index), config, index.getName()));
+    }
 
 
 
+
+    /**
+     * 校验索引定义并按方言模板渲染单条建索引语句。
+     *
+     * @param ddlFieldInfo 包含表名、索引类型、名称和索引键的定义
+     * @return 建索引 SQL
+     */
     @Override
     public String getIndexes(DDLIndexInfo ddlFieldInfo) {
         CheckUtils.notNull(ddlFieldInfo,"ddlFieldInfo");

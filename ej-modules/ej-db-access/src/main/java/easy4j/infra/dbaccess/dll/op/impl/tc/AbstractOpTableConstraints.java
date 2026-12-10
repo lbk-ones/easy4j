@@ -16,42 +16,42 @@ package easy4j.infra.dbaccess.dll.op.impl.tc;
 
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
-import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.header.CheckUtils;
 import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SP;
 import easy4j.infra.dbaccess.dll.DDLFieldInfo;
 import easy4j.infra.dbaccess.dll.DDLTableInfo;
-import easy4j.infra.dbaccess.dll.H2SqlFieldType;
-import easy4j.infra.dbaccess.dll.OracleFieldType;
+import easy4j.infra.dbaccess.dll.op.DdlKeys;
 import easy4j.infra.dbaccess.dll.op.OpConfig;
 import easy4j.infra.dbaccess.dll.op.OpContext;
 import easy4j.infra.dbaccess.dll.op.api.OpTableConstraints;
 import lombok.Getter;
 
-import java.sql.Connection;
-import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 
 /**
+ * 根据表模型生成表级主键、唯一键、检查约束和自定义约束。
+ *
  * @author bokun.li
- * @date 2025/8/23
  */
 @Getter
 public abstract class AbstractOpTableConstraints implements OpTableConstraints {
 
     private OpContext opContext;
 
+    /**
+     * 设置生成约束所需的表模型及方言。
+     *
+     * @param opContext 提供表定义、方言和连接的操作上下文
+     */
     @Override
     public void setOpContext(OpContext opContext) {
         this.opContext = opContext;
     }
 
     /**
-     * CONSTRAINT [constraints_name] [PRIMARY KEY | UNIQUE | CHECK ]
+     * 提取当前表模型的表级约束，按主键、唯一键及字段检查约束的顺序生成。
      *
-     * @return
+     * @return 可拼接到建表语句中的约束片段列表
      */
     @Override
     public List<String> getTableConstraints() {
@@ -62,184 +62,68 @@ public abstract class AbstractOpTableConstraints implements OpTableConstraints {
     }
 
     /**
-     * fix 一个索引 多个字段的情况
+     * 合并所有主键列生成一条主键约束，再按模型分组生成单列或联合唯一键，最后生成检查和自定义约束。
      *
-     * @param ddlTableInfo
-     * @param opConfig
-     * @param segments
+     * @param ddlTableInfo 包含字段和键定义的表模型
+     * @param opConfig 用于清理名称、限制长度和转义字段名的操作配置
+     * @param segments 收集表级约束 SQL 的列表
      */
     private void handlerConstraint(DDLTableInfo ddlTableInfo, OpConfig opConfig, List<String> segments) {
-        boolean hasExtraLine = false;
-        List<DDLFieldInfo> fieldInfoList = ddlTableInfo.getFieldInfoList();
-        Map<String, DDLFieldInfo> fieldNameMap = ListTs.mapOne(fieldInfoList, DDLFieldInfo::getName);
-        String tableName = ddlTableInfo.getTableName();
-        if (CollUtil.isNotEmpty(fieldInfoList)) {
-            List<DDLFieldInfo> primaryKey = ListTs.newList();
-            List<DDLFieldInfo> uniqueKey = ListTs.newList();
-            List<DDLFieldInfo> checkKey = ListTs.newList();
-            List<DDLFieldInfo> constraintKey = ListTs.newList();
-            // merge fieldInfoList
-            Map<String, List<DDLFieldInfo>> fieldMergeMap = ListTs.groupBy(ListTs.filter(fieldInfoList, e ->
-                    e.isPrimary() || e.isUnique() || StrUtil.isNotBlank(e.getCheck()) || ListTs.isNotEmpty(e.getConstraint())
-            ), DDLFieldInfo::getIndexName);
-            // 如果没有索引 那么 indexName 为 none
-            for (String indeName : fieldMergeMap.keySet()) {
-                List<DDLFieldInfo> _ddlFieldInfos = fieldMergeMap.get(indeName);
-                List<DDLFieldInfo> ddlFieldInfos = null;
-
-                List<String> columns = ListTs.mapToList(_ddlFieldInfos, DDLFieldInfo::getName);
-                if ("none".equals(indeName)) {
-                    ddlFieldInfos = _ddlFieldInfos;
-                } else if (!columns.isEmpty()) {
-                    ddlFieldInfos = ListTs.asList(_ddlFieldInfos.get(0));
-                }
-                assert ddlFieldInfos != null;
-                ddlFieldInfos.sort(Comparator.comparingInt(DDLFieldInfo::getIndexSort));
-
-                for (DDLFieldInfo ddlFieldInfo : ddlFieldInfos) {
-
-                    // merge
-                    if (columns.size() > 1 && !"none".equals(indeName)) {
-                        List<String> columns1 = getColumns(ddlFieldInfo, columns, fieldNameMap);
-                        if (ListTs.isEmpty(columns1)) {
-                            continue;
-                        }
-                        // set a temp value
-                        ddlFieldInfo.setTemp(String.join(SP.COMMA, columns1));
-                    }
-
-                    String[] constraint = ddlFieldInfo.getConstraint();
-                    // primary key
-                    if (ddlFieldInfo.isPrimary()) {
-                        primaryKey.add(ddlFieldInfo);
-                    }
-                    // unique
-                    if (ddlFieldInfo.isUnique()) {
-                        uniqueKey.add(ddlFieldInfo);
-                    }
-                    // check
-                    if (StrUtil.isNotBlank(ddlFieldInfo.getCheck())) {
-                        checkKey.add(ddlFieldInfo);
-                    }
-                    // custom constraint
-                    if (constraint != null && constraint.length > 0) {
-                        constraintKey.add(ddlFieldInfo);
-                    }
-                }
-
-            }
-            Connection connection = this.opContext.getConnection();
-
-            int idx = 0;
-            for (DDLFieldInfo ddlFieldInfo : primaryKey) {
-                hasExtraLine = true;
-                // first from temp value get
-                String name = StrUtil.blankToDefault(ddlFieldInfo.getTemp(), ddlFieldInfo.getName());
-                String columnName = opConfig.getColumnName(name);
-                String unionName = opConfig.replaceSpecialSymbol(columnName);
-                String cn = "pk_" + tableName + "_" + unionName + "_" + idx;
-                cn = opConfig.get63UnderLineName(cn);
-                columnName = opConfig.splitStrAndEscape(columnName, SP.COMMA, connection, false);
-                String tem = "CONSTRAINT " + cn + " PRIMARY KEY (" + columnName + ")";
-                segments.add(tem);
-                idx++;
-                ddlFieldInfo.setTemp(null);
-            }
-            for (DDLFieldInfo ddlFieldInfo : uniqueKey) {
-                hasExtraLine = true;
-                String name = StrUtil.blankToDefault(ddlFieldInfo.getTemp(), ddlFieldInfo.getName());
-                String columnName = opConfig.getColumnName(name);
-                String unionName = opConfig.replaceSpecialSymbol(columnName);
-                String cn = "uk_" + tableName + "_" + unionName + "_" + idx;
-                cn = opConfig.get63UnderLineName(cn);
-                columnName = opConfig.splitStrAndEscape(columnName, SP.COMMA, connection, false);
-                String tem = "CONSTRAINT " + cn + " UNIQUE (" + columnName + ")";
-                segments.add(tem);
-                idx++;
-                ddlFieldInfo.setTemp(null);
-            }
-            for (DDLFieldInfo ddlFieldInfo : checkKey) {
-                hasExtraLine = true;
-                String check = ddlFieldInfo.getCheck();
-                String name = ddlFieldInfo.getName();
-                String columnName = opConfig.getColumnName(name);
-                String unionName = opConfig.replaceSpecialSymbol(columnName);
-                String cn = "check_" + tableName + "_" + unionName + "_" + idx;
-                cn = opConfig.get63UnderLineName(cn);
-                String tem = "CONSTRAINT " + cn + " CHECK (" + check + ")";
-                segments.add(tem);
-                idx++;
-            }
-            for (DDLFieldInfo ddlFieldInfo : constraintKey) {
-                hasExtraLine = true;
-                String name = ddlFieldInfo.getName();
-                String columnName = opConfig.getColumnName(name);
-                String unionName = opConfig.replaceSpecialSymbol(columnName);
-                String[] constraint = ddlFieldInfo.getConstraint();
-                String cn = "ctk_" + tableName + "_" + unionName + "_" + idx;
-                cn = opConfig.get63UnderLineName(cn);
-                for (String s : constraint) {
-                    String tem = "CONSTRAINT" + cn + SP.SPACE + s;
-                    segments.add(tem);
-                    idx++;
-                }
-            }
+        List<DDLFieldInfo> fields = ddlTableInfo.getFieldInfoList();
+        if (CollUtil.isEmpty(fields)) return;
+        String tableName = opConfig.replaceSpecialSymbol(ddlTableInfo.getTableName());
+        List<String> primary = DdlKeys.primary(fields);
+        if (!primary.isEmpty()) {
+            addKey(segments, "pk_" + tableName, "PRIMARY KEY", primary, opConfig);
         }
-        if (hasExtraLine) {
-            String remove = segments.remove(segments.size() - 1);
-            if (remove.endsWith(SP.COMMA)) {
-                segments.add(StrUtil.replaceLast(remove, SP.COMMA, ""));
-            } else {
-                segments.add(remove);
+        int index = 0;
+        for (List<String> unique : DdlKeys.unique(fields, opContext.getDbType())) {
+            addKey(segments, "uk_" + tableName + "_" + index++, "UNIQUE", unique, opConfig);
+        }
+        for (DDLFieldInfo field : fields) {
+            if (StrUtil.isNotBlank(field.getCheck())) {
+                String name = opConfig.get63UnderLineName("check_" + tableName + "_" + index++);
+                segments.add("CONSTRAINT " + name + " CHECK (" + field.getCheck() + ")");
+            }
+            if (field.getConstraint() != null) {
+                for (String constraint : field.getConstraint()) {
+                    String name = opConfig.get63UnderLineName("ctk_" + tableName + "_" + index++);
+                    segments.add("CONSTRAINT " + name + " " + constraint);
+                }
             }
         }
     }
 
     /**
-     * fix oracle clob cannot unique
+     * 给列名应用方言转义，并将同一个键的列按声明顺序合并为一条约束。
      *
-     * @param ddlFieldInfo 字段信息
-     * @param columns      列
-     * @param fieldNameMap 列名map
-     * @return List<String>
+     * @param segments 用于接收新约束的 SQL 片段列表
+     * @param name 生成的键约束名称
+     * @param type 主键或唯一键约束类型
+     * @param fields 属于该约束的有序列名列表
+     * @param config 提供名称长度及列名转义规则的操作配置
      */
-    private List<String> getColumns(DDLFieldInfo ddlFieldInfo, List<String> columns, Map<String, DDLFieldInfo> fieldNameMap) {
-        List<String> tempList = ListTs.newList();
-        if (ddlFieldInfo.isUnique()) {
-            if (DbType.ORACLE.getDb().equalsIgnoreCase(this.opContext.getDbType())) {
-                for (String column : columns) {
-                    DDLFieldInfo ddlFieldInfo1 = fieldNameMap.get(column);
-                    if (null != ddlFieldInfo1) {
-                        String dataType = ddlFieldInfo1.getDataType();
-                        if (!OracleFieldType.CLOB.getFieldType().equalsIgnoreCase(dataType)) {
-                            tempList.add(column);
-                        }
-                    }
-                }
-            } else if (DbType.H2.getDb().equalsIgnoreCase(this.opContext.getDbType())) {
-                for (String column : columns) {
-                    DDLFieldInfo ddlFieldInfo1 = fieldNameMap.get(column);
-                    if (null != ddlFieldInfo1) {
-                        String dataType = ddlFieldInfo1.getDataType();
-                        if (!ListTs.equalIgnoreCase(ListTs.asList(H2SqlFieldType.CLOB.getFieldType(), H2SqlFieldType.UUID.getFieldType()), dataType)) {
-                            tempList.add(column);
-                        }
-                    }
-                }
-            } else {
-                tempList.addAll(columns);
-            }
-        } else {
-            tempList.addAll(columns);
-        }
-        return tempList;
+    private void addKey(List<String> segments, String name, String type, List<String> fields, OpConfig config) {
+        List<String> columns = fields.stream()
+                .map(field -> config.getColumnNameAndEscape(field, opContext.getConnection(), false)).toList();
+        segments.add("CONSTRAINT " + config.get63UnderLineName(name) + " " + type
+                + " (" + String.join(", ", columns) + ")");
     }
-
+    /**
+     * 提供由方言实现补充表级配置的扩展点。
+     *
+     * @return 通用实现没有额外配置，返回 {@code null}
+     */
     @Override
     public List<String> getTableOptions() {
         return null;
     }
 
+    /**
+     * 提供由方言实现补充表分区配置的扩展点。
+     *
+     * @return 通用实现没有分区配置，返回 {@code null}
+     */
     @Override
     public List<String> getPartitionOptions() {
         return null;

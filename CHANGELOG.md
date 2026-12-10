@@ -258,6 +258,7 @@ ps:
   - 在 `application.properties` 中设置 `easy4j.virtual-threads.enable=true`，会为当前 Spring 应用映射 `spring.threads.virtual.enabled=true`。默认关闭。
   - `ej-pure` 创建虚拟线程需要 JDK 21 或更高版本，并通过 JVM 参数 `-Deasy4j.virtual-threads.enable=true` 启用。JDK 17 使用平台线程。
 - 开启 `easy4j.boot.debug=true` 后，本地引导阶段会输出一次最早加载且生效的本地配置文件路径和正文。日志仅用本地引导环境解析 `${...}`，本地缺少值时保留占位符或使用其默认值。文件里的明文配置值也会出现在日志中。
+- `DynamicDDL` 新增统一表结构模型和只读差异预览，可查看变更风险及对应 SQL。
 
 ### 优化
 
@@ -269,6 +270,10 @@ ps:
 - 本地配置预加载复用 Spring Boot Config Data 的 Profile 和导入规则。远程导入在正式加载阶段执行，Easy4j 在正式配置到位后重新计算派生属性。
 - 统一内置环境处理器名称为 `easy4j-module-xxx`。`EjSysProperties` 补齐 `easy4j.boot.debug`、`easy4j.disabled.env.inject`、`easy4j.disabled.db.autoddl`、`easy4j.security-old-school-enable` 和 `easy4j.flyway.checksum.disabled` 的绑定，并对齐 `easy4j.nacos-namespace` 的配置名称。
 - `ej-db-access` 的 Lambda 查询和更新构造器支持在 `select`、`groupBy`、`asc` 和 `desc` 的链式调用中直接传入多个字段方法引用，消除 `Unchecked generics array creation for varargs parameter` 警告。
+
+### 修复
+
+- `DynamicDDL` 使用独立连接执行 DDL，修复 schema 匹配、批量复制、连接释放、复合主键和 SQL 转义问题。
 
 ### 升级说明
 

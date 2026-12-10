@@ -16,7 +16,7 @@ package easy4j.infra.dbaccess.dll.op;
 
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.ObjectUtil;
-import cn.hutool.core.util.RandomUtil;
+import cn.hutool.crypto.digest.DigestUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.db.sql.Wrapper;
 import com.google.common.collect.Maps;
@@ -38,41 +38,67 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.*;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * OpConfig
- * op的全局配置
+ * 保存 DDL 的命名和执行选项，提供标识符转义、模板填充、类型识别及名称生成方法。
  *
  * @author bokun.li
- * @date 2025/8/23
  */
 @Data
 @Accessors(chain = true)
 public class OpConfig {
+    /**
+     * 识别方括号占位符，不解析填充完成后的值。
+     */
+    private static final Pattern TEMPLATE_PARAMETER = Pattern.compile("\\[([A-Za-z][A-Za-z_0-9]*)]");
+    /**
+     * 是否将列名转换为下划线形式。
+     */
     private boolean toUnderLine = true;
 
+    /**
+     * 是否将标识符统一转换为小写。
+     */
     private boolean toLowCase;
 
+    /**
+     * 是否将标识符统一转换为大写。
+     */
     private boolean toUpperCase;
 
 
-    // 是否自动执行ddl语句 默认不执行 只返回语句
+    /*
+     * 是否在组合操作入口自动执行生成的 DDL。默认只返回语句。
+     */
     private boolean autoExeDDL;
 
-    // oracle的字段是否自动大写 默认自动大写
+    /*
+     * 从 Oracle 实体生成字段时，是否自动转换为大写。
+     */
     private boolean oracleAutoUpperCase = false;
 
-    // db2的字段是否自动大写 默认自动大写
+    /*
+     * 从 DB2 实体生成字段时，是否自动转换为大写。
+     */
     private boolean db2AutoUpperCase = false;
 
-    // postgresql的字段是否自动小写 默认自动小写
+    /*
+     * 从 PostgreSQL 实体生成字段时，是否自动转换为小写。
+     */
     private boolean pgAutoLowerCase = false;
 
-    // h2的字段是否自动大写 默认自动小写
+    /*
+     * 从 H2 实体生成字段时，是否自动转换为大写。
+     */
     private boolean h2AutoUpperCase = false;
 
 
+    /**
+     * 维护各数据库方言使用的标识符前后引用符。
+     */
     public static Map<String, Wrapper> dbVsWrapper = Maps.newHashMap();
 
     static {
@@ -85,28 +111,55 @@ public class OpConfig {
         dbVsWrapper = Collections.unmodifiableMap(dbVsWrapper);
     }
 
+    /**
+     * 根据配置将列名转换为下划线形式，并按启用的选项统一大小写。
+     *
+     * @param columnName 原始列名
+     * @return 转换后的列名
+     */
     public String getColumnName(String columnName) {
         if (toUnderLine) {
             columnName = StrUtil.toUnderlineCase(columnName);
         }
         if (toLowCase || toUpperCase) {
-            columnName = toLowCase ? columnName.toLowerCase() : columnName.toUpperCase();
+            columnName = toLowCase ? columnName.toLowerCase(Locale.ROOT) : columnName.toUpperCase(Locale.ROOT);
         }
 
         return columnName;
     }
 
+    /**
+     * 根据连接确定数据库方言，再规范化并转义列名。
+     *
+     * @param columnName 原始列名
+     * @param connection 用于确定数据库方言的 JDBC 连接
+     * @param forceEscape 是否强制给未引用的列名加方言引号
+     * @return 可拼入 SQL 的列名
+     */
     public String getColumnNameAndEscape(String columnName, Connection connection, boolean forceEscape) {
-        if (toUnderLine) {
-            columnName = StrUtil.toUnderlineCase(columnName);
-        }
-        if (toLowCase || toUpperCase) {
-            columnName = toLowCase ? columnName.toLowerCase() : columnName.toUpperCase();
-        }
-
-        return escapeCn(columnName, connection, forceEscape);
+        return getColumnNameAndEscape(columnName, DialectFactory.get(connection), forceEscape);
     }
 
+    /**
+     * 按指定方言转义列名。已显式引用的名称直接保留，以免改写带大小写语义的标识符。
+     *
+     * @param columnName 原始或已引用的列名
+     * @param dialect 提供引用和转义规则的数据库方言
+     * @param forceEscape 是否强制给未引用的列名加方言引号
+     * @return 可拼入 SQL 的列名
+     */
+    public String getColumnNameAndEscape(String columnName, Dialect dialect, boolean forceEscape) {
+        if (!Objects.equals(columnName, dialect.unescape(columnName))) return columnName;
+        return escapeCn(getColumnName(columnName), dialect, forceEscape);
+    }
+
+    /**
+     * 根据选项转换名称的大小写，并按调用方要求选择是否启用下划线转换。
+     *
+     * @param name_ 需要转换的原始名称
+     * @param isToUnderline 是否允许应用当前配置的下划线命名规则
+     * @return 规范化后的名称，空白输入返回空字符串
+     */
     public String autoCase(String name_, boolean isToUnderline){
         if(StrUtil.isBlank(name_))return "";
 
@@ -117,19 +170,36 @@ public class OpConfig {
             }
         }
         if (toLowCase || toUpperCase) {
-            name = toLowCase ? name.toLowerCase() : name.toUpperCase();
+            name = toLowCase ? name.toLowerCase(Locale.ROOT) : name.toUpperCase(Locale.ROOT);
         }
         return name;
     }
 
     /**
-     * 转义
+     * 通过连接确定方言并转义单个 SQL 标识符。
      *
+     * @param name 等待转义的标识符，可以已带引号
+     * @param connection 用于确定方言的 JDBC 连接
+     * @param forceEscape 是否按方言强制引用未加引号的名称
+     * @return 转义后的 SQL 标识符
      * @author bokun.li
-     * @date 2025/9/4
      */
     public String escapeCn(String name, Connection connection, boolean forceEscape) {
-        Dialect dialect = DialectFactory.get(connection);
+        return escapeCn(name, DialectFactory.get(connection), forceEscape);
+    }
+
+    /**
+     * 按方言转义单个标识符并保留已有引用，避免对同一个名称重复加引号。
+     *
+     * @param name 原始或已引用的标识符
+     * @param dialect 提供标识符引用规则的方言
+     * @param forceEscape 是否对未引用名称强制加引号
+     * @return 转义后的 SQL 标识符
+     */
+    private String escapeCn(String name, Dialect dialect, boolean forceEscape) {
+        if (!Objects.equals(name, dialect.unescape(name))) {
+            return name;
+        }
         if (forceEscape) {
             return dialect.forceEscape(name);
         } else {
@@ -138,10 +208,14 @@ public class OpConfig {
     }
 
     /**
-     * 拆分并转义
+     * 按指定分隔符拆分名称，对各部分分别转换大小写并转义。
      *
+     * @param str 由一个或多个标识符组成的字符串
+     * @param comma 分隔相邻标识符的原始分隔符
+     * @param connection 用于确定方言的 JDBC 连接
+     * @param forceEscape 是否强制引用各名称
+     * @return 转义后按原分隔符拼接的字符串
      * @author bokun.li
-     * @date 2025/9/4
      */
     public String splitStrAndEscape(String str, String comma, Connection connection, boolean forceEscape) {
         if (StrUtil.isBlank(str) || StrUtil.isBlank(comma)) return str;
@@ -151,6 +225,12 @@ public class OpConfig {
         return list.stream().map(e -> escapeCn(autoCase(e, false), connection, forceEscape)).collect(Collectors.joining(comma));
     }
 
+    /**
+     * 根据全局大小写选项转换文本。
+     *
+     * @param txt 待转换的文本
+     * @return 按当前配置处理后的文本
+     */
     public String getTxt(String txt) {
         if (toLowCase || toUpperCase) {
             txt = toLowCase ? txt.toLowerCase() : txt.toUpperCase();
@@ -159,22 +239,33 @@ public class OpConfig {
     }
 
 
+    /**
+     * 在文本两侧各包裹两个单引号。
+     *
+     * @param txt 要包裹的原始文本
+     * @return 包裹后的文本
+     */
     public String wrapQuote(String txt) {
         return StrUtil.wrap(txt, SP.SINGLE_QUOTE + SP.SINGLE_QUOTE, SP.SINGLE_QUOTE + SP.SINGLE_QUOTE);
     }
 
+    /**
+     * 将原始文本渲染为 SQL 字符串字面量。内容中的单引号通过重复一次转义。
+     *
+     * @param txt 注释或默认值等要拼入 SQL 的原始文本
+     * @return 已加单引号并完成转义的字面量，输入为空时返回 {@code null}
+     */
     public String wrapSingleQuote(String txt) {
-        return StrUtil.wrap(txt, SP.SINGLE_QUOTE, SP.SINGLE_QUOTE);
+        return txt == null ? null : "'" + txt.replace("'", "''") + "'";
     }
 
 
     /**
-     * 根据typeName确定javaclass的类型
+     * 通过对应方言的类型映射获得数据库类型对应的首选 Java 类型。
      *
-     * @param typeName
-     * @param dbType
-     * @return
-     * @see Dialect
+     * @param typeName 数据库返回的类型名
+     * @param dbType 用于选择类型映射的数据库类型
+     * @return 首选 Java 类型，未找到映射时为 {@code null}
      */
     @Deprecated
     public Class<?> getJavaClassByTypeNameAndDbType(String typeName, String dbType) {
@@ -193,11 +284,27 @@ public class OpConfig {
     }
 
 
+    /**
+     * 检查映射内能否按原始键、大小写变化或下划线形式找到对应值。
+     *
+     * @param <R> 映射的值类型
+     * @param map 包含名称和值的映射
+     * @param key 要匹配的名称
+     * @return 查找到非空值时返回 {@code true}
+     */
     public <R> boolean isMatchMapIgnoreCase(Map<String, R> map, String key) {
         R matchMapIgnoreCase = getMatchMapIgnoreCase(map, key);
         return matchMapIgnoreCase != null;
     }
 
+    /**
+     * 先查原始键，再尝试大小写和下划线形式，以兼容不同命名约定。
+     *
+     * @param <R> 映射的值类型
+     * @param map 包含名称和值的映射
+     * @param key 要匹配的名称
+     * @return 匹配的值，没有匹配时为 {@code null}
+     */
     public <R> R getMatchMapIgnoreCase(Map<String, R> map, String key) {
         if (ObjectUtil.isNotEmpty(map) && ObjectUtil.isNotEmpty(key)) {
             R res = null;
@@ -221,12 +328,11 @@ public class OpConfig {
     }
 
     /**
-     * 通过不同数据库来判断当前字段类型是否是 json类型
+     * 判断数据库类型名是否属于对应方言识别的 JSON 类型。
      *
-     * @param typeName
-     * @param dbType
-     * @return
-     * @see Dialect#isJson
+     * @param typeName 数据库字段类型名
+     * @param dbType 用于解释类型名的数据库类型
+     * @return 该方言将此类型识别为 JSON 时返回 {@code true}
      */
     @Deprecated
     public boolean isJson(String typeName, String dbType) {
@@ -238,20 +344,16 @@ public class OpConfig {
         } else if (StrUtil.equalsIgnoreCase(DbType.H2.getDb(), dbType)) {
             H2SqlFieldType fromDataType = H2SqlFieldType.getFromDataType(typeName);
             return fromDataType == H2SqlFieldType.JSON;
-        } /*else if (StrUtil.equalsIgnoreCase(DbType.SQL_SERVER.getDb(), dbType)) {
-            SqlServerFieldType fromDataType = SqlServerFieldType.getFromDataType(typeName);
-            return fromDataType == SqlServerFieldType.JSON;
-        }*/
+        }
         return false;
     }
 
     /**
-     * 通过不同数据库来判断当前字段类型是否是 lob(大文本)类型
+     * 判断数据库类型名是否属于对应方言识别的大对象或长文本类型。
      *
-     * @param typeName
-     * @param dbType
-     * @return
-     * @see Dialect#isLob
+     * @param typeName 数据库字段类型名
+     * @param dbType 用于解释类型名的数据库类型
+     * @return 识别为大对象或长文本类型时返回 {@code true}
      */
     @Deprecated
     public boolean isLob(String typeName, String dbType) {
@@ -275,23 +377,39 @@ public class OpConfig {
     }
 
 
+    /**
+     * 返回字符串字段未指定长度时采用的默认长度。
+     *
+     * @return 默认字符串列长度
+     */
     public int getStrDefaultLength() {
         return 255;
     }
 
+    /**
+     * 返回定点数列未指定总位数时采用的默认精度。
+     *
+     * @return 默认总位数
+     */
     public int getNumLengthDefaultLength() {
         return 6;
     }
 
+    /**
+     * 返回定点数列未指定小数位数时采用的默认值。
+     *
+     * @return 默认小数位数
+     */
     public int getNumDecimalDefaultLength() {
         return 4;
     }
 
     /**
-     * 是否是数字类型的默认值
+     * 识别本类支持按数字处理默认值的 Java 基本类型及对应包装类型。
      *
+     * @param fieldClass 字段的 Java 类型
+     * @return 属于数字默认值支持的类型时返回 {@code true}
      * @author bokun.li
-     * @date 2025-08-21
      */
     public boolean isNumberDefaultType(Class<?> fieldClass) {
         return fieldClass == byte.class ||
@@ -309,10 +427,10 @@ public class OpConfig {
     }
 
     /**
-     * 判断是否是时间类型
+     * 识别本类支持按日期或时间处理默认值的 Java 类型。
      *
-     * @param fieldClass
-     * @return
+     * @param fieldClass 字段的 Java 类型
+     * @return 属于日期或时间默认值支持的类型时返回 {@code true}
      */
     public boolean isDateDefaultType(Class<?> fieldClass) {
 
@@ -325,22 +443,44 @@ public class OpConfig {
                 fieldClass == LocalDateTime.class;
     }
 
+    /**
+     * 把表模型中的模式和表名拼接为原始限定名。
+     *
+     * @param ddlTableInfo 提供表名和可选模式的表模型
+     * @return 未经方言转义的表名或模式限定表名
+     */
     public String getTableName(DDLTableInfo ddlTableInfo) {
         String tableName = ddlTableInfo.getTableName();
         String tableInfoSchema = ddlTableInfo.getSchema();
         return StrUtil.isNotBlank(tableInfoSchema) ? tableInfoSchema + SP.DOT + tableName : tableName;
     }
 
+    /**
+     * 分别转义模式和表名，再拼接为 SQL 限定名。各标识符中的点保留为名称内容。
+     *
+     * @param schema 目标模式名，留空时只返回表名
+     * @param tableName 目标表名，可已带方言引号
+     * @param connection 用于确定标识符转义方言的 JDBC 连接
+     * @param forceEscape 是否强制引用未加引号的表名
+     * @return 可用于建表或改表 SQL 的限定表名
+     */
+    public String qualifiedTableName(String schema, String tableName, Connection connection, boolean forceEscape) {
+        String table = escapeCn(tableName, connection, forceEscape);
+        return StrUtil.isBlank(schema) ? table : escapeCn(schema, connection, false) + SP.DOT + table;
+    }
+
 
     /**
-     * 模板填值 并清除未填值的
+     * 读取模型和额外参数，删除未赋值的已知占位符，再填入其余参数。
+     * 在填充值之前整理模板空格，使默认值和注释中的空格、引号及占位符字样原样保留。
      *
-     * @param ddlTableInfo 表格建模
-     * @param tempStr      模板字符串
-     * @param FIELD_MAP    字符串参数map
-     * @param extParamMap  额外的字符串额外参数map 和 FIELD_MAP 不一样 FIELD_MAP 只存参数名称 extParamMap是参数名称对应值
-     * @param function     获取参数值的函数
-     * @return
+     * @param <T> 模板参数所对应的模型类型
+     * @param ddlTableInfo 用于提取模板参数的数据对象
+     * @param tempStr 包含方括号占位符的 SQL 模板
+     * @param FIELD_MAP 本模板可识别的占位符名称映射
+     * @param extParamMap 覆盖模型中同名值的额外参数
+     * @param function 从输入对象生成模板参数映射的函数
+     * @return 已完成填值的 SQL 文本
      * @author bokun.li
      */
     public <T> String patchStrWithTemplate(T ddlTableInfo, String tempStr, Map<String, String> FIELD_MAP, Map<String, String> extParamMap, Function<T, Map<String, String>> function) {
@@ -348,25 +488,26 @@ public class OpConfig {
         if (CollUtil.isNotEmpty(extParamMap)) {
             templateParams.putAll(extParamMap);
         }
-        // replace templateParams keys
-        for (String key : templateParams.keySet()) {
-            String s = templateParams.get(key);
-            String wrap = StrUtil.wrap(key, SP.LEFT_SQ_BRACKET, SP.RIGHT_SQ_BRACKET);
-            tempStr = tempStr.replace(wrap, s);
-        }
-        return clearTemplate(FIELD_MAP, tempStr);
+        String template = TEMPLATE_PARAMETER.matcher(tempStr).replaceAll(match ->
+                FIELD_MAP.containsKey(match.group(1)) && !templateParams.containsKey(match.group(1))
+                        ? "" : Matcher.quoteReplacement(match.group()));
+        template = template.replaceAll(" +", " ").trim();
+        return TEMPLATE_PARAMETER.matcher(template).replaceAll(match ->
+                Matcher.quoteReplacement(templateParams.getOrDefault(match.group(1), match.group())));
     }
 
     /**
-     * 清除模板字符串中的空格 和最后一个空格
+     * 移除模板中列出的占位符，并整理连续空格及首尾空白。
      *
-     * @param FIELD_MAP 参数map
-     * @param template  替换之后的模板字符
-     * @return String
+     * @param FIELD_MAP 需要从模板中清除的占位符名称映射
+     * @param template 待清理的模板文本
+     * @return 清理后的模板文本
      * @author bokun.li
      */
     public String clearTemplate(Map<String, String> FIELD_MAP, String template) {
-        // replace field map
+        /*
+         * 按已登记的参数名清除留在模板中的占位符。
+         */
         for (String s : FIELD_MAP.keySet()) {
             String wrap = StrUtil.wrap(s, SP.LEFT_SQ_BRACKET, SP.RIGHT_SQ_BRACKET);
             template = template.replace(wrap, "");
@@ -381,10 +522,10 @@ public class OpConfig {
 
 
     /**
-     * 过滤特殊符号，然后转下划线
+     * 将名称中不允许的字符替换成下划线，并合并连续下划线。
      *
-     * @param wt
-     * @return
+     * @param wt 需要整理的名称
+     * @return 清理后的名称，空白输入返回空字符串
      */
     public String replaceSpecialSymbol(String wt) {
         if (StrUtil.isBlank(wt)) return "";
@@ -392,11 +533,11 @@ public class OpConfig {
     }
 
     /**
-     * 往字符串拼接前缀
+     * 为非空白文本添加可选前缀。
      *
-     * @param prefix
-     * @param text
-     * @return
+     * @param prefix 要添加的前缀，空白时按空字符串处理
+     * @param text 要添加前缀的文本
+     * @return 拼接结果，原文本为空白时原样返回
      */
     public String concatPrefix(String prefix, String text) {
         if (StrUtil.isNotBlank(text)) {
@@ -406,11 +547,11 @@ public class OpConfig {
     }
 
     /**
-     * 往字符串拼接后缀
+     * 为非空白文本添加可选后缀。
      *
-     * @param suffix
-     * @param text
-     * @return
+     * @param suffix 要添加的后缀，空白时按空字符串处理
+     * @param text 要添加后缀的文本
+     * @return 拼接结果，原文本为空白时原样返回
      */
     public String concatSuffix(String suffix, String text) {
         if (StrUtil.isNotBlank(text)) {
@@ -420,47 +561,39 @@ public class OpConfig {
     }
 
     /**
-     * 简写下划线字符串
+     * 保留不超过 63 个字符的名称。更长的名称使用固定长度前缀加原名称摘要，保证重复生成时结果稳定。
      *
-     * @param underLineName
-     * @return
+     * @param underLineName 需要限制长度的约束名或索引名
+     * @return 原名称或缩短后的稳定名称
      */
     public String get63UnderLineName(String underLineName) {
 
         if (StrUtil.isBlank(underLineName)) return underLineName;
-        String[] split = underLineName.split("_");
-        String var1 = ListTs.get(split, 0);
-        String var2 = ListTs.get(split, 1);
-        List<String> objects = ListTs.asList(var1, var2);
-        int length = split.length;
-        List<String> objects2 = ListTs.asList();
-        if (length > 2) {
-            for (int i = 2; i < length; i++) {
-                String s = split[i];
-                char c = s.charAt(0);
-                objects2.add(String.valueOf(c));
-            }
-        }
-        String s = String.join(SP.UNDERSCORE, objects) + concatPrefix(SP.UNDERSCORE, String.join("", objects2));
-        String s1 = RandomUtil.randomString(4);
-        s += s1;
-        if (s.length() > 63) {
-            s = s.substring(0, 63);
-        }
-        return s;
+        if (underLineName.length() <= 63) return underLineName;
+        return underLineName.substring(0, 50) + "_" + DigestUtil.sha256Hex(underLineName).substring(0, 12);
     }
 
 
+    /**
+     * 优先采用显式索引名。未指定时用索引类型或前缀、目标表名及索引键顺序生成名称。
+     *
+     * @param ddlIndexInfo 提供目标表名和可选索引前缀的索引定义
+     * @param keys 按定义顺序提供的索引键
+     * @param indexTypeName 可作为名称前缀的索引类型，例如唯一索引
+     * @param opConfig 用于清理生成名称中特殊字符的配置
+     * @param name 用户显式指定的索引名称
+     * @return 显式名称或根据表和键生成的名称
+     */
     public String compatibleGetIdxName(DDLIndexInfo ddlIndexInfo, String[] keys, String indexTypeName, OpConfig opConfig, String name) {
-        if (keys != null && keys.length > 0) {
-            String lowerCase = StrUtil.blankToDefault(StrUtil.blankToDefault(indexTypeName, "").toLowerCase(), ddlIndexInfo.getIndexNamePrefix());
+        if (StrUtil.isBlank(name) && keys != null && keys.length > 0) {
+            String lowerCase = StrUtil.blankToDefault(StrUtil.blankToDefault(indexTypeName, "").toLowerCase(Locale.ROOT), ddlIndexInfo.getIndexNamePrefix());
             String collect = ListTs.asList(keys)
                     .stream()
                     .map(StrUtil::toUnderlineCase)
                     .collect(Collectors.joining("_"));
 
             collect = opConfig.replaceSpecialSymbol(collect);
-            name = (StrUtil.isBlank(lowerCase) ? "" : (lowerCase + "_")) + "idx_" + ddlIndexInfo.getTableName().toLowerCase() + "_" + collect;
+            name = (StrUtil.isBlank(lowerCase) ? "" : (lowerCase + "_")) + "idx_" + ddlIndexInfo.getTableName().toLowerCase(Locale.ROOT) + "_" + collect;
             name = opConfig.replaceSpecialSymbol(name);
         }
         return name;

@@ -32,47 +32,68 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * AbstractOpColumnConstraints
- * 如果要重写模板内容 子类重写 getTemplate 即刻
- * 如果要重写模板参数获取逻辑 子类重写 getTemplateParams 即刻
- * getColumnConstraints 一般不用重写
- * getDataType（字段类型，比如 varchar(2333)） 一定要重写 因为每个数据库的数据类型都有所区别 没有一个大概的标准类型
- * getDataTypeExtra 字段类型额外属性 一般来说跟在 数据类型后面 有需要就重写 一般用不上那些属性，这里只是留个口子
+ * 提供字段 SQL 的通用生成逻辑，并允许不同数据库扩展列模板和属性。
  *
  * @author bokun.li
- * @date 2025/8/23
- * @see AbstractOpColumnConstraints#put(String, String) 如果模板参数不是默认的那些参数名称，那么就要调用这个方法给模板参数传值
  */
 @Getter
 public abstract class AbstractOpColumnConstraints implements OpColumnConstraints {
 
-    // 上下文对象
+    /*
+     * 列渲染器使用的操作上下文，包含连接、方言和命名配置。
+     */
     private OpContext opContext;
-    // 保存参数名称的map
+    /*
+     * 登记当前模板支持的占位符名称。
+     */
     private static final Map<String, String> FIELD_MAP = Maps.newHashMap();
-    // 额外的参数 这个会覆盖 getTemplateParams 方法获取的参数
+    /*
+     * 保存方言额外提供的模板值，同名值优先于从模型提取的值。
+     */
     private final Map<String, String> extParamMap = Maps.newHashMap();
-    // 生成列约束
+    /*
+     * 声明生成列定义的模板参数。
+     */
     public static final String GENERATED_ALWAYS_AS = "GENERATED_ALWAYS_AS";
-    // null约束
+    /*
+     * 声明列禁止为空的模板参数。
+     */
     public static final String NOT_NULL = "NOT_NULL";
-    // 默认值约束
+    /*
+     * 声明字段默认值的模板参数。
+     */
     public static final String DEFAULT = "DEFAULT";
-    // CHECK 约束
+    /*
+     * 声明检查约束的模板参数。
+     */
     public static final String CHECK = "CHECK";
-    // 唯一约束
+    /*
+     * 声明列级唯一约束的模板参数。
+     */
     public static final String UNIQUE = "UNIQUE";
-    // 主键约束
+    /*
+     * 声明列级主键约束的模板参数。
+     */
     public static final String PRIMARY_KEY = "PRIMARY_KEY";
-    // 注释 有的数据库没有
+    /*
+     * 声明列内注释的模板参数，支持情况由方言决定。
+     */
     public static final String COMMENTS = "COMMENTS";
-    // 外键约束
+    /*
+     * 声明引用约束的模板参数。
+     */
     public static final String REFERENCES = "REFERENCES";
-    // 自动递增的约束 支持的数据库有限
+    /*
+     * 声明自增属性的模板参数，由支持的方言填充。
+     */
     public static final String AUTO_INCREMENT = "AUTO_INCREMENT";
-    // 自定义后面的约束
+    /*
+     * 保留在默认列属性之后插入方言片段的位置。
+     */
     public static final String AFTER = "AFTER";
-    // 自定义前面的约束
+    /*
+     * 保留在默认列属性之前插入方言片段的位置。
+     */
     public static final String BEFORE = "BEFORE";
 
     static {
@@ -90,29 +111,33 @@ public abstract class AbstractOpColumnConstraints implements OpColumnConstraints
     }
 
     /**
-     * 如果模板参数不是默认的那些参数名称，那么子类就要调用这个方法给模板参数传值
+     * 登记模板占位符及其附加值，供不同方言扩展公共列定义。
      *
+     * @param field 模板占位符名称
+     * @param value 用于填充占位符的 SQL 片段
      * @author bokun.li
-     * @date 2025-08-24
      */
     public void put(String field, String value) {
         FIELD_MAP.putIfAbsent(field, field);
         extParamMap.putIfAbsent(field, value);
     }
 
-    // [GENERATED_ALWAYS_AS] [NOT_NULL] [DEFAULT] [CHECK] [UNIQUE] [PRIMARY_KEY] [COMMENTS]
+    /**
+     * 提供标准字段属性的排列顺序。
+     *
+     * @return 包含检查、默认值、注释等占位符的列约束模板
+     */
     public String getTemplate() {
         return "[" + BEFORE + "] [" + NOT_NULL + "] [" + DEFAULT + "] [" + CHECK + "] [" + UNIQUE + "] [" + PRIMARY_KEY + "] [" + AUTO_INCREMENT + "] [" + REFERENCES + "] [" + GENERATED_ALWAYS_AS + "] [" + COMMENTS + "] [" + AFTER + "]";
     }
 
     /**
-     * 默认不解析 COMMENTS 支持这个语法的数据库有限
-     * GENERATED_ALWAYS_AS 默认也不解析
-     * REFERENCES 默认也不解析
-     * AUTO_INCREMENT 默认也不解析
+     * 根据字段属性为模板提供非空、默认值和需要在列级输出的约束。
+     * 方言实现可进一步调整时间默认值、自增、生成列或注释。
      *
+     * @param ddlFieldInfo 提供 Java 类型、默认值和约束声明的字段定义
+     * @return 可由方言继续补充的模板参数映射
      * @author bokun.li
-     * @date 2025-08-24
      */
     public Map<String, String> getTemplateParams(DDLFieldInfo ddlFieldInfo) {
         Class<?> fieldClass = ddlFieldInfo.getFieldClass();
@@ -123,11 +148,15 @@ public abstract class AbstractOpColumnConstraints implements OpColumnConstraints
             pm.put(NOT_NULL, "not null");
         }
         String def = ddlFieldInfo.getDef();
-        // fix h2 def has blank
+        /*
+         * 移除驱动返回的默认值表达式外围空白，兼容 H2 的返回格式。
+         */
         def = StrUtil.trim(def);
         int defNum = ddlFieldInfo.getDefNum();
         if (!ddlFieldInfo.isPrimary()) {
-            // defTime 不处理
+            /*
+             * 通用规则处理普通默认值，时间类型的当前值表达式由方言指定。
+             */
             if (StrUtil.isNotBlank(def)) {
                 if (opConfig.isNumberDefaultType(fieldClass)) {
                     boolean isNum = true;
@@ -143,12 +172,16 @@ public abstract class AbstractOpColumnConstraints implements OpColumnConstraints
                         pm.put(DEFAULT, "default " + opConfig.wrapSingleQuote(def));
                     } else {
                         String dbType = this.opContext.getDbType();
-                        // pg is special so substr "::"
+                        /*
+                         * PostgreSQL 的默认值表达式可能附带类型转换，按通用复制规则提取转换符前的值。
+                         */
                         if (StrUtil.isNotBlank(def) && !def.endsWith("'")) {
                             String[] split = ListTs.split(def, "::");
                             def = ListTs.get(split, 0);
                         }
-                        // oracle not support boolean
+                        /*
+                         * 按 Oracle 和 SQL Server 列定义规则将布尔默认值转换为数字。
+                         */
                         if (DbType.ORACLE.getDb().equalsIgnoreCase(dbType) || DbType.SQL_SERVER.getDb().equalsIgnoreCase(dbType)){
                             if(ListTs.equalIgnoreCase(ListTs.asList("false","true"),def)){
                                 if("false".equalsIgnoreCase(def)){
@@ -158,9 +191,13 @@ public abstract class AbstractOpColumnConstraints implements OpColumnConstraints
                                 }
                             }
                         }
-                        // 走到这里的布尔值 不加单引号
+                        /*
+                         * 布尔类型使用表达式本身，无需转为字符串字面量。
+                         */
                         boolean isBool = fieldClass == boolean.class || fieldClass == Boolean.class;
-                        // compatible not wrap single quote
+                        /*
+                         * 由数据库元数据还原字符串默认值时，保留已有单引号。
+                         */
                         if(!isBool && StrUtil.isNotBlank(def) && !StrUtil.isWrap(def,"'","'")){
                             def = StrUtil.wrap(def,"'","'");
                         }
@@ -171,7 +208,9 @@ public abstract class AbstractOpColumnConstraints implements OpColumnConstraints
             } else if (defNum != -1) {
                 pm.put(DEFAULT, "default " + defNum);
             }
-            // only valid json can be set
+            /*
+             * 只有通过 JSON 校验的文本可以作为 JSON 列的默认值。
+             */
             if (ddlFieldInfo.isJson() && StrUtil.isNotBlank(def)) {
                 if (!JacksonUtil.isValidJson(def)) {
                     pm.remove(DEFAULT);
@@ -193,11 +232,22 @@ public abstract class AbstractOpColumnConstraints implements OpColumnConstraints
         return pm;
     }
 
+    /**
+     * 绑定列定义生成所使用的上下文。
+     *
+     * @param opContext 提供方言、连接和类型配置的操作上下文
+     */
     @Override
     public void setOpContext(OpContext opContext) {
         this.opContext = opContext;
     }
 
+    /**
+     * 使用通用模板和方言补充的参数生成列约束片段。
+     *
+     * @param ddlFieldInfo 要生成约束的字段定义
+     * @return 已完成填值的约束 SQL
+     */
     @Override
     public String getColumnConstraints(DDLFieldInfo ddlFieldInfo) {
         CheckUtils.notNull(ddlFieldInfo, "ddlFieldInfo");
@@ -208,6 +258,12 @@ public abstract class AbstractOpColumnConstraints implements OpColumnConstraints
         return opConfig.patchStrWithTemplate(ddlFieldInfo, getTemplate(), FIELD_MAP, extParamMap, this::getTemplateParams);
     }
 
+    /**
+     * 按全局列名规则和方言转义方式输出字段名称。
+     *
+     * @param ddlFieldInfo 提供原始列名的字段定义
+     * @return 可直接用于 SQL 的列名
+     */
     @Override
     public String getFieldName(DDLFieldInfo ddlFieldInfo) {
         String name = ddlFieldInfo.getName();
@@ -215,16 +271,46 @@ public abstract class AbstractOpColumnConstraints implements OpColumnConstraints
         return this.getOpContext().getOpConfig().getColumnNameAndEscape(name, this.getOpContext().getConnection(), false);
     }
 
+    /**
+     * 提供供具体数据库重写的类型生成入口。
+     *
+     * @param ddlFieldInfo 待生成数据库类型的字段定义
+     * @return 当前通用实现返回 {@code null}
+     */
     @Override
     public String getDataType(DDLFieldInfo ddlFieldInfo) {
         return null;
     }
 
+    /**
+     * 提供供具体数据库补充类型属性的入口。
+     *
+     * @param ddlFieldInfo 待补充数据类型属性的字段定义
+     * @return 当前通用实现返回 {@code null}
+     */
     @Override
     public String getDataTypeExtra(DDLFieldInfo ddlFieldInfo) {
         return null;
     }
 
+    /**
+     * 复用方言填充后的默认值模板参数，去掉默认值关键字以便比较实际结构。
+     *
+     * @param field 需要提取默认表达式的字段定义
+     * @return 不含默认值关键字的表达式，未生成默认值时为 {@code null}
+     */
+    @Override
+    public String getDefaultExpression(DDLFieldInfo field) {
+        String clause = getTemplateParams(field).get(DEFAULT);
+        return clause == null ? null : clause.substring("default ".length()).trim();
+    }
+
+    /**
+     * 合并转义列名、数据库类型、额外类型属性和列约束，省略未生成的片段。
+     *
+     * @param ddlFieldInfo 要转换成 SQL 的字段定义
+     * @return 可嵌入建表或加列语句的完整列定义
+     */
     @Override
     public String getCreateColumnSql(DDLFieldInfo ddlFieldInfo) {
         String fieldName = getFieldName(ddlFieldInfo);

@@ -24,9 +24,9 @@ import easy4j.infra.dbaccess.dll.op.OpContext;
 import java.util.List;
 
 /**
+ * 为 MySQL 建表追加存储引擎、字符集、排序规则和内联表注释。
  *
  * @author bokun.li
- * @date 2025/8/23
  */
 public class MysqlOpTableConstraints extends AbstractOpTableConstraints {
 
@@ -34,12 +34,23 @@ public class MysqlOpTableConstraints extends AbstractOpTableConstraints {
     public static final String DEFAULT_CHARSET = "utf8mb4";
     public static final String DEFAULT_CHARSET_COLLATE = "utf8mb4_general_ci";
 
+    /**
+     * 判断当前数据库是否适用 MySQL 表级属性。
+     *
+     * @param opContext 用于读取数据库类型的操作上下文
+     * @return 当前数据库为 MySQL 时返回 {@code true}
+     */
     @Override
     public boolean match(OpContext opContext) {
         String dbType = opContext.getDbType();
         return DbType.MYSQL.getDb().equals(dbType);
     }
 
+    /**
+     * 读取模型中指定的 MySQL 表属性，缺省时使用默认配置。注释作为转义后的字符串字面量写入。
+     *
+     * @return 可拼接到建表语句末尾的 MySQL 表级属性
+     */
     @Override
     public List<String> getTableOptions() {
         OpContext opContext = getOpContext();
@@ -51,7 +62,7 @@ public class MysqlOpTableConstraints extends AbstractOpTableConstraints {
         objects.add("default charset = " + StrUtil.blankToDefault(ddlTableInfo.getCharset(), DEFAULT_CHARSET));
         objects.add("collate = " + StrUtil.blankToDefault(ddlTableInfo.getCollate(), DEFAULT_CHARSET_COLLATE));
         if(StrUtil.isNotBlank(comment)){
-            objects.add("comment '"+comment+"'");
+            objects.add("comment " + opContext.getOpConfig().wrapSingleQuote(comment));
         }
         return objects;
     }
