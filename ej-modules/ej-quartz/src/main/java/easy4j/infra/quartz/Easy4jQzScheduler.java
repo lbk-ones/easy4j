@@ -18,17 +18,14 @@ import io.github.lbkones.pure.core.LogUtil;
 import io.github.lbkones.pure.core.ObjectUtil;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.collection.SetUtil;
-import io.github.lbkones.pure.collection.ListTs;
 import freemarker.template.utility.DateUtil;
 import freemarker.template.utility.UnrecognizedTimeZoneException;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.quartz.*;
 import org.quartz.impl.matchers.GroupMatcher;
-import org.quartz.impl.triggers.CronTriggerImpl;
 import org.springframework.beans.factory.DisposableBean;
 
-import java.text.ParseException;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -50,23 +47,23 @@ public final class Easy4jQzScheduler implements DisposableBean {
 
 
     /**
-     * 开始调度
+     * 启动调度器，已启动后处于待机的调度器也可通过此方法恢复。
      *
-     * @throws SchedulerException
+     * @throws SchedulerException Quartz 无法启动或恢复调度器
      */
     public void start() throws SchedulerException {
-        if (!scheduler.isStarted()) {
+        if (!scheduler.isStarted() || scheduler.isInStandbyMode()) {
             scheduler.start();
         }
     }
 
 
     /**
-     * 任务调度,如果调度过会替换原来的任务
+     * 注册或替换指定任务的 Cron 调度。缺少任务名、表达式或执行类时跳过注册。
      *
-     * @param jobInfo 任务信息
-     * @throws SchedulerException
-     * @throws UnrecognizedTimeZoneException
+     * @param jobInfo 包含任务键、执行类、时间范围和 Cron 的任务信息
+     * @throws SchedulerException Quartz 无法保存任务或触发器
+     * @throws UnrecognizedTimeZoneException 配置的时区无效
      */
     public void scheduleJob(JobInfo jobInfo) throws SchedulerException, UnrecognizedTimeZoneException {
         Date startDate = jobInfo.getStartDate();
@@ -77,12 +74,12 @@ public final class Easy4jQzScheduler implements DisposableBean {
         String timeZone = jobInfo.getTimeZone();
         Class<? extends Job> jobClass = jobInfo.getJobClass();
         JobDataMap jobDataMap = ObjectUtil.defaultIfNull(jobInfo.getJobDataMap(), new JobDataMap());
-        if (StrUtil.isBlank(jobName) || StrUtil.isBlank(cronTab)) {
+        if (StrUtil.isBlank(jobName) || StrUtil.isBlank(cronTab) || jobClass == null) {
             log.info("skip the jobName{},{}", jobName, cronTab);
             return;
         }
         Date now = new Date();
-        if (startDate == null || startDate.before(now) || jobClass == null) {
+        if (startDate == null || startDate.before(now)) {
             startDate = now;
         }
         JobKey jobKey = new JobKey(jobName, jobGroup);
@@ -107,16 +104,16 @@ public final class Easy4jQzScheduler implements DisposableBean {
     }
 
     /**
-     * 调度一个临时任务（即只执行一次）
+     * 调度一次性任务，省略任务参数时使用空参数表。
      *
-     * @param jobInfo
-     * @throws SchedulerException
+     * @param jobInfo 包含任务名、分组、执行类和可选参数的任务信息
+     * @throws SchedulerException Quartz 无法保存任务或触发器
      */
     public void scheduleTempJob(JobInfo jobInfo) throws SchedulerException {
         String jobName = jobInfo.getJobName();
         String jobGroup = jobInfo.getJobGroup();
         Class<? extends Job> jobClass = jobInfo.getJobClass();
-        JobDataMap jobDataMap = jobInfo.getJobDataMap();
+        JobDataMap jobDataMap = ObjectUtil.defaultIfNull(jobInfo.getJobDataMap(), new JobDataMap());
         if (StrUtil.isBlank(jobName) || StrUtil.isBlank(jobGroup) || jobClass == null) {
             log.info("skip the jobName{}", jobName);
             return;
@@ -254,17 +251,12 @@ public final class Easy4jQzScheduler implements DisposableBean {
      * @return 是否有效
      */
     public boolean isValidCronExpression(String cronExpression) {
-        try {
-            new CronTriggerImpl().setCronExpression(cronExpression);
-            return true;
-        } catch (ParseException e) {
-            return false;
-        }
+        return QuartzJobProcessor.isValidCronExpression(cronExpression);
     }
 
 
     /**
-     * 停止并移除指定任务对应的所有触发器以及任务明细
+     * 交由 Quartz 一次删除任务及其所有触发器，避免分步暂停和删除留下部分更新。
      *
      * @param jobName  任务名称
      * @param jobGroup 任务组
@@ -272,22 +264,7 @@ public final class Easy4jQzScheduler implements DisposableBean {
      * @throws SchedulerException 调度器异常
      */
     public boolean stopAndRemoveJob(String jobName, String jobGroup) throws SchedulerException {
-        JobKey jobKey = JobKey.jobKey(jobName, jobGroup);
-        if (!scheduler.checkExists(jobKey)) {
-            return false;
-        }
-        List<? extends Trigger> triggersOfJob = scheduler.getTriggersOfJob(jobKey);
-        if (ListTs.isNotEmpty(triggersOfJob)) {
-            for (Trigger trigger : triggersOfJob) {
-                TriggerKey key = trigger.getKey();
-                scheduler.pauseTrigger(key);
-                // 移除触发器
-                scheduler.unscheduleJob(key);
-            }
-        }
-        // 删除任务
-        scheduler.deleteJob(jobKey);
-        return true;
+        return scheduler.deleteJob(JobKey.jobKey(jobName, jobGroup));
     }
 
     /**
@@ -414,43 +391,51 @@ public final class Easy4jQzScheduler implements DisposableBean {
 
 
     /**
-     * 热更新Cron表达式
-     * 如果是普通类型（固定频率）的任务，那么也会更新成cron任务
+     * 热更新 Cron 表达式，固定间隔触发器也可转换为 Cron 触发器。
+     * 保留任务数据、未来的开始时间、结束时间、日历限制、优先级与暂停状态。
      *
      * @param triggerName       触发器名称
      * @param triggerGroup      触发器组名
      * @param newCronExpression 新的cron表达式
+     * @throws SchedulerException Quartz 无法读取或更新触发器
      */
     public void updateCronTrigger(String triggerName, String triggerGroup, String newCronExpression) throws SchedulerException {
+        replaceCronTrigger(TriggerKey.triggerKey(triggerName, triggerGroup), newCronExpression);
+    }
 
-        // 1. 获取旧的触发器
-        TriggerKey triggerKey = TriggerKey.triggerKey(triggerName, triggerGroup);
-        Trigger trigger = scheduler.getTrigger(triggerKey);
-        if (trigger == null) return;
-        CronTrigger oldTrigger = null;
-        // 2. 如果cron表达式没有变化，无需更新
-        String oldCron = null;
-        TimeZone timeZone = null;
-        try {
-            timeZone = DateUtil.getTimeZone("Asia/Shanghai");
-        } catch (UnrecognizedTimeZoneException ignored) {
-
+    /**
+     * 用新的 Cron 更新指定触发器，保留其时间范围、日历、优先级、任务数据和暂停状态。
+     *
+     * @param triggerKey 现有触发器的完整键
+     * @param newCronExpression 有效的 Quartz Cron 表达式
+     * @return 触发器存在且已使用该表达式时为 true，包括本次无需修改的情况
+     * @throws SchedulerException Quartz 无法查询或替换触发器
+     */
+    public boolean replaceCronTrigger(TriggerKey triggerKey, String newCronExpression) throws SchedulerException {
+        if (!isValidCronExpression(newCronExpression)) {
+            return false;
         }
-        if (trigger instanceof CronTrigger) {
-            oldTrigger = ((CronTrigger) trigger);
-            oldCron = oldTrigger.getCronExpression();
+        Trigger trigger = scheduler.getTrigger(triggerKey);
+        if (trigger == null) {
+            return false;
+        }
+        TimeZone timeZone = TimeZone.getTimeZone("Asia/Shanghai");
+        if (trigger instanceof CronTrigger oldTrigger) {
+            if (oldTrigger.getCronExpression().equals(newCronExpression)) {
+                return true;
+            }
             timeZone = oldTrigger.getTimeZone();
         }
-
-        if (StrUtil.isBlank(newCronExpression) || !isValidCronExpression(newCronExpression) || (oldCron != null && oldCron.equals(newCronExpression))) {
-            return;
-        }
-
-        // 创建新的触发器（使用新的cron表达式）
+        boolean paused = scheduler.getTriggerState(triggerKey) == Trigger.TriggerState.PAUSED;
+        Date now = new Date();
         CronTrigger newTrigger = TriggerBuilder.newTrigger()
-                .withIdentity(triggerKey) // 保持原触发器的标识
+                .withIdentity(triggerKey)
                 .forJob(trigger.getJobKey())
                 .withDescription(trigger.getDescription())
+                .startAt(trigger.getStartTime().after(now) ? trigger.getStartTime() : now)
+                .endAt(trigger.getEndTime())
+                .modifiedByCalendar(trigger.getCalendarName())
+                .withPriority(trigger.getPriority())
                 .withSchedule(CronScheduleBuilder.cronSchedule(newCronExpression)
                         .withMisfireHandlingInstructionFireAndProceed()
                         .inTimeZone(timeZone)
@@ -458,10 +443,12 @@ public final class Easy4jQzScheduler implements DisposableBean {
                 .usingJobData(trigger.getJobDataMap())
                 .build();
 
-        // 4. 替换旧的触发器（实现热更新）
-        Date date = scheduler.rescheduleJob(triggerKey, newTrigger);
-        if (date != null) {
-            System.out.println("Cron表达式更新成功：" + newCronExpression);
+        if (scheduler.rescheduleJob(triggerKey, newTrigger) == null) {
+            return false;
         }
+        if (paused) {
+            scheduler.pauseTrigger(triggerKey);
+        }
+        return true;
     }
 }

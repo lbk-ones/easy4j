@@ -33,7 +33,7 @@ easy4j:
 - 查询端使用独立的 URL、用户名和密码，查询账号只需对 `rpc_monitor_instance` 和 `rpc_monitor_window` 有 SELECT 权限。由写入端初始化表，或预先建好表。
 - 关系库查询统一使用 `datasource.type: jdbc`，`ej-db-access` ORM 根据连接识别方言。显式配置 URL 时需要提供对应 JDBC 驱动，省略 URL 时可读取应用的主数据源。旧的 `h2`、`mysql`、`postgresql` 类型名称仍按 `jdbc` 处理。其他查询后端可提供自己的 `RpcMonitorQuery` Bean。
 - 查询和写入应指向同一监控库与环境。采集窗口或保留范围偏离默认设置时，独立查询端需使用对应粒度和读取范围。
-- 旧版使用 `easy4j.rpc.monitor` 共用开关和平铺 JDBC 凭证时可以继续读取。新部署用 `easy4j.rpc.monitor` 配置写入端，用 `easy4j.rpc-monitor.query` 配置查询端。
+- 显式配置写入端的 `easy4j.rpc.monitor.storage.type` 或 `storage.url` 时，使用 `easy4j.rpc-monitor.query.enabled` 单独开启查询。两项均省略且查询开关未设置时，查询随采集总开关启用。可省略各自的 URL 来复用应用中可唯一选定的数据源。
 
 独立部署时可引入 [ej-rpc-monitor-spring-boot-starter](../../ej-starter/ej-rpc-monitor-spring-boot-starter/README.md)，入口为 `/e4j/rpc-monitor/`。
 

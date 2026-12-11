@@ -1,6 +1,6 @@
 create table if not exists sys_lock
 (
-    id           varchar(36) primary key comment '主键',
+    id           varchar(64) primary key comment '主键',
     create_date  datetime comment '操作时间',
     expire_date  datetime comment '过期时间',
     remark       varchar(500) comment '备注',

@@ -1,6 +1,6 @@
 create TABLE sys_lock
 (
-    id          NVARCHAR(36) PRIMARY KEY,
+    id          NVARCHAR(64) PRIMARY KEY,
     create_date DATETIME2,
     expire_date DATETIME2,
     remark      NVARCHAR(500)

@@ -1,0 +1,72 @@
+package easy4j.infra.quartz.fixture;
+
+import easy4j.infra.quartz.Easy4jQzJob;
+import easy4j.infra.quartz.EnableEasy4jQzJobs;
+import org.quartz.Job;
+import org.quartz.JobExecutionContext;
+import org.quartz.JobExecutionException;
+import org.springframework.context.annotation.Configuration;
+
+/**
+ * 用重叠扫描包、同名不同组的类任务和签名不同的方法任务复现注册边界。
+ */
+@Configuration(proxyBeanMethods = false)
+@EnableEasy4jQzJobs(basePackages = {"easy4j.infra.quartz.fixture", "easy4j.infra.quartz.fixture"})
+public class QuartzFixtures {
+    /**
+     * 主组中的类任务，与另一个分组共享同一个名称。
+     */
+    @Easy4jQzJob(name = "shared", group = "first", fixedRate = 1000)
+    public static class First implements Job {
+        /**
+         * 提供可注册的类任务入口，测试通过任务定义验证注册结果。
+         *
+         * @param context Quartz 本次触发的上下文
+         */
+        @Override
+        public void execute(JobExecutionContext context) {
+        }
+    }
+
+    /**
+     * 第二个分组中的类任务，使用同名但独立的 Quartz 任务键。
+     */
+    @Easy4jQzJob(name = "shared", group = "second", fixedRate = 1000)
+    public static class Second extends First {
+    }
+
+    /**
+     * 包含签名错误的方法及一个可接收依赖和 Quartz 异常指令的正常入口。
+     */
+    public static class Methods {
+        private int calls;
+
+        /**
+         * 模拟误加注解的签名。扫描器应跳过该定义并继续注册其他方法。
+         */
+        @Easy4jQzJob(name = "invalid", group = "report.north", fixedRate = 1000)
+        public void missingContext() {
+        }
+
+        /**
+         * 记录代理调用次数，并模拟业务任务请求 Quartz 立即重试。
+         *
+         * @param context Quartz 本次触发的上下文
+         * @throws JobExecutionException 测试任务请求立即重试
+         */
+        @Easy4jQzJob(name = "method", group = "report.north", cron = "${report.cron}", printLog = false)
+        public void tick(JobExecutionContext context) throws JobExecutionException {
+            calls++;
+            throw new JobExecutionException("测试任务要求重试", true);
+        }
+
+        /**
+         * 返回当前业务 Bean 收到的调用次数，供测试验证代理没有另建实例。
+         *
+         * @return 当前业务 Bean 的调用次数
+         */
+        public int calls() {
+            return calls;
+        }
+    }
+}

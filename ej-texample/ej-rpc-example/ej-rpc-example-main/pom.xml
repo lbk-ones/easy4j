@@ -7,34 +7,22 @@
         <version>${revision}</version>
     </parent>
     <artifactId>ej-rpc-example-main</artifactId>
-    <dependencyManagement>
-        <dependencies>
-            <dependency>
-                <groupId>io.github.lbk-ones</groupId>
-                <artifactId>ej-bom-springboot</artifactId>
-                <version>${revision}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-        </dependencies>
-    </dependencyManagement>
+
     <dependencies>
         <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-web</artifactId>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-spring-boot-starter</artifactId>
+            <version>${revision}</version>
         </dependency>
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-console</artifactId>
+            <version>${revision}</version>
         </dependency>
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-rpc</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.h2database</groupId>
-            <artifactId>h2</artifactId>
-            <scope>runtime</scope>
+            <version>${revision}</version>
         </dependency>
     </dependencies>
     <build>

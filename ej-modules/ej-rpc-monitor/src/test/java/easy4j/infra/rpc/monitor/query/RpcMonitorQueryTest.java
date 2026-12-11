@@ -124,7 +124,7 @@ class RpcMonitorQueryTest {
                         "easy4j.rpc-monitor.query.datasource.url=" + url,
                         "easy4j.rpc-monitor.query.datasource.username=rpc_reader",
                         "easy4j.rpc-monitor.query.datasource.password=test-reader-password",
-                        "easy4j.rpc.monitor.jdbc-url=jdbc:invalid:writer")
+                        "easy4j.rpc.monitor.storage.url=jdbc:invalid:writer")
                 .run(context -> {
                     assertThat(context).hasSingleBean(RpcMonitorQuery.class);
                     var query = context.getBean(RpcMonitorQuery.class);
@@ -175,16 +175,16 @@ class RpcMonitorQueryTest {
     }
 
     /**
-     * 显式查询开关优先于旧版开关，支持停止前端查询而保留采集配置。
+     * 显式查询开关优先于采集总开关，支持关闭查询并继续采集。
      */
     @Test
-    void explicitQuerySwitchOverridesLegacySwitch() {
+    void explicitQuerySwitchOverridesCollectionSwitch() {
         contextRunner.withPropertyValues("easy4j.rpc-monitor.query.enabled=false", "easy4j.rpc.monitor.enabled=true")
                 .run(context -> assertThat(context).doesNotHaveBean(RpcMonitorQuery.class));
     }
 
     /**
-     * 新版写入配置只启用写入侧，监控查询保留独立开关与凭证。
+     * 使用独立写入连接时，验证采集总开关只启用写入端，查询端通过自己的开关启用。
      */
     @Test
     void separateStorageConfigurationDoesNotEnableQueries() {
@@ -193,6 +193,30 @@ class RpcMonitorQueryTest {
                         "easy4j.rpc.monitor.storage.type=jdbc",
                         "easy4j.rpc.monitor.storage.url=jdbc:h2:mem:writer")
                 .run(context -> assertThat(context).doesNotHaveBean(RpcMonitorQuery.class));
+    }
+
+    /**
+     * 模拟配置文件残留已移除的平铺 JDBC 参数，验证采集和查询仍使用同一个应用数据源。
+     */
+    @Test
+    void usesApplicationDataSourceWhenOnlyRemovedConnectionKeysAreSet() {
+        JdbcDataSource source = new JdbcDataSource();
+        source.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        source.setUser("sa");
+
+        contextRunner.withConfiguration(AutoConfigurations.of(RpcMonitorCollectionAutoConfiguration.class))
+                .withBean(DataSource.class, () -> source)
+                .withPropertyValues(
+                        "easy4j.rpc.monitor.enabled=true",
+                        "easy4j.rpc.monitor.jdbc-url=jdbc:invalid:writer",
+                        "easy4j.rpc.monitor.username=retired-user",
+                        "easy4j.rpc.monitor.password=unused")
+                .run(context -> {
+                    assertThat(context).hasSingleBean(RpcObserver.class).hasSingleBean(RpcMonitorQuery.class);
+                    var instances = context.getBean(RpcMonitorQuery.class).instances();
+                    assertThat(instances.isAvailable()).isTrue();
+                    assertThat(instances.getInstances()).isEmpty();
+                });
     }
 
     /**

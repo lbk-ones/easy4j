@@ -25,6 +25,8 @@ import org.junit.jupiter.api.Test;
 import java.time.LocalDateTime;
 import java.util.Date;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 /**
  * 使用模拟方言上下文检查不同数据库如何生成字段类型和列约束。
  */
@@ -213,6 +215,28 @@ class AbstractOpColumnConstraintsTest {
 
     }
 
+
+    /**
+     * 复现 RPC 监控实体直接使用 Double 字段建表的场景，验证 MySQL 能省略浮点列的位数和小数位。
+     * 同时检查单精度和无符号类型，以及显式声明位数和小数位的写法。
+     */
+    @Test
+    void mysqlFloatingPointTypesAllowOmittingLengthAndScale() {
+        OpContext opContext = DdlTestContexts.forDialect(DbType.MYSQL, "MySQL");
+        OpColumnConstraints columns = OpSelector.selectOpCC(opContext);
+
+        DDLFieldInfo doubleColumn = new DDLFieldInfo().setFieldClass(Double.class);
+        DDLFieldInfo floatColumn = new DDLFieldInfo().setFieldClass(float.class);
+        assertEquals("DOUBLE", columns.getDataType(doubleColumn));
+        assertEquals("FLOAT", columns.getDataType(floatColumn));
+        assertEquals("DOUBLE UNSIGNED", columns.getDataType(doubleColumn.setDataType("DOUBLE UNSIGNED")));
+        assertEquals("FLOAT UNSIGNED", columns.getDataType(floatColumn.setDataType("FLOAT UNSIGNED")));
+
+        doubleColumn.setDataType("DOUBLE").setDataLength(12).setDataDecimal(4);
+        floatColumn.setDataLength(7).setDataDecimal(2);
+        assertEquals("DOUBLE(12,4)", columns.getDataType(doubleColumn));
+        assertEquals("FLOAT(7,2) UNSIGNED", columns.getDataType(floatColumn));
+    }
 
     /**
      * 检查 PostgreSQL 方言在数值、日期、字符串、大对象及 JSON 列上生成的 SQL。

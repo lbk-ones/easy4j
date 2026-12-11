@@ -141,10 +141,12 @@ public class MysqlOpColumnConstraints extends AbstractOpColumnConstraints {
 
     /**
      * 将选定的 MySQL 类型结合长度、精度、枚举值等字段属性生成类型文本。
+     * 浮点类型可省略总位数和小数位数，显式类型参数优先按原模板渲染。
      *
      * @param mysqlFieldType 已选定的 MySQL 数据类型
      * @param ddlFieldInfo 包含类型参数的字段定义
      * @return 填好必要参数的 MySQL 类型声明
+     * @throws easy4j.infra.common.exception.EasyException 类型需要的长度或枚举值缺失时抛出
      */
     public String getDataTypeByMySQLFieldType(MySQLFieldType mysqlFieldType, DDLFieldInfo ddlFieldInfo) {
         OpConfig opConfig = this.getOpContext().getOpConfig();
@@ -162,6 +164,13 @@ public class MysqlOpColumnConstraints extends AbstractOpColumnConstraints {
             } else {
                 dataTypeFormat = MessageFormat.format(fieldTypeTemplate, ListTs.objectToListObject(dataTypeAttr, Function.identity()).toArray(new Object[]{}));
             }
+        } else if (dataLength == 0 && dataDecimal == 0
+                && (mysqlFieldType == MySQLFieldType.FLOAT || mysqlFieldType == MySQLFieldType.FLOAT_UNSIGNED
+                || mysqlFieldType == MySQLFieldType.DOUBLE || mysqlFieldType == MySQLFieldType.DOUBLE_UNSIGNED)) {
+            /*
+             * 未声明总位数和小数位数时，直接使用 MySQL 浮点类型，保留数据库默认的精度和范围。
+             */
+            return mysqlFieldType.getFieldType();
         } else {
             if ((mysqlFieldType == MySQLFieldType.VARCHAR || mysqlFieldType == MySQLFieldType.CHAR) && dataLength <= 0) {
                 dataLength = opConfig.getStrDefaultLength();

@@ -42,6 +42,12 @@ public abstract class AbstractEasyQzJob extends QuartzJobBean implements Job {
 
     public abstract void executeJob(JobExecutionContext context) throws JobExecutionException;
 
+    /**
+     * 执行任务并记录计数和耗时。任务抛出的 Quartz 异常保留立即重试和取消触发等指令。
+     *
+     * @param context 本次触发的 Quartz 上下文
+     * @throws JobExecutionException 任务执行失败或请求 Quartz 调整后续触发
+     */
     @Override
     protected void executeInternal(JobExecutionContext context) throws JobExecutionException {
         long beginTime = System.currentTimeMillis();
@@ -53,7 +59,7 @@ public abstract class AbstractEasyQzJob extends QuartzJobBean implements Job {
             printLog = !mergedJobDataMap.containsKey(QzConstant.PRINT_LOG) || mergedJobDataMap.getBoolean(QzConstant.PRINT_LOG);
 
             Boolean property = Easy4j.getProperty(SysConstant.EASY4J_IS_GLOBAL_PRINT_LOG, boolean.class);
-            if (!property) printLog = false;
+            if (Boolean.FALSE.equals(property)) printLog = false;
             String metricCountName = StrUtil.blankToDefault(mergedJobDataMap.getString(QzConstant.METRIC_COUNT_NAME), QzConstant.DEFAULT_METRIC_QUARTZ_COUNT_NAME);
             String metricTimeName = StrUtil.blankToDefault(mergedJobDataMap.getString(QzConstant.METRIC_TIME_NAME), QzConstant.DEFAULT_METRIC_QUARTZ_TIME_NAME);
             String metricCountDesc = mergedJobDataMap.getString(QzConstant.METRIC_COUNT_DESC);
@@ -74,8 +80,10 @@ public abstract class AbstractEasyQzJob extends QuartzJobBean implements Job {
             if (null != errorCounter) {
                 errorCounter.increment();
             }
-            e.printStackTrace();
-            throw new JobExecutionException(e.getMessage(),e,false);
+            if (e instanceof JobExecutionException quartzFailure) {
+                throw quartzFailure;
+            }
+            throw new JobExecutionException(e.getMessage(), e, false);
         } finally {
             long l = System.currentTimeMillis() - beginTime;
             if (timer != null) {

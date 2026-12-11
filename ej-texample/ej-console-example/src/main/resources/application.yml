@@ -14,9 +14,5 @@ easy4j:
   boot:
     debug: true
 spring:
-  quartz:
-    job-store-type: jdbc
   profiles:
     default: rpc
-    group:
-      redis: rpc

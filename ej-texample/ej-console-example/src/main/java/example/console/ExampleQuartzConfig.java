@@ -14,37 +14,23 @@
  */
 package example.console;
 
-import easy4j.infra.quartz.Easy4jQzScheduler;
-import easy4j.infra.quartz.JobInfo;
-import org.quartz.Job;
+import easy4j.infra.quartz.Easy4jQzJob;
+import lombok.extern.slf4j.Slf4j;
 import org.quartz.JobExecutionContext;
-import org.springframework.boot.ApplicationRunner;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Profile;
-
 /**
  * 为控制台准备一条可观察的定时任务。
  */
-@Configuration
-@Profile("!redis-demo")
+@Slf4j
 public class ExampleQuartzConfig {
-    @Bean
-    public ApplicationRunner exampleJob(Easy4jQzScheduler scheduler) {
-        return args -> scheduler.scheduleJob(new JobInfo()
-                .setJobName("console-example-job")
-                .setJobGroup("console-example")
-                .setJobClass(ExampleJob.class)
-                .setCronTab("0 0/1 * * * ?"));
+
+    @Easy4jQzJob(name = "test",group = "test-group", cron = "0 0/1 * * * ?",description = "这是测试任务")
+    public void exampleJob(JobExecutionContext context) {
+      log.info("job ---> 0 0/1 * * * ?");
     }
 
-    /**
-     * 空任务只用于演示，不执行任何业务操作。
-     */
-    public static class ExampleJob implements Job {
-        @Override
-        public void execute(JobExecutionContext context) {
-            // 控制台可以查看任务状态和下次执行时间。
-        }
+    @Easy4jQzJob(name = "test2",group = "test-group", cron = "0 0/2 * * * ?",description = "这是测试任务2")
+    public void exampleJob2(JobExecutionContext context) {
+        log.info("job2 ---> 0 0/2 * * * ?");
     }
+
 }

@@ -16,63 +16,124 @@ package easy4j.infra.quartz;
 
 import io.github.lbkones.pure.bean.ReflectUtil;
 import io.github.lbkones.pure.spring.SpringUtil;
-import lombok.extern.slf4j.Slf4j;
+import io.github.lbkones.pure.text.StrUtil;
+import org.quartz.JobDataMap;
+import org.quartz.InterruptableJob;
 import org.quartz.JobExecutionContext;
 import org.quartz.JobExecutionException;
+import org.quartz.UnableToInterruptJobException;
+import org.springframework.aop.support.AopUtils;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.ApplicationContextAware;
+import org.springframework.util.ClassUtils;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 
 /**
- * 通用代理Job，不依赖具体业务类，通过反射执行目标方法
- * 简单一点直接兼容获取实例
- * 传入class对象和方法对象 一个方法创建一个代理
- *
- * @author bokun.li
- * @date 2025/10/8
+ * 在 Quartz 工作线程中调用注解方法。优先使用当前容器中的业务 Bean，普通类由代理创建实例。
+ * 业务方法自身负责其共享状态的线程安全。
  */
-@Slf4j
-final class DelegatingJob extends AbstractEasyQzJob {
+final class DelegatingJob extends AbstractEasyQzJob implements ApplicationContextAware, InterruptableJob {
+    private ApplicationContext applicationContext;
+    private final Object executionMonitor = new Object();
+    private Thread worker;
+    private boolean cancellationRequested;
 
-
-    public Object getInstance(Class<?> clazz) {
-        Object instance = null;
-        try {
-            if (clazz == null) return instance;
-            instance = SpringUtil.getBean(clazz);
-            if (null == instance) {
-                instance = ReflectUtil.newInstance(clazz);
-            }
-        } catch (Exception e) {
-            instance = ReflectUtil.newInstance(clazz);
-        }
-        return instance;
+    /**
+     * 保存创建当前代理的容器，防止多个调度器调用到其他容器的业务 Bean。
+     *
+     * @param applicationContext 创建当前任务的 Spring 容器
+     */
+    @Override
+    public void setApplicationContext(ApplicationContext applicationContext) {
+        this.applicationContext = applicationContext;
     }
 
+    /**
+     * 调用已登记的方法，并将调用异常交还 Quartz。旧版触发器仍可提供方法路由信息。
+     *
+     * @param context 本次触发的 Quartz 上下文
+     * @throws JobExecutionException 方法元数据缺失、无法调用或业务方法执行失败
+     */
     @Override
     public void executeJob(JobExecutionContext context) throws JobExecutionException {
-        Object targetClass_ = context.getMergedJobDataMap().get(QzConstant.QUARTZ_JOB_CLASS);
-        Object method_ = context.getMergedJobDataMap().get(QzConstant.QUARTZ_JOB_CLASS_METHOD);
-        if (null != targetClass_ && method_ != null) {
-            String targetClassName = targetClass_.toString();
-            String methodName = method_.toString();
-            Class<?> targetClass;
-            try {
-                targetClass = Class.forName(targetClassName);
-            } catch (ClassNotFoundException e) {
-                log.error("the targetClass is not found :" + targetClassName);
-                return;
-            }
-            Method method = ReflectUtil.getMethod(targetClass, methodName,JobExecutionContext.class);
-            if (method == null) return;
-            Object targetObject = getInstance(targetClass);
-            if (null == targetObject) return;
-            try {
-                method.invoke(targetObject, context);
-            } catch (IllegalAccessException | InvocationTargetException e) {
-                log.error("the targetClass method invoke error :" + e.getMessage());
-
-            }
+        JobDataMap detail = context.getJobDetail().getJobDataMap();
+        JobDataMap route = detail.containsKey(QzConstant.QUARTZ_JOB_CLASS_METHOD) ? detail : context.getMergedJobDataMap();
+        String className = route.getString(QzConstant.QUARTZ_JOB_CLASS);
+        String methodName = route.getString(QzConstant.QUARTZ_JOB_CLASS_METHOD);
+        if (StrUtil.isBlank(className) || StrUtil.isBlank(methodName)) {
+            throw new JobExecutionException("Quartz 方法任务缺少调用目标 " + context.getJobDetail().getKey());
         }
+
+        try {
+            Class<?> type = ClassUtils.forName(className, ClassUtils.getDefaultClassLoader());
+            Method method = type.getDeclaredMethod(methodName, JobExecutionContext.class);
+            Object target = Modifier.isStatic(method.getModifiers()) ? null : getInstance(type);
+            if (target != null) {
+                method = AopUtils.selectInvocableMethod(method, target.getClass());
+            }
+            Method invocation = ReflectUtil.setAccessible(method);
+            synchronized (executionMonitor) {
+                if (cancellationRequested) {
+                    return;
+                }
+                worker = Thread.currentThread();
+            }
+            try {
+                invocation.invoke(target, context);
+            } finally {
+                synchronized (executionMonitor) {
+                    worker = null;
+                    if (cancellationRequested) {
+                        /*
+                         * 仅清理本任务发出的中断，避免它泄漏到 Quartz 复用线程上的下一项任务。
+                         */
+                        Thread.interrupted();
+                    }
+                }
+            }
+        } catch (InvocationTargetException e) {
+            Throwable cause = e.getTargetException();
+            if (cause instanceof JobExecutionException quartzFailure) {
+                throw quartzFailure;
+            }
+            throw new JobExecutionException("Quartz 方法任务执行失败 " + className + "#" + methodName, cause);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            throw new JobExecutionException("无法调用 Quartz 方法任务 " + className + "#" + methodName, e);
+        }
+    }
+
+    /**
+     * 记录取消请求，并向正在调用业务方法的工作线程发送协作式中断。
+     * 业务方法需要响应中断。尚未进入业务方法的执行将跳过调用。
+     *
+     * @throws UnableToInterruptJobException JVM 拒绝中断工作线程时抛出
+     */
+    @Override
+    public void interrupt() throws UnableToInterruptJobException {
+        synchronized (executionMonitor) {
+            if (worker != null) {
+                try {
+                    worker.interrupt();
+                } catch (SecurityException e) {
+                    throw new UnableToInterruptJobException(e);
+                }
+            }
+            cancellationRequested = true;
+        }
+    }
+
+    /**
+     * 查找可用的 Spring Bean。当前容器中没有此类型时，沿用普通类的无参实例化方式。
+     *
+     * @param type 声明任务方法的类型
+     * @return 接收本次调用的目标对象
+     */
+    private Object getInstance(Class<?> type) {
+        ApplicationContext context = applicationContext == null ? SpringUtil.getApplicationContext() : applicationContext;
+        Object bean = context == null ? null : context.getBeanProvider(type).getIfAvailable();
+        return bean == null ? ReflectUtil.newInstance(type) : bean;
     }
 }

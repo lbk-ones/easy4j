@@ -34,8 +34,8 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * 装配监控后台的查询数据源。显式查询设置独立于写入端，
- * 旧版平铺配置用于兼容升级。
+ * 装配监控后台的只读查询实现。
+ * 查询端使用独立配置的连接，未提供查询地址时使用应用中可唯一选定的数据源。
  */
 @AutoConfiguration(after = DataSourceAutoConfiguration.class)
 @Conditional(RpcMonitorQueryAutoConfiguration.QueryEnabled.class)
@@ -45,7 +45,7 @@ public class RpcMonitorQueryAutoConfiguration {
     /**
      * 按配置建立只读查询实现，同一个项目可提供自定义查询 Bean 替换默认实现。
      *
-     * @param environment 用于读取查询和兼容配置的 Spring 环境
+     * @param environment 提供查询配置及采集默认值的 Spring 环境
      * @param dataSources 显式 URL 缺省时可选的应用数据源
      * @return 可由控制台调用的已配置查询对象
      * @throws IllegalArgumentException 未提供受支持的查询后端类型，或地址不是 JDBC URL
@@ -79,7 +79,7 @@ public class RpcMonitorQueryAutoConfiguration {
     }
 
     /**
-     * 允许新版查询开关覆盖旧版共用开关。显式配置了新版写入端时查询端单独启用。
+     * 评估查询开关。显式配置写入类型或地址时，查询端通过自己的开关启用。
      */
     static class QueryEnabled implements Condition {
         /**
@@ -87,7 +87,7 @@ public class RpcMonitorQueryAutoConfiguration {
          *
          * @param context Spring 条件评估上下文
          * @param metadata 被评估的配置类元数据
-         * @return 查询开关启用，或当前仍使用旧版共用配置
+         * @return 查询开关启用，或符合随采集总开关启用的条件时返回 {@code true}
          */
         @Override
         public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {

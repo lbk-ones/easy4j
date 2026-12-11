@@ -16,6 +16,8 @@
 | HTTP、流和 JDBC | `net.HttpUtil`、`io.IoUtil`、`jdbc.JdbcResultUtil` | 超时、编码、游标位置及资源关闭 |
 | 加解密 | `crypto.SecureUtil`、`DigestUtil`、`KeyUtil` | 应用已有算法和协议、密钥来源、可选 Provider |
 
+参考源码的 `concurrent.NamedThreadFactory` 在构造时读取 `Easy4jThreads` 的 JVM 开关 `-Deasy4j.virtual-threads.enable=true`。支持虚拟线程的 JVM 启用后创建命名虚拟线程，否则按传入的线程组和守护属性创建平台线程。需要固定使用平台线程属性的组件可调用 `NamedThreadFactory.platform(prefix, group, daemon, handler)`。
+
 ## 订单分组和索引
 
 示例中先滤除空元素和不参与分组的数据。索引使用参考版本 `ListTs.toMap` 的重复键保留首项行为。业务校验用失败条件调用 `checkTrue`，参考版本中失败条件为真且消息非空时抛出异常。

@@ -6,3 +6,24 @@ easy4j:
     registry-jdbc-password: console-password
     server:
       port: 19088
+    monitor:
+      enabled: true
+      environment: production
+      storage:
+        type: jdbc
+        url: jdbc:mysql://127.0.0.1:13306/console_example?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+        username: console
+        password: console-password
+  rpc-monitor:
+    query:
+      enabled: true
+      environment: production
+      datasource:
+        type: jdbc
+        url: jdbc:mysql://127.0.0.1:13306/console_example?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+        username: console
+        password: console-password
+      interval: 15s
+      retention: 7d
+      minute-retention: 30d
+      five-minute-retention: 90d

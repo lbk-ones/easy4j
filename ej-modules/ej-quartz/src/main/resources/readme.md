@@ -2,6 +2,8 @@
 
 ## 1、quartz默认参数封装（quartz参数有些复杂，封装之后可以不用关注于参数，主要聚焦于业务实现）
 
+Quartz 默认通过 `Easy4jThreads` 创建固定数量的平台工作线程，每个调度器默认 25 个。仍可使用 `spring.quartz.properties.org.quartz.threadPool.threadCount`、`threadPriority`、`threadNamePrefix` 和 `makeThreadsDaemons` 调整工作线程。调度器负责启动和关闭线程池，集群心跳和触发器调度线程由 Quartz 管理。
+
 ## 2、封装操作quartz的工具 easy4j.infra.quartz.Easy4jQzScheduler
 可以直接注入使用
 
@@ -248,3 +250,11 @@ public class MethodJob {
 
 }
 ```
+
+## 6、任务并发
+
+类任务和方法任务都可以设置 `allowConcurrent = false`。Quartz 按任务名和分组构成的 `JobKey` 串行执行该任务，上一轮结束后才可执行下一轮。此规则覆盖单节点上的工作线程，以及共享 JDBC JobStore 的同名 Quartz 集群中的节点。不同 `JobKey` 和独立调度器各自调度。
+
+`allowConcurrent` 默认是 `true`，沿用 Quartz 原有并发规则，包括任务类上已声明的 `@DisallowConcurrentExecution`。修改已持久化的任务时，默认在重启刷新阶段同步任务定义。使用 `restartRefresh = false` 的任务沿用数据库中已注册的定义。
+
+重启刷新使用应用解析后的 Cron，调度规则相同时保留触发状态，替换触发器时保留原暂停状态。方法任务可用实际任务键手动触发。任务写法和启动排查见 [Job Skill](../../../../../.agents/skills/job/SKILL.md)。

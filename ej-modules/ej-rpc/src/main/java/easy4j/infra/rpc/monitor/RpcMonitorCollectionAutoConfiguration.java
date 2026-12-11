@@ -41,6 +41,7 @@ public class RpcMonitorCollectionAutoConfiguration {
 
     /**
      * 优先装配应用提供的存储，否则使用 JDBC 实现并在启动阶段尝试建表。
+     * 内置 JDBC 存储使用独立配置的写入连接，未提供写入地址时使用应用中可唯一选定的数据源。
      * 已提供观测器时直接使用应用的采集策略。
      *
      * @param stores 已注册的自定义存储，可为空
@@ -61,18 +62,9 @@ public class RpcMonitorCollectionAutoConfiguration {
             if (!"jdbc".equalsIgnoreCase(settings.getType())) {
                 throw new IllegalStateException("配置的 RPC 指标存储类型需要提供 RpcMetricStore 实现");
             }
-            /*
-             * 新写入地址使用配套凭证；仅在使用原有地址时读取旧版平铺凭证。
-             */
             String url = settings.getUrl();
-            DataSource source;
-            if (url != null && !url.isBlank()) {
-                source = OrmFactory.getTempDataSource(url, settings.getUsername(), settings.getPassword());
-            } else if (properties.getJdbcUrl() != null && !properties.getJdbcUrl().isBlank()) {
-                source = OrmFactory.getTempDataSource(properties.getJdbcUrl(), properties.getUsername(), properties.getPassword());
-            } else {
-                source = dataSources.getIfUnique();
-            }
+            DataSource source = url == null || url.isBlank() ? dataSources.getIfUnique()
+                    : OrmFactory.getTempDataSource(url, settings.getUsername(), settings.getPassword());
             if (source == null) {
                 throw new IllegalStateException("启用 RPC 指标写入需要监控 JDBC 地址或唯一的主数据源");
             }

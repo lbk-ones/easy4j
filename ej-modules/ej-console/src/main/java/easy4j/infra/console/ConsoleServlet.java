@@ -21,8 +21,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.ApplicationContext;
+import org.springframework.util.ClassUtils;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 提供同源静态资源和控制台查询接口。
@@ -44,9 +47,18 @@ public class ConsoleServlet extends Easy4jServlet {
      */
     ConsoleServlet(ApplicationContext context) {
         super("easy4j-console-ui");
-        setObtainClasses(new Class[]{LogController.class, SnapshotController.class, RuntimeController.class,
+        List<Class<?>> controllers = new ArrayList<>(List.of(LogController.class, SnapshotController.class, RuntimeController.class,
                 OverviewController.class, ManagementController.class, RpcMonitorController.class,
-                RedisMonitorController.class});
+                RedisMonitorController.class));
+        /*
+         * 调度控制器随 ej-quartz 提供，独立使用控制台时只有已安装的模块参与路由注册。
+         */
+        ClassLoader loader = getClass().getClassLoader();
+        String quartzController = "easy4j.infra.quartz.QuartzConsoleController";
+        if (ClassUtils.isPresent("org.quartz.Scheduler", loader) && ClassUtils.isPresent(quartzController, loader)) {
+            controllers.add(ClassUtils.resolveClassName(quartzController, loader));
+        }
+        setObtainClasses(controllers.toArray(Class<?>[]::new));
         this.context = context;
         setRedirectHome("index.html");
     }

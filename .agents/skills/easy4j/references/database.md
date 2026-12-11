@@ -21,6 +21,8 @@ CREATE TABLE purchase_order (
 );
 ```
 
+使用 `DynamicDDL` 从实体生成 MySQL 表时，`float` / `Float` 和 `double` / `Double` 字段可省略 `@DDLField` 的 `dataLength` 与 `dataDecimal`，分别生成 `FLOAT` 和 `DOUBLE`。已有实体显式声明总位数和小数位数时，仍按该声明生成列类型。
+
 ## 使用 ORM 实体
 
 `@JdbcTable` 指定表名，`@JdbcColumn` 指定列名。主键列上的 `isPrimaryKey` 供按主键查询、更新及删除使用，`autoIncrement` 声明主键由数据库生成。实体提供无参构造和可写属性，供 ORM 创建并填充查询结果。

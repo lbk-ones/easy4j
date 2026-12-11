@@ -1,0 +1,422 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Button, Card, Descriptions, Drawer, Empty, Form, Input, Modal, Select, Space, Spin, Table, Tabs, Tag, message } from 'antd';
+import type { TableColumnsType } from 'antd';
+import { ClockCircleOutlined, EditOutlined, PlayCircleOutlined, ReloadOutlined, StopOutlined } from '@ant-design/icons';
+import QuartzCharts, { type Sample } from './QuartzCharts';
+import './quartz-monitor.less';
+
+type Key = { name: string; group: string };
+type LongValue = number | string;
+type Definition = {
+  key: Key; description: string | null; className: string; method: string | null;
+  durable: boolean; serial: boolean; recovery: boolean; persistData: boolean;
+};
+type Schedule = {
+  key: Key; job: Key; type: string; state: string; description: string | null; cron: string | null; zone: string | null;
+  intervalMillis: LongValue | null; repeatCount: number | null; timesTriggered: number | null;
+  startAt: LongValue | null; endAt: LongValue | null; previousAt: LongValue | null; nextAt: LongValue | null;
+  calendar: string | null; priority: number; misfire: number;
+};
+type Execution = {
+  id: string; job: Key; trigger: Key; plannedAt: LongValue | null; startedAt: LongValue; elapsedMillis: LongValue;
+  refires: number; recovering: boolean; cancellable: boolean;
+};
+type Dashboard = {
+  available: boolean; message: string | null; sampledAt: LongValue; schedulerName: string; instanceId: string;
+  clustered: boolean; standby: boolean; shutdown: boolean; workers: number; executed: number;
+  jobCount: number; triggerCount: number; runningCount: number; limit: number;
+  jobs: Definition[]; triggers: Schedule[]; running: Execution[];
+};
+type Plan = { available: boolean; message: string | null; state: string | null; times: LongValue[] };
+type WireSample = Omit<Sample, 'sampledAt' | 'timed'> & { sampledAt: LongValue; timed: LongValue | null };
+type Dialog = { kind: 'trigger'; job: Definition } | { kind: 'cron'; job: Definition }
+  | { kind: 'cancel'; run: Execution; instanceId: string };
+
+const date = (value?: LongValue | null) => value == null ? '—' : new Date(Number(value)).toLocaleString('zh-CN', { hour12: false });
+const number = (value?: LongValue | null) => value == null ? '—' : Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+const identity = ({ group, name }: Key) => JSON.stringify([group, name]);
+const display = ({ group, name }: Key) => group + ' / ' + name;
+const yesNo = (value: boolean) => value ? '是' : '否';
+const editable = (item: Schedule) => item.type === 'CRON'
+  || (item.type === 'SIMPLE' && item.repeatCount !== 0 && Number(item.intervalMillis) > 0);
+const triggerTypes: Record<string, string> = { CRON: 'Cron', SIMPLE: '固定间隔' };
+const status: Record<string, { label: string; color?: string }> = {
+  NORMAL: { label: '等待触发', color: 'processing' }, PAUSED: { label: '已暂停', color: 'warning' },
+  BLOCKED: { label: '等待前次完成', color: 'gold' }, COMPLETE: { label: '已完成', color: 'success' },
+  ERROR: { label: '异常', color: 'error' }, NONE: { label: '已移除' },
+};
+
+async function request<T>(path: string, signal?: AbortSignal, body?: object): Promise<T> {
+  const response = await fetch('api/quartz/' + path, {
+    credentials: 'same-origin', cache: 'no-store', signal,
+    ...(body == null ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || data == null) {
+    throw new Error(data?.message || (response.status === 404 && body == null
+      ? '当前应用未提供 QRTZ 任务调度接口' : '请求失败（' + response.status + '）'));
+  }
+  return data as T;
+}
+
+function State({ value }: { value: string }) {
+  const entry = status[value];
+  return <Tag color={entry?.color}>{entry?.label || value}</Tag>;
+}
+
+function ResourceKey({ value, open }: { value: Key; open?: () => void }) {
+  return <div className="quartz-key">
+    {open ? <Button type="link" size="small" onClick={open}>{value.name}</Button> : <strong>{value.name}</strong>}
+    <small>{value.group}</small>
+  </div>;
+}
+
+function Rule({ value }: { value: Schedule }) {
+  if (value.type === 'SIMPLE' && value.repeatCount === 0) return <strong>单次触发</strong>;
+  return <div className="quartz-key">
+    <strong>{value.cron || (value.intervalMillis == null ? (triggerTypes[value.type] || value.type) : number(value.intervalMillis) + ' ms')}</strong>
+    {value.zone && <small>{value.zone}</small>}
+    {value.repeatCount != null && <small>{value.repeatCount < 0 ? '持续重复' : '重复 ' + value.repeatCount + ' 次'}</small>}
+  </div>;
+}
+
+function matches(query: string, ...values: (string | null)[]) {
+  return values.some(value => value?.toLowerCase().includes(query));
+}
+
+export default function QuartzMonitor() {
+  const [data, setData] = useState<Dashboard>();
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [samples, setSamples] = useState<Sample[]>([]);
+  const [metricError, setMetricError] = useState('');
+  const [tab, setTab] = useState('jobs');
+  const [search, setSearch] = useState('');
+  const [selectedPlan, setSelectedPlan] = useState<string>();
+  const [plan, setPlan] = useState<Plan>();
+  const [planError, setPlanError] = useState('');
+  const [planLoading, setPlanLoading] = useState(false);
+  const [detail, setDetail] = useState<Definition | Schedule>();
+  const [dialog, setDialog] = useState<Dialog>();
+  const [parameters, setParameters] = useState('{}');
+  const [expression, setExpression] = useState('');
+  const [triggerChoice, setTriggerChoice] = useState<string>();
+  const [actionError, setActionError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [notifications, holder] = message.useMessage();
+  const dashboardRequest = useRef<AbortController>(null);
+
+  const refresh = useCallback((background = false) => {
+    if (background && dashboardRequest.current) return;
+    dashboardRequest.current?.abort();
+    const controller = new AbortController();
+    dashboardRequest.current = controller;
+    if (!background) setLoading(true);
+    request<Dashboard>('dashboard', controller.signal).then(result => {
+      if (controller.signal.aborted) return;
+      setData(result);
+      setError('');
+    }).catch((failure: Error) => {
+      if (!controller.signal.aborted) setError(failure.message);
+    }).finally(() => {
+      if (dashboardRequest.current === controller) {
+        dashboardRequest.current = null;
+        setLoading(false);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    refresh();
+    const tick = window.setInterval(() => {
+      if (!document.hidden) refresh(true);
+    }, 10_000);
+    return () => { window.clearInterval(tick); dashboardRequest.current?.abort(); dashboardRequest.current = null; };
+  }, [refresh]);
+
+  const available = data?.available === true;
+  const instanceId = data?.instanceId;
+  useEffect(() => {
+    if (!available) return;
+    setSamples([]);
+    const controller = new AbortController();
+    let timer: number;
+    const collect = async () => {
+      try {
+        const sample = await request<WireSample>('metrics', controller.signal);
+        if (controller.signal.aborted) return;
+        setMetricError('');
+        setSamples(previous => [...previous.slice(-119), {
+          ...sample, sampledAt: Number(sample.sampledAt), timed: sample.timed == null ? null : Number(sample.timed),
+        }]);
+      } catch (failure) {
+        if (!controller.signal.aborted) setMetricError((failure as Error).message);
+      } finally {
+        if (!controller.signal.aborted) timer = window.setTimeout(collect, 5_000);
+      }
+    };
+    void collect();
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [available, instanceId]);
+
+  const selected = data?.triggers.find(item => identity(item.key) === selectedPlan);
+  const planName = selected?.key.name;
+  const planGroup = selected?.key.group;
+  const planNext = selected?.nextAt;
+  const planCron = selected?.cron;
+  const planState = selected?.state;
+  useEffect(() => {
+    setPlan(undefined);
+    setPlanError('');
+    if (tab !== 'plan' || planName == null || planGroup == null) return;
+    const controller = new AbortController();
+    setPlanLoading(true);
+    const query = new URLSearchParams({ name: planName, group: planGroup });
+    request<Plan>('plan?' + query, controller.signal).then(result => {
+      if (!controller.signal.aborted) setPlan(result);
+    }).catch((failure: Error) => {
+      if (!controller.signal.aborted) setPlanError(failure.message);
+    }).finally(() => {
+      if (!controller.signal.aborted) setPlanLoading(false);
+    });
+    return () => controller.abort();
+  }, [tab, planName, planGroup, planNext, planCron, planState]);
+
+  const schedulesByJob = useMemo(() => {
+    const grouped = new Map<string, Schedule[]>();
+    data?.triggers.forEach(item => {
+      const id = identity(item.job);
+      const list = grouped.get(id);
+      if (list) list.push(item);
+      else grouped.set(id, [item]);
+    });
+    return grouped;
+  }, [data?.triggers]);
+  const cronChoices = dialog?.kind === 'cron' ? (schedulesByJob.get(identity(dialog.job.key)) || []).filter(editable) : [];
+
+  function openAction(action: Dialog) {
+    setActionError('');
+    setParameters('{}');
+    const current = action.kind === 'cron' ? schedulesByJob.get(identity(action.job.key))?.find(editable) : undefined;
+    setTriggerChoice(current && identity(current.key));
+    setExpression(current?.cron || '');
+    setDialog(action);
+  }
+
+  function openPlan(item: Schedule) {
+    setSelectedPlan(identity(item.key));
+    setTab('plan');
+  }
+
+  async function submit() {
+    if (!dialog || submitting) return;
+    setActionError('');
+    setSubmitting(true);
+    try {
+      let body: object;
+      if (dialog.kind === 'trigger') {
+        let values: unknown;
+        try { values = JSON.parse(parameters.trim() || '{}'); }
+        catch { throw new Error('请输入有效的 JSON 对象'); }
+        if (values == null || typeof values !== 'object' || Array.isArray(values)) throw new Error('参数必须是 JSON 对象');
+        body = { job: dialog.job.key, parameters: values };
+      } else if (dialog.kind === 'cron') {
+        const trigger = cronChoices.find(item => identity(item.key) === triggerChoice);
+        if (!trigger || !expression.trim()) throw new Error('请选择触发器并填写 Cron 表达式');
+        body = { job: dialog.job.key, trigger: trigger.key, expression };
+      } else {
+        body = { fireInstanceId: dialog.run.id, schedulerInstanceId: dialog.instanceId };
+      }
+      const result = await request<{ success: boolean; message: string }>(dialog.kind, undefined, body);
+      if (!result.success) throw new Error(result.message);
+      notifications.success(result.message);
+      setDialog(undefined);
+      refresh();
+    } catch (failure) {
+      setActionError((failure as Error).message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const jobColumns: TableColumnsType<Definition> = [
+    { title: '任务 / 分组', render: (_, item) => <ResourceKey value={item.key} open={() => setDetail(item)} /> },
+    { title: '执行入口', render: (_, item) => <div className="quartz-key"><strong>{item.className.split('.').at(-1)}</strong>
+      <small>{item.method ? item.method + '(JobExecutionContext)' : '类任务'}</small></div> },
+    { title: '并发', render: (_, item) => <Tag color={item.serial ? 'purple' : 'default'}>{item.serial ? '同键串行' : '允许重叠'}</Tag> },
+    { title: '描述', dataIndex: 'description', ellipsis: true, render: value => value || '—' },
+    { title: '操作', render: (_, job) => <Space size={4}>
+      <Button type="link" size="small" icon={<PlayCircleOutlined />} disabled={data?.shutdown}
+        onClick={() => openAction({ kind: 'trigger', job })}>手动触发</Button>
+      <Button type="link" size="small" icon={<EditOutlined />} disabled={data?.shutdown || !schedulesByJob.get(identity(job.key))?.some(editable)}
+        onClick={() => openAction({ kind: 'cron', job })}>修改 Cron</Button>
+    </Space> },
+  ];
+  const triggerColumns: TableColumnsType<Schedule> = [
+    { title: '触发器 / 分组', render: (_, item) => <ResourceKey value={item.key} open={() => setDetail(item)} /> },
+    { title: '所属任务', render: (_, item) => <ResourceKey value={item.job} /> },
+    { title: '触发规则', render: (_, item) => <Rule value={item} /> },
+    { title: '状态', dataIndex: 'state', render: value => <State value={value} /> },
+    { title: '下次计划', dataIndex: 'nextAt', render: date },
+    { title: '操作', render: (_, item) => <Button type="link" size="small" onClick={() => openPlan(item)}>查看计划</Button> },
+  ];
+  const runColumns: TableColumnsType<Execution> = [
+    { title: '任务 / 分组', render: (_, item) => <ResourceKey value={item.job} /> },
+    { title: '触发器 / 执行 ID', render: (_, item) => <div className="quartz-key">
+      <strong title={display(item.trigger)}>{item.trigger.name}</strong><small>{item.id}</small></div> },
+    { title: '开始时间', render: (_, item) => <div className="quartz-key">
+      <strong>{date(item.startedAt)}</strong><small>计划 {date(item.plannedAt)}</small></div> },
+    { title: '已运行', dataIndex: 'elapsedMillis', render: value => number(value) + ' ms' },
+    { title: '重试', render: (_, item) => <Space size={4}>{item.refires}{item.recovering && <Tag color="warning">恢复执行</Tag>}</Space> },
+    { title: '操作', render: (_, item) => item.cancellable && data ? <Button danger type="link" size="small" icon={<StopOutlined />}
+      onClick={() => openAction({ kind: 'cancel', run: item, instanceId: data.instanceId })}>取消</Button>
+      : <span className="quartz-muted">不支持中断</span> },
+  ];
+
+  const query = search.trim().toLowerCase();
+  const jobs = (data?.jobs || []).filter(item => !query || matches(query, item.key.name, item.key.group, item.className, item.description));
+  const triggers = (data?.triggers || []).filter(item => !query || matches(query, item.key.name, item.key.group, item.job.name, item.cron));
+  const upcoming = [...(data?.triggers || [])].filter(item => item.nextAt != null)
+    .sort((a, b) => Number(a.nextAt) - Number(b.nextAt));
+  const sample = samples.at(-1);
+  const selectedCron = cronChoices.find(item => identity(item.key) === triggerChoice);
+
+  return <section className="quartz-monitor" aria-label="QRTZ任务调度">
+    {holder}
+    <div className="quartz-heading">
+      <div className="quartz-title"><span><ClockCircleOutlined /></span><div>
+        <h1>QRTZ任务调度</h1>
+        {available && <div className="quartz-subtitle">{data?.schedulerName} <Tag>{data?.clustered ? 'JDBC 集群' : '单节点'}</Tag>
+          <Tag color={data?.shutdown ? 'default' : data?.standby ? 'warning' : 'success'}>
+            {data?.shutdown ? '已关闭' : data?.standby ? '待机' : '调度中'}
+          </Tag></div>}
+      </div></div>
+      <Space wrap><span className="quartz-muted">{available && '更新于 ' + date(data?.sampledAt)}</span>
+        <Button icon={<ReloadOutlined />} loading={loading} onClick={() => refresh()}>刷新</Button></Space>
+    </div>
+    {error && <Alert showIcon type="error" message={error} />}
+    {data?.available === false && <Alert showIcon type="warning" message={data.message} />}
+    {loading && !data && <div className="quartz-loading"><Spin /></div>}
+    {available && data && <>
+      <div className="quartz-summary">
+        {[
+          ['任务定义', data.jobCount, 'jobs'], ['触发器', data.triggerCount, 'triggers'],
+          ['本机进行中', data.runningCount, 'running'], ['本机累计执行', data.executed, 'stats'],
+        ].map(([label, value, link]) => <button key={link} type="button" onClick={() => { setSearch(''); setTab(String(link)); }}>
+          <span>{label}</span><strong>{number(Number(value))}</strong>
+        </button>)}
+      </div>
+      <Card className="surface quartz-surface">
+        {(data.jobCount > data.limit || data.triggerCount > data.limit || data.runningCount > data.limit) &&
+          <Alert showIcon type="info" message={'每张表展示前 ' + data.limit + ' 条记录，总数显示在上方。'} />}
+        <Tabs activeKey={tab} onChange={value => { setSearch(''); setTab(value); }}
+          tabBarExtraContent={tab === 'jobs' || tab === 'triggers'
+            ? <Input.Search allowClear placeholder="搜索任务或分组" aria-label="搜索任务或分组" value={search}
+              onChange={event => setSearch(event.target.value)} className="quartz-search" /> : null}
+          items={[
+            { key: 'jobs', label: '任务定义', children: <Table size="middle" columns={jobColumns} rowKey={item => identity(item.key)}
+              dataSource={jobs} pagination={{ pageSize: 10, hideOnSinglePage: true }} scroll={{ x: 770 }} /> },
+            { key: 'triggers', label: '触发器定义', children: <Table size="middle" columns={triggerColumns} rowKey={item => identity(item.key)}
+              dataSource={triggers} pagination={{ pageSize: 10, hideOnSinglePage: true }} scroll={{ x: 910 }} /> },
+            { key: 'plan', label: '触发计划', children: <>
+              <div className="quartz-plan-select">
+                <Select showSearch allowClear optionFilterProp="label" placeholder="选择触发器，展开后续计划"
+                  aria-label="计划触发器" value={selectedPlan} onChange={setSelectedPlan}
+                  options={data.triggers.map(item => ({ value: identity(item.key), label: display(item.key) }))} />
+                <span className="quartz-muted">按 Quartz 规则预览，暂停和错过触发会影响实际执行。</span>
+              </div>
+              {selected ? <Spin spinning={planLoading}>
+                {(planError || plan?.available === false) && <Alert showIcon type="warning" message={planError || plan?.message} />}
+                <div className="quartz-plan-rule"><Rule value={selected} /><State value={plan?.state || selected.state} /></div>
+                <Table size="small" rowKey="index" pagination={false} dataSource={plan?.times.map((at, index) => ({ at, index: index + 1 }))}
+                  columns={[{ title: '顺序', dataIndex: 'index', width: 100 }, { title: '计划时间', dataIndex: 'at', render: date }]} />
+              </Spin> : <Table size="small" rowKey={item => identity(item.key)} dataSource={upcoming} pagination={{ pageSize: 10, hideOnSinglePage: true }}
+                scroll={{ x: 640 }} columns={[
+                  { title: '任务', render: (_, item) => <ResourceKey value={item.job} /> },
+                  { title: '触发器', render: (_, item) => <ResourceKey value={item.key} open={() => openPlan(item)} /> },
+                  { title: '当前状态', dataIndex: 'state', render: value => <State value={value} /> },
+                  { title: '最近计划', dataIndex: 'nextAt', render: date },
+                ]} />}
+            </> },
+            { key: 'running', label: '进行中任务', children: <>
+              <p className="quartz-muted">仅显示当前调度器实例 · {data.instanceId}</p>
+              <Table size="middle" columns={runColumns} rowKey="id" dataSource={data.running} scroll={{ x: 780 }}
+                pagination={{ pageSize: 10, hideOnSinglePage: true }} locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前实例没有运行中的任务" /> }} />
+            </> },
+            { key: 'stats', label: '指标统计', children: <>
+              {metricError && <Alert showIcon type="warning" message={metricError} />}
+              <div className="quartz-metric-strip">
+                <div><span>开始次数</span><strong>{number(sample?.attempts)}</strong></div>
+                <div><span>异常次数</span><strong>{number(sample?.errors)}</strong></div>
+                <div><span>平均耗时</span><strong>{number(sample?.timed && sample.totalMillis != null ? sample.totalMillis / sample.timed : null)} ms</strong></div>
+                <div><span>工作线程</span><strong>{number(data.workers)}</strong></div>
+              </div>
+              <QuartzCharts samples={samples} />
+              <div className="quartz-stat-note">本进程 Micrometer 指标。趋势每 5 秒采样，保留页面打开后的最近 120 个样本。</div>
+            </> },
+          ]} />
+      </Card>
+    </>}
+
+    <Drawer title={detail && ('className' in detail ? '任务定义' : '触发器定义')} open={detail != null} onClose={() => setDetail(undefined)}>
+      {detail && <><ResourceKey value={detail.key} /><Descriptions column={1} size="small" className="quartz-details" items={
+        'className' in detail ? [
+          { key: 'class', label: '业务执行类', children: detail.className },
+          { key: 'method', label: '目标方法', children: detail.method || '—' },
+          { key: 'description', label: '任务描述', children: detail.description || '—' },
+          { key: 'serial', label: '同键串行', children: yesNo(detail.serial) },
+          { key: 'durable', label: '无触发器时保留', children: yesNo(detail.durable) },
+          { key: 'recover', label: '支持失败恢复', children: yesNo(detail.recovery) },
+          { key: 'persist', label: '保存执行后的任务数据', children: yesNo(detail.persistData) },
+        ] : [
+          { key: 'job', label: '所属任务', children: display(detail.job) },
+          { key: 'rule', label: '触发规则', children: <Rule value={detail} /> },
+          { key: 'description', label: '触发器说明', children: detail.description || '—' },
+          { key: 'state', label: '当前状态', children: <State value={detail.state} /> },
+          { key: 'start', label: '生效时间', children: date(detail.startAt) },
+          { key: 'end', label: '结束时间', children: date(detail.endAt) },
+          { key: 'previous', label: '上次触发', children: date(detail.previousAt) },
+          { key: 'next', label: '下次计划', children: date(detail.nextAt) },
+          { key: 'calendar', label: 'Quartz 日历', children: detail.calendar || '—' },
+          { key: 'priority', label: '优先级', children: detail.priority },
+          { key: 'misfire', label: '错过触发策略编号', children: detail.misfire },
+          { key: 'times', label: '已触发次数', children: number(detail.timesTriggered) },
+        ]
+      } /></>}
+    </Drawer>
+
+    <Modal title={dialog?.kind === 'cancel' ? '取消本次执行' : dialog?.kind === 'cron' ? '修改 Cron 表达式' : '手动触发任务'}
+      open={dialog != null} confirmLoading={submitting} onCancel={() => { if (!submitting) setDialog(undefined); }}
+      okText={dialog?.kind === 'cancel' ? '发送取消请求' : dialog?.kind === 'cron' ? '应用 Cron' : '提交触发'}
+      cancelText="关闭" okButtonProps={{ danger: dialog?.kind === 'cancel' }} onOk={() => void submit()}>
+      {actionError && <Alert showIcon type="error" message={actionError} />}
+      {dialog && <div className="quartz-dialog-content">
+        <ResourceKey value={dialog.kind === 'cancel' ? dialog.run.job : dialog.job.key} />
+        {dialog.kind === 'trigger' && <Form layout="vertical">
+          <Form.Item label="本次运行参数（JSON 对象）" extra="留空等同于空对象，参数仅传给本次执行。" htmlFor="quartz-parameters">
+            <Input.TextArea id="quartz-parameters" className="quartz-json" rows={6} value={parameters}
+              onChange={event => setParameters(event.target.value)} spellCheck={false} maxLength={30_000} />
+          </Form.Item>
+        </Form>}
+        {dialog.kind === 'cron' && <Form layout="vertical">
+          <Form.Item label="目标触发器" htmlFor="quartz-cron-trigger">
+            <Select id="quartz-cron-trigger" value={triggerChoice} options={cronChoices.map(item => ({
+              value: identity(item.key), label: display(item.key),
+            }))} onChange={value => {
+              setTriggerChoice(value);
+              setExpression(cronChoices.find(item => identity(item.key) === value)?.cron || '');
+            }} />
+          </Form.Item>
+          <Form.Item label="Quartz Cron 表达式" extra="包含秒字段，例如 0 0/10 * * * ?" htmlFor="quartz-cron">
+            <Input id="quartz-cron" value={expression} onChange={event => setExpression(event.target.value)} />
+          </Form.Item>
+          <Alert showIcon type={selectedCron?.type === 'SIMPLE' ? 'warning' : 'info'}
+            message={selectedCron?.type === 'SIMPLE' ? '应用后，选中的固定间隔触发器会改用 Cron。' : '更新立即应用于当前调度器。'}
+            description="注解任务在重启刷新时可能以应用配置重新生成触发规则。" />
+        </Form>}
+        {dialog.kind === 'cancel' && <Alert showIcon type="warning" message="取消会向当前执行发送中断请求"
+          description="任务响应中断后才会退出。后续计划和已经发生的业务操作由任务原有逻辑处理。" />}
+      </div>}
+    </Modal>
+  </section>;
+}

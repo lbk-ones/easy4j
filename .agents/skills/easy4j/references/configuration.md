@@ -4,6 +4,10 @@
 - 查应用已有的 Profile、配置导入、本地与远程来源的优先级，以及启动阶段的消费时点。运行时读取用应用已有的类型化 Bean。启动早期获取属性时，沿用相应阶段传入的 `Environment` 或框架绑定入口。
 - 配置改动测试实际绑定、缺省值和文件或环境覆盖，涉及配置中心时确认是否支持运行时刷新。密钥和凭证使用应用已配置的秘密来源。
 
+参考源码的 `@Easy4jQzJob` 支持 `allowConcurrent = false`，使同一个 Quartz `JobKey` 的多次触发串行执行。该约束在单节点内生效，在共享 JDBC JobStore 的同名 Quartz 集群内也跨节点生效。默认 `true` 沿用 Quartz 原有策略。修改已持久化的任务后，通过默认的 `restartRefresh` 在重启时同步并发策略。
+
+参考源码的 Quartz 默认工作池使用 `Easy4jThreads` 创建平台线程，每个调度器默认 25 个。调整工作线程数继续使用 `spring.quartz.properties.org.quartz.threadPool.threadCount`。线程名称前缀、优先级和守护属性沿用 Quartz 配置。
+
 ## 应用自有的订单配置
 
 下面在现有 Spring Boot 配置中注册应用属性。已有 `@ConfigurationPropertiesScan` 时，确认该类型包含在扫描范围内即可。

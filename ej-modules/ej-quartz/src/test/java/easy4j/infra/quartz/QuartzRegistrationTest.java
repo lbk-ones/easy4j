@@ -1,0 +1,151 @@
+package easy4j.infra.quartz;
+
+import easy4j.infra.base.starter.env.Easy4j;
+import easy4j.infra.context.Easy4jContext;
+import easy4j.infra.context.api.lock.DbLock;
+import easy4j.infra.quartz.fixture.QuartzFixtures;
+import org.junit.jupiter.api.Test;
+import org.quartz.CronTrigger;
+import org.quartz.JobDetail;
+import org.quartz.JobExecutionContext;
+import org.quartz.JobExecutionException;
+import org.quartz.JobKey;
+import org.quartz.Scheduler;
+import org.quartz.SchedulerMetaData;
+import org.quartz.Trigger;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.event.ContextRefreshedEvent;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.scheduling.quartz.SchedulerFactoryBean;
+
+import java.util.Map;
+import java.util.Properties;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+
+/**
+ * 通过 Spring 注册入口和内存调度器验证扫描隔离、手动触发及重启刷新。
+ */
+class QuartzRegistrationTest {
+    /**
+     * 在两个容器中独立扫描同一组任务。签名错误和重叠扫描不影响其他任务，同名不同组各自注册。
+     * 手动触发只携带任务明细时，代理仍能调用所属容器的 Bean 并传递重试指令。
+     */
+    @Test
+    void keepsRegistrationsLocalAndRoutesManualMethodTriggers() {
+        try (var first = context("0 0 8 * * ?"); var second = context("0 0 9 * * ?")) {
+            var keys = first.getBeansOfType(JobDetail.class).values().stream().map(JobDetail::getKey);
+            assertThat(keys).containsExactlyInAnyOrder(
+                    JobKey.jobKey("shared", "first"), JobKey.jobKey("shared", "second"),
+                    JobKey.jobKey("Methods_tickmethod", "report.north"));
+            assertThat(second.getBeansOfType(JobDetail.class)).hasSize(3);
+            assertThat(first.getBean("Methods_tickmethodATiger", CronTrigger.class).getCronExpression())
+                    .isEqualTo("0 0 8 * * ?");
+            assertThat(second.getBean("Methods_tickmethodATiger", CronTrigger.class).getCronExpression())
+                    .isEqualTo("0 0 9 * * ?");
+
+            DelegatingJob delegate = new DelegatingJob();
+            delegate.setApplicationContext(first);
+            JobExecutionContext triggerContext = mock(JobExecutionContext.class);
+            when(triggerContext.getJobDetail()).thenReturn(first.getBean("Methods_tickmethodJobDetail", JobDetail.class));
+            JobExecutionException failure = assertThrows(JobExecutionException.class, () -> delegate.executeJob(triggerContext));
+            assertThat(failure.refireImmediately()).isTrue();
+            assertThat(first.getBean(QuartzFixtures.Methods.class).calls()).isEqualTo(1);
+            assertThat(second.getBean(QuartzFixtures.Methods.class).calls()).isZero();
+        }
+    }
+
+    /**
+     * 验证启动刷新采用已解析的 Cron 配置，恢复曾启动过的待机调度器，并保留暂停的触发器。
+     *
+     * @throws Exception 内存调度器初始化、更新或关闭失败
+     */
+    @Test
+    void resumesStandbySchedulerAndKeepsPausedTriggerDuringRefresh() throws Exception {
+        try (var application = context("0 0 8 * * ?")) {
+            var factory = new SchedulerFactoryBean();
+            factory.setSchedulerName("quartz-registration-" + UUID.randomUUID());
+            var settings = new Properties();
+            settings.setProperty("org.quartz.threadPool.threadCount", "1");
+            factory.setQuartzProperties(settings);
+            factory.setWaitForJobsToCompleteOnShutdown(true);
+            factory.afterPropertiesSet();
+            try {
+                Scheduler scheduler = factory.getScheduler();
+                var api = new Easy4jQzScheduler(scheduler);
+                JobDetail job = application.getBean("Methods_tickmethodJobDetail", JobDetail.class);
+                Trigger desired = application.getBean("Methods_tickmethodATiger", Trigger.class);
+                scheduler.scheduleJob(job, desired);
+                api.updateCronTrigger(desired.getKey().getName(), desired.getKey().getGroup(), "0 0 7 * * ?");
+                scheduler.pauseTrigger(desired.getKey());
+                scheduler.start();
+                scheduler.standby();
+
+                var listener = new QuartzJobStart(scheduler, api);
+                listener.setApplicationContext(application);
+                listener.onApplicationEvent(new ContextRefreshedEvent(application));
+
+                assertThat(scheduler.isInStandbyMode()).isFalse();
+                assertThat(scheduler.getTriggerState(desired.getKey())).isEqualTo(Trigger.TriggerState.PAUSED);
+                assertThat(((CronTrigger) scheduler.getTrigger(desired.getKey())).getCronExpression())
+                        .isEqualTo("0 0 8 * * ?");
+                api.updateCronTrigger(desired.getKey().getName(), desired.getKey().getGroup(), "0 0 9 * * ?");
+                assertThat(scheduler.getTriggerState(desired.getKey())).isEqualTo(Trigger.TriggerState.PAUSED);
+            } finally {
+                factory.destroy();
+            }
+        }
+    }
+
+    /**
+     * 模拟另一台 JDBC 集群节点持有刷新锁，验证当前节点仍能启动调度器。
+     *
+     * @throws Exception 模拟的 Quartz 启动调用失败
+     */
+    @Test
+    void startsClusterNodeWhenRefreshLockIsAlreadyHeld() throws Exception {
+        try (var application = new AnnotationConfigApplicationContext(); var easy4j = mockStatic(Easy4j.class)) {
+            application.refresh();
+            Scheduler scheduler = mock(Scheduler.class);
+            SchedulerMetaData metadata = mock(SchedulerMetaData.class);
+            when(scheduler.getMetaData()).thenReturn(metadata);
+            when(metadata.isJobStoreClustered()).thenReturn(true);
+            DbLock lock = mock(DbLock.class);
+            Easy4jContext easy4jContext = mock(Easy4jContext.class);
+            easy4j.when(Easy4j::getContext).thenReturn(easy4jContext);
+            when(easy4jContext.get(DbLock.class)).thenReturn(lock);
+            doThrow(new IllegalStateException("锁已被其他节点持有")).when(lock).lock(anyString(), anyInt(), anyString());
+
+            var listener = new QuartzJobStart(scheduler, new Easy4jQzScheduler(scheduler));
+            listener.setApplicationContext(application);
+            listener.onApplicationEvent(new ContextRefreshedEvent(application));
+
+            verify(scheduler).start();
+        }
+    }
+
+    /**
+     * 启动扫描测试容器，使用容器自己的属性解析 Cron 并注册方法任务的业务 Bean。
+     *
+     * @param expression 当前容器的任务 Cron 配置
+     * @return 已刷新的容器，由调用方关闭
+     */
+    private static AnnotationConfigApplicationContext context(String expression) {
+        var context = new AnnotationConfigApplicationContext();
+        context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("quartz-test",
+                Map.of("report.cron", expression)));
+        context.register(QuartzFixtures.class);
+        context.registerBean(QuartzFixtures.Methods.class);
+        context.refresh();
+        return context;
+    }
+}

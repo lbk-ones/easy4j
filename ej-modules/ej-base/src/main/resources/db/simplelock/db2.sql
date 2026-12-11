@@ -1,6 +1,6 @@
 create table sys_lock
 (
-    id          varchar(36) not null primary key,
+    id          varchar(64) not null primary key,
     create_date timestamp,
     expire_date timestamp,
     remark      varchar(500)

@@ -7,6 +7,7 @@ const Logs = lazy(() => import('./Logs'));
 const Snapshot = lazy(() => import('./Snapshot'));
 const Management = lazy(() => import('./Management'));
 const RedisMonitor = lazy(() => import('./RedisMonitor'));
+const QuartzMonitor = lazy(() => import('./QuartzMonitor'));
 import { ApiOutlined, AppstoreOutlined, ClockCircleOutlined, CodeOutlined, DatabaseOutlined, FileTextOutlined, LockOutlined, SafetyCertificateOutlined, ToolOutlined } from '@ant-design/icons';
 import zhCN from 'antd/locale/zh_CN';
 import 'dayjs/locale/zh-cn';
@@ -27,7 +28,7 @@ const info: Record<string, { icon: React.ReactNode; description: string }> = {
   logs: { icon: <FileTextOutlined />, description: '查询请求日志与操作记录' },
   idempotency: { icon: <SafetyCertificateOutlined />, description: '查看数据库幂等记录' },
   locks: { icon: <LockOutlined />, description: '查看数据库锁及到期时间' },
-  quartz: { icon: <ClockCircleOutlined />, description: '查看调度任务与运行状态' },
+  quartz: { icon: <ClockCircleOutlined />, description: '管理任务、触发计划与运行指标' },
   rpc: { icon: <ApiOutlined />, description: '查看 JDBC 注册中心节点' },
   redis: { icon: <DatabaseOutlined />, description: '查看实例趋势、业务缓存和降级回源' },
   datasources: { icon: <DatabaseOutlined />, description: '查看已注册的多数据源' },
@@ -102,6 +103,7 @@ function App() {
             <Route path={toolkitRoute} element={<IntranetToolkit />} />
             <Route path="/logs/*" element={<div className="page"><Link className="back" to="/">← 返回工作台</Link><Logs /></div>} />
             <Route path="/redis" element={<div className="page"><Link className="back" to="/">← 返回工作台</Link><RedisMonitor /></div>} />
+            <Route path="/quartz" element={<div className="page quartz-page"><Link className="back" to="/">← 返回工作台</Link><QuartzMonitor /></div>} />
             {['datasources', 'metrics', 'security', 'flyway'].map(section => <Route key={section} path={'/' + section} element={<div className="page"><Link className="back" to="/">← 返回工作台</Link><Management section={section} /></div>} />)}
             <Route path="/:section" element={<div className="page"><Link className="back" to="/">← 返回工作台</Link><Snapshot /></div>} />
             <Route path="*" element={<Empty description="页面不存在" />} />

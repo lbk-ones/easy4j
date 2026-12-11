@@ -34,7 +34,7 @@ public final class Easy4jThreads {
     public static final String ENABLE_PROPERTY = "easy4j.virtual-threads.enable";
 
     private static final ThreadFactory VIRTUAL_THREADS = loadVirtualThreadFactory();
-    private static final AtomicLong PLATFORM_POOL_NUMBER = new AtomicLong(1);
+    private static final AtomicLong NAMED_FACTORY_NUMBER = new AtomicLong(1);
 
     private Easy4jThreads() {
     }
@@ -98,22 +98,17 @@ public final class Easy4jThreads {
     }
 
     /**
-     * 为命名工厂创建带显式线程组和异常处理器的平台线程。
+     * 为命名工厂创建带显式线程组的平台线程。
      *
      * @param task 非空线程任务
      * @param group 线程组，可为空
      * @param daemon 是否为守护线程
-     * @param handler 未捕获异常处理器，为空时沿用默认处理方式
      * @return 由线程工厂命名的未启动平台线程
      */
-    static Thread newPlatformThread(Runnable task, ThreadGroup group, boolean daemon,
-                                    Thread.UncaughtExceptionHandler handler) {
+    static Thread newPlatformThread(Runnable task, ThreadGroup group, boolean daemon) {
         Thread thread = new Thread(group, task);
         thread.setDaemon(daemon);
         thread.setPriority(Thread.NORM_PRIORITY);
-        if (handler != null) {
-            thread.setUncaughtExceptionHandler(handler);
-        }
         return thread;
     }
 
@@ -155,7 +150,20 @@ public final class Easy4jThreads {
      * @return 始终创建平台线程的命名工厂
      */
     public static ThreadFactory platformThreadFactory(String prefix, ThreadFactory factory) {
-        String poolPrefix = prefix + PLATFORM_POOL_NUMBER.getAndIncrement() + "-";
+        return namedThreadFactory(prefix, factory, true);
+    }
+
+    /**
+     * 在创建工厂时选择线程类型，并为两种类型沿用相同的工厂编号和池内编号规则。
+     *
+     * @param prefix 线程名前缀，后接工厂编号与池内序号
+     * @param platformFactory 创建平台线程的底层工厂
+     * @param platformOnly 为 true 时固定使用平台线程，否则按当前 JVM 配置选择
+     * @return 创建未启动线程的工厂
+     */
+    static ThreadFactory namedThreadFactory(String prefix, ThreadFactory platformFactory, boolean platformOnly) {
+        ThreadFactory factory = platformOnly || isNotSupportVirtual() ? platformFactory : VIRTUAL_THREADS;
+        String poolPrefix = prefix + NAMED_FACTORY_NUMBER.getAndIncrement() + "-";
         AtomicLong number = new AtomicLong(1);
         return task -> {
             Thread thread = factory.newThread(task);

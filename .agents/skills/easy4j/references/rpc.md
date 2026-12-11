@@ -69,3 +69,7 @@ class OrderStatusClient {
 ```
 
 应用使用直连时，检查该版本支持的配置。参考版本可设置 `easy4j.rpc.reference.orders.url`。URL 携带协议 scheme 时，由其选择协议，省略注解的 `protocol` 属性。
+
+## RPC 监控
+
+参考源码的 JDBC 写入连接配置使用 `easy4j.rpc.monitor.storage.url`、`storage.username` 和 `storage.password`。从平铺连接配置迁移时，将 `easy4j.rpc.monitor.jdbc-url` 改为 `easy4j.rpc.monitor.storage.url`，并将平铺的用户名和密码移到同一个 `storage` 配置组。独立查询使用 `easy4j.rpc-monitor.query.enabled` 和 `easy4j.rpc-monitor.query.datasource` 配置。读写端应指向同一监控库，并使用相同的环境标识。

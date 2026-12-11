@@ -20,6 +20,7 @@ import io.github.lbkones.pure.time.DateUtil;
 import io.github.lbkones.pure.concurrent.Easy4jThreads;
 import io.github.lbkones.pure.bean.LambdaUtil;
 import io.github.lbkones.pure.time.LocalDateTimeUtil;
+import io.github.lbkones.pure.concurrent.Easy4jThreads;
 import io.github.lbkones.pure.concurrent.NamedThreadFactory;
 import io.github.lbkones.pure.net.NetUtil;
 import io.github.lbkones.pure.bean.ReflectUtil;
@@ -136,7 +137,7 @@ class ExtendedPureUtilitiesTest {
      * 验证 JavaBean 方法引用和线程工厂的公开行为，以及读到的 JVM 运行信息。
      */
     @Test
-    void resolvesLambdaAndCreatesNamedPlatformThreads() {
+    void resolvesLambdaAndCreatesNamedThreads() {
         SFunction<Bean, String> reference = Bean::getURL;
         assertThat(LambdaUtil.getFieldName(reference)).isEqualTo("URL");
         assertThat(LambdaUtil.getMethodName(reference)).isEqualTo("getURL");
@@ -153,6 +154,39 @@ class ExtendedPureUtilitiesTest {
         assertThat(SystemClock.now()).isBetween(before, System.currentTimeMillis());
         assertThat(SystemUtil.getCurrentPID()).isEqualTo(ProcessHandle.current().pid());
         assertThat(SystemUtil.getOsInfo().name()).isNotBlank();
+    }
+
+    /**
+     * 验证默认工厂在支持的 JVM 上遵循虚拟线程开关，显式平台工厂始终保留线程组与守护属性。
+     * 两种线程均应使用配置的异常处理器，同一前缀下的多个工厂也应生成不同名称。
+     *
+     * @throws ReflectiveOperationException 在支持虚拟线程的 JVM 上读取线程类型失败
+     */
+    @Test
+    void namedFactoryFollowsTheJvmSwitchAndSupportsExplicitPlatformThreads() throws ReflectiveOperationException {
+        ThreadGroup group = Thread.currentThread().getThreadGroup();
+        Thread.UncaughtExceptionHandler handler = (thread, failure) -> {};
+        var adaptive = new NamedThreadFactory("named-", group, false, handler);
+        Thread first = adaptive.newThread(() -> {});
+        Thread second = adaptive.newThread(() -> {});
+        Thread platform = NamedThreadFactory.platform("named-", group, false, handler).newThread(() -> {});
+
+        assertThat(first.getName()).startsWith("named-").endsWith("-1");
+        assertThat(second.getName()).endsWith("-2");
+        assertThat(platform.getName()).startsWith("named-").endsWith("-1").isNotEqualTo(first.getName());
+        assertThat(first.getUncaughtExceptionHandler()).isSameAs(handler);
+        assertThat(platform.getUncaughtExceptionHandler()).isSameAs(handler);
+        assertThat(platform.getClass()).isEqualTo(Thread.class);
+        assertThat(platform.getThreadGroup()).isSameAs(group);
+        assertThat(platform.isDaemon()).isFalse();
+        if (Easy4jThreads.isNotSupportVirtual()) {
+            assertThat(first.getClass()).isEqualTo(Thread.class);
+            assertThat(first.getThreadGroup()).isSameAs(group);
+            assertThat(first.isDaemon()).isFalse();
+        } else {
+            assertThat((Boolean) Thread.class.getMethod("isVirtual").invoke(first)).isTrue();
+            assertThat(first.isDaemon()).isTrue();
+        }
     }
 
     /**

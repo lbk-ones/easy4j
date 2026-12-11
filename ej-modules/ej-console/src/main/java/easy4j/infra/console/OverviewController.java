@@ -40,7 +40,7 @@ public class OverviewController {
                 module("logs", "日志中心", "easy4j.infra.log.RequestLog"),
                 module("idempotency", "幂等", "easy4j.module.idempotent.WebIdempotent"),
                 module("locks", "数据库锁", "easy4j.module.lock.db.DbLockImpl"),
-                module("quartz", "Quartz", "easy4j.infra.quartz.Easy4jQzScheduler"),
+                module("quartz", "QRTZ任务调度", "easy4j.infra.quartz.Easy4jQzScheduler"),
                 module("rpc", "RPC 注册中心", "easy4j.infra.rpc.registry.jdbc.JdbcRegistry"),
                 module("redis", "Redis", "easy4j.module.redis.Config"),
                 availability("datasources", "数据源管理", ManagementController.hasBean("easy4j.module.datasource.dynamic.DynamicDataSource"), "多数据源未启用"),

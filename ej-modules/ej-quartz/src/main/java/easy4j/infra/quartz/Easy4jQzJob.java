@@ -17,7 +17,7 @@ package easy4j.infra.quartz;
 import java.lang.annotation.*;
 
 /**
- * 自定义注解，用于标记Quartz任务类，自动注册JobDetail和Trigger
+ * 标记由 Easy4j 自动注册的 Quartz 任务类或方法，并配置任务及其触发器。
  */
 @Target({ElementType.TYPE,ElementType.METHOD})
 @Retention(RetentionPolicy.RUNTIME)
@@ -44,6 +44,17 @@ public @interface Easy4jQzJob {
      * 尽量使用 cron表达式
      */
     long fixedRate() default -1;
+
+    /**
+     * 是否允许同一个 Quartz JobKey（任务名和分组）的不同触发重叠执行，默认 true。
+     * 设为 false 时，单节点内同一任务串行执行。在共享同一 JDBC JobStore 的同名 Quartz 集群中，
+     * 同一个 JobKey 在所有节点上合计最多执行一个实例。不同 JobKey 和独立调度器各自调度。
+     * 默认值沿用 Quartz 对任务类的原生限制，包括类上已有的 DisallowConcurrentExecution。
+     * 对已持久化的任务修改此项后，默认在重启刷新任务时生效。
+     *
+     * @return 允许重叠时返回 {@code true}，要求同一任务串行时返回 {@code false}
+     */
+    boolean allowConcurrent() default true;
 
     /**
      * 任务描述
