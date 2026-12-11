@@ -14,7 +14,7 @@
  */
 package easy4j.module.dubbo3;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import com.alibaba.fastjson2.JSON;
 import easy4j.infra.common.header.EasyResult;
 import lombok.extern.slf4j.Slf4j;

@@ -1,6 +1,6 @@
 package ${parentPackageName}.${serviceImplPackageName};
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import ${parentPackageName}.${controllerReqPackageName}.${domainName}ControllerReq;
 import ${parentPackageName}.${entityPackageName}.${entityName};
@@ -9,7 +9,7 @@ import ${parentPackageName}.${mapperPackageName}.${entityName}Mapper;
 import ${parentPackageName}.${serviceInterfacePackageName}.I${domainName}Service;
 import ${parentPackageName}.${mapperStructPackageName}.${mapperStructClassSimpleName};
 import easy4j.infra.common.header.CheckUtils;
-import easy4j.infra.common.utils.ListTs;
+import io.github.lbkones.pure.collection.ListTs;
 import easy4j.module.mybatisplus.base.BaseServiceImpl;
 import easy4j.module.mybatisplus.base.EQueryWrapper;
 import easy4j.module.mybatisplus.base.EasyPageRes;
@@ -19,8 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
-import cn.hutool.core.convert.Convert;
-import cn.hutool.core.util.ReflectUtil;
+import io.github.lbkones.pure.bean.Convert;
+import io.github.lbkones.pure.bean.ReflectUtil;
 
 /**
  * ${headerDesc}

@@ -14,7 +14,7 @@
  */
 package easy4j.infra.base.starter;
 
-import cn.hutool.extra.spring.EnableSpringUtil;
+import io.github.lbkones.pure.spring.EnableSpringUtil;
 import easy4j.infra.common.annotations.Desc;
 import org.springframework.beans.factory.support.BeanNameGenerator;
 import org.springframework.boot.SpringBootConfiguration;

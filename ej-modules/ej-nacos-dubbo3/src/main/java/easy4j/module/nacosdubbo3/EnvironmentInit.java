@@ -14,12 +14,11 @@
  */
 package easy4j.module.nacosdubbo3;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import com.alibaba.nacos.api.PropertyKeyConst;
 import com.alibaba.nacos.api.config.listener.Listener;
 import com.alibaba.nacos.client.config.NacosConfigService;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
-import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.utils.DefLog;
 import org.springframework.boot.SpringApplication;
 import org.springframework.core.annotation.Order;

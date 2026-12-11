@@ -14,7 +14,7 @@
  */
 package easy4j.infra.webmvc.filter;
 
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.system.SysConstant;
 import org.springframework.web.util.ContentCachingRequestWrapper;
 
 import jakarta.servlet.*;

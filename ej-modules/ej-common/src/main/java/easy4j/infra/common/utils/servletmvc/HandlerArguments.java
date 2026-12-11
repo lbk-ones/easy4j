@@ -1,9 +1,21 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.common.utils.servletmvc;
 
-import cn.hutool.core.bean.BeanException;
-import cn.hutool.core.bean.BeanUtil;
-import cn.hutool.core.bean.copier.CopyOptions;
-import cn.hutool.core.convert.ConvertException;
+import io.github.lbkones.pure.bean.BeanUtil;
+import io.github.lbkones.pure.bean.BeanUtil.CopyOptions;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -145,8 +157,8 @@ final class HandlerArguments {
         }
         try {
             return BeanUtil.toBean(handler.getFormDataMap(), type,
-                    CopyOptions.create().setAutoTransCamelCase(true).ignoreNullValue());
-        } catch (NumberFormatException | ConvertException | BeanException e) {
+                    new CopyOptions(true, true, Set.of()));
+        } catch (IllegalArgumentException e) {
             throw new ServletHandler.BadRequestException("表单或查询参数格式不正确", e);
         }
     }

@@ -1,11 +1,27 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.dbaccess.dll;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import com.fasterxml.jackson.annotation.JsonFormat;
-import easy4j.infra.common.utils.ObjectHolder;
+import io.github.lbkones.pure.concurrent.ObjectHolder;
 import lombok.Getter;
 
 import java.math.BigDecimal;
+import java.sql.Time;
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -56,10 +72,10 @@ public enum MySQLFieldType {
     LONGBLOB("LONGBLOB", "", "", "大型二进制对象，最大4294967295字节", byte[].class),
 
     // 日期时间类型 优先使用 TIMESTAMP
-    TIMESTAMP("TIMESTAMP", "", "", "时间戳，格式同DATETIME，范围1970-01-01 00:00:01 UTC~2038-01-19 03:14:07 UTC，受时区影响", Date.class,java.sql.Timestamp.class),
-    DATETIME("DATETIME", "", "", "日期时间类型，格式'YYYY-MM-DD HH:MM:SS'，范围1000-01-01 00:00:00~9999-12-31 23:59:59",  Date.class,java.sql.Date.class, java.sql.Timestamp.class, LocalDateTime.class),
+    TIMESTAMP("TIMESTAMP", "", "", "时间戳，格式同DATETIME，范围1970-01-01 00:00:01 UTC~2038-01-19 03:14:07 UTC，受时区影响", Date.class,Timestamp.class),
+    DATETIME("DATETIME", "", "", "日期时间类型，格式'YYYY-MM-DD HH:MM:SS'，范围1000-01-01 00:00:00~9999-12-31 23:59:59",  Date.class,java.sql.Date.class, Timestamp.class, LocalDateTime.class),
     DATE("DATE", "", "", "日期类型，格式'YYYY-MM-DD'，范围1000-01-01~9999-12-31", Date.class,java.sql.Date.class, LocalDate.class),
-    TIME("TIME", "", "", "时间类型，格式'HH:MM:SS'，范围-838:59:59~838:59:59", LocalTime.class,java.sql.Time.class ),
+    TIME("TIME", "", "", "时间类型，格式'HH:MM:SS'，范围-838:59:59~838:59:59", LocalTime.class,Time.class ),
     YEAR("YEAR", "", "", "年份类型，格式YYYY，范围1901~2155（MySQL 5+支持4位年份）", int.class, Integer.class),
 
     // 特殊类型

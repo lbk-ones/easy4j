@@ -14,7 +14,7 @@
  */
 package easy4j.infra.actuator;
 
-import com.google.common.collect.Maps;
+import io.github.lbkones.pure.collection.MapUtil;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.context.api.cache.Easy4jCache;
@@ -41,7 +41,7 @@ public class CacheEndpoint {
 
     @ReadOperation
     public String getCacheInfo() {
-        Map<String, Object> map = Maps.newHashMap();
+        Map<String, Object> map = MapUtil.newHashMap();
         Map<String, Easy4jCache> mapOfType = easy4jContext.getMapOfType(Easy4jCache.class);
         for (String s : mapOfType.keySet()) {
             Easy4jCache easy4jCache = mapOfType.get(s);

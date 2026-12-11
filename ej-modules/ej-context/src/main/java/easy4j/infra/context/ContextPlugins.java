@@ -14,9 +14,7 @@
  */
 package easy4j.infra.context;
 
-
-import easy4j.infra.common.utils.ServiceLoaderUtils;
-
+import io.github.lbkones.pure.system.ServiceLoaderUtil;
 import java.util.List;
 
 /**
@@ -27,7 +25,7 @@ import java.util.List;
  */
 public class ContextPlugins {
 
-    private static final List<ContextChannel> contextChannelList = ServiceLoaderUtils.load(ContextChannel.class);
+    private static final List<ContextChannel> contextChannelList = ServiceLoaderUtil.loadList(ContextChannel.class);
 
     public static void init(Easy4jContext easy4jContext) {
         if (easy4jContext == null) return;

@@ -14,7 +14,8 @@
  */
 package easy4j.module.jaeger.opentracing.web.decorator;
 
-import cn.hutool.core.date.DatePattern;
+import io.github.lbkones.pure.time.DatePattern;
+import io.github.lbkones.pure.time.DateUtil;
 import easy4j.module.jaeger.opentracing.web.ServletFilterSpanDecorator;
 import io.opentracing.Span;
 import io.opentracing.tag.StringTag;
@@ -37,13 +38,13 @@ public class NotStandardSpanDecorator implements ServletFilterSpanDecorator {
 
     @Override
     public void onRequest(HttpServletRequest httpServletRequest, Span span) {
-        buildTag("reqTime").set(span, DatePattern.NORM_DATETIME_MS_FORMAT.format(new Date()));
+        buildTag("reqTime").set(span, DateUtil.format(new Date(), DatePattern.NORM_DATETIME_MS_PATTERN));
         buildTag("serverHost").set(span, httpServletRequest.getRemoteHost());
     }
 
     @Override
     public void onResponse(HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse, Span span) {
-        buildTag("resTime").set(span, DatePattern.NORM_DATETIME_MS_FORMAT.format(new Date()));
+        buildTag("resTime").set(span, DateUtil.format(new Date(), DatePattern.NORM_DATETIME_MS_PATTERN));
     }
 
     @Override

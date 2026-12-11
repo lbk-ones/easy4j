@@ -14,7 +14,7 @@
  */
 package io.github.lbkones.cloud.openfeign.broadcast;
 
-import io.github.lbkones.pure.Easy4jThreads;
+import io.github.lbkones.pure.concurrent.Easy4jThreads;
 import feign.Client;
 import feign.Request;
 import feign.Response;

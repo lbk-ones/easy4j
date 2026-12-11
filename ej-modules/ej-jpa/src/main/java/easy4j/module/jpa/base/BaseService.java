@@ -14,10 +14,10 @@
  */
 package easy4j.module.jpa.base;
 
-import cn.hutool.core.bean.BeanUtil;
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.bean.BeanUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.i18n.I18nUtils;
 import easy4j.module.jpa.page.PageableTools;
@@ -87,7 +87,7 @@ public class BaseService<M extends JpaRepository<Entity, ID> & JpaSpecificationE
         String wt = I18nUtils.getMessage("A00001");
         List<Entity> allById = daoRepository.findAllById(id);
         boolean isSingle = false;
-        if (CollUtil.isNotEmpty(allById) && allById.size() == 1) {
+        if (ListTs.isNotEmpty(allById) && allById.size() == 1) {
             isSingle = true;
         }
         for (Entity t : allById) {
@@ -173,7 +173,7 @@ public class BaseService<M extends JpaRepository<Entity, ID> & JpaSpecificationE
     public boolean deleteByIds(List<ID> ids, boolean isDeleteDb) throws EasyException {
         boolean isSuccess = true;
         try {
-            if (CollUtil.isEmpty(ids)) {
+            if (ListTs.isEmpty(ids)) {
                 return isSuccess;
             }
             // 真删除
@@ -182,7 +182,7 @@ public class BaseService<M extends JpaRepository<Entity, ID> & JpaSpecificationE
             } else {
                 // 假删除
                 List<Entity> allById = daoRepository.findAllById(ids);
-                if (CollUtil.isEmpty(allById)) {
+                if (ListTs.isEmpty(allById)) {
                     throw new EasyException("A00012");
                 }
                 for (Entity t : allById) {
@@ -212,7 +212,7 @@ public class BaseService<M extends JpaRepository<Entity, ID> & JpaSpecificationE
         Pageable pageOf = PageableTools.basicPage(pageNo, pageSize, "createTime");
         Page<Entity> all = daoRepository.findAll(jpaSpecification, pageOf);
         List<Entity> content = all.getContent();
-        List<DTO> rs = BeanUtil.copyToList(content, dtoClass);
+        List<DTO> rs = BeanUtil.copyList(content, dtoClass);
         return new PageImpl<>(rs, all.getPageable(), all.getTotalElements());
     }
 
@@ -228,7 +228,7 @@ public class BaseService<M extends JpaRepository<Entity, ID> & JpaSpecificationE
         Pageable pageOf = PageableTools.basicPage(pageNo, pageSize, orderField);
         Page<Entity> all = daoRepository.findAll(jpaSpecification, pageOf);
         List<Entity> content = all.getContent();
-        List<DTO> rs = BeanUtil.copyToList(content, dtoClass);
+        List<DTO> rs = BeanUtil.copyList(content, dtoClass);
         return new PageImpl<>(rs, all.getPageable(), all.getTotalElements());
     }
 
@@ -244,7 +244,7 @@ public class BaseService<M extends JpaRepository<Entity, ID> & JpaSpecificationE
         Pageable pageOf = PageableTools.basicPage(pageNo, pageSize, sortDtos);
         Page<Entity> all = daoRepository.findAll(jpaSpecification, pageOf);
         List<Entity> content = all.getContent();
-        List<DTO> rs = BeanUtil.copyToList(content, dtoClass);
+        List<DTO> rs = BeanUtil.copyList(content, dtoClass);
         return new PageImpl<>(rs, all.getPageable(), all.getTotalElements());
     }
 

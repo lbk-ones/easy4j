@@ -15,7 +15,7 @@
 package easy4j.module.redis;
 
 import easy4j.infra.common.module.ModuleBoolean;
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.context.api.cache.RedisEasy4jCache;
 import easy4j.infra.context.api.idempotent.Easy4jIdempotentStorage;

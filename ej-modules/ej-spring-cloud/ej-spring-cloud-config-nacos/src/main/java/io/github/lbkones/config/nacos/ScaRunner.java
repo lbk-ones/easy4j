@@ -14,19 +14,16 @@
  */
 package io.github.lbkones.config.nacos;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import com.alibaba.cloud.nacos.NacosConfigManager;
 import com.alibaba.nacos.api.config.ConfigService;
 import com.alibaba.nacos.api.config.listener.Listener;
-import com.google.common.collect.Maps;
-import easy4j.infra.base.properties.EjSysProperties;
+import io.github.lbkones.pure.collection.MapUtil;
 import easy4j.infra.base.properties.NacosPropetiesParse;
 import easy4j.infra.base.resolve.StandAbstractEasy4jResolve;
-import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.SysConstant;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.system.SysConstant;
 import io.github.lbkones.config.api.ConfigCenterFactory;
-import jodd.util.StringPool;
 import lombok.extern.slf4j.Slf4j;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.springframework.beans.factory.DisposableBean;
@@ -42,9 +39,8 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
-import io.github.lbkones.pure.Easy4jThreads;
+import io.github.lbkones.pure.concurrent.Easy4jThreads;
 import org.springframework.core.env.Environment;
-import java.util.concurrent.Executors;
 
 /**
  * ScaRunner
@@ -96,7 +92,7 @@ public class ScaRunner extends StandAbstractEasy4jResolve implements Initializin
             String group = dataId_.getGroup();
             String dataId = dataId_.getDataId();
             String s = group + "@" + dataId;
-            log.info(SysLog.compact("please check! config listen in " + s));
+            log.info(LogUtil.compact("please check! config listen in " + s));
             Listener listener = new Listener() {
                 /**
                  * 返回当前应用复用的 Nacos 监听线程执行器。
@@ -116,7 +112,7 @@ public class ScaRunner extends StandAbstractEasy4jResolve implements Initializin
                 @Override
                 public void receiveConfigInfo(String configInfo) {
 
-                    log.info(SysLog.compact("Nacos configuration updated: " + s));
+                    log.info(LogUtil.compact("Nacos configuration updated: " + s));
 
                     String trim = StrUtil.trim(configInfo);
                     if (StrUtil.isBlank(trim)) {
@@ -126,7 +122,7 @@ public class ScaRunner extends StandAbstractEasy4jResolve implements Initializin
                     Properties properties = new Properties();
                     try {
                         properties.load(stringReader);
-                        Map<@Nullable String, @Nullable String> res = Maps.newHashMap();
+                        Map<@Nullable String, @Nullable String> res = MapUtil.newHashMap();
                         for (Object o : properties.keySet()) {
                             Object o1 = properties.get(o);
                             res.put(String.valueOf(o), String.valueOf(o1));
@@ -141,6 +137,6 @@ public class ScaRunner extends StandAbstractEasy4jResolve implements Initializin
             configService.addListener(dataId, group, listener);
             removals.add(() -> configService.removeListener(dataId, group, listener));
         }
-        log.info(SysLog.compact("nacos config " + SysConstant.PARAM_PREFIX + " has been listen... "));
+        log.info(LogUtil.compact("nacos config " + SysConstant.PARAM_PREFIX + " has been listen... "));
     }
 }

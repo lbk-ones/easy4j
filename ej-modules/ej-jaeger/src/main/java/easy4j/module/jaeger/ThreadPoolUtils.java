@@ -14,8 +14,8 @@
  */
 package easy4j.module.jaeger;
 
-import io.github.lbkones.pure.Easy4jThreads;
-import cn.hutool.core.collection.CollUtil;
+import io.github.lbkones.pure.concurrent.Easy4jThreads;
+import io.github.lbkones.pure.collection.ListTs;
 import com.alibaba.ttl.threadpool.TtlExecutors;
 import easy4j.module.jaeger.opentracing.concurrent.TracedExecutorService;
 import io.opentracing.Tracer;
@@ -115,7 +115,7 @@ public class ThreadPoolUtils {
 
     public <T> List<T> invokeList(List<CompletableFuture<T>> objects) {
         List<T> objects1 = new ArrayList<>();
-        if (CollUtil.isNotEmpty(objects)) {
+        if (ListTs.isNotEmpty(objects)) {
             return objects.stream().map(CompletableFuture::join).collect(Collectors.toList());
         }
         return objects1;

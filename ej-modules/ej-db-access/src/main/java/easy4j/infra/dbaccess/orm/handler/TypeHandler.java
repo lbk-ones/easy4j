@@ -15,7 +15,7 @@
  */
 package easy4j.infra.dbaccess.orm.handler;
 
-import cn.hutool.db.meta.JdbcType;
+import java.sql.JDBCType;
 
 import java.sql.CallableStatement;
 import java.sql.PreparedStatement;
@@ -27,7 +27,7 @@ import java.sql.SQLException;
  */
 public interface TypeHandler<T> {
 
-  void setParameter(PreparedStatement ps, int i, T parameter, JdbcType jdbcType) throws SQLException;
+  void setParameter(PreparedStatement ps, int i, T parameter, JDBCType jdbcType) throws SQLException;
 
   /**
    * Gets the result.

@@ -1,12 +1,25 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.dbaccess.dll.op.impl.al;
 
-import cn.hutool.core.lang.Pair;
-import cn.hutool.core.util.StrUtil;
-import com.google.common.collect.Maps;
+import io.github.lbkones.pure.collection.Pair;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.collection.MapUtil;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.header.CheckUtils;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SP;
+import io.github.lbkones.pure.collection.ListTs;
 import easy4j.infra.dbaccess.dll.DDLFieldInfo;
 import easy4j.infra.dbaccess.dll.DDLTableInfo;
 import easy4j.infra.dbaccess.dll.op.DdlMetadata;
@@ -43,8 +56,8 @@ public abstract class AbstractOpDdlAlter implements OpDdlAlter {
     public final String renameColumnTemplate = "alter table [" + TABLE_NAME + "] rename column [" + COLUMN_NAME + "] TO [" + NEW_COLUMN_NAME + "]";
     public final String dropTableTemplate = "drop table if exists [" + TABLE_NAME + "]";
 
-    public static final Map<String, String> COLUMN_MAP = Maps.newHashMap();
-    public final Map<String, String> EXT_MAP = Maps.newHashMap();
+    public static final Map<String, String> COLUMN_MAP = MapUtil.newHashMap();
+    public final Map<String, String> EXT_MAP = MapUtil.newHashMap();
 
     static {
         COLUMN_MAP.put(TABLE_NAME, TABLE_NAME);
@@ -72,7 +85,7 @@ public abstract class AbstractOpDdlAlter implements OpDdlAlter {
     public Map<String, String> getAddColumnSegmentMap(DDLFieldInfo fieldInfo) {
         OpContext opContext1 = getOpContext();
         OpConfig opConfig = opContext1.getOpConfig();
-        Map<@Nullable String, @Nullable String> resMap = Maps.newHashMap();
+        Map<@Nullable String, @Nullable String> resMap = MapUtil.newHashMap();
         resMap.put(TABLE_NAME, obtainTableName());
         OpColumnConstraints opColumnConstraints = OpSelector.selectOpCC(opContext1);
         String columnConstraints = opColumnConstraints.getCreateColumnSql(fieldInfo);
@@ -101,7 +114,7 @@ public abstract class AbstractOpDdlAlter implements OpDdlAlter {
     public Map<String, String> getRemoveColumnSegmentMap(DDLFieldInfo fieldInfo) {
         OpConfig opConfig = this.getOpContext().getOpConfig();
         Connection connection = this.getOpContext().getConnection();
-        Map<@Nullable String, @Nullable String> resMap = Maps.newHashMap();
+        Map<@Nullable String, @Nullable String> resMap = MapUtil.newHashMap();
         resMap.put(TABLE_NAME, obtainTableName());
         resMap.put(COLUMN_CONSTRAINT, opConfig.getColumnNameAndEscape(fieldInfo.getName(), connection, false));
         return resMap;
@@ -142,7 +155,7 @@ public abstract class AbstractOpDdlAlter implements OpDdlAlter {
         OpContext opContext1 = getOpContext();
         OpConfig opConfig = opContext1.getOpConfig();
         String oldName = newName.getKey();
-        Map<@Nullable String, @Nullable String> resMap = Maps.newHashMap();
+        Map<@Nullable String, @Nullable String> resMap = MapUtil.newHashMap();
         Connection connection = opContext1.getConnection();
         resMap.put(TABLE_NAME, obtainTableName());
         resMap.put(COLUMN_NAME, opConfig.getColumnNameAndEscape(oldName, connection, false));
@@ -234,7 +247,7 @@ public abstract class AbstractOpDdlAlter implements OpDdlAlter {
      * @return 删表模板参数
      */
     public Map<String, String> getDropTableMap(String tableName) {
-        Map<@Nullable String, @Nullable String> res = Maps.newHashMap();
+        Map<@Nullable String, @Nullable String> res = MapUtil.newHashMap();
         OpContext opContext1 = this.getOpContext();
         OpConfig opConfig = opContext1.getOpConfig();
         Connection connection = opContext1.getConnection();

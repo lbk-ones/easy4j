@@ -15,7 +15,7 @@
  */
 package easy4j.module.sentinel.annotation2;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import com.alibaba.csp.sentinel.Entry;
 import com.alibaba.csp.sentinel.EntryType;
 import com.alibaba.csp.sentinel.SphU;
@@ -25,9 +25,8 @@ import com.alibaba.csp.sentinel.slots.block.degrade.DegradeRule;
 import com.alibaba.csp.sentinel.slots.block.degrade.DegradeRuleManager;
 import com.alibaba.csp.sentinel.slots.block.flow.FlowRule;
 import com.alibaba.csp.sentinel.slots.block.flow.FlowRuleManager;
-import com.google.common.collect.Maps;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.system.SysConstant;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
@@ -37,6 +36,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Aspect for methods with {@link SentinelResource} annotation.
@@ -45,7 +45,7 @@ import java.util.Map;
  */
 @Aspect
 public class SentinelResourceAspect extends FlowDegradeAspectSupport {
-    private static final Map<String, String> CACHE_RULES = Maps.newConcurrentMap();
+    private static final Map<String, String> CACHE_RULES = new ConcurrentHashMap<>();
 
     @Pointcut("@annotation(com.alibaba.csp.sentinel.annotation.SentinelResource)")
     public void degradeResourceAnnotationPointcut() {

@@ -15,7 +15,7 @@
 package easy4j.infra.dbaccess.orm.conditions;
 
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
 
 import java.math.BigDecimal;

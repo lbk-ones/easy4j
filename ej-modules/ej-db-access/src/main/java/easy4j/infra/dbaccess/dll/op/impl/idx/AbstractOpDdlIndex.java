@@ -1,9 +1,23 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.dbaccess.dll.op.impl.idx;
 
-import cn.hutool.core.util.StrUtil;
-import com.google.common.collect.Maps;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.collection.MapUtil;
 import easy4j.infra.common.header.CheckUtils;
-import easy4j.infra.common.utils.ListTs;
+import io.github.lbkones.pure.collection.ListTs;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.dbaccess.dll.idx.DDLIndexInfo;
 import easy4j.infra.dbaccess.dll.op.OpConfig;
@@ -33,11 +47,11 @@ public abstract class AbstractOpDdlIndex implements OpDdlIndex {
     /*
      * 登记当前模板支持的占位符名称。
      */
-    private static final Map<String, String> FIELD_MAP = Maps.newHashMap();
+    private static final Map<String, String> FIELD_MAP = MapUtil.newHashMap();
     /*
      * 保存方言额外提供的模板值，同名值优先于从模型提取的值。
      */
-    private final Map<String, String> extParamMap = Maps.newHashMap();
+    private final Map<String, String> extParamMap = MapUtil.newHashMap();
 
     static {
         FIELD_MAP.put(INDEX_TYPE_NAME, INDEX_TYPE_NAME);
@@ -88,7 +102,7 @@ public abstract class AbstractOpDdlIndex implements OpDdlIndex {
      * @return 索引 SQL 模板参数
      */
     public Map<String, String> getTemplateParams(DDLIndexInfo ddlIndexInfo) {
-        Map<@Nullable String, @Nullable String> res = Maps.newHashMap();
+        Map<@Nullable String, @Nullable String> res = MapUtil.newHashMap();
         OpConfig opConfig = this.getOpContext().getOpConfig();
         String[] keys = ddlIndexInfo.getKeys();
         CheckUtils.checkTrue(keys == null || keys.length == 0, "keys not allow be empty");

@@ -14,9 +14,9 @@
  */
 package easy4j.infra.dbaccess.orm.conditions;
 
-import cn.hutool.core.lang.func.Func1;
-import cn.hutool.core.lang.func.LambdaUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.bean.SFunction;
+import io.github.lbkones.pure.bean.LambdaUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
 import lombok.Setter;
@@ -38,7 +38,7 @@ public class FWhereBuild<T> extends IFWhereBuild<T> {
     @JsonIgnore
     private Class<T> aclass = null;
 
-    private String getName(Func1<T, ?> func) {
+    private String getName(SFunction<T, ?> func) {
         return LambdaUtil.getFieldName(func);
     }
 
@@ -87,147 +87,147 @@ public class FWhereBuild<T> extends IFWhereBuild<T> {
     }
 
     @Override
-    public IFWhereBuild<T> eq(Func1<T, ?> column, Object value) {
+    public IFWhereBuild<T> eq(SFunction<T, ?> column, Object value) {
         return optionDo(true, () -> {
             where.eq(getName(column), value);
         });
     }
 
     @Override
-    public IFWhereBuild<T> eq(boolean option, Func1<T, ?> column, Object value) {
+    public IFWhereBuild<T> eq(boolean option, SFunction<T, ?> column, Object value) {
         return optionDo(option, () -> {
             where.eq(getName(column), value);
         });
     }
 
     @Override
-    public IFWhereBuild<T> ne(Func1<T, ?> column, Object value) {
+    public IFWhereBuild<T> ne(SFunction<T, ?> column, Object value) {
         return optionDo(true, () -> {
             where.ne(getName(column), value);
         });
     }
 
     @Override
-    public IFWhereBuild<T> ne(boolean option, Func1<T, ?> column, Object value) {
+    public IFWhereBuild<T> ne(boolean option, SFunction<T, ?> column, Object value) {
         return optionDo(option, () -> {
             where.ne(getName(column), value);
         });
     }
 
     @Override
-    public IFWhereBuild<T> gt(Func1<T, ?> column, Object value) {
+    public IFWhereBuild<T> gt(SFunction<T, ?> column, Object value) {
         return optionDo(true, () -> {
             where.gt(getName(column), value);
         });
     }
 
     @Override
-    public IFWhereBuild<T> gt(boolean option, Func1<T, ?> column, Object value) {
+    public IFWhereBuild<T> gt(boolean option, SFunction<T, ?> column, Object value) {
         return optionDo(option, () -> {
             where.gt(getName(column), value);
         });
     }
 
     @Override
-    public IFWhereBuild<T> lt(Func1<T, ?> column, Object value) {
+    public IFWhereBuild<T> lt(SFunction<T, ?> column, Object value) {
         return optionDo(true, () -> {
             where.lt(getName(column), value);
         });
     }
 
     @Override
-    public IFWhereBuild<T> lt(boolean option, Func1<T, ?> column, Object value) {
+    public IFWhereBuild<T> lt(boolean option, SFunction<T, ?> column, Object value) {
         return optionDo(option, () -> {
             where.lt(getName(column), value);
         });
     }
 
     @Override
-    public IFWhereBuild<T> gte(Func1<T, ?> column, Object value) {
+    public IFWhereBuild<T> gte(SFunction<T, ?> column, Object value) {
         return optionDo(true, () -> {
             where.gte(getName(column), value);
         });
     }
 
     @Override
-    public IFWhereBuild<T> gte(boolean option, Func1<T, ?> column, Object value) {
+    public IFWhereBuild<T> gte(boolean option, SFunction<T, ?> column, Object value) {
         return optionDo(option, () -> {
             where.gte(getName(column), value);
         });
     }
 
     @Override
-    public IFWhereBuild<T> lte(Func1<T, ?> column, Object value) {
+    public IFWhereBuild<T> lte(SFunction<T, ?> column, Object value) {
         return optionDo(true, () -> {
             where.lte(getName(column), value);
         });
     }
 
     @Override
-    public IFWhereBuild<T> lte(boolean option, Func1<T, ?> column, Object value) {
+    public IFWhereBuild<T> lte(boolean option, SFunction<T, ?> column, Object value) {
         return optionDo(option, () -> {
             where.lte(getName(column), value);
         });
     }
 
     @Override
-    public IFWhereBuild<T> like(Func1<T, ?> column, String value) {
+    public IFWhereBuild<T> like(SFunction<T, ?> column, String value) {
         return optionDo(true, () -> {
             where.like(getName(column), value);
         });
     }
 
     @Override
-    public IFWhereBuild<T> like(boolean option, Func1<T, ?> column, String value) {
+    public IFWhereBuild<T> like(boolean option, SFunction<T, ?> column, String value) {
         return optionDo(option, () -> {
             where.like(getName(column), value);
         });
     }
 
     @Override
-    public IFWhereBuild<T> likeLeft(Func1<T, ?> column, String value) {
+    public IFWhereBuild<T> likeLeft(SFunction<T, ?> column, String value) {
         return optionDo(true, () -> {
             where.likeLeft(getName(column), value);
         });
     }
 
     @Override
-    public IFWhereBuild<T> likeLeft(boolean option, Func1<T, ?> column, String value) {
+    public IFWhereBuild<T> likeLeft(boolean option, SFunction<T, ?> column, String value) {
         return optionDo(option, () -> {
             where.likeLeft(getName(column), value);
         });
     }
 
     @Override
-    public IFWhereBuild<T> likeRight(Func1<T, ?> column, String value) {
+    public IFWhereBuild<T> likeRight(SFunction<T, ?> column, String value) {
         return optionDo(true, () -> {
             where.likeRight(getName(column), value);
         });
     }
 
     @Override
-    public IFWhereBuild<T> likeRight(boolean option, Func1<T, ?> column, String value) {
+    public IFWhereBuild<T> likeRight(boolean option, SFunction<T, ?> column, String value) {
         return optionDo(option, () -> {
             where.likeRight(getName(column), value);
         });
     }
 
     @Override
-    public IFWhereBuild<T> notLike(Func1<T, ?> column, String value) {
+    public IFWhereBuild<T> notLike(SFunction<T, ?> column, String value) {
         return optionDo(true, () -> {
             where.notLike(getName(column), value);
         });
     }
 
     @Override
-    public IFWhereBuild<T> notLike(boolean option, Func1<T, ?> column, String value) {
+    public IFWhereBuild<T> notLike(boolean option, SFunction<T, ?> column, String value) {
         return optionDo(option, () -> {
             where.notLike(getName(column), value);
         });
     }
 
     @Override
-    public IFWhereBuild<T> in(Func1<T, ?> column, Collection<?> values) {
+    public IFWhereBuild<T> in(SFunction<T, ?> column, Collection<?> values) {
         return optionDo(true, () -> {
             where.in(getName(column), values);
         });
@@ -235,91 +235,91 @@ public class FWhereBuild<T> extends IFWhereBuild<T> {
     }
 
     @Override
-    public IFWhereBuild<T> in(boolean option, Func1<T, ?> column, Collection<?> values) {
+    public IFWhereBuild<T> in(boolean option, SFunction<T, ?> column, Collection<?> values) {
         return optionDo(option, () -> {
             where.in(getName(column), values);
         });
     }
 
     @Override
-    public IFWhereBuild<T> inArray(Func1<T, ?> column, Object... values) {
+    public IFWhereBuild<T> inArray(SFunction<T, ?> column, Object... values) {
         return optionDo(true, () -> {
             where.inArray(getName(column), values);
         });
     }
 
     @Override
-    public IFWhereBuild<T> inArray(boolean option, Func1<T, ?> column, Object... values) {
+    public IFWhereBuild<T> inArray(boolean option, SFunction<T, ?> column, Object... values) {
         return optionDo(option, () -> {
             where.inArray(getName(column), values);
         });
     }
 
     @Override
-    public IFWhereBuild<T> notIn(Func1<T, ?> column, Collection<?> values) {
+    public IFWhereBuild<T> notIn(SFunction<T, ?> column, Collection<?> values) {
         return optionDo(true, () -> {
             where.notIn(getName(column), values);
         });
     }
 
     @Override
-    public IFWhereBuild<T> notIn(boolean option, Func1<T, ?> column, Collection<?> values) {
+    public IFWhereBuild<T> notIn(boolean option, SFunction<T, ?> column, Collection<?> values) {
         return optionDo(option, () -> {
             where.notIn(getName(column), values);
         });
     }
 
     @Override
-    public IFWhereBuild<T> notIn(Func1<T, ?> column, Object... values) {
+    public IFWhereBuild<T> notIn(SFunction<T, ?> column, Object... values) {
         return optionDo(true, () -> {
             where.notIn(getName(column), values);
         });
     }
 
     @Override
-    public IFWhereBuild<T> notIn(boolean option, Func1<T, ?> column, Object... values) {
+    public IFWhereBuild<T> notIn(boolean option, SFunction<T, ?> column, Object... values) {
         return optionDo(option, () -> {
             where.notIn(getName(column), values);
         });
     }
 
     @Override
-    public IFWhereBuild<T> between(Func1<T, ?> column, Object value1, Object value2) {
+    public IFWhereBuild<T> between(SFunction<T, ?> column, Object value1, Object value2) {
         return optionDo(true, () -> {
             where.between(getName(column), value1, value2);
         });
     }
 
     @Override
-    public IFWhereBuild<T> between(boolean option, Func1<T, ?> column, Object value1, Object value2) {
+    public IFWhereBuild<T> between(boolean option, SFunction<T, ?> column, Object value1, Object value2) {
         return optionDo(option, () -> {
             where.between(getName(column), value1, value2);
         });
     }
 
     @Override
-    public IFWhereBuild<T> isNull(Func1<T, ?> column) {
+    public IFWhereBuild<T> isNull(SFunction<T, ?> column) {
         return optionDo(true, () -> {
             where.isNull(getName(column));
         });
     }
 
     @Override
-    public IFWhereBuild<T> isNull(boolean option, Func1<T, ?> column) {
+    public IFWhereBuild<T> isNull(boolean option, SFunction<T, ?> column) {
         return optionDo(option, () -> {
             where.isNull(getName(column));
         });
     }
 
     @Override
-    public IFWhereBuild<T> isNotNull(Func1<T, ?> column) {
+    public IFWhereBuild<T> isNotNull(SFunction<T, ?> column) {
         return optionDo(true, () -> {
             where.isNotNull(getName(column));
         });
     }
 
     @Override
-    public IFWhereBuild<T> isNotNull(boolean option, Func1<T, ?> column) {
+    public IFWhereBuild<T> isNotNull(boolean option, SFunction<T, ?> column) {
         return optionDo(option, () -> {
             where.isNotNull(getName(column));
         });
@@ -352,7 +352,7 @@ public class FWhereBuild<T> extends IFWhereBuild<T> {
     }
 
     @Override
-    public IFWhereBuild<T> having(Func1<T, ?> name, String value) {
+    public IFWhereBuild<T> having(SFunction<T, ?> name, String value) {
         return optionDo(true, () -> {
             where.having(getName(name), value);
         });
@@ -364,7 +364,7 @@ public class FWhereBuild<T> extends IFWhereBuild<T> {
     }
 
     @Override
-    public IFWhereBuild<T> having(boolean option, Func1<T, ?> column, String value) {
+    public IFWhereBuild<T> having(boolean option, SFunction<T, ?> column, String value) {
         return optionDo(option, () -> this.having(column, value));
     }
 

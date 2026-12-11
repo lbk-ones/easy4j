@@ -14,9 +14,9 @@
  */
 package easy4j.module.sauth.session;
 
+import io.github.lbkones.pure.core.LogUtil;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.SysConstant;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.module.sauth.domain.SecuritySession;
 import jakarta.annotation.Resource;
@@ -50,7 +50,7 @@ public class RedisSessionStrategy extends AbstractSessionStrategy {
     @Override
     public SecuritySession saveSession(SecuritySession securitySession) {
         if (null == securitySession) {
-            Easy4j.error(SysLog.compact("securitySession is null"));
+            Easy4j.error(LogUtil.compact("securitySession is null"));
             return null;
         }
         String shaToken = securitySession.getShaToken();

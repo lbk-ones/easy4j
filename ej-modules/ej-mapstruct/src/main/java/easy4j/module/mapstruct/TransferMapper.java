@@ -14,14 +14,11 @@
  */
 package easy4j.module.mapstruct;
 
-import cn.hutool.core.date.DatePattern;
-import cn.hutool.core.date.DateUtil;
-import cn.hutool.core.date.LocalDateTimeUtil;
-import cn.hutool.core.util.StrUtil;
-
+import io.github.lbkones.pure.time.DatePattern;
+import io.github.lbkones.pure.time.DateUtil;
+import io.github.lbkones.pure.time.LocalDateTimeUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import java.math.BigDecimal;
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -113,7 +110,7 @@ public class TransferMapper {
             return null;
         }
         try {
-            return DateUtil.parse(dateStr).toJdkDate();
+            return DateUtil.parse(dateStr);
         } catch (Exception e) {
             return null;
         }

@@ -1,0 +1,29 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.lbkones.pure.crypto;
+
+/**
+ * 通过 JDK 提供 ChaCha20-Poly1305 认证加密，使用 96 位 nonce 和 128 位认证标签。
+ */
+public final class ChaCha20Poly1305 extends AeadCipher {
+    /**
+     * 使用指定的 256 位密钥构造认证加密工具。
+     *
+     * @param key 非空 32 字节密钥，在构造时复制
+     */
+    public ChaCha20Poly1305(byte[] key) {
+        super("ChaCha20-Poly1305", null, "ChaCha20", KeyUtil.requireLength(key, 32, "ChaCha20"), false);
+    }
+}

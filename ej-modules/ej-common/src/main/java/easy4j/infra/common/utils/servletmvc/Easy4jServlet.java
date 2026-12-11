@@ -1,9 +1,22 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.common.utils.servletmvc;
 
-import cn.hutool.core.exceptions.UtilException;
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.spring.SpringUtil;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.spring.SpringUtil;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import jakarta.servlet.ServletConfig;
 import jakarta.servlet.ServletException;
@@ -364,13 +377,25 @@ public class Easy4jServlet extends HttpServlet {
         }
     }
 
+    /**
+     * 优先获取 Spring 管理的控制器，并支持脱离 Spring 容器的 Servlet 部署。
+     *
+     * @param type 非空控制器类型
+     * @return Spring Bean 或新建的控制器实例，跳过的类型返回 null
+     * @throws NoUniqueBeanDefinitionException 存在多个候选控制器且无法选择时抛出
+     */
     private Object resolveController(Class<?> type) {
-        try {
-            return SpringUtil.getBean(type);
-        } catch (NoUniqueBeanDefinitionException e) {
-            throw e;
-        } catch (NoSuchBeanDefinitionException | UtilException ignored) {
-            // 没有对应的 Spring Bean 时使用普通控制器。
+        var context = SpringUtil.getApplicationContext();
+        if (context != null) {
+            try {
+                return context.getBean(type);
+            } catch (NoUniqueBeanDefinitionException ambiguous) {
+                throw ambiguous;
+            } catch (NoSuchBeanDefinitionException ignored) {
+                /*
+                 * 容器中未注册该控制器时，沿用普通 Servlet 控制器的实例化流程。
+                 */
+            }
         }
         return isSkipClass(type) ? null : ReflectUtil.newInstance(type);
     }

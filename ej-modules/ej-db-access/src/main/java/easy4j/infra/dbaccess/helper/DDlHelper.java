@@ -14,8 +14,8 @@
  */
 package easy4j.infra.dbaccess.helper;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.StrUtil;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.support.EncodedResource;
@@ -58,7 +58,7 @@ public class DDlHelper {
                 executeSqlScript(connection, encodedResource, false, false, DEFAULT_COMMENT_PREFIX, DEFAULT_STATEMENT_SEPARATOR,
                         DEFAULT_BLOCK_COMMENT_START_DELIMITER, DEFAULT_BLOCK_COMMENT_END_DELIMITER);
             }
-            if (CollUtil.isEmpty(sqlFiles)) {
+            if (ListTs.isEmpty(sqlFiles)) {
                 return;
             }
             // exe sql file

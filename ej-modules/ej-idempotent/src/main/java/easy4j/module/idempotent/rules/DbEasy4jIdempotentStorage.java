@@ -14,10 +14,10 @@
  */
 package easy4j.module.idempotent.rules;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.context.api.idempotent.Easy4jIdempotentStorage;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.collection.ListTs;
 import easy4j.infra.context.Easy4jContextFactory;
 import easy4j.infra.context.api.lock.DbLock;
 import easy4j.infra.dbaccess.OrmInternal;
@@ -81,7 +81,7 @@ public class DbEasy4jIdempotentStorage implements Easy4jIdempotentStorage, Initi
                             dbAccess.deleteById(keyIdempotent, Easy4jKeyIdempotent.class);
                             iterator.remove();
                         } catch (Exception e) {
-                            log.error(SysLog.compact("幂等表删除失败"), e);
+                            log.error(LogUtil.compact("幂等表删除失败"), e);
                         }
                     }
                 }
@@ -93,7 +93,7 @@ public class DbEasy4jIdempotentStorage implements Easy4jIdempotentStorage, Initi
                         try {
                             dbAccess.deleteById(keyIdempotent, Easy4jKeyIdempotent.class);
                         } catch (Exception e) {
-                            log.error(SysLog.compact("幂等表删除失败"), e);
+                            log.error(LogUtil.compact("幂等表删除失败"), e);
                         }
                     }
                 }

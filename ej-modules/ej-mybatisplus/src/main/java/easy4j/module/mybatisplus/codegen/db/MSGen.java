@@ -1,8 +1,22 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.module.mybatisplus.codegen.db;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.ArrayUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.collection.ArrayUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import com.github.javaparser.JavaParser;
 import com.github.javaparser.ParseProblemException;
 import com.github.javaparser.ParseResult;
@@ -12,8 +26,7 @@ import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.body.MethodDeclaration;
 import com.github.javaparser.printer.lexicalpreservation.LexicalPreservingPrinter;
-import com.google.common.collect.Maps;
-import easy4j.infra.common.utils.ListTs;
+import io.github.lbkones.pure.collection.MapUtil;
 import easy4j.infra.context.api.gen.JavaBaseMethod;
 import easy4j.module.mybatisplus.codegen.GlobalGenConfig;
 import easy4j.module.mybatisplus.codegen.servlet.PreviewRes;
@@ -141,10 +154,10 @@ public class MSGen {
         }
         File mapperFile = getMapperFile();
         boolean mapperExists = mapperFile.exists();
-        if (!mapperExists && CollUtil.isEmpty(methods)) {
+        if (!mapperExists && ListTs.isEmpty(methods)) {
             return null;
         }
-        Map<String, Object> params = Maps.newHashMap();
+        Map<String, Object> params = MapUtil.newHashMap();
         if (mapperExists) {
             params.put("existingSource", mergeMapper(mapperFile, importList, methods));
         }

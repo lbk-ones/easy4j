@@ -1,15 +1,29 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.module.mybatisplus.codegen;
 
-import cn.hutool.core.util.ObjectUtil;
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.core.util.StrUtil;
-import com.google.common.collect.Maps;
+import io.github.lbkones.pure.core.ObjectUtil;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.collection.MapUtil;
 import easy4j.module.mybatisplus.codegen.controller.ControllerGen;
 import freemarker.cache.ClassTemplateLoader;
 import freemarker.template.Configuration;
 import freemarker.template.Template;
 import freemarker.template.TemplateException;
-import jodd.util.StringPool;
+import io.github.lbkones.pure.text.SP;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -70,7 +84,7 @@ public abstract class AbstractGen extends GenDto implements CodeGen {
             }
         }
 
-        Map<String, Object> params_ = Maps.newHashMap();
+        Map<String, Object> params_ = MapUtil.newHashMap();
         if (params instanceof Map) {
             params_ = (Map<String, Object>) params;
         } else {
@@ -87,7 +101,7 @@ public abstract class AbstractGen extends GenDto implements CodeGen {
         notNull(this.getParentPackageName(), "parentPackageName");
 
         Configuration cfg = new Configuration(Configuration.VERSION_2_3_31);
-        cfg.setTemplateLoader(new ClassTemplateLoader(ControllerGen.class, StringPool.SLASH + templatePath));
+        cfg.setTemplateLoader(new ClassTemplateLoader(ControllerGen.class, SP.SLASH + templatePath));
 
         if (isPreview) {
             try (Writer writer = new StringWriter()) {

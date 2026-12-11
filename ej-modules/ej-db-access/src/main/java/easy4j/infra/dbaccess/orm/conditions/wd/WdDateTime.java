@@ -1,6 +1,19 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.dbaccess.orm.conditions.wd;
 
-import cn.hutool.core.date.DateTime;
 import lombok.EqualsAndHashCode;
 
 import java.io.Serializable;
@@ -20,15 +33,15 @@ import java.util.Date;
  * @since 2.1.4
  */
 @EqualsAndHashCode(callSuper = true)
-public class WdDateTime extends Wd<DateTime> implements Serializable {
+public class WdDateTime extends Wd<Date> implements Serializable {
 
     @Override
-    public WdDateTime of(String placeHolder, DateTime value) {
+    public WdDateTime of(String placeHolder, Date value) {
         return new WdDateTime(placeHolder,value);
     }
 
     @Override
-    public WdDateTime of(DateTime value) {
+    public WdDateTime of(Date value) {
         return new WdDateTime(value);
     }
 
@@ -36,19 +49,19 @@ public class WdDateTime extends Wd<DateTime> implements Serializable {
         super();
     }
 
-    public WdDateTime(String placeHolder, DateTime value) {
+    public WdDateTime(String placeHolder, Date value) {
         super(placeHolder, value);
     }
 
-    public WdDateTime(DateTime value) {
+    public WdDateTime(Date value) {
         super(value);
     }
 
-    public static WdDateTime v(DateTime val){
+    public static WdDateTime v(Date val){
         return new WdDateTime(val);
     }
 
-    public static WdDateTime v(String prefix, DateTime val){
+    public static WdDateTime v(String prefix, Date val){
         return new WdDateTime(prefix,val);
     }
 

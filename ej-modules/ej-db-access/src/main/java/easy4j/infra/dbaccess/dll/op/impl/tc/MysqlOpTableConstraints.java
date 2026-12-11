@@ -14,10 +14,10 @@
  */
 package easy4j.infra.dbaccess.dll.op.impl.tc;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.header.CheckUtils;
-import easy4j.infra.common.utils.ListTs;
+import io.github.lbkones.pure.collection.ListTs;
 import easy4j.infra.dbaccess.dll.DDLTableInfo;
 import easy4j.infra.dbaccess.dll.op.OpContext;
 

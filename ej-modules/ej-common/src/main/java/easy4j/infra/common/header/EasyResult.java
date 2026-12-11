@@ -14,14 +14,18 @@
  */
 package easy4j.infra.common.header;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.core.ExceptionUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.i18n.I18nUtils;
-import easy4j.infra.common.utils.*;
+import easy4j.infra.common.utils.BusCode;
+import easy4j.infra.common.utils.EasyMap;
 import easy4j.infra.common.utils.json.JacksonUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.SP;
+import io.github.lbkones.pure.system.SysConstant;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jodd.util.StringPool;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -413,7 +417,7 @@ public class EasyResult<T> extends EasyMap<String, Object> implements Serializab
         easyResult.setCode(BusCode.A00003);
         easyResult.setMessage(I18nUtils.getOperateErrorStr());
         if (!(e instanceof EasyException)) {
-            easyResult.setErrorInfo(SysLog.getStackTraceInfo(e));
+            easyResult.setErrorInfo(ExceptionUtil.getStackTraceInfo(e));
         }
         return easyResult;
     }
@@ -424,7 +428,7 @@ public class EasyResult<T> extends EasyMap<String, Object> implements Serializab
         easyResult.setCode(BusCode.A00061);
         easyResult.setMessage(e.getMessage());
         if (!(e instanceof EasyException)) {
-            easyResult.setErrorInfo(SysLog.getStackTraceInfo(e));
+            easyResult.setErrorInfo(ExceptionUtil.getStackTraceInfo(e));
         }
         return easyResult;
     }
@@ -464,7 +468,7 @@ public class EasyResult<T> extends EasyMap<String, Object> implements Serializab
                 if (i > 0) {
                     String argStr = message1.substring(i + 1);
                     if (StrUtil.isNotEmpty(argStr)) {
-                        List<String> list = ListTs.asList(argStr.split(StringPool.COMMA));
+                        List<String> list = ListTs.asList(argStr.split(SP.COMMA));
                         msg = I18nUtils.getMessage(msgKey, local, list.toArray(new String[]{}));
                     } else {
                         // fix like this A00003,
@@ -487,7 +491,7 @@ public class EasyResult<T> extends EasyMap<String, Object> implements Serializab
         easyResult.setMessage(msg);
         easyResult.setCode(code);
         if (!(e instanceof EasyException)) {
-            easyResult.setErrorInfo(SysLog.getStackTraceInfo(e));
+            easyResult.setErrorInfo(ExceptionUtil.getStackTraceInfo(e));
         }
         return easyResult;
 

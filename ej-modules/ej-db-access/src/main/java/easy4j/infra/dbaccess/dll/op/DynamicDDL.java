@@ -14,7 +14,7 @@
  */
 package easy4j.infra.dbaccess.dll.op;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.header.CheckUtils;
 import easy4j.infra.dbaccess.TempDataSource;

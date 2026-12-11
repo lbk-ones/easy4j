@@ -14,12 +14,12 @@
  */
 package easy4j.infra.common.header;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.core.ExceptionUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.utils.BusCode;
-import easy4j.infra.common.utils.SysConstant;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Getter;
@@ -105,7 +105,7 @@ public class GateWayEasyResult<T> implements Serializable {
         //easyResult.setError(SysConstant.ERRORCODE);
         easyResult.setMessage(e.getMessage());
         if (!(e instanceof EasyException)) {
-            easyResult.setErrorInfo(SysLog.getStackTraceInfo(e));
+            easyResult.setErrorInfo(ExceptionUtil.getStackTraceInfo(e));
         }
         easyResult.setData(null);
         return easyResult;

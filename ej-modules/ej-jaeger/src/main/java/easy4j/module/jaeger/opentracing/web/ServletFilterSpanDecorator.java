@@ -112,7 +112,7 @@ public interface ServletFilterSpanDecorator {
             Throwable tb = exception.getCause();
             if (tb instanceof TimeoutException) {
                 Tags.HTTP_STATUS.set(span, 408);
-            } else if (exception instanceof java.util.concurrent.TimeoutException) {
+            } else if (exception instanceof TimeoutException) {
                 Tags.HTTP_STATUS.set(span, 408);
             } else {
                 Tags.HTTP_STATUS.set(span, 500);

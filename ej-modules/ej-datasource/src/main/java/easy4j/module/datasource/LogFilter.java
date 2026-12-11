@@ -30,6 +30,7 @@ import com.alibaba.druid.util.MySqlUtils;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 
 /**
@@ -689,7 +690,7 @@ public abstract class LogFilter extends FilterEventAdapter implements LogFilterM
 
     @Override
     public Object callableStatement_getObject(FilterChain chain, CallableStatementProxy statement, int parameterIndex,
-                                              java.util.Map<String, Class<?>> map) throws SQLException {
+                                              Map<String, Class<?>> map) throws SQLException {
         Object obj = chain.callableStatement_getObject(statement, parameterIndex, map);
 
         if (obj instanceof ResultSetProxy) {
@@ -713,7 +714,7 @@ public abstract class LogFilter extends FilterEventAdapter implements LogFilterM
 
     @Override
     public Object callableStatement_getObject(FilterChain chain, CallableStatementProxy statement,
-                                              String parameterName, java.util.Map<String, Class<?>> map)
+                                              String parameterName, Map<String, Class<?>> map)
             throws SQLException {
         Object obj = chain.callableStatement_getObject(statement, parameterName, map);
 

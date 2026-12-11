@@ -14,10 +14,9 @@
  */
 package easy4j.module.idempotent.rules;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.context.api.idempotent.Easy4jIdempotentKeyGenerator;
-import easy4j.infra.common.utils.SysConstant;
-
+import io.github.lbkones.pure.system.SysConstant;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**

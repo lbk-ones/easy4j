@@ -1,11 +1,27 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.dbaccess.dll;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import com.fasterxml.jackson.annotation.JsonFormat;
-import easy4j.infra.common.utils.ObjectHolder;
+import io.github.lbkones.pure.concurrent.ObjectHolder;
 import lombok.Getter;
 
 import java.math.BigDecimal;
+import java.sql.Time;
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -50,12 +66,12 @@ public enum PgSQLFieldType {
     BYTEA("BYTEA", "", "", "存储二进制数据（覆盖 MySQL BLOB 系列类型功能），无显式长度限制（受表空间限制）", byte[].class),
 
     // 日期时间类型
-    TIMESTAMP("TIMESTAMP", "", "", "日期时间类型，格式'YYYY-MM-DD HH:MM:SS'，范围4713 BC~294276 AD（无时区）", Date.class, java.sql.Date.class, java.sql.Timestamp.class, LocalDateTime.class),
-    TIMESTAMPTZ("TIMESTAMP WITH TIME ZONE", "", "", "带时区的日期时间类型，自动转换为数据库时区存储（PostgreSQL 特色）", Date.class, java.sql.Timestamp.class, LocalDateTime.class),
-    TIMESTAMPTZ2("TIMESTAMPTZ", "", "", "带时区的日期时间类型，自动转换为数据库时区存储（PostgreSQL 特色）", Date.class, java.sql.Timestamp.class, LocalDateTime.class),
+    TIMESTAMP("TIMESTAMP", "", "", "日期时间类型，格式'YYYY-MM-DD HH:MM:SS'，范围4713 BC~294276 AD（无时区）", Date.class, java.sql.Date.class, Timestamp.class, LocalDateTime.class),
+    TIMESTAMPTZ("TIMESTAMP WITH TIME ZONE", "", "", "带时区的日期时间类型，自动转换为数据库时区存储（PostgreSQL 特色）", Date.class, Timestamp.class, LocalDateTime.class),
+    TIMESTAMPTZ2("TIMESTAMPTZ", "", "", "带时区的日期时间类型，自动转换为数据库时区存储（PostgreSQL 特色）", Date.class, Timestamp.class, LocalDateTime.class),
     DATE("DATE", "", "", "日期类型，格式'YYYY-MM-DD'，范围4713 BC~294276 AD（同 MySQL DATE）", Date.class, LocalDate.class),
-    TIME("TIME", "", "", "时间类型，格式'HH:MM:SS'，范围00:00:00~23:59:59.999999（无时区）", java.sql.Time.class, LocalTime.class),
-    TIMETZ("TIME WITH TIME ZONE", "", "", "带时区的时间类型（PostgreSQL 特色）", java.sql.Time.class, LocalTime.class),
+    TIME("TIME", "", "", "时间类型，格式'HH:MM:SS'，范围00:00:00~23:59:59.999999（无时区）", Time.class, LocalTime.class),
+    TIMETZ("TIME WITH TIME ZONE", "", "", "带时区的时间类型（PostgreSQL 特色）", Time.class, LocalTime.class),
     INTERVAL("INTERVAL", "", "", "时间间隔类型，存储时间段（如'1 day 2 hours'），PostgreSQL 特色类型", String.class),
 
     // 布尔类型

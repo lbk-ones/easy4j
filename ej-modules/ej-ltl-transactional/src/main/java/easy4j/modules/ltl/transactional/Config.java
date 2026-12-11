@@ -16,8 +16,8 @@ package easy4j.modules.ltl.transactional;
 
 
 import easy4j.infra.common.module.ModuleBoolean;
-import easy4j.infra.common.utils.SP;
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.text.SP;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.modules.ltl.transactional.component.LtTransactionalAspect;
 import easy4j.modules.ltl.transactional.component.LtlTransactionService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;

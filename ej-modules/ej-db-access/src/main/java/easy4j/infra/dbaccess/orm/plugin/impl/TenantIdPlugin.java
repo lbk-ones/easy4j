@@ -1,11 +1,23 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.dbaccess.orm.plugin.impl;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.dbaccess.orm.*;
 import easy4j.infra.dbaccess.orm.conditions.IWhere;
-import easy4j.infra.dbaccess.orm.conditions.UpdateBuild;
-import easy4j.infra.dbaccess.orm.conditions.WhereBuild;
 import easy4j.infra.dbaccess.orm.conditions.wd.Wd;
 import easy4j.infra.dbaccess.orm.plugin.AbstractPlugin;
 import easy4j.infra.dbaccess.orm.plugin.IObtainTenantId;
@@ -31,7 +43,7 @@ public class TenantIdPlugin extends AbstractPlugin {
     @Override
     public void contextPrepared(RuntimeContext<?> context) {
         List<AccessField> columnInfoList = context.getColumnInfoList();
-        if (CollUtil.isEmpty(columnInfoList)) return;
+        if (ListTs.isEmpty(columnInfoList)) return;
         Access<?> access = context.getAccess();
         if (access == null) return;
         OperateType operateType = context.getOperateType();
@@ -53,7 +65,7 @@ public class TenantIdPlugin extends AbstractPlugin {
         List<AccessField> updateFields = context.getUpdateFields();
         List<String> ignoreTenantIdTables = accessConfig.getIgnoreTenantIdTables();
         String tableName = context.getTableName();
-        if (CollUtil.isNotEmpty(ignoreTenantIdTables)) {
+        if (ListTs.isNotEmpty(ignoreTenantIdTables)) {
             if (ignoreTenantIdTables
                     .stream()
                     .anyMatch(e -> StrUtil.equals(e, tableName))
@@ -62,7 +74,7 @@ public class TenantIdPlugin extends AbstractPlugin {
             }
         }
         List<String> ignoreTenantIdTablePrefix = accessConfig.getIgnoreTenantIdTablePrefix();
-        if (CollUtil.isNotEmpty(ignoreTenantIdTablePrefix)) {
+        if (ListTs.isNotEmpty(ignoreTenantIdTablePrefix)) {
             if (ignoreTenantIdTablePrefix.stream().anyMatch(e -> StrUtil.startWithIgnoreCase(tableName, e))) {
                 return;
             }

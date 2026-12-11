@@ -1,10 +1,24 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.module.sauth.core.loaduser;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.SP;
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.text.SP;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.dbaccess.orm.IDBAccess;
 import easy4j.infra.dbaccess.orm.conditions.FWhereBuild;
 import easy4j.infra.dbaccess.orm.conditions.IFWhereBuild;
@@ -55,7 +69,7 @@ public class LoadUserByDbDefault implements LoadUserByDb, InitializingBean {
         boolean equals1 = StrUtil.equals(SP.DEFAULT, implType);
         if (!equals1) {
             return false;
-            //throw new IllegalArgumentException(SysLog.compact("the 【" + SysConstant.EASY4J_SIMPLE_AUTH_USER_IMPL_TYPE + "】 should be " + SP.DEFAULT));
+            //throw new IllegalArgumentException(LogUtil.compact("the 【" + SysConstant.EASY4J_SIMPLE_AUTH_USER_IMPL_TYPE + "】 should be " + SP.DEFAULT));
         }
         return authEnable && isServer;
     }
@@ -71,7 +85,7 @@ public class LoadUserByDbDefault implements LoadUserByDb, InitializingBean {
 
         IFWhereBuild<SecurityUser> equal = FWhereBuild.get(SecurityUser.class).eq(SecurityUser::getUsername, username.getUsername());
         List<SecurityUser> securityUsers = idbAccess.query(equal, SecurityUser.class);
-        if (CollUtil.isNotEmpty(securityUsers)) {
+        if (ListTs.isNotEmpty(securityUsers)) {
             return securityUsers.get(0);
         }
         return null;

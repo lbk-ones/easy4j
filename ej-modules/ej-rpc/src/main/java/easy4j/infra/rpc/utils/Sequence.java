@@ -15,10 +15,10 @@
  */
 package easy4j.infra.rpc.utils;
 
-import cn.hutool.core.date.SystemClock;
-import cn.hutool.core.lang.Assert;
-import cn.hutool.core.text.StrPool;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.time.SystemClock;
+import io.github.lbkones.pure.core.Assert;
+import io.github.lbkones.pure.text.SP;
+import io.github.lbkones.pure.text.StrUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -235,7 +235,7 @@ public class Sequence {
             /*
              * GET jvmPid
              */
-            int pid = Integer.parseInt(name.split(StrPool.AT)[0]);
+            int pid = Integer.parseInt(name.split(SP.AT)[0]);
             if (pid < 10) { // 疑似容器环境
                 pid = ThreadLocalRandom.current().nextInt(10, 4194304);
             }

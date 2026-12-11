@@ -14,9 +14,9 @@
  */
 package io.github.lbkones.seata;
 
+import io.github.lbkones.pure.core.LogUtil;
 import easy4j.infra.common.module.ModuleBoolean;
-import easy4j.infra.common.utils.SysConstant;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.dbaccess.OrmInternal;
 import easy4j.infra.dbaccess.SqlFileEnums;
 import lombok.extern.slf4j.Slf4j;
@@ -58,7 +58,7 @@ public class Easy4jSeataAutoConfiguration {
             if (!actionStarting) {
                 // 设置并启动
                 actionStarting = true;
-                log.info(SysLog.compact("seata module fence begin init..."));
+                log.info(LogUtil.compact("seata module fence begin init..."));
                 OrmInternal.initDb(SqlFileEnums.DB_FENCE);
             }
             return bean;

@@ -14,14 +14,13 @@
  */
 package easy4j.infra.webmvc;
 
-
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.module.ModuleBoolean;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SP;
-import easy4j.infra.common.utils.SysConstant;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.SP;
+import io.github.lbkones.pure.system.SysConstant;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
@@ -44,7 +43,7 @@ public class WebMvcCorsConfig implements WebMvcConfigurer, InitializingBean {
 
     @Override
     public void afterPropertiesSet() throws Exception {
-        log.info(SysLog.compact("SpringMVC allows cross-origin enabled"));
+        log.info(LogUtil.compact("SpringMVC allows cross-origin enabled"));
         allowOriginDomains = Easy4j.getProperty(SysConstant.GLOBAL_CORS_ALLOW_DOMAINS);
 
     }

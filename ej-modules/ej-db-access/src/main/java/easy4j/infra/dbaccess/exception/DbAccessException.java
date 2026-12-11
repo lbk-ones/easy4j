@@ -14,8 +14,8 @@
  */
 package easy4j.infra.dbaccess.exception;
 
+import io.github.lbkones.pure.core.LogUtil;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.SysLog;
 /**
  * 未知sql异常类型简单封装
  *
@@ -38,7 +38,7 @@ public class DbAccessException extends RuntimeException{
             causeStr = e.getMessage();
             e.printStackTrace();
         }
-        Easy4j.error(SysLog.compact("出现未知sql异常【"+sqlState+"】:"+causeStr));
+        Easy4j.error(LogUtil.compact("出现未知sql异常【"+sqlState+"】:"+causeStr));
     }
 
 

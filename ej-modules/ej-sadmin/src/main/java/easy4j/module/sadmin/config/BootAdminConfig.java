@@ -14,12 +14,12 @@
  */
 package easy4j.module.sadmin.config;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.resolve.BootAdminPropertiesResolve;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.SysConstant;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.system.SysConstant;
 import org.springframework.boot.SpringApplication;
 import org.springframework.core.env.ConfigurableEnvironment;
 
@@ -55,7 +55,7 @@ public class BootAdminConfig extends AbstractEasy4jEnvironment {
     @Override
     public void handlerEnvironMent(ConfigurableEnvironment environment, SpringApplication application) {
         if (isInit) {
-            Easy4j.info(SysLog.compact("boot-admin-client init successFull!"));
+            Easy4j.info(LogUtil.compact("boot-admin-client init successFull!"));
         }
     }
 }

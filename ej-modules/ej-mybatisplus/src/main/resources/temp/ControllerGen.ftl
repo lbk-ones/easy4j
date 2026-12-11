@@ -4,8 +4,8 @@ import ${parentPackageName}.${controllerReqPackageName}.${domainName}ControllerR
 import ${parentPackageName}.${dtoPackageName}.${returnDtoName};
 import ${parentPackageName}.${serviceInterfacePackageName}.I${domainName}Service;
 import easy4j.infra.common.header.EasyResult;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SP;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.SP;
 import easy4j.infra.knife4j.ControllerModule;
 import easy4j.infra.knife4j.GlobalApiResponses;
 import easy4j.infra.knife4j.GlobalXAccessToken;

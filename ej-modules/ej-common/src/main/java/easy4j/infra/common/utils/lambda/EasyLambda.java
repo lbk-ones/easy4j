@@ -15,7 +15,8 @@
 package easy4j.infra.common.utils.lambda;
 
 
-import cn.hutool.core.util.ReflectUtil;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.bean.SFunction;
 import org.springframework.util.ClassUtils;
 import org.springframework.util.ConcurrentReferenceHashMap;
 

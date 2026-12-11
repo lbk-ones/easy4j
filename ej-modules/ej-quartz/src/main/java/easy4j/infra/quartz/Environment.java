@@ -1,12 +1,27 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.quartz;
 
-import cn.hutool.system.SystemUtil;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.net.NetUtil;
+import io.github.lbkones.pure.system.SystemUtil;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.enums.DbType;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SysConstant;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.dbaccess.OrmInternal;
 import easy4j.infra.dbaccess.TempDataSource;
 import easy4j.infra.dbaccess.dialect.DialectFactory;
@@ -88,8 +103,8 @@ public class Environment extends AbstractEasy4jEnvironment {
             properties.setProperty("spring.quartz.properties.org.quartz.scheduler.instanceName", serverName + "-QuartzScheduler");
         }else{
             // 本地单独起一个集群不然会和线上冲突导致触发器ERROR
-            String hostName = jodd.util.SystemUtil.info().getHostName();
-            System.out.println(SysLog.compact("the env is local so quartz instance name will be set to current hostname " + hostName));
+            String hostName = NetUtil.getLocalhost().getHostName();
+            System.out.println(LogUtil.compact("the env is local so quartz instance name will be set to current hostname " + hostName));
             properties.setProperty("spring.quartz.properties.org.quartz.scheduler.instanceName", hostName + "-QzLocalScheduler");
         }
         // 指定线程池实现类：使用Quartz内置的简单线程池

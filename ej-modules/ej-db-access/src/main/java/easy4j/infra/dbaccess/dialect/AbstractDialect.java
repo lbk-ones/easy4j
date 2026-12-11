@@ -1,22 +1,35 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.dbaccess.dialect;
 
-import cn.hutool.cache.impl.WeakCache;
-import cn.hutool.core.bean.BeanUtil;
-import cn.hutool.core.bean.copier.CopyOptions;
-import cn.hutool.core.convert.Convert;
-import cn.hutool.core.util.ObjectUtil;
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.db.sql.Wrapper;
-import com.google.common.collect.Maps;
+import io.github.lbkones.pure.collection.WeakKeyCache;
+import io.github.lbkones.pure.bean.BeanUtil;
+import io.github.lbkones.pure.bean.BeanUtil.CopyOptions;
+import io.github.lbkones.pure.bean.Convert;
+import io.github.lbkones.pure.core.ObjectUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.jdbc.Wrapper;
+import io.github.lbkones.pure.collection.MapUtil;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.header.CheckUtils;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.RegexEscapeUtils;
+import io.github.lbkones.pure.collection.ListTs;
 import easy4j.infra.dbaccess.dll.op.DBFieldEscapeChecker;
 import easy4j.infra.dbaccess.dll.op.OpConfig;
 import easy4j.infra.dbaccess.dll.op.meta.*;
 import easy4j.infra.dbaccess.helper.JdbcHelper;
-import org.apache.commons.dbutils.handlers.MapListHandler;
+import io.github.lbkones.pure.jdbc.JdbcResultUtil;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,12 +54,11 @@ public abstract class AbstractDialect implements Dialect {
 
 
     // cache 30 minutes
-    private static final WeakCache<Object, Object> dynamicColumnCache = new WeakCache<>(30 * 60 * 1000L);
+    private static final WeakKeyCache<Object, Object> dynamicColumnCache = new WeakKeyCache<>(30 * 60 * 1000L);
 
-    public static Map<String, Wrapper> dbVsWrapper = Maps.newHashMap();
+    public static Map<String, Wrapper> dbVsWrapper = MapUtil.newHashMap();
 
     static {
-        dynamicColumnCache.schedulePrune(30 * 60 * 1000L);
         dbVsWrapper.put(DbType.MYSQL.getDb(), new Wrapper('`', '`'));
         dbVsWrapper.put(DbType.ORACLE.getDb(), new Wrapper('"', '"'));
         dbVsWrapper.put(DbType.H2.getDb(), new Wrapper('"', '"'));
@@ -148,9 +160,8 @@ public abstract class AbstractDialect implements Dialect {
             String schema = this.connection.getSchema();
             ResultSet tables = metaData.getTables(catalog, schema, null, new String[]{"TABLE", "VIEW"});
             try {
-                MapListHandler mapListHandler = new MapListHandler();
-                List<Map<String, Object>> handle = mapListHandler.handle(tables);
-                List<TableMetadata> map = ListTs.map(handle, e -> BeanUtil.mapToBean(e, TableMetadata.class, true, CopyOptions.create().ignoreCase().ignoreNullValue()));
+                List<Map<String, Object>> handle = JdbcResultUtil.readMaps(tables);
+                List<TableMetadata> map = ListTs.map(handle, e -> BeanUtil.mapToBean(e, TableMetadata.class, new CopyOptions(true, true, Set.of(), true, false)));
                 handlerTableMetaData(map);
                 map = ListTs.distinct(map, TableMetadata::getTableName);
                 return map;
@@ -170,9 +181,8 @@ public abstract class AbstractDialect implements Dialect {
             String schema = this.connection.getSchema();
             ResultSet tables = metaData.getTables(catalog, schema, tableNamePattern, tableType);
             try {
-                MapListHandler mapListHandler = new MapListHandler();
-                List<Map<String, Object>> handle = mapListHandler.handle(tables);
-                List<TableMetadata> map = ListTs.map(handle, e -> BeanUtil.mapToBean(e, TableMetadata.class, true, CopyOptions.create().ignoreCase().ignoreNullValue()));
+                List<Map<String, Object>> handle = JdbcResultUtil.readMaps(tables);
+                List<TableMetadata> map = ListTs.map(handle, e -> BeanUtil.mapToBean(e, TableMetadata.class, new CopyOptions(true, true, Set.of(), true, false)));
                 handlerTableMetaData(map);
                 map = ListTs.distinct(map, TableMetadata::getTableName);
                 return map;
@@ -190,9 +200,8 @@ public abstract class AbstractDialect implements Dialect {
             String catalog = this.connection.getCatalog();
             String schema = this.connection.getSchema();
             tables = metaData.getTables(catalog, schema, tableNamePattern, tableType);
-            MapListHandler mapListHandler = new MapListHandler();
-            List<Map<String, Object>> handle = mapListHandler.handle(tables);
-            List<TableMetadata> map = ListTs.map(handle, e -> BeanUtil.mapToBean(e, TableMetadata.class, true, CopyOptions.create().ignoreCase().ignoreNullValue()));
+            List<Map<String, Object>> handle = JdbcResultUtil.readMaps(tables);
+            List<TableMetadata> map = ListTs.map(handle, e -> BeanUtil.mapToBean(e, TableMetadata.class, new CopyOptions(true, true, Set.of(), true, false)));
             handlerTableMetaData(map);
             map = ListTs.distinct(map, TableMetadata::getTableName);
             return map;
@@ -226,9 +235,8 @@ public abstract class AbstractDialect implements Dialect {
             DatabaseMetaData metaData = this.connection.getMetaData();
             ResultSet tables = metaData.getTables(finalCatLog, finalSchema, tableNamePattern, tableType);
             try {
-                MapListHandler mapListHandler = new MapListHandler();
-                List<Map<String, Object>> handle = mapListHandler.handle(tables);
-                List<TableMetadata> map = ListTs.map(handle, e -> BeanUtil.mapToBean(e, TableMetadata.class, true, CopyOptions.create().ignoreCase().ignoreNullValue()));
+                List<Map<String, Object>> handle = JdbcResultUtil.readMaps(tables);
+                List<TableMetadata> map = ListTs.map(handle, e -> BeanUtil.mapToBean(e, TableMetadata.class, new CopyOptions(true, true, Set.of(), true, false)));
                 map.forEach(m -> {
                     if (StrUtil.isNotBlank(finalCatLog)) m.setTableCat(finalCatLog);
                     if (StrUtil.isNotBlank(finalSchema)) m.setTableSchem(finalSchema);
@@ -256,9 +264,8 @@ public abstract class AbstractDialect implements Dialect {
             String schema = this.connection.getSchema();
             ResultSet tables = metaData.getTables(catalog, schema, tableNamePattern, new String[]{"TABLE", "VIEW"});
             try {
-                MapListHandler mapListHandler = new MapListHandler();
-                List<Map<String, Object>> handle = mapListHandler.handle(tables);
-                List<TableMetadata> map = ListTs.map(handle, e -> BeanUtil.mapToBean(e, TableMetadata.class, true, CopyOptions.create().ignoreCase().ignoreNullValue()));
+                List<Map<String, Object>> handle = JdbcResultUtil.readMaps(tables);
+                List<TableMetadata> map = ListTs.map(handle, e -> BeanUtil.mapToBean(e, TableMetadata.class, new CopyOptions(true, true, Set.of(), true, false)));
                 handlerTableMetaData(map);
                 map = ListTs.distinct(map, TableMetadata::getTableName);
                 return map;
@@ -272,7 +279,7 @@ public abstract class AbstractDialect implements Dialect {
         String connectionCatalog = getConnectionCatalog();
         String connectionSchema = getConnectionSchema();
         String dbType = getDbType();
-        Map<String, String> commentsMap = Maps.newHashMap();
+        Map<String, String> commentsMap = MapUtil.newHashMap();
         boolean isOracle = DbType.ORACLE.getDb().equals(dbType);
         if (isOracle) {
             commentsMap = getOracleComments();
@@ -303,7 +310,7 @@ public abstract class AbstractDialect implements Dialect {
     }
 
     public Map<String, String> getOracleColumnComments(String tableName) {
-        Map<String, String> res = Maps.newHashMap();
+        Map<String, String> res = MapUtil.newHashMap();
         PreparedStatement preparedStatement = null;
         ResultSet resultSet = null;
         try {
@@ -312,7 +319,7 @@ public abstract class AbstractDialect implements Dialect {
             preparedStatement.setString(1, userName);
             preparedStatement.setString(2, tableName);
             resultSet = preparedStatement.executeQuery();
-            List<Map<String, Object>> handle = new MapListHandler().handle(resultSet);
+            List<Map<String, Object>> handle = JdbcResultUtil.readMaps(resultSet);
             res = ListTs.toMap(handle, e -> String.valueOf(e.get("COLUMN_NAME")), e -> String.valueOf(e.get("COMMENTS") == null ? "" : e.get("COMMENTS")));
         } catch (SQLException e) {
             throw JdbcHelper.translateSqlException("getOracleColumnComments", null, e);
@@ -324,7 +331,7 @@ public abstract class AbstractDialect implements Dialect {
     }
 
     private Map<String, String> getOracleComments() {
-        Map<String, String> res = Maps.newHashMap();
+        Map<String, String> res = MapUtil.newHashMap();
         PreparedStatement preparedStatement = null;
         ResultSet resultSet = null;
         try {
@@ -332,7 +339,7 @@ public abstract class AbstractDialect implements Dialect {
             preparedStatement = connection.prepareStatement("select * from ALL_TAB_COMMENTS where TABLE_TYPE = 'TABLE' and OWNER = ?");
             preparedStatement.setString(1, userName);
             resultSet = preparedStatement.executeQuery();
-            List<Map<String, Object>> handle = new MapListHandler().handle(resultSet);
+            List<Map<String, Object>> handle = JdbcResultUtil.readMaps(resultSet);
             res = ListTs.toMap(handle, e -> String.valueOf(e.get("TABLE_NAME")), e -> String.valueOf(e.get("COMMENTS") == null ? "" : e.get("COMMENTS")));
         } catch (SQLException e) {
             throw JdbcHelper.translateSqlException("getOracleComments", null, e);
@@ -357,9 +364,8 @@ public abstract class AbstractDialect implements Dialect {
         DatabaseMetaData metaData = this.connection.getMetaData();
         ResultSet tables = metaData.getColumns(catLog, schema, tableName, null);
         try {
-            MapListHandler mapListHandler = new MapListHandler();
-            List<Map<String, Object>> handle = mapListHandler.handle(tables);
-            List<DatabaseColumnMetadata> map = ListTs.map(handle, e -> BeanUtil.mapToBean(e, DatabaseColumnMetadata.class, true, CopyOptions.create().ignoreCase().ignoreNullValue()));
+            List<Map<String, Object>> handle = JdbcResultUtil.readMaps(tables);
+            List<DatabaseColumnMetadata> map = ListTs.map(handle, e -> BeanUtil.mapToBean(e, DatabaseColumnMetadata.class, new CopyOptions(true, true, Set.of(), true, false)));
             map = ListTs.distinct(map, DatabaseColumnMetadata::getColumnName);
 
             handlerTableMetaFieldData(tableName, map);
@@ -407,9 +413,8 @@ public abstract class AbstractDialect implements Dialect {
             DatabaseMetaData metaData = this.connection.getMetaData();
             ResultSet tables = metaData.getPrimaryKeys(catLog, schema, tableName);
             try {
-                MapListHandler mapListHandler = new MapListHandler();
-                List<Map<String, Object>> handle = mapListHandler.handle(tables);
-                List<PrimaryKeyMetadata> map = ListTs.map(handle, e -> BeanUtil.mapToBean(e, PrimaryKeyMetadata.class, true, CopyOptions.create().ignoreCase().ignoreNullValue()));
+                List<Map<String, Object>> handle = JdbcResultUtil.readMaps(tables);
+                List<PrimaryKeyMetadata> map = ListTs.map(handle, e -> BeanUtil.mapToBean(e, PrimaryKeyMetadata.class, new CopyOptions(true, true, Set.of(), true, false)));
                 map = ListTs.distinct(map, PrimaryKeyMetadata::getColumnName);
                 return map;
             } finally {
@@ -428,9 +433,8 @@ public abstract class AbstractDialect implements Dialect {
             // 返回近似值 可能查询效率更高
             ResultSet tables = metaData.getIndexInfo(catLog, schema, tableName, false, true);
             try {
-                MapListHandler mapListHandler = new MapListHandler();
-                List<Map<String, Object>> handle = mapListHandler.handle(tables);
-                return ListTs.map(handle, e -> BeanUtil.mapToBean(e, IndexInfoMetaInfo.class, true, CopyOptions.create().ignoreCase().ignoreNullValue()));
+                List<Map<String, Object>> handle = JdbcResultUtil.readMaps(tables);
+                return ListTs.map(handle, e -> BeanUtil.mapToBean(e, IndexInfoMetaInfo.class, new CopyOptions(true, true, Set.of(), true, false)));
             } finally {
                 JdbcHelper.close(tables);
             }
@@ -463,9 +467,8 @@ public abstract class AbstractDialect implements Dialect {
             try {
                 PreparedStatement preparedStatement = connection.prepareStatement(sql);
                 ResultSet resultSet = preparedStatement.executeQuery();
-                MapListHandler mapListHandler = new MapListHandler();
                 try {
-                    handle = mapListHandler.handle(resultSet);
+                    handle = JdbcResultUtil.readMaps(resultSet);
                 } finally {
                     JdbcHelper.close(resultSet);
                 }
@@ -475,7 +478,7 @@ public abstract class AbstractDialect implements Dialect {
             if (ListTs.isEmpty(handle) && StrUtil.isNotBlank(sql2)) {
                 ResultSet resultSet1 = connection.prepareStatement(sql2).executeQuery();
                 try {
-                    handle = new MapListHandler().handle(resultSet1);
+                    handle = JdbcResultUtil.readMaps(resultSet1);
                 } finally {
                     JdbcHelper.close(resultSet1);
                 }
@@ -577,8 +580,7 @@ public abstract class AbstractDialect implements Dialect {
 
             // 执行查询并处理结果
             try (PreparedStatement stmt = connection.prepareStatement(sql); ResultSet rs = stmt.executeQuery()) {
-                MapListHandler mapListHandler = new MapListHandler();
-                List<Map<String, Object>> handle = mapListHandler.handle(rs);
+                List<Map<String, Object>> handle = JdbcResultUtil.readMaps(rs);
                 for (Map<String, Object> stringObjectMap : handle) {
                     SchemaMetadata schemaMetadata = new SchemaMetadata();
                     if (StrUtil.isNotBlank(schemaName)) {
@@ -742,7 +744,7 @@ public abstract class AbstractDialect implements Dialect {
     @Override
     public String splitEscape(String name, String comma) {
         if (StrUtil.isBlank(name) || StrUtil.isBlank(comma)) return name;
-        String s = RegexEscapeUtils.escapeRegex(comma);
+        String s = StrUtil.escapeRegex(comma);
         String[] split = name.split(s);
         List<String> list = ListTs.asList(split);
         return list.stream().map(this::escape).collect(Collectors.joining(comma));
@@ -769,7 +771,7 @@ public abstract class AbstractDialect implements Dialect {
     @Override
     public String splitUnescape(String name, String comma) {
         if (StrUtil.isBlank(name) || StrUtil.isBlank(comma)) return name;
-        String s = RegexEscapeUtils.escapeRegex(comma);
+        String s = StrUtil.escapeRegex(comma);
         String[] split = name.split(s);
         List<String> list = ListTs.asList(split);
         return list.stream().map(this::unescape).collect(Collectors.joining(comma));

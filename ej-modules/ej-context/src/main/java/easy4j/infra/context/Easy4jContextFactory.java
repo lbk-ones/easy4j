@@ -15,7 +15,7 @@
 package easy4j.infra.context;
 
 
-import cn.hutool.extra.spring.SpringUtil;
+import io.github.lbkones.pure.spring.SpringUtil;
 import easy4j.infra.context.api.lock.DbLock;
 
 /**

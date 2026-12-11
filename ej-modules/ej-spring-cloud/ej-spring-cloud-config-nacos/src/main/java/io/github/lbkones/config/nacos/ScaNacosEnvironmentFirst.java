@@ -14,13 +14,13 @@
  */
 package io.github.lbkones.config.nacos;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.base.properties.NacosPropetiesParse;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
 import easy4j.infra.base.starter.env.Easy4jEnvironmentFirst;
-import easy4j.infra.common.utils.SysConstant;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.system.SysConstant;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.context.config.ConfigDataEnvironmentPostProcessor;
@@ -59,13 +59,13 @@ public class ScaNacosEnvironmentFirst extends AbstractEasy4jEnvironment {
         if (!isSca()) return null;
         // 为了让使用了 nacos 配置中心的项目 可以脱离nacos运行 加了这个逻辑
         if (getEnvProperty("spring.cloud.nacos.config.enabled", Boolean.class,true) == false) {
-            System.out.println(SysLog.compact("skip load nacos config first step"));
+            System.out.println(LogUtil.compact("skip load nacos config first step"));
             return null;
         }
         try {
             ClassPathResource resource = new ClassPathResource("nacos-version.txt");
             try (InputStream is = resource.getInputStream()) {
-                System.out.println(SysLog.compact("current nacos client " + new String(is.readAllBytes(), StandardCharsets.UTF_8)));
+                System.out.println(LogUtil.compact("current nacos client " + new String(is.readAllBytes(), StandardCharsets.UTF_8)));
             }
         } catch (Exception ignored) {
         }
@@ -99,7 +99,7 @@ public class ScaNacosEnvironmentFirst extends AbstractEasy4jEnvironment {
 
     @Override
     public void handlerEnvironMent(ConfigurableEnvironment environment, SpringApplication application) {
-        log.info(SysLog.compact(SCA_ENV + "已初始化。。"));
+        log.info(LogUtil.compact(SCA_ENV + "已初始化。。"));
 
     }
 }

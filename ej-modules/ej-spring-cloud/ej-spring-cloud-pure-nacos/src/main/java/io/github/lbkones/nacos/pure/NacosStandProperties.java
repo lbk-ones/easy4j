@@ -1,15 +1,27 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package io.github.lbkones.nacos.pure;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.collection.ListUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.StrUtil;
 import lombok.Data;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.context.properties.bind.BindResult;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.env.Environment;
-import org.springframework.util.StringUtils;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -41,7 +53,7 @@ public class NacosStandProperties {
     }
 
     public static String blankToDefault(String text, String dtxt) {
-        if (StringUtils.hasText(text)) {
+        if (StrUtil.isNotBlank(text)) {
             return text;
         } else {
             return dtxt;
@@ -55,9 +67,9 @@ public class NacosStandProperties {
             return map;
         }
         String s1 = StrUtil.subSuf(url, i + 1);
-        List<String> split1 = StrUtil.split(s1, "&");
+        List<String> split1 = StrUtil.splitFields(s1, "&");
         for (String string : split1) {
-            List<String> split2 = StrUtil.split(string, "=");
+            List<String> split2 = StrUtil.splitFields(string, "=");
             String key = get(split2, 0);
             String value = get(split2, 1);
             map.putIfAbsent(key, value);
@@ -92,9 +104,9 @@ public class NacosStandProperties {
         String springConfigImport = environment.getProperty(NacosConfigConstants.SPRING_CONFIG_IMPORT);
         String nacosConfigServerAddr = environment.getProperty(NacosConfigConstants.NACOS_CONFIG_SERVER_ADDR);
         List<DataId> dataIds_ = new ArrayList<>();
-        if (StringUtils.hasText(springConfigImport)) {
+        if (StrUtil.isNotBlank(springConfigImport)) {
             String[] split = springConfigImport.split(NacosConfigConstants.COMMA);
-            ArrayList<String> list = ListUtil.toList(split);
+            ArrayList<String> list = ListTs.mutableListOf(split);
             for (String s : list) {
                 if (!StrUtil.contains(s, "nacos:")) {
                     continue;
@@ -106,10 +118,10 @@ public class NacosStandProperties {
                     s = s.replaceFirst("nacos:", "");
                 }
                 Map<String, String> queryMap = getQueryMap(s);
-                List<String> split1 = StrUtil.split(s, "?");
+                List<String> split1 = StrUtil.splitFields(s, "?");
                 String dataId = get(split1, 0);
                 String group = queryMap.get(NacosConfigConstants.GROUP);
-                List<String> split2 = StrUtil.split(dataId, NacosConfigConstants.DOT);
+                List<String> split2 = StrUtil.splitFields(dataId, NacosConfigConstants.DOT);
                 String s1 = get(split2, 0);
                 String s2 = get(split2, 1);
                 List<String> objects = new ArrayList<>();
@@ -120,7 +132,9 @@ public class NacosStandProperties {
                     objects.add(".");
                     objects.add(s2);
                 }
-                String dataIdRes = objects.stream().filter(StringUtils::hasText).collect(Collectors.joining(""));
+                String dataIdRes = objects.stream()
+                        .filter(StrUtil::isNotBlank)
+                        .collect(Collectors.joining());
                 DataId dataId1 = new DataId();
                 dataId1.setGroup(StrUtil.blankToDefault(group, nacosConfigGroup));
                 dataId1.setDataId(dataIdRes);
@@ -142,7 +156,7 @@ public class NacosStandProperties {
         // shared-dataids
         String sharedDataIds = environment.getProperty("spring.cloud.nacos.config.shared-dataids", String.class);
         if (StrUtil.isNotBlank(sharedDataIds)) {
-            List<String> split = StrUtil.split(sharedDataIds, NacosConfigConstants.COMMA);
+            List<String> split = StrUtil.splitFields(sharedDataIds, NacosConfigConstants.COMMA);
             for (String s : split) {
                 if (StrUtil.isBlank(s)) continue;
                 DataId dataId1 = new DataId();
@@ -154,7 +168,7 @@ public class NacosStandProperties {
         String refreshableDataIds = environment.getProperty("spring.cloud.nacos.config.refreshable-dataids", String.class);
         Set<String> refreshableDataIdSet = new HashSet<>();
         if (StrUtil.isNotBlank(refreshableDataIds)) {
-            List<String> split = StrUtil.split(refreshableDataIds, NacosConfigConstants.COMMA);
+            List<String> split = StrUtil.splitFields(refreshableDataIds, NacosConfigConstants.COMMA);
             for (String s : split) {
                 if (StrUtil.isBlank(s)) continue;
                 refreshableDataIdSet.add(s);
@@ -206,7 +220,7 @@ public class NacosStandProperties {
 
     private static void defaultDataId(String applicationName, String configFileExtension, String nacosConfigGroup, List<DataId> dataIds_) {
         String s = applicationName;
-        if (StringUtils.hasText(configFileExtension)) {
+        if (StrUtil.isNotBlank(configFileExtension)) {
             s += "." + configFileExtension;
         }
         DataId dataId = new DataId();
@@ -217,7 +231,7 @@ public class NacosStandProperties {
 
     public static <T> T get(Iterable<T> collection, int index) {
 
-        if (CollUtil.isNotEmpty(collection)) {
+        if (ListTs.isNotEmpty(collection)) {
             Iterator<T> iterator = collection.iterator();
             int i = 0;
             if (collection instanceof Collection) {

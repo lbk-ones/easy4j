@@ -14,9 +14,8 @@
  */
 package easy4j.infra.context;
 
-import jodd.util.StringPool;
-
-import static easy4j.infra.common.utils.SysConstant.PARAM_PREFIX;
+import io.github.lbkones.pure.text.SP;
+import static io.github.lbkones.pure.system.SysConstant.PARAM_PREFIX;
 
 /**
  * THConstant
@@ -31,13 +30,13 @@ public class THConstant {
     // 是否为免登录 加了 NoLogin注解或者是rpc调用
     public static final String EASY4J_IS_NO_LOGIN = "X-Rpc-Is-No-Login";
 
-    public static final String EASY4J_RPC_TRACE = PARAM_PREFIX + StringPool.DOT + "rpc-trace-id";
+    public static final String EASY4J_RPC_TRACE = PARAM_PREFIX + SP.DOT + "rpc-trace-id";
 
 
-    public static final String EASY4J_SECURITY_CONTEXT_KEY = PARAM_PREFIX + StringPool.DOT + "security-session-context-key";
+    public static final String EASY4J_SECURITY_CONTEXT_KEY = PARAM_PREFIX + SP.DOT + "security-session-context-key";
 
-    public static final String EASY4J_SECURITY_CONTEXT_SESSIONINFO_KEY = PARAM_PREFIX + StringPool.DOT + "security-context-key-session";
-    public static final String EASY4J_SECURITY_CONTEXT_USERINFO_KEY = PARAM_PREFIX + StringPool.DOT + "security-context-key-userinfo";
-    public static final String EASY4J_SECURITY_CONTEXT_AUTHORITY_KEY = PARAM_PREFIX + StringPool.DOT + "security-context-key-authority";
+    public static final String EASY4J_SECURITY_CONTEXT_SESSIONINFO_KEY = PARAM_PREFIX + SP.DOT + "security-context-key-session";
+    public static final String EASY4J_SECURITY_CONTEXT_USERINFO_KEY = PARAM_PREFIX + SP.DOT + "security-context-key-userinfo";
+    public static final String EASY4J_SECURITY_CONTEXT_AUTHORITY_KEY = PARAM_PREFIX + SP.DOT + "security-context-key-authority";
 
 }

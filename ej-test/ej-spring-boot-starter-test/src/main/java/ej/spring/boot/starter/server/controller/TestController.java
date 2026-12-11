@@ -16,8 +16,8 @@ package ej.spring.boot.starter.server.controller;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import easy4j.infra.common.header.EasyResult;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.dbaccess.DBAccess;
 import easy4j.infra.dbaccess.domain.SysLogRecord;

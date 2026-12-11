@@ -1,6 +1,20 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.rpc.benchmark;
 
-import io.github.lbkones.pure.Easy4jThreads;
+import io.github.lbkones.pure.concurrent.Easy4jThreads;
 import easy4j.infra.rpc.client.RpcClient;
 import easy4j.infra.rpc.codec.Codec;
 import easy4j.infra.rpc.enums.FrameType;
@@ -23,7 +37,10 @@ import easy4j.infra.rpc.server.RpcServer;
 import easy4j.infra.rpc.utils.Host;
 
 import java.io.DataInputStream;
+import java.io.IOException;
 import java.lang.reflect.Method;
+import java.net.InetAddress;
+import java.net.SocketException;
 import java.nio.ByteBuffer;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
@@ -34,6 +51,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -156,7 +174,7 @@ public final class RpcDiscoveryBenchmark {
         E4jRpcConfig config = config(RegisterType.JDBC);
         ExecutorService sinks = Easy4jThreads.newCachedThreadPool("rpc-benchmark-sink-");
         try (RpcServer backup = new RpcServer(config);
-             ServerSocket silent = new ServerSocket(0, 128, java.net.InetAddress.getLoopbackAddress())) {
+             ServerSocket silent = new ServerSocket(0, 128, InetAddress.getLoopbackAddress())) {
             Host blackhole = new Host(blackholeIp, blackholePort);
             try (Socket socket = new Socket()) {
                 socket.connect(new InetSocketAddress(blackholeIp, blackholePort), 500);
@@ -258,11 +276,11 @@ public final class RpcDiscoveryBenchmark {
                                 requests.incrementAndGet();
                             }
                         }
-                    } catch (java.io.IOException ignored) {
+                    } catch (IOException ignored) {
                         // 样本结束时客户端会关闭其通道。
                     }
                 });
-            } catch (java.net.SocketException e) {
+            } catch (SocketException e) {
                 if (!server.isClosed()) {
                     throw e;
                 }
@@ -307,7 +325,7 @@ public final class RpcDiscoveryBenchmark {
                 return samples;
             });
         }
-        summarize(service.toUpperCase(java.util.Locale.ROOT), parallel(work));
+        summarize(service.toUpperCase(Locale.ROOT), parallel(work));
     }
 
     /**
@@ -425,7 +443,7 @@ public final class RpcDiscoveryBenchmark {
     private static void summarize(String name, List<Long> values) {
         long[] sorted = values.stream().mapToLong(Long::longValue).toArray();
         Arrays.sort(sorted);
-        System.out.println(String.format(java.util.Locale.ROOT,
+        System.out.println(String.format(Locale.ROOT,
                 "%s n=%d p50=%.2fms p95=%.2fms p99=%.2fms max=%.2fms",
                 name, sorted.length, percentile(sorted, 0.50), percentile(sorted, 0.95),
                 percentile(sorted, 0.99), percentile(sorted, 1.0)));

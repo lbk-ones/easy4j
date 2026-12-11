@@ -14,6 +14,7 @@
  */
 package easy4j.module.mybatisplus;
 
+import io.github.lbkones.pure.core.LogUtil;
 import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.autoconfigure.MybatisPlusAutoConfiguration;
@@ -34,9 +35,8 @@ import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerIntercept
 import com.baomidou.mybatisplus.extension.plugins.inner.TenantLineInnerInterceptor;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SysConstant;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.context.api.user.UserContext;
 import easy4j.module.mybatisplus.audit.AutoAuditHandler;
 import lombok.extern.slf4j.Slf4j;
@@ -106,11 +106,11 @@ public class Config {
      */
     @Bean("sqlSessionFactory")
     public SqlSessionFactory sqlSessionFactory(DataSource dataSource, GlobalConfig globalConfig) throws Exception {
-        log.info(SysLog.compact("Start configuring mybatis-plus!"));
+        log.info(LogUtil.compact("Start configuring mybatis-plus!"));
         String dataType = Easy4j.getType();
         DbType dbType = DbType.getDbType(dataType);
         String db = dbType.getDb();
-        log.info(SysLog.compact("The database is determined to be,【{}】", db));
+        log.info(LogUtil.compact("The database is determined to be,【{}】", db));
 
         MybatisSqlSessionFactoryBean sqlSessionFactory = new MybatisSqlSessionFactoryBean();
         // 数据源
@@ -120,14 +120,14 @@ public class Config {
         // 枚举扫描
         sqlSessionFactory.setTypeAliasesPackage(enumPath);
         String xmlLocation = "classpath*:/mappers/" + db + "/**/*.xml";
-        log.info(SysLog.compact("xml file scanning path,{}", xmlLocation));
+        log.info(LogUtil.compact("xml file scanning path,{}", xmlLocation));
         // xml扫描
         sqlSessionFactory.setMapperLocations(new PathMatchingResourcePatternResolver()
                 .getResources(xmlLocation));
 
         // 扫描 typeHandler
         String domainPath = Easy4j.mainClassPath + SysConstant.DOT + SysConstant.DOMAINS;
-        log.info(SysLog.compact("entity domain path ,{}", domainPath));
+        log.info(LogUtil.compact("entity domain path ,{}", domainPath));
         sqlSessionFactory.setTypeHandlersPackage(domainPath);
         MybatisConfiguration configuration = new MybatisConfiguration();
         configuration.setJdbcTypeForNull(JdbcType.NULL);
@@ -137,7 +137,7 @@ public class Config {
         MybatisPlusInterceptor mybatisPlusInterceptor = new MybatisPlusInterceptor();
         // 开启多租户
         if (mybatisPlusProperties.isMultiTenantEnabled()) {
-            log.info(SysLog.compact("mybatis-plus Multi-tenant mode has been enabled"));
+            log.info(LogUtil.compact("mybatis-plus Multi-tenant mode has been enabled"));
             Long tenantIdDefault = mybatisPlusProperties.getDefaultTenantId();
             // 多租户插件
             TenantLineInnerInterceptor tenantInterceptor = new TenantLineInnerInterceptor();
@@ -166,29 +166,29 @@ public class Config {
             });
             mybatisPlusInterceptor.addInnerInterceptor(tenantInterceptor);
         }else{
-            log.info(SysLog.compact("mybatis-plus Multi-tenant mode is not enabled"));
+            log.info(LogUtil.compact("mybatis-plus Multi-tenant mode is not enabled"));
         }
 
         mybatisPlusInterceptor.addInnerInterceptor(new PaginationInnerInterceptor(dbType));
-        log.info(SysLog.compact("The pagination plugin has been configured"));
+        log.info(LogUtil.compact("The pagination plugin has been configured"));
         // 乐观锁插件
         mybatisPlusInterceptor.addInnerInterceptor(new OptimisticLockerInnerInterceptor());
-        log.info(SysLog.compact("The optimistic locking plugin has been configured"));
+        log.info(LogUtil.compact("The optimistic locking plugin has been configured"));
         // 阻止恶意的全表更新删除
         mybatisPlusInterceptor.addInnerInterceptor(new BlockAttackInnerInterceptor());
-        log.info(SysLog.compact("Prevent malicious full-table update and deletion"));
+        log.info(LogUtil.compact("Prevent malicious full-table update and deletion"));
         sqlSessionFactory.setPlugins(mybatisPlusInterceptor);
 
         // map 下划线转驼峰
         configuration.setObjectWrapperFactory(new MybatisMapWrapperFactory());
-        log.info(SysLog.compact("mybatis-plus Enable underscore to camelCase conversion"));
+        log.info(LogUtil.compact("mybatis-plus Enable underscore to camelCase conversion"));
         sqlSessionFactory.setConfiguration(configuration);
         // 自动填充插件
         globalConfig.setMetaObjectHandler(new AutoAuditHandler());
-        log.info(SysLog.compact("Customized automatic audit"));
+        log.info(LogUtil.compact("Customized automatic audit"));
         globalConfig.setBanner(false);
         sqlSessionFactory.setGlobalConfig(globalConfig);
-        log.info(SysLog.compact("mybatis-plus Initialization completed【" + MybatisPlusVersion.getVersion() + "】"));
+        log.info(LogUtil.compact("mybatis-plus Initialization completed【" + MybatisPlusVersion.getVersion() + "】"));
         return sqlSessionFactory.getObject();
     }
 
@@ -234,27 +234,27 @@ public class Config {
      */
     /*@Bean
     public MybatisPlusInterceptor mybatisPlusInterceptor() {
-        log.info(SysLog.compact("开始配置MYBATIS_PLUS"));
+        log.info(LogUtil.compact("开始配置MYBATIS_PLUS"));
         MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
         String property = environment.getRequiredProperty("spring.datasource.url");
-        log.info(SysLog.compact("检测到数据源地址,{}",property));
+        log.info(LogUtil.compact("检测到数据源地址,{}",property));
         String dataType = SqlType.getDataTypeByUrl(property);
         DbType dbType = DbType.getDbType(dataType);
         String db = dbType.getDb();
-        log.info(SysLog.compact("判定数据库为,{}",db));
+        log.info(LogUtil.compact("判定数据库为,{}",db));
         interceptor.addInnerInterceptor(new PaginationInnerInterceptor(dbType));//如果配置多个插件,切记分页最后添加
-        log.info(SysLog.compact("分页插件已经配置"));
+        log.info(LogUtil.compact("分页插件已经配置"));
         //interceptor.addInnerInterceptor(new PaginationInnerInterceptor()); 如果有多数据源可以不配具体类型 否则都建议配上具体的DbType
         // 针对 update 和 delete 语句 作用: 阻止恶意的全表更新删除
         interceptor.addInnerInterceptor(new BlockAttackInnerInterceptor());
-        log.info(SysLog.compact("阻止恶意更新和删除"));
+        log.info(LogUtil.compact("阻止恶意更新和删除"));
         return interceptor;
     }
 
     @Bean
     public AutoAudit autoAdjust(){
-        log.info(SysLog.compact("开启自动审计 DEMO见 AuditDemo"));
-        log.info(SysLog.compact("MYBATIS_PLUS配置结束"));
+        log.info(LogUtil.compact("开启自动审计 DEMO见 AuditDemo"));
+        log.info(LogUtil.compact("MYBATIS_PLUS配置结束"));
         return new AutoAudit();
     }*/
     @Bean

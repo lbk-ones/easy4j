@@ -14,12 +14,11 @@
  */
 package easy4j.module.mapstruct;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.context.api.gen.AbstractCodeGen;
 import easy4j.infra.context.api.gen.JavaBaseMethod;
-import easy4j.infra.common.utils.ListTs;
 import freemarker.template.Template;
 
 import java.io.File;
@@ -107,7 +106,7 @@ public final class GenMapStruct extends AbstractCodeGen<GenMapStructConfig> {
                 }
             }
         }
-        if (CollUtil.isEmpty(methods)) {
+        if (ListTs.isEmpty(methods)) {
             return;
         }
         GenMapStructParams genMapStructParams = new GenMapStructParams();

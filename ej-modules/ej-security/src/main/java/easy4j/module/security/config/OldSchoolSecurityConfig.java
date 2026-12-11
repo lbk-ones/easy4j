@@ -15,15 +15,8 @@
 package easy4j.module.security.config;
 
 import easy4j.infra.common.module.ModuleBoolean;
-import easy4j.infra.common.utils.SysConstant;
-import org.springframework.context.annotation.Bean;
+import io.github.lbkones.pure.system.SysConstant;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.security.authentication.LockedException;
-import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.web.SecurityFilterChain;
-
-import jakarta.servlet.http.HttpSession;
 
 /**
  * 传统web服务 Spring Security 配置

@@ -1,12 +1,26 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.module.sauth.core.loaduser;
 
-import cn.hutool.core.util.RandomUtil;
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.spring.SpringUtil;
-import com.google.common.collect.Maps;
+import io.github.lbkones.pure.math.RandomUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.spring.SpringUtil;
+import io.github.lbkones.pure.collection.MapUtil;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.exception.EasyException;
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.module.sauth.domain.ISecurityEasy4jUser;
 import easy4j.module.sauth.domain.SecurityUser;
 import easy4j.module.sauth.encryption.IPwdEncryptionService;
@@ -94,7 +108,7 @@ public final class LoadUserApi {
             securityUserInfo.setAccountNonLocked(true);
             securityUserInfo.setCredentialsNonExpired(true);
             securityUserInfo.setEnabled(true);
-            securityUserInfo.setExtMap(Maps.newHashMap());
+            securityUserInfo.setExtMap(MapUtil.newHashMap());
             IPwdEncryptionService iPwdEncryptionService = SpringUtil.getBean(IPwdEncryptionService.class);
             String encrypt = iPwdEncryptionService.encrypt(password, securityUserInfo);
             securityUserInfo.setPassword(encrypt);

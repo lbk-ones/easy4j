@@ -1,13 +1,28 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package io.github.lbkones.config.httpnacos;
+
+import io.github.lbkones.pure.core.LogUtil;
 
 /**
  * ==================== 核心客户端：统一入口 ====================
  */
 
-import io.github.lbkones.pure.Easy4jThreads;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.concurrent.Easy4jThreads;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.SysLog;
 import lombok.Getter;
 
 import java.io.ByteArrayOutputStream;
@@ -23,8 +38,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
-
-import static io.github.lbkones.config.httpnacos.NacosVersionDetector.NacosVersion.UNKNOWN;
 
 /**
  * 版本兼容的Nacos HTTP客户端
@@ -108,7 +121,7 @@ public class CompatibleNacosHttpClient {
     }
 
     private void detectAndInitStrategy() throws Exception {
-        System.out.println(SysLog.compact("========== Detecting Nacos Version =========="));
+        System.out.println(LogUtil.compact("========== Detecting Nacos Version =========="));
 
 
 
@@ -118,34 +131,34 @@ public class CompatibleNacosHttpClient {
         String property = Easy4j.getEjSysProperties().getNacosHttpVersion();
         if(StrUtil.isNotBlank(property)){
             this.detectedVersion = NacosVersionDetector.NacosVersion.from(property);
-            System.out.println(SysLog.compact("Version specification: " + this.detectedVersion));
+            System.out.println(LogUtil.compact("Version specification: " + this.detectedVersion));
         }
 
-        System.out.println(SysLog.compact("Detected Version: " + detectedVersion.getVersionName()));
+        System.out.println(LogUtil.compact("Detected Version: " + detectedVersion.getVersionName()));
 
         switch (detectedVersion) {
             case V1_X:
             case V2_X:
                 this.strategy = new LongPollingListenerStrategy(
                     serverAddr, namespace, adaptCacheMap(), executorService, authHelper);
-                System.out.println(SysLog.compact("Using Strategy: " + strategy.getStrategyName()));
+                System.out.println(LogUtil.compact("Using Strategy: " + strategy.getStrategyName()));
                 break;
 
             case V3_X:
                 this.strategy = new PollingListenerStrategy(
                     serverAddr, namespace, adaptCacheMap(), executorService, authHelper);
-                System.out.println(SysLog.compact("Using Strategy: " + strategy.getStrategyName()));
+                System.out.println(LogUtil.compact("Using Strategy: " + strategy.getStrategyName()));
                 break;
 
             case UNKNOWN:
             default:
-                System.out.println(SysLog.compact("Warning: Unknown version, fallback to Polling strategy"));
+                System.out.println(LogUtil.compact("Warning: Unknown version, fallback to Polling strategy"));
                 this.strategy = new PollingListenerStrategy(
                     serverAddr, namespace, adaptCacheMap(), executorService, authHelper);
                 break;
         }
 
-        System.out.println(SysLog.compact("==========================================\n"));
+        System.out.println(LogUtil.compact("==========================================\n"));
     }
 
     private Map<String, ConfigCache> adaptCacheMap() {

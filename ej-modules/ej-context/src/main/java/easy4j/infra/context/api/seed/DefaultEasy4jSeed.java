@@ -14,8 +14,8 @@
  */
 package easy4j.infra.context.api.seed;
 
-import cn.hutool.core.lang.Snowflake;
-import cn.hutool.core.util.RandomUtil;
+import io.github.lbkones.pure.math.Snowflake;
+import io.github.lbkones.pure.math.RandomUtil;
 
 /**
  * DefaultEasy4jSeed

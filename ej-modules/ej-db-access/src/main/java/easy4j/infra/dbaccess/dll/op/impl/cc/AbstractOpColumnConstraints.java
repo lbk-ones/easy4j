@@ -14,12 +14,12 @@
  */
 package easy4j.infra.dbaccess.dll.op.impl.cc;
 
-import cn.hutool.core.util.StrUtil;
-import com.google.common.collect.Maps;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.collection.MapUtil;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.header.CheckUtils;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SP;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.SP;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.dbaccess.dll.DDLFieldInfo;
 import easy4j.infra.dbaccess.dll.op.OpConfig;
@@ -46,11 +46,11 @@ public abstract class AbstractOpColumnConstraints implements OpColumnConstraints
     /*
      * 登记当前模板支持的占位符名称。
      */
-    private static final Map<String, String> FIELD_MAP = Maps.newHashMap();
+    private static final Map<String, String> FIELD_MAP = MapUtil.newHashMap();
     /*
      * 保存方言额外提供的模板值，同名值优先于从模型提取的值。
      */
-    private final Map<String, String> extParamMap = Maps.newHashMap();
+    private final Map<String, String> extParamMap = MapUtil.newHashMap();
     /*
      * 声明生成列定义的模板参数。
      */
@@ -143,7 +143,7 @@ public abstract class AbstractOpColumnConstraints implements OpColumnConstraints
         Class<?> fieldClass = ddlFieldInfo.getFieldClass();
         OpConfig opConfig = this.getOpContext().getOpConfig();
         CheckUtils.notNull(fieldClass, "fieldClass");
-        Map<@Nullable String, @Nullable String> pm = Maps.newHashMap();
+        Map<@Nullable String, @Nullable String> pm = MapUtil.newHashMap();
         if (ddlFieldInfo.isNotNull()) {
             pm.put(NOT_NULL, "not null");
         }

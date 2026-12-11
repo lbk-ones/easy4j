@@ -14,7 +14,7 @@
  */
 package easy4j.module.jpa.helper;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.module.jpa.annotations.CopyToNewEntity;
 import easy4j.module.jpa.annotations.CopyToOldEntity;

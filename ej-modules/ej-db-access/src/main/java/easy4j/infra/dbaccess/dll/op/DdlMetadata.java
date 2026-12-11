@@ -1,22 +1,36 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.dbaccess.dll.op;
 
-import cn.hutool.core.bean.BeanUtil;
-import cn.hutool.core.bean.copier.CopyOptions;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.bean.BeanUtil;
+import io.github.lbkones.pure.bean.BeanUtil.CopyOptions;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.dbaccess.dll.op.meta.DatabaseColumnMetadata;
 import easy4j.infra.dbaccess.dll.op.meta.IndexInfoMetaInfo;
 import easy4j.infra.dbaccess.dll.op.meta.PrimaryKeyMetadata;
 import easy4j.infra.dbaccess.dll.op.meta.TableMetadata;
 import easy4j.infra.dbaccess.helper.JdbcHelper;
-import org.apache.commons.dbutils.handlers.MapListHandler;
-
+import io.github.lbkones.pure.jdbc.JdbcResultUtil;
 import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * 按目录、模式和表名从 JDBC 读取当前元数据。
@@ -244,8 +258,8 @@ public final class DdlMetadata {
      */
     private static <T> List<T> rows(ResultSet result, Class<T> type) throws SQLException {
         try (result) {
-            CopyOptions options = CopyOptions.create().ignoreCase().ignoreNullValue();
-            return new MapListHandler().handle(result).stream().map(row -> BeanUtil.mapToBean(row, type, true, options))
+            CopyOptions options = new CopyOptions(true, true, Set.of(), true, false);
+            return JdbcResultUtil.readMaps(result).stream().map(row -> BeanUtil.mapToBean(row, type, options))
                     .toList();
         }
     }

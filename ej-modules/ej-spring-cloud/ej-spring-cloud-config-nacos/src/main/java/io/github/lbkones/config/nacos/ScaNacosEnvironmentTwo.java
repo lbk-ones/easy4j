@@ -19,7 +19,7 @@ import easy4j.infra.base.resolve.BootStrapSpecialVsResolve;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
 import easy4j.infra.base.starter.env.EnvironmentResource;
 import easy4j.infra.base.starter.env.PropertySourceConverter;
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.system.SysConstant;
 import io.github.lbkones.config.api.ConfigCenterFactory;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.context.config.ConfigDataEnvironmentPostProcessor;

@@ -1,12 +1,26 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.quartz;
 
 import easy4j.infra.actuator.MetricsBuilder;
 import easy4j.infra.actuator.MetricsFactory;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.system.SysConstant;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
-import org.apache.commons.lang3.StringUtils;
+import io.github.lbkones.pure.text.StrUtil;
 import org.quartz.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,8 +54,8 @@ public abstract class AbstractEasyQzJob extends QuartzJobBean implements Job {
 
             Boolean property = Easy4j.getProperty(SysConstant.EASY4J_IS_GLOBAL_PRINT_LOG, boolean.class);
             if (!property) printLog = false;
-            String metricCountName = StringUtils.defaultIfBlank(mergedJobDataMap.getString(QzConstant.METRIC_COUNT_NAME), QzConstant.DEFAULT_METRIC_QUARTZ_COUNT_NAME);
-            String metricTimeName = StringUtils.defaultIfBlank(mergedJobDataMap.getString(QzConstant.METRIC_TIME_NAME), QzConstant.DEFAULT_METRIC_QUARTZ_TIME_NAME);
+            String metricCountName = StrUtil.blankToDefault(mergedJobDataMap.getString(QzConstant.METRIC_COUNT_NAME), QzConstant.DEFAULT_METRIC_QUARTZ_COUNT_NAME);
+            String metricTimeName = StrUtil.blankToDefault(mergedJobDataMap.getString(QzConstant.METRIC_TIME_NAME), QzConstant.DEFAULT_METRIC_QUARTZ_TIME_NAME);
             String metricCountDesc = mergedJobDataMap.getString(QzConstant.METRIC_COUNT_DESC);
             String metricTimeDesc = mergedJobDataMap.getString(QzConstant.METRIC_TIME_DESC);
             MetricsBuilder instance = MetricsFactory.getInstance();

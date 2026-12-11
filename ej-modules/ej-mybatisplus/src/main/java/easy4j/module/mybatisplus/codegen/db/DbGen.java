@@ -1,14 +1,27 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.module.mybatisplus.codegen.db;
 
-import cn.hutool.cache.GlobalPruneTimer;
-import cn.hutool.core.bean.BeanUtil;
-import cn.hutool.core.bean.copier.CopyOptions;
-import cn.hutool.core.convert.BasicType;
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.bean.BeanUtil;
+import io.github.lbkones.pure.bean.BeanUtil.CopyOptions;
+import io.github.lbkones.pure.bean.Convert;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import com.baomidou.mybatisplus.annotation.TableField;
-import com.google.common.collect.Sets;
-import easy4j.infra.common.utils.ListTs;
+import io.github.lbkones.pure.collection.SetUtil;
+import io.github.lbkones.pure.collection.ListTs;
 import easy4j.infra.common.utils.SqlType;
 import easy4j.infra.dbaccess.TempDataSource;
 import easy4j.infra.dbaccess.dialect.DialectFactory;
@@ -94,7 +107,7 @@ public class DbGen extends AbstractGen {
             Field[] fields1 = ReflectUtil.getFields(AutoAudit.class);
             List<String> collect = Arrays.stream(fields1).map(Field::getName).toList();
             for (TableMetadata tableMetadata : allTableInfo) {
-                Set<String> importList = Sets.newHashSet();
+                Set<String> importList = SetUtil.newHashSet();
                 List<EntityInfo.EFieldInfo> fields = ListTs.newList();
                 List<EntityInfo.EFieldInfo> autoAudit = ListTs.newList();
                 String tableName = tableMetadata.getTableName();
@@ -147,7 +160,7 @@ public class DbGen extends AbstractGen {
                         }
                     } else {
                         if (javaClassByTypeNameAndDbType.isPrimitive()) {
-                            Class<?> aClass = BasicType.PRIMITIVE_WRAPPER_MAP.get(javaClassByTypeNameAndDbType);
+                            Class<?> aClass = Convert.wrap(javaClassByTypeNameAndDbType);
                             if (aClass != null) javaClassByTypeNameAndDbType = aClass;
                         } else {
                             needImport = true;
@@ -211,7 +224,7 @@ public class DbGen extends AbstractGen {
                         .setFieldInfoList(fields)
                         .setAuditFields(autoAudit)
                         .setImportList(importList);
-                BeanUtil.copyProperties(this, entityInfo, CopyOptions.create().ignoreNullValue());
+                BeanUtil.copyProperties(this, entityInfo, new CopyOptions(true, true, Set.of()));
                 if (collect.size() <= autoIndex) {
                     importList.add(AutoAudit.class.getName());
                     entityInfo.setHasExtend(true);
@@ -394,7 +407,6 @@ public class DbGen extends AbstractGen {
         } finally {
             JdbcUtils.closeConnection(quietConnection);
             if (!isServer) {
-                GlobalPruneTimer.INSTANCE.shutdown();
             }
         }
         if (objectValue != null) objectValue.setObject(previewRes);

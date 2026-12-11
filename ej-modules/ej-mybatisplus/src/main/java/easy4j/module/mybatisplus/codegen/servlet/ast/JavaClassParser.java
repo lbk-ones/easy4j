@@ -1,7 +1,21 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.module.mybatisplus.codegen.servlet.ast;
 
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import com.github.javaparser.JavaToken;
 import com.github.javaparser.StaticJavaParser;
 import com.github.javaparser.TokenRange;
@@ -11,17 +25,13 @@ import com.github.javaparser.ast.NodeList;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.body.FieldDeclaration;
 import com.github.javaparser.ast.body.MethodDeclaration;
-import com.github.javaparser.ast.body.VariableDeclarator;
 import com.github.javaparser.ast.expr.*;
 import com.github.javaparser.ast.type.ClassOrInterfaceType;
 import com.github.javaparser.ast.type.Type;
 import com.github.javaparser.ast.visitor.VoidVisitorAdapter;
-import com.github.javaparser.resolution.declarations.ResolvedEnumConstantDeclaration;
-import com.github.javaparser.resolution.declarations.ResolvedFieldDeclaration;
 import com.github.javaparser.resolution.declarations.ResolvedValueDeclaration;
-import com.google.common.collect.Maps;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.ListTs;
+import io.github.lbkones.pure.collection.ListTs;
 import easy4j.module.mybatisplus.audit.AutoAudit;
 import easy4j.module.mybatisplus.audit.BaseAudit;
 import easy4j.module.mybatisplus.base.AuditPageDto;
@@ -32,6 +42,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
@@ -40,8 +51,8 @@ import java.util.stream.Collectors;
 @Slf4j
 public class JavaClassParser {
 
-    private static final Map<String, ClassParseResult> CACHE_MAP = Maps.newConcurrentMap();
-    private static final Map<String, List<ClassApi>> API_MAP = Maps.newConcurrentMap();
+    private static final Map<String, ClassParseResult> CACHE_MAP = new ConcurrentHashMap<>();
+    private static final Map<String, List<ClassApi>> API_MAP = new ConcurrentHashMap<>();
 
 
     public static JavaClassParser INSTANCE = new JavaClassParser();
@@ -335,7 +346,7 @@ public class JavaClassParser {
                 Class<?> aClass = JavaClassParser.class.getClassLoader().loadClass(constClassName);
                 Field declaredField = aClass.getDeclaredField(constFieldName);
                 Object o = declaredField.get(null);
-                return StrUtil.toString(o);
+                return StrUtil.toStringOrNull(o);
             } catch (Exception ignored) {
             }
 

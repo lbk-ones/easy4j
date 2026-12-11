@@ -14,8 +14,8 @@
  */
 package easy4j.infra.common.module;
 
-import cn.hutool.core.util.ObjectUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.core.ObjectUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import org.springframework.context.annotation.Condition;
 import org.springframework.context.annotation.ConditionContext;
 import org.springframework.core.env.Environment;

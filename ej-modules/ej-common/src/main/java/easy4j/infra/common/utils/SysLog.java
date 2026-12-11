@@ -14,13 +14,14 @@
  */
 package easy4j.infra.common.utils;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.core.ExceptionUtil;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.PrintStream;
-import java.io.PrintWriter;
-import java.io.StringWriter;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
@@ -274,7 +275,7 @@ public class SysLog {
 
         });
 
-        log.info(SysLog.compact("已完成系统日志转换，现标准输出流也能记录到日志去"));
+        log.info(LogUtil.compact("已完成系统日志转换，现标准输出流也能记录到日志去"));
     }
 
     private static void logObjToJson(Object o) {
@@ -323,39 +324,31 @@ public class SysLog {
                 }
             } else if (o instanceof Throwable) {
                 Throwable o1 = (Throwable) o;
-                w = getStackTraceInfo(o1);
+                w = ExceptionUtil.getStackTraceInfo(o1);
             }
         }
         return w;
     }
 
-    public static String compact(String stx, String... args) {
-        if (StrUtil.isBlank(stx)) {
-            return "";
-        }
-        String format = stx;
-        try {
-            String s = stx.replaceAll("\\{\\}", "%s");
-            format = String.format(s, args);
-        } catch (Exception ignored) {
-        }
-
-        return "[[EASY4J]] -> " + format;
+    /**
+     * 构造日志消息，保留旧包入口。
+     *
+     * @param template 日志模板，可为空
+     * @param arguments 按模板顺序传入的参数
+     * @return 带 Easy4j 前缀的日志消息
+     */
+    public static String compact(String template, String... arguments) {
+        return LogUtil.compact(template, arguments);
     }
 
-    public static String getStackTraceInfo(Throwable e) {
-        String resultException = "";
-        StringWriter sw = new StringWriter();
-        try (PrintWriter pw = new PrintWriter(sw)) {
-            e.printStackTrace(pw);
-        } catch (Throwable e2) {
-            resultException = e2.getMessage();
-        }
-        if (StrUtil.isEmpty(resultException)) {
-            resultException = sw.toString();
-        }
-        return resultException;
+    /**
+     * 输出完整异常堆栈，保留旧包入口。
+     *
+     * @param throwable 待输出的异常，可为空
+     * @return 异常堆栈文本
+     */
+    public static String getStackTraceInfo(Throwable throwable) {
+        return ExceptionUtil.getStackTraceInfo(throwable);
     }
-
 
 }

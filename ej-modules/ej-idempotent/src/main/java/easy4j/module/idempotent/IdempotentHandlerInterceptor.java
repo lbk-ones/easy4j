@@ -14,14 +14,14 @@
  */
 package easy4j.module.idempotent;
 
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.crypto.digest.MD5;
-import cn.hutool.extra.spring.SpringUtil;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.crypto.DigestUtil;
+import io.github.lbkones.pure.spring.SpringUtil;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.utils.BusCode;
-import easy4j.infra.common.utils.SysConstant;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.context.THConstant;
 import easy4j.infra.context.api.idempotent.Easy4jIdempotentKeyGenerator;
@@ -110,7 +110,7 @@ public class IdempotentHandlerInterceptor extends AbstractEasy4JWebMvcHandler {
 
     public String md5(String v) {
         if (StrUtil.isBlank(v)) return v;
-        return MD5.create().digestHex(v);
+        return DigestUtil.md5().digestHex(v);
     }
 
     /**
@@ -177,7 +177,7 @@ public class IdempotentHandlerInterceptor extends AbstractEasy4JWebMvcHandler {
             try {
                 storage = idempotentToolFactory().getStorage(autoSelect(annotation));
             } catch (Exception e) {
-                log.error(SysLog.compact(e.getMessage()));
+                log.error(LogUtil.compact(e.getMessage()));
                 return;
             }
             storage.releaseLock(webIdempotentKeyValue.toString());

@@ -293,3 +293,26 @@ ps:
 
 - 移除 Easy4j 旧请求和响应帧，V1 统一使用携带调用元数据的报文。
 - 移除旧 `ej-sca` 和 `ej-sca-seata` 模块，同步清理旧 SCA 启动钩子、`@EnableSca`、Feign 请求签名、流程 SDK 及对应配置。
+
+# **未发布**
+
+### 新增
+
+- `ej-pure` 新增 `Lists`、`Maps`、`Sets`，提供 Guava 风格的常用工厂、集合运算、筛选和转换入口。
+- 新增 `TreeUtil`，支持从扁平数据建树、遍历、查找、筛选、按深度截断和映射输出。构建时检测重复标识和父子环。
+- 新增 `io.github.lbkones.pure.crypto` 加解密工具，覆盖对称加密、RSA、签名、摘要、HMAC 和密钥派生，并提供可选的 Bouncy Castle 国密支持。
+
+### 变更
+
+- 公共工具按职责归入 `io.github.lbkones.pure` 的子包。集合工具使用 `collection`，Bean 拷贝、反射和类型转换使用 `bean`，字符串工具使用 `text`，日期工具使用 `time`。
+- 扩展 `DateUtil`、`LocalDateTimeUtil`、`BeanUtil`、`ReflectUtil`、`SpringUtil` 和 `SystemUtil` 的常用 API。`ServiceLoaderUtil` 按服务类型和类加载器缓存 SPI 发现结果，每次加载返回独立的列表。
+- 仓库源码和生成模板改用 `ej-pure` 工具，字符串常量统一使用 `SP`。补齐 Java 源文件和 Java 生成模板的 Apache 2.0 版权声明。
+- Commons Lang 统一解析为 `3.18.0`，由 BOM 和 Starter 父 POM 管理。
+
+### 移除
+
+- 移除 Hutool、Jodd、Commons DbUtils、Guava、RxJava、Disruptor 和 Commons Lang 的直接依赖。Hutool 和 Jodd 的 BOM 版本管理保留，Knife4j 聚合仍传递引入 Hutool，Redisson 仍传递引入 Jodd。
+
+### 升级说明
+
+- 使用旧 `io.github.lbkones.pure.utils.*` 路径的源码需改为 `io.github.lbkones.pure.*` 下对应的职责子包。断言工具使用 `io.github.lbkones.pure.core.Assert`。原 `easy4j.infra.common` 兼容入口继续可用。[工具包列表](./ej-modules/ej-pure/readme.md#工具包)

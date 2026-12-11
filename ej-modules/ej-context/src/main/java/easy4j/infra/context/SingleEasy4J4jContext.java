@@ -14,8 +14,8 @@
  */
 package easy4j.infra.context;
 
-import cn.hutool.core.util.StrUtil;
-import com.google.common.collect.Maps;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.collection.MapUtil;
 import easy4j.infra.common.exception.EasyException;
 
 import java.util.*;
@@ -278,7 +278,7 @@ class SingleEasy4J4jContext extends ThreadEasy4jContext implements Easy4jContext
 
     @Override
     public <T> Map<String, T> getMapOfType(Class<T> tClass) {
-        Map<String, T> res = Maps.newHashMap();
+        Map<String, T> res = MapUtil.newHashMap();
         Optional.ofNullable(classMap.get(tClass)).ifPresent(e -> {
             for (String s : e) {
                 Object o = singleMap.get(s);

@@ -15,7 +15,7 @@
 package io.github.lbkones.cloud.openfeign;
 
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.context.THConstant;
 import feign.RequestTemplate;

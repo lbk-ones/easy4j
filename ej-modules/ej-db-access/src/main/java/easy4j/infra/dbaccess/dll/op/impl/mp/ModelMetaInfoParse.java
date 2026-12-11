@@ -14,7 +14,7 @@
  */
 package easy4j.infra.dbaccess.dll.op.impl.mp;
 
-import cn.hutool.core.collection.CollUtil;
+import io.github.lbkones.pure.collection.ListTs;
 import easy4j.infra.common.header.CheckUtils;
 import easy4j.infra.dbaccess.dll.DDLFieldInfo;
 import easy4j.infra.dbaccess.dll.DDLTableInfo;
@@ -86,7 +86,7 @@ public class ModelMetaInfoParse implements MetaInfoParse {
         DdlMetadata.updateContext(opContext, DdlMetadata.read(opContext, tableName, false));
 
         List<DDLFieldInfo> fieldInfoList = this.ddlTableInfo.getFieldInfoList();
-        if (CollUtil.isNotEmpty(fieldInfoList)) {
+        if (ListTs.isNotEmpty(fieldInfoList)) {
             fieldInfoList.forEach(e -> {
                 e.setTableName(tableName);
                 e.setSchema(schema);
@@ -94,7 +94,7 @@ public class ModelMetaInfoParse implements MetaInfoParse {
                 e.setDbVersion(opContext.getDbVersion());
             });
         }
-        if (CollUtil.isNotEmpty(ddlTableInfo.getDdlIndexInfoList())) {
+        if (ListTs.isNotEmpty(ddlTableInfo.getDdlIndexInfoList())) {
             ddlTableInfo.getDdlIndexInfoList().forEach(index -> index.setTableName(tableName).setSchema(schema));
         }
 

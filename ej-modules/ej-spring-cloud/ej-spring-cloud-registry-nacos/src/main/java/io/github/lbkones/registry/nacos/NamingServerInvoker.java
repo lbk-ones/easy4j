@@ -14,9 +14,10 @@
  */
 package io.github.lbkones.registry.nacos;
 
-import cn.hutool.core.convert.Convert;
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.spring.SpringUtil;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.bean.Convert;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.spring.SpringUtil;
 import com.alibaba.nacos.api.exception.NacosException;
 import com.alibaba.nacos.api.naming.NamingFactory;
 import com.alibaba.nacos.api.naming.NamingService;
@@ -25,10 +26,9 @@ import easy4j.infra.base.properties.NacosPropetiesParse;
 import easy4j.infra.base.resolve.StandAbstractEasy4jResolve;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.exception.EasyException;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SP;
-import easy4j.infra.common.utils.SysConstant;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.SP;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.context.AutoRegisterContext;
 import easy4j.infra.context.Easy4jContext;
@@ -43,7 +43,6 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.multipart.MultipartRequest;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
@@ -233,7 +232,7 @@ public class NamingServerInvoker extends StandAbstractEasy4jResolve implements A
             HttpHeaders headers = exchange.getHeaders();
             MediaType contentType1 = headers.getContentType();
             if (log.isDebugEnabled()) {
-                log.debug(SysLog.compact("res content type ->" + contentType1));
+                log.debug(LogUtil.compact("res content type ->" + contentType1));
             }
             if (contentType1 != MediaType.APPLICATION_OCTET_STREAM) {
                 byte[] body1 = exchange.getBody();
@@ -241,7 +240,7 @@ public class NamingServerInvoker extends StandAbstractEasy4jResolve implements A
                 if (body1 != null) {
                     String s = new String(body1, StandardCharsets.UTF_8);
                     if (log.isDebugEnabled()) {
-                        log.debug(SysLog.compact("res str is ->" + s));
+                        log.debug(LogUtil.compact("res str is ->" + s));
                     }
                     return s;
                 }

@@ -14,7 +14,7 @@
  */
 package easy4j.infra.dbaccess;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import lombok.Getter;
 import lombok.Setter;
 

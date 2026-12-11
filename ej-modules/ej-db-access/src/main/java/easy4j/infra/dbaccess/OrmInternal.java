@@ -14,9 +14,10 @@
  */
 package easy4j.infra.dbaccess;
 
-
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.system.ServiceLoaderUtil;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.resolve.StandAbstractEasy4jResolve;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
 import easy4j.infra.common.utils.*;
@@ -93,13 +94,13 @@ public class OrmInternal extends StandAbstractEasy4jResolve {
      * @param dataSource 传入数据源
      */
     public static void exeAll(DataSource dataSource) {
-        List<SqlFileSpi> load = ServiceLoaderUtils.load(SqlFileSpi.class);
-        log.info(SysLog.compact("load sql file spi -> " + load.size() + " records"));
+        List<SqlFileSpi> load = ServiceLoaderUtil.loadList(SqlFileSpi.class);
+        log.info(LogUtil.compact("load sql file spi -> " + load.size() + " records"));
         for (SqlFileSpi sqlFileSpi : load) {
             List<SqlFileEnums> collect = sqlFileSpi.collect();
-            if (CollUtil.isNotEmpty(collect)) {
+            if (ListTs.isNotEmpty(collect)) {
                 for (SqlFileEnums sqlFileEnums : collect) {
-                    log.info(SysLog.compact("sql file is -> " + sqlFileEnums.getPath()));
+                    log.info(LogUtil.compact("sql file is -> " + sqlFileEnums.getPath()));
                 }
                 INIT_DB_FILE_PATH.addAll(collect);
             }
@@ -135,7 +136,7 @@ public class OrmInternal extends StandAbstractEasy4jResolve {
                         JdbcHelper.close(connection);
                         connection = null;
                         INITED_FILE_PATH.add(script);
-                        log.info(SysLog.compact("begin auto ddl class" + autoDDLClass.getName()));
+                        log.info(LogUtil.compact("begin auto ddl class" + autoDDLClass.getName()));
                         autoDDL(autoDDLClass);
                         continue;
                     }
@@ -147,12 +148,12 @@ public class OrmInternal extends StandAbstractEasy4jResolve {
                         }
                         path += "/" + databaseType + ".sql";
                         DDlHelper.execDDL(connection, null, List.of(path), false);
-                        log.info(SysLog.compact("the " + path + " db initialization succeeded"));
+                        log.info(LogUtil.compact("the " + path + " db initialization succeeded"));
                     } catch (Exception e) {
                         // 脚本失败后释放会话，后续脚本从新连接继续。
                         JdbcHelper.close(connection);
                         connection = null;
-                        log.info(SysLog.compact("the " + path + " db has been initialized"));
+                        log.info(LogUtil.compact("the " + path + " db has been initialized"));
                     } finally {
                         INITED_FILE_PATH.add(script);
                     }

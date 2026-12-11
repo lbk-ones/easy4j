@@ -14,8 +14,8 @@
  */
 package easy4j.module.nacosdubbo3.hot;
 
-import cn.hutool.core.util.ReflectUtil;
-import easy4j.infra.common.utils.ListTs;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.collection.ListTs;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.BeanPostProcessor;

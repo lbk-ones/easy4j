@@ -14,9 +14,9 @@
  */
 package easy4j.infra.base.starter.runner;
 
+import io.github.lbkones.pure.core.LogUtil;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.base.starter.env.EnvironmentResource;
-import easy4j.infra.common.utils.SysLog;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.SpringApplication;
@@ -66,8 +66,8 @@ public class DefaultApplicationListenerForEj implements ApplicationListenerForEj
         Easy4j.ready();
         Logger logger = LoggerFactory.getLogger(this.getClass());
         long seconds = timeTaken.getSeconds();
-        logger.info(SysLog.compact("系统启动耗时---{}", seconds + "s"));
-        logger.info(SysLog.compact("启动分段耗时 环境准备 {}ms，容器初始化 {}ms，启动回调 {}ms"),
+        logger.info(LogUtil.compact("系统启动耗时---{}", seconds + "s"));
+        logger.info(LogUtil.compact("启动分段耗时 环境准备 {}ms，容器初始化 {}ms，启动回调 {}ms"),
                 TimeUnit.NANOSECONDS.toMillis(contextPreparedNanos - startupNanos),
                 TimeUnit.NANOSECONDS.toMillis(contextStartedNanos - contextPreparedNanos),
                 TimeUnit.NANOSECONDS.toMillis(readyNanos - contextStartedNanos));
@@ -142,6 +142,6 @@ public class DefaultApplicationListenerForEj implements ApplicationListenerForEj
             startupEnvironment = null;
         }
         Logger logger = LoggerFactory.getLogger(this.getClass());
-        logger.error(SysLog.compact("系统启动失败"));
+        logger.error(LogUtil.compact("系统启动失败"));
     }
 }

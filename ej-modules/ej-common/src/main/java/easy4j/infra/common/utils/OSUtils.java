@@ -20,8 +20,8 @@ package easy4j.infra.common.utils;
 import easy4j.infra.common.shell.ShellExecutor;
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.SystemUtils;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.system.SystemUtil;
 import oshi.SystemInfo;
 import oshi.hardware.HardwareAbstractionLayer;
 
@@ -59,9 +59,9 @@ public class OSUtils {
 
     public static List<String> getUserList() {
         try {
-            if (SystemUtils.IS_OS_MAC) {
+            if (SystemUtil.getOsInfo().isMac()) {
                 return getUserListFromMac();
-            } else if (SystemUtils.IS_OS_WINDOWS) {
+            } else if (SystemUtil.getOsInfo().isWindows()) {
                 return getUserListFromWindows();
             } else {
                 return getUserListFromLinux();
@@ -104,7 +104,7 @@ public class OSUtils {
      */
     private static List<String> getUserListFromMac() throws IOException {
         String result = exeCmd("dscl . list /users");
-        if (!StringUtils.isEmpty(result)) {
+        if (!StrUtil.isEmpty(result)) {
             return Arrays.asList(result.split("\n"));
         }
 
@@ -123,7 +123,7 @@ public class OSUtils {
         int startPos = 0;
         int endPos = lines.length - 2;
         for (int i = 0; i < lines.length; i++) {
-            if (StringUtils.isEmpty(lines[i])) {
+            if (StrUtil.isEmpty(lines[i])) {
                 continue;
             }
 
@@ -159,7 +159,7 @@ public class OSUtils {
     public static boolean existTenantCodeInLinux(String tenantCode) {
         try {
             String result = exeCmd("id " + tenantCode);
-            if (!StringUtils.isEmpty(result)) {
+            if (!StrUtil.isEmpty(result)) {
                 return result.contains("uid=");
             }
         } catch (Exception e) {
@@ -191,13 +191,13 @@ public class OSUtils {
     public static void createUser(String userName) {
         try {
             String userGroup = getGroup();
-            if (StringUtils.isEmpty(userGroup)) {
+            if (StrUtil.isEmpty(userGroup)) {
                 throw new UnsupportedOperationException(
                         "There is no userGroup exist cannot create tenant, please create userGroupFirst");
             }
-            if (SystemUtils.IS_OS_MAC) {
+            if (SystemUtil.getOsInfo().isMac()) {
                 createMacUser(userName, userGroup);
-            } else if (SystemUtils.IS_OS_WINDOWS) {
+            } else if (SystemUtil.getOsInfo().isWindows()) {
                 createWindowsUser(userName, userGroup);
             } else {
                 createLinuxUser(userName, userGroup);
@@ -268,7 +268,7 @@ public class OSUtils {
      * @throws IOException errors
      */
     public static String getGroup() throws IOException {
-        if (SystemUtils.IS_OS_WINDOWS) {
+        if (SystemUtil.getOsInfo().isWindows()) {
             String currentProcUserName = System.getProperty("user.name");
             String result = exeCmd(String.format("net user \"%s\"", currentProcUserName));
             String line = result.split("\n")[22];
@@ -280,7 +280,7 @@ public class OSUtils {
             }
         } else {
             String result = exeCmd("groups");
-            if (!StringUtils.isEmpty(result)) {
+            if (!StrUtil.isEmpty(result)) {
                 String[] groupInfo = result.split(" ");
                 return groupInfo[0];
             }
@@ -297,7 +297,7 @@ public class OSUtils {
      * @return result of sudo execute command
      */
     public static String getSudoCmd(String tenantCode, String command) {
-        if (!isSudoEnable() || StringUtils.isEmpty(tenantCode)) {
+        if (!isSudoEnable() || StrUtil.isEmpty(tenantCode)) {
             return command;
         }
         return String.format("sudo -u %s %s", tenantCode, command);

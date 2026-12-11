@@ -14,10 +14,10 @@
  */
 package easy4j.infra.webmvc;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.SysConstant;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.system.SysConstant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.InitializingBean;
@@ -43,7 +43,7 @@ public class EasyLocaleResolver implements LocaleResolver, InitializingBean {
 
     @Override
     public void afterPropertiesSet() throws Exception {
-        log.info(SysLog.compact("自定义local初始化"));
+        log.info(LogUtil.compact("自定义local初始化"));
     }
 
     @Resource

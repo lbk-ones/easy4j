@@ -1,9 +1,22 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.dbaccess.orm;
 
-import cn.hutool.core.collection.CollUtil;
+import io.github.lbkones.pure.collection.ListTs;
 import easy4j.infra.common.utils.EasyMap;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SP;
+import io.github.lbkones.pure.text.SP;
 import easy4j.infra.dbaccess.Page;
 import easy4j.infra.dbaccess.dialect.Dialect;
 import easy4j.infra.dbaccess.orm.runner.LogResult;
@@ -175,7 +188,7 @@ public class RuntimeContext<T> {
     public List<Object> getArgs() {
         List<Object> args = new LinkedList<>();
         if (OperateType.getSelectOperateTypes().contains(operateType)) {
-            if (CollUtil.isNotEmpty(whereArgs)) {
+            if (ListTs.isNotEmpty(whereArgs)) {
                 args.addAll(whereArgs);
             }
         } else if (OperateType.getInsertOperateTypes().contains(operateType)) {
@@ -185,26 +198,26 @@ public class RuntimeContext<T> {
             groupSortAddArgs(args,insertFields);
         } else if (OperateType.getUpdateOperateTypes().contains(operateType)) {
             // UpdateBuild set 传入的参数值
-            if (CollUtil.isNotEmpty(updateArgs)) {
+            if (ListTs.isNotEmpty(updateArgs)) {
                 args.addAll(updateArgs);
             }
             // 如果未使用UpdateBuild，传入的是对象集合则这个会有值
-            if(CollUtil.isNotEmpty(updateFields)){
+            if(ListTs.isNotEmpty(updateFields)){
                 groupSortAddArgs(args,updateFields);
             }
             // where条件
-            if (CollUtil.isNotEmpty(whereArgs)) {
+            if (ListTs.isNotEmpty(whereArgs)) {
                 args.addAll(whereArgs);
             }
         } else if (OperateType.getDeleteOperateTypes().contains(operateType)) {
-            if (CollUtil.isNotEmpty(whereArgs)) {
+            if (ListTs.isNotEmpty(whereArgs)) {
                 args.addAll(whereArgs);
             }
         }
         Access<T> access1 = getAccess();
         if (access1 != null) {
             List<Object> args1 = access1.getArgs();
-            if (CollUtil.isNotEmpty(args1)) {
+            if (ListTs.isNotEmpty(args1)) {
                 args.addAll(args1);
             }
         }
@@ -212,7 +225,7 @@ public class RuntimeContext<T> {
     }
 
     private void groupSortAddArgs(List<Object> args,List<AccessField> accessFields) {
-        if(CollUtil.isEmpty(accessFields)) return;
+        if(ListTs.isEmpty(accessFields)) return;
         Map<String, List<AccessField>> integerListMap = ListTs.groupBy(accessFields, e -> String.valueOf(e.getGroup()));
         TreeMap<String, List<AccessField>> treeMap = new TreeMap<>(integerListMap);
         Set<Map.Entry<String, List<AccessField>>> entries = treeMap.entrySet();

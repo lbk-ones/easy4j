@@ -15,13 +15,12 @@
 package easy4j.infra.base.properties;
 
 
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.core.util.StrUtil;
-import com.google.common.collect.Maps;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.collection.MapUtil;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.SP;
-import easy4j.infra.common.utils.SysConstant;
-import jodd.util.StringPool;
+import io.github.lbkones.pure.text.SP;
+import io.github.lbkones.pure.system.SysConstant;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.NestedConfigurationProperty;
@@ -955,8 +954,8 @@ public class EjSysProperties {
     private static String[] getVsWith(Field[] Fields, String constant) {
         for (Field field : Fields) {
             String name = field.getName();
-            String lowerCase = SysConstant.PARAM_PREFIX + StringPool.DOT + StrUtil.replace(
-                    StrUtil.toUnderlineCase(name), StringPool.UNDERSCORE, StringPool.DASH
+            String lowerCase = SysConstant.PARAM_PREFIX + SP.DOT + StrUtil.replace(
+                    StrUtil.toUnderlineCase(name), SP.UNDERSCORE, SP.DASH
             ).toLowerCase();
             if (StrUtil.equals(constant, lowerCase)) {
                 if (field.isAnnotationPresent(SpringVs.class)) {
@@ -972,8 +971,8 @@ public class EjSysProperties {
         Field[] fields = ReflectUtil.getFields(EjSysProperties.class);
         for (Field field : fields) {
             String name = field.getName();
-            String lowerCase = SysConstant.PARAM_PREFIX + StringPool.DOT + StrUtil.replace(
-                    StrUtil.toUnderlineCase(name), StringPool.UNDERSCORE, StringPool.DASH
+            String lowerCase = SysConstant.PARAM_PREFIX + SP.DOT + StrUtil.replace(
+                    StrUtil.toUnderlineCase(name), SP.UNDERSCORE, SP.DASH
             ).toLowerCase();
             if (StrUtil.equals(sysName, lowerCase) || StrUtil.equals(StrUtil.replaceFirst(sysName, SysConstant.PARAM_PREFIX + SP.DOT, ""), name)) {
                 if (field.isAnnotationPresent(SpringVs.class)) {
@@ -986,7 +985,7 @@ public class EjSysProperties {
 
 
     public Map<String, Object> getBeanMap() {
-        Map<String, Object> objectMap = Maps.newHashMap();
+        Map<String, Object> objectMap = MapUtil.newHashMap();
         Class<? extends EjSysProperties> aClass = this.getClass();
         Field[] fields = ReflectUtil.getFields(aClass);
         for (Field field : fields) {

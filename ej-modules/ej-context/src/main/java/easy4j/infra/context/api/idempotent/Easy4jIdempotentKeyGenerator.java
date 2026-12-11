@@ -14,7 +14,7 @@
  */
 package easy4j.infra.context.api.idempotent;
 
-import cn.hutool.core.convert.Convert;
+import io.github.lbkones.pure.bean.Convert;
 import easy4j.infra.context.THConstant;
 
 import jakarta.servlet.http.HttpServletRequest;

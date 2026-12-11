@@ -14,7 +14,7 @@
  */
 package easy4j.infra.context;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.text.StrUtil;
 
 /**
  * ContextChannel

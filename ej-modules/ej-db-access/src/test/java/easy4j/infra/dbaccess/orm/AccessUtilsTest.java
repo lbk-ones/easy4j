@@ -1,7 +1,22 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.dbaccess.orm;
 
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.db.meta.JdbcType;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import java.lang.reflect.Field;
+import java.sql.JDBCType;
 import easy4j.infra.dbaccess.annotations.JdbcColumn;
 import easy4j.infra.dbaccess.annotations.JdbcIgnore;
 import easy4j.infra.common.utils.EasyMap;
@@ -79,7 +94,7 @@ class AccessUtilsTest {
             if ("display_name".equals(field.getColumnName())) {
                 assertEquals("upper(?)", field.getPlaceHolder());
                 assertEquals("label", field.getAlias());
-                assertEquals(JdbcType.VARCHAR, ((Wd<?>) field.getColumnValue()).getJdbcType());
+                assertEquals(JDBCType.VARCHAR, ((Wd<?>) field.getColumnValue()).getJdbcType());
             }
         }
     }
@@ -155,7 +170,7 @@ class AccessUtilsTest {
             assertNull(empty.getColumnInfoList().get(0).getColumnValue());
             assertNotSame(first.getColumnInfoList().get(0), second.getColumnInfoList().get(0));
             assertNotSame(first.getInsertFields().get(0), second.getInsertFields().get(0));
-            java.lang.reflect.Field field = ReflectUtil.getField(CachedRow.class, "cachedValue");
+            Field field = ReflectUtil.getField(CachedRow.class, "cachedValue");
             vendor.verify(() -> Vendor.skipColumn(field), times(1));
             vendor.verify(() -> Vendor.isPk(field), times(1));
             vendor.verify(() -> Vendor.isAutoIncrement(field), times(1));
@@ -281,7 +296,7 @@ class AccessUtilsTest {
         @JdbcIgnore
         String ignored = "ignored";
 
-        @JdbcColumn(name = "displayName", alias = "label", placeHolder = "upper(?)", jdbcType = JdbcType.VARCHAR)
+        @JdbcColumn(name = "displayName", alias = "label", placeHolder = "upper(?)", jdbcType = JDBCType.VARCHAR)
         String displayName;
 
         BatchRow(Long batchId, String displayName) {

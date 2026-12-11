@@ -14,8 +14,8 @@
  */
 package easy4j.infra.common.utils;
 
-
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.enums.DbType;
 
 import java.util.*;

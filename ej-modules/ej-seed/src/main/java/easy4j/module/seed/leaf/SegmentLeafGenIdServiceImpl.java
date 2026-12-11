@@ -14,9 +14,9 @@
  */
 package easy4j.module.seed.leaf;
 
-import io.github.lbkones.pure.Easy4jThreads;
-import cn.hutool.extra.spring.SpringUtil;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.concurrent.Easy4jThreads;
+import io.github.lbkones.pure.spring.SpringUtil;
 import easy4j.infra.context.AutoRegisterContext;
 import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.context.api.seed.LeafSeed;
@@ -77,7 +77,7 @@ public class SegmentLeafGenIdServiceImpl extends LeafSeed implements LeafGenIdSe
         updateCacheFromDb();
         initOK = true;
         updateCacheFromDbAtEveryMinute();
-        logger.info(SysLog.compact("LEAF分布式主键初始化结束"));
+        logger.info(LogUtil.compact("LEAF分布式主键初始化结束"));
         return initOK;
     }
 

@@ -14,18 +14,17 @@
  */
 package io.github.lbkones.seata;
 
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.system.SystemUtil;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.system.SystemUtil;
 import easy4j.infra.base.properties.NacosPropetiesParse;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
-import easy4j.infra.common.utils.SysConstant;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.system.SysConstant;
 import org.springframework.boot.SpringApplication;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.io.ClassPathResource;
 
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.Properties;
 
 /**
@@ -50,7 +49,7 @@ public class Easy4jSeataEnvironment extends AbstractEasy4jEnvironment {
                 Properties properties1 = new Properties();
                 properties1.load(is);
 
-                System.out.println(SysLog.compact("current seata client version is "+properties1.getProperty("git.build.version")));
+                System.out.println(LogUtil.compact("current seata client version is "+properties1.getProperty("git.build.version")));
             }
         } catch (Exception ignored) {
         }

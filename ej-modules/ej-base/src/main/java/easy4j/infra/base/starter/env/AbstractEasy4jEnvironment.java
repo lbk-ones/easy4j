@@ -14,17 +14,17 @@
  */
 package easy4j.infra.base.starter.env;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.base.resolve.BootStrapSpecialVsResolve;
 import easy4j.infra.base.resolve.StandAbstractEasy4jResolve;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.utils.DefLog;
-import easy4j.infra.common.utils.ObjectHolder;
-import easy4j.infra.common.utils.SP;
-import easy4j.infra.common.utils.SysConstant;
-import easy4j.infra.common.utils.SysLog;
-import io.github.lbkones.pure.Easy4jThreads;
+import io.github.lbkones.pure.concurrent.ObjectHolder;
+import io.github.lbkones.pure.text.SP;
+import io.github.lbkones.pure.system.SysConstant;
+import io.github.lbkones.pure.concurrent.Easy4jThreads;
 import lombok.Getter;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.env.EnvironmentPostProcessor;
@@ -161,10 +161,10 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
             String name = getName();
             String initParameterValue = environment.getProperty(SysConstant.EASY4J_ENV_DEBUG);
             if (StrUtil.equals("true", initParameterValue)) {
-                System.out.println(SysLog.compact("environment post processor -> " + name));
+                System.out.println(LogUtil.compact("environment post processor -> " + name));
             }
             if (isSkip()) {
-                System.out.println(SysLog.compact("skip " + getName() + " config.."));
+                System.out.println(LogUtil.compact("skip " + getName() + " config.."));
                 return;
             }
             MutablePropertySources propertySources = environment.getPropertySources();
@@ -188,7 +188,7 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
                         PropertySource<?> propertySource = compositeSources(load, name);
                         if (propertySource != null) {
                             environment.getPropertySources().addLast(propertySource);
-                            getLogger().info(SysLog.compact("the " + name.toLowerCase() + " parameter is SuccessFull replaced。"));
+                            getLogger().info(LogUtil.compact("the " + name.toLowerCase() + " parameter is SuccessFull replaced。"));
                             fileSourceName = propertySource.getName();
                         }
                     } catch (IOException e) {
@@ -202,11 +202,11 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
                         name2 += "--";
                         PropertiesPropertySource propertiesPropertySource = new PropertiesPropertySource(name2, properties);
                         propertySources.addBefore(fileSourceName, propertiesPropertySource);
-                        getLogger().info(SysLog.compact("the " + name2.toLowerCase() + " parameter is SuccessFull replaced。"));
+                        getLogger().info(LogUtil.compact("the " + name2.toLowerCase() + " parameter is SuccessFull replaced。"));
                     } else {
                         PropertiesPropertySource propertiesPropertySource = new PropertiesPropertySource(name2, properties);
                         propertySources.addLast(propertiesPropertySource);
-                        getLogger().info(SysLog.compact("the " + name2.toLowerCase() + " parameter is SuccessFull replaced。"));
+                        getLogger().info(LogUtil.compact("the " + name2.toLowerCase() + " parameter is SuccessFull replaced。"));
                     }
 
                 }

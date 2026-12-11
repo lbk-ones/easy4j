@@ -14,7 +14,7 @@
  */
 package easy4j.infra.dbaccess.orm.conditions;
 
-import jodd.util.StringPool;
+import io.github.lbkones.pure.text.SP;
 
 /**
  * 逻辑运算符
@@ -26,6 +26,6 @@ public enum LogicOperator {
     AND, OR, NOT;
 
     public static String get(LogicOperator logicOperator) {
-        return StringPool.SPACE + logicOperator.name() + StringPool.SPACE;
+        return SP.SPACE + logicOperator.name() + SP.SPACE;
     }
 }

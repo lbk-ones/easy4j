@@ -14,11 +14,11 @@
  */
 package easy4j.infra.webmvc;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.system.ServiceLoaderUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.exception.EasyException;
-import easy4j.infra.common.utils.ServiceLoaderUtils;
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.context.Easy4jContextFactory;
 import easy4j.infra.context.THConstant;
@@ -56,7 +56,7 @@ public class PerRequestInterceptor implements AsyncHandlerInterceptor {
     public static final String REQUEST_ID_KEY = SysConstant.PARAM_PREFIX.toLowerCase() + "_request_id";
     public static final String REQUEST_PRINT_LOG = SysConstant.PARAM_PREFIX.toLowerCase() + "_is_print_log";
     public static final String REQUEST_IP_ADDR = SysConstant.PARAM_PREFIX.toLowerCase() + "_ip_addr";
-    private final List<Easy4JWebMvcHandler> easy4JWebMvcHandlers = ServiceLoaderUtils.load(Easy4JWebMvcHandler.class).stream().sorted(Comparator.comparing(Easy4JWebMvcHandler::getOrder)).collect(Collectors.toList());
+    private final List<Easy4JWebMvcHandler> easy4JWebMvcHandlers = ServiceLoaderUtil.loadList(Easy4JWebMvcHandler.class).stream().sorted(Comparator.comparing(Easy4JWebMvcHandler::getOrder)).collect(Collectors.toList());
 
     @Override
     public void afterConcurrentHandlingStarted(HttpServletRequest request, HttpServletResponse response, Object handler) {

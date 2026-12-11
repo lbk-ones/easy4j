@@ -1,12 +1,24 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.base.properties;
 
-import com.google.common.collect.Lists;
-
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.resolve.StandAbstractEasy4jResolve;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SP;
+import io.github.lbkones.pure.text.SP;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import org.springframework.core.env.Environment;
@@ -90,7 +102,7 @@ public class NacosPropetiesParse extends StandAbstractEasy4jResolve {
         nacosPropetiesParse.setNacosConfigFileExtension(ejSysProperties.getNacosConfigFileExtension());
         String dataIds1 = ejSysProperties.getDataIds();
         List<String> strings = ListTs.splitToList(dataIds1, SP.COMMA);
-        List<NacosDataId> dataIdsList = Lists.newArrayList();
+        List<NacosDataId> dataIdsList = ListTs.mutableListOf();
         for (String string : strings) {
             String dataId = nacosPropetiesParse.getDataId(string);
             String defaultGroup = StrUtil.firstNonBlank(nacosGroup1, nacosConfigGroup1, nacosDiscoveryGroup1);

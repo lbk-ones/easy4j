@@ -14,10 +14,9 @@
  */
 package easy4j.infra.base.resolve;
 
-import cn.hutool.core.convert.Convert;
-import cn.hutool.core.util.StrUtil;
-import easy4j.infra.common.utils.SysConstant;
-
+import io.github.lbkones.pure.bean.Convert;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.system.SysConstant;
 import java.security.InvalidParameterException;
 import java.util.HashSet;
 import java.util.Map;

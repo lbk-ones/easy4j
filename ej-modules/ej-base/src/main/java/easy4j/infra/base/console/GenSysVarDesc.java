@@ -14,14 +14,13 @@
  */
 package easy4j.infra.base.console;
 
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.base.properties.SpringVs;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SysConstant;
-import jodd.util.StringPool;
-
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.system.SysConstant;
+import io.github.lbkones.pure.text.SP;
 import java.lang.reflect.Field;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -37,7 +36,7 @@ public class GenSysVarDesc {
             SpringVs annotation = field.getAnnotation(SpringVs.class);
             String value = annotation.desc();
             String lowerCase = StrUtil.toUnderlineCase(name).toLowerCase();
-            String replace = SysConstant.PARAM_PREFIX + StringPool.DOT + lowerCase.replace(StringPool.UNDERSCORE, StringPool.DASH);
+            String replace = SysConstant.PARAM_PREFIX + SP.DOT + lowerCase.replace(SP.UNDERSCORE, SP.DASH);
             String[] strings = annotation.valueEnums();
             List<String> collect = ListTs.asList(strings).stream().filter(StrUtil::isNotBlank).collect(Collectors.toList());
             Class<?> type = field.getType();

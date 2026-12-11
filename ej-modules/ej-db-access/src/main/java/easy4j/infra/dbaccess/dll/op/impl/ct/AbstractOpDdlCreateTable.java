@@ -14,14 +14,13 @@
  */
 package easy4j.infra.dbaccess.dll.op.impl.ct;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.StrUtil;
-import com.google.common.collect.Maps;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.collection.MapUtil;
 import easy4j.infra.common.annotations.Desc;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.header.CheckUtils;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SP;
+import io.github.lbkones.pure.text.SP;
 import easy4j.infra.dbaccess.dll.DDLFieldInfo;
 import easy4j.infra.dbaccess.dll.DDLTableInfo;
 import easy4j.infra.dbaccess.dll.idx.DDLIndexInfo;
@@ -53,11 +52,11 @@ public abstract class AbstractOpDdlCreateTable implements OpDdlCreateTable {
     /*
      * 登记当前模板支持的占位符名称。
      */
-    private static final Map<String, String> FIELD_MAP = Maps.newHashMap();
+    private static final Map<String, String> FIELD_MAP = MapUtil.newHashMap();
     /*
      * 保存方言额外提供的模板值，同名值优先于从模型提取的值。
      */
-    private final Map<String, String> extParamMap = Maps.newHashMap();
+    private final Map<String, String> extParamMap = MapUtil.newHashMap();
 
     public static final String CREATE_DEFINITION = "CREATE_DEFINITION";
     public static final String TABLE_OPTIONS = "TABLE_OPTIONS";
@@ -122,7 +121,7 @@ public abstract class AbstractOpDdlCreateTable implements OpDdlCreateTable {
      * @return 用于填充建表模板的参数
      */
     public Map<String, String> getTemplateParams(DDLTableInfo ddlTableInfo) {
-        Map<@Nullable String, @Nullable String> res = Maps.newHashMap();
+        Map<@Nullable String, @Nullable String> res = MapUtil.newHashMap();
         List<DDLIndexInfo> ddlIndexInfoList = ddlTableInfo.getDdlIndexInfoList();
         List<DDLFieldInfo> fieldInfoList = ddlTableInfo.getFieldInfoList();
         CheckUtils.notNull(fieldInfoList, "fieldInfoList");
@@ -143,7 +142,7 @@ public abstract class AbstractOpDdlCreateTable implements OpDdlCreateTable {
         }
         OpTableConstraints opTableConstraints = OpSelector.selectOpCT(opContext);
         List<String> tableConstraints = opTableConstraints.getTableConstraints();
-        if (CollUtil.isNotEmpty(tableConstraints)) {
+        if (ListTs.isNotEmpty(tableConstraints)) {
             ddlFieldInfoList.addAll(ListTs.map(tableConstraints, e -> SP.SPACE + e));
         }
         String join = ListTs.join(",\n", ddlFieldInfoList);
@@ -170,10 +169,10 @@ public abstract class AbstractOpDdlCreateTable implements OpDdlCreateTable {
             res.put(UN_LOGGED, "unlogged");
         List<String> tableAttrs = opTableConstraints.getTableOptions();
 
-        if (CollUtil.isNotEmpty(tableAttrs))
+        if (ListTs.isNotEmpty(tableAttrs))
             res.put(TABLE_OPTIONS, ListTs.join(SP.NEWLINE, tableAttrs));
         List<String> partitionOptions = opTableConstraints.getPartitionOptions();
-        if (CollUtil.isNotEmpty(partitionOptions))
+        if (ListTs.isNotEmpty(partitionOptions))
             res.put(PARTITION_OPTIONS, ListTs.join(SP.NEWLINE, partitionOptions));
         return res;
     }
@@ -234,7 +233,7 @@ public abstract class AbstractOpDdlCreateTable implements OpDdlCreateTable {
         if (StrUtil.isNotBlank(tableComment)) {
             comments.add(tableComment);
         }
-        if (CollUtil.isNotEmpty(fieldInfoList)) {
+        if (ListTs.isNotEmpty(fieldInfoList)) {
             for (DDLFieldInfo fieldInfo : fieldInfoList) {
                 String fieldComment = getFieldComment(fieldInfo);
                 if (StrUtil.isNotBlank(fieldComment)) {
@@ -320,7 +319,7 @@ public abstract class AbstractOpDdlCreateTable implements OpDdlCreateTable {
                 .map(DDLTableInfo::getDdlIndexInfoList)
                 .orElse(ListTs.newList());
         List<String> objects = ListTs.newList();
-        if (CollUtil.isNotEmpty(ddlIndexInfos)) {
+        if (ListTs.isNotEmpty(ddlIndexInfos)) {
             for (DDLIndexInfo ddlIndexInfo : ddlIndexInfos) {
                 String indexes = opSqlCommands.getIndexes(ddlIndexInfo);
                 if (StrUtil.isNotBlank(indexes) && !objects.contains(indexes)) {

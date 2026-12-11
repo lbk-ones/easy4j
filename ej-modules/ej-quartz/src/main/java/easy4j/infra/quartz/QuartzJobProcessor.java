@@ -1,18 +1,32 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.quartz;
 
-import cn.hutool.core.lang.Pair;
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.collection.Pair;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import lombok.Getter;
 import org.jetbrains.annotations.NotNull;
 import org.quartz.JobDataMap;
 
-import cn.hutool.extra.spring.SpringUtil;
+import io.github.lbkones.pure.spring.SpringUtil;
 import  io.github.lbkones.config.api.ConfigCenterFactory;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SP;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.SP;
 import easy4j.infra.context.api.lock.DbLock;
 import freemarker.template.utility.DateUtil;
 import freemarker.template.utility.UnrecognizedTimeZoneException;
@@ -31,7 +45,6 @@ import org.springframework.core.type.AnnotationMetadata;
 import org.springframework.core.type.classreading.CachingMetadataReaderFactory;
 import org.springframework.core.type.classreading.MetadataReader;
 import org.springframework.util.ClassUtils;
-import org.springframework.util.StringUtils;
 
 import java.io.IOException;
 import java.lang.reflect.Method;
@@ -181,7 +194,7 @@ public class QuartzJobProcessor implements ImportBeanDefinitionRegistrar, Enviro
                     boolean isSubclass = Job.class.isAssignableFrom(jobClass) &&
                             !jobClass.equals(Job.class);
                     if (!isSubclass) {
-                        log.info(SysLog.compact("skip the class register quartz job" + jobClass.getName()));
+                        log.info(LogUtil.compact("skip the class register quartz job" + jobClass.getName()));
                         return;
                     }
                     Class<? extends Job> jobClass2 = (Class<? extends Job>) jobClass;
@@ -217,7 +230,7 @@ public class QuartzJobProcessor implements ImportBeanDefinitionRegistrar, Enviro
      * @date 2025/10/8
      */
     public static String getJobName(Class<? extends Job> jobClass, Easy4jQzJob quartzJob) {
-        return StringUtils.hasText(quartzJob.name()) ? quartzJob.name() : jobClass.getSimpleName();
+        return StrUtil.isNotBlank(quartzJob.name()) ? quartzJob.name() : jobClass.getSimpleName();
     }
 
     /**
@@ -231,7 +244,7 @@ public class QuartzJobProcessor implements ImportBeanDefinitionRegistrar, Enviro
      * @param method      方法（写入任务执行参数去）
      */
     private void registerJobAndTrigger(Class<? extends Job> jobClass, Class<?> targetClass, String jobName, Easy4jQzJob quartzJob, BeanDefinitionRegistry registry, Method method) {
-        //String jobName = StringUtils.hasText(quartzJob.name()) ? quartzJob.name() : jobClass.getSimpleName();
+        //String jobName = StrUtil.isNotBlank(quartzJob.name()) ? quartzJob.name() : jobClass.getSimpleName();
         String triggerName = getTriggerName(jobName);
         String jobBeanName = jobName + "JobDetail";
         String group = quartzJob.group();
@@ -258,7 +271,7 @@ public class QuartzJobProcessor implements ImportBeanDefinitionRegistrar, Enviro
      * @return
      */
     public static JobDetail getJobDetail(Class<? extends Job> jobClass, Easy4jQzJob quartzJob, String jobName) {
-        //String jobName = StringUtils.hasText(quartzJob.name()) ? quartzJob.name() : jobClass.getSimpleName();
+        //String jobName = StrUtil.isNotBlank(quartzJob.name()) ? quartzJob.name() : jobClass.getSimpleName();
         String group = quartzJob.group();
         String description = quartzJob.description();
         return JobBuilder.newJob(jobClass)
@@ -281,7 +294,7 @@ public class QuartzJobProcessor implements ImportBeanDefinitionRegistrar, Enviro
      * @return
      */
     public static Trigger getTrigger(Class<?> clazz, String jobName, Easy4jQzJob quartzJob, String finalCron, Function<String, String> cronConvert, Method method, Class<?> targetClass) {
-        //String jobName = StringUtils.hasText(quartzJob.name()) ? quartzJob.name() : jobClass.getSimpleName();
+        //String jobName = StrUtil.isNotBlank(quartzJob.name()) ? quartzJob.name() : jobClass.getSimpleName();
         String triggerName = getTriggerName(jobName);
         String group = quartzJob.group();
         String s = quartzJob.timeZone();

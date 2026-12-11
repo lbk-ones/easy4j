@@ -14,11 +14,10 @@
  */
 package easy4j.infra.dbaccess.domain;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.convert.Convert;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.bean.Convert;
 import easy4j.infra.common.annotations.Desc;
 import easy4j.infra.common.utils.EasyMap;
-import easy4j.infra.common.utils.ListTs;
 
 import java.util.List;
 import java.util.function.Consumer;
@@ -107,7 +106,7 @@ public class PageRes extends EasyMap<String, Object> {
     @Desc("遍历数据集合中的每一项")
     public <T> void loopRecords(Class<T> aclass, Consumer<T> consumer) {
         List<T> records = getRecords(aclass);
-        if (CollUtil.isEmpty(records)) return;
+        if (ListTs.isEmpty(records)) return;
         for (T record : records) {
             consumer.accept(record);
         }

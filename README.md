@@ -218,16 +218,14 @@ public class App {
 ### 测试模块代码
 
 ```java
-import cn.hutool.core.date.DateUtil;
+import io.github.lbkones.pure.time.DateUtil;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONWriter;
 import easy4j.module.base.plugin.dbaccess.DBAccess;
 import easy4j.module.base.plugin.dbaccess.DBAccessFactory;
 import easy4j.module.base.plugin.dbaccess.domain.SysLogRecord;
-import easy4j.module.base.starter.Easy4JStarter;
-import easy4j.infra.common.utils.ListTs;
+import io.github.lbkones.pure.collection.ListTs;
 import easy4j.module.seed.CommonKey;
-import easy4j.module.sentinel.EnableFlowDegrade;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

@@ -14,15 +14,15 @@
  */
 package easy4j.infra.base.starter.env;
 
-import cn.hutool.core.bean.BeanUtil;
-import cn.hutool.core.convert.Convert;
-import cn.hutool.core.lang.func.Func1;
-import cn.hutool.core.lang.func.LambdaUtil;
-import cn.hutool.core.util.ObjectUtil;
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.spring.SpringUtil;
-import com.google.common.collect.Maps;
+import io.github.lbkones.pure.bean.BeanUtil;
+import io.github.lbkones.pure.bean.Convert;
+import io.github.lbkones.pure.bean.SFunction;
+import io.github.lbkones.pure.bean.LambdaUtil;
+import io.github.lbkones.pure.core.ObjectUtil;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.spring.SpringUtil;
+import io.github.lbkones.pure.collection.MapUtil;
 import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.base.properties.SpringVs;
 import easy4j.infra.base.starter.Easy4JStarter;
@@ -31,13 +31,12 @@ import easy4j.infra.base.starter.Easy4JStarterTest;
 import easy4j.infra.common.annotations.Desc;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.exception.EasyException;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SP;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.SP;
 import easy4j.infra.common.utils.SqlType;
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.context.api.user.UserContext;
-import jodd.util.StringPool;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeansException;
@@ -302,7 +301,7 @@ public class Easy4j implements ApplicationContextAware {
         isReady.compareAndSet(false, true);
     }
 
-    public final static Map<String, AtomicBoolean> isInitPreLoadApplication = Maps.newHashMap();
+    public final static Map<String, AtomicBoolean> isInitPreLoadApplication = MapUtil.newHashMap();
 
 
 
@@ -316,7 +315,7 @@ public class Easy4j implements ApplicationContextAware {
         Map<String, Object> stringObjectMap = BeanUtil.beanToMap(defaultEjSysProperties, true, false);
         for (String key : stringObjectMap.keySet()) {
             Object o = stringObjectMap.get(key);
-            String s = SysConstant.PARAM_PREFIX + StringPool.DOT + key.replaceAll(StringPool.UNDERSCORE, StringPool.DASH);
+            String s = SysConstant.PARAM_PREFIX + SP.DOT + key.replaceAll(SP.UNDERSCORE, SP.DASH);
             defaultMap.put(s, o);
         }
     }
@@ -393,7 +392,7 @@ public class Easy4j implements ApplicationContextAware {
         T property = Optional.ofNullable(_environment)
                 .map(e -> e.getProperty(name, aclass))
                 .orElse(null);
-        boolean isSys = name.startsWith(SysConstant.PARAM_PREFIX + StringPool.DOT);
+        boolean isSys = name.startsWith(SysConstant.PARAM_PREFIX + SP.DOT);
         String[] staticVs = null;
         if (isSys) {
             if (ObjectUtil.isEmpty(property)) {
@@ -658,11 +657,11 @@ public class Easy4j implements ApplicationContextAware {
         String name = field.getName();
         String underlineCase = StrUtil.toUnderlineCase(name);
         String lowerCase = underlineCase.toLowerCase();
-        String s = lowerCase.replaceAll(StringPool.UNDERSCORE, StringPool.DASH);
-        return SysConstant.PARAM_PREFIX + StringPool.DOT + s;
+        String s = lowerCase.replaceAll(SP.UNDERSCORE, SP.DASH);
+        return SysConstant.PARAM_PREFIX + SP.DOT + s;
     }
 
-    public static <T> String getEjSysPropertyName(Func1<T, ?> func) {
+    public static <T> String getEjSysPropertyName(SFunction<T, ?> func) {
         Field field = ReflectUtil.getField(EjSysProperties.class, LambdaUtil.getFieldName(func));
         return getEjSysPropertyName(field);
     }

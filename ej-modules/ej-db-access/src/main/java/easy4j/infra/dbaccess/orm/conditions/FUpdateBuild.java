@@ -1,9 +1,23 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.dbaccess.orm.conditions;
 
 
-import cn.hutool.core.lang.func.Func1;
-import cn.hutool.core.lang.func.LambdaUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.bean.SFunction;
+import io.github.lbkones.pure.bean.LambdaUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
 import lombok.Setter;
@@ -19,7 +33,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     @JsonIgnore
     private Class<T> aclass = null;
 
-    private String getName(Func1<T, ?> func) {
+    private String getName(SFunction<T, ?> func) {
         return LambdaUtil.getFieldName(func);
     }
 
@@ -29,7 +43,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
         update = UpdateBuild.get();
     }
 
-    public IFUpdateBuild<T> set(boolean condition, Func1<T, ?> column, Object val) {
+    public IFUpdateBuild<T> set(boolean condition, SFunction<T, ?> column, Object val) {
         return optionDo(condition, () -> {
             List<Condition> updateConditions = update.getWhere().orElseThrow().getUpdateConditions();
             String name = getName(column);
@@ -50,7 +64,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
 
-    public IFUpdateBuild<T> setIncrBy(boolean condition, Func1<T, ?> column, Number val) {
+    public IFUpdateBuild<T> setIncrBy(boolean condition, SFunction<T, ?> column, Number val) {
         return optionDo(condition, () -> {
             String name = getName(column);
             List<Condition> updateConditions = update.getWhere().orElseThrow().getUpdateConditions();
@@ -62,7 +76,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
 
-    public IFUpdateBuild<T> setDecrBy(boolean condition, Func1<T, ?> column, Number val) {
+    public IFUpdateBuild<T> setDecrBy(boolean condition, SFunction<T, ?> column, Number val) {
         return optionDo(condition, () -> {
             List<Condition> updateConditions = update.getWhere().orElseThrow().getUpdateConditions();
             String name = getName(column);
@@ -111,12 +125,12 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> eq(Func1<T, ?> column, Object value) {
+    public IFUpdateBuild<T> eq(SFunction<T, ?> column, Object value) {
         return optionDo(true, () -> update.eq(getName(column), value));
     }
 
     @Override
-    public IFUpdateBuild<T> eq(boolean option, Func1<T, ?> column, Object value) {
+    public IFUpdateBuild<T> eq(boolean option, SFunction<T, ?> column, Object value) {
 
         return optionDo(option, () -> {
             update.eq(getName(column), value);
@@ -124,7 +138,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> ne(Func1<T, ?> column, Object value) {
+    public IFUpdateBuild<T> ne(SFunction<T, ?> column, Object value) {
 
         return optionDo(true, () -> {
             update.ne(getName(column), value);
@@ -132,7 +146,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> ne(boolean option, Func1<T, ?> column, Object value) {
+    public IFUpdateBuild<T> ne(boolean option, SFunction<T, ?> column, Object value) {
 
         return optionDo(option, () -> {
             update.ne(getName(column), value);
@@ -140,7 +154,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> gt(Func1<T, ?> column, Object value) {
+    public IFUpdateBuild<T> gt(SFunction<T, ?> column, Object value) {
 
         return optionDo(true, () -> {
             update.gt(getName(column), value);
@@ -148,7 +162,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> gt(boolean option, Func1<T, ?> column, Object value) {
+    public IFUpdateBuild<T> gt(boolean option, SFunction<T, ?> column, Object value) {
 
         return optionDo(option, () -> {
             update.gt(getName(column), value);
@@ -156,7 +170,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> lt(Func1<T, ?> column, Object value) {
+    public IFUpdateBuild<T> lt(SFunction<T, ?> column, Object value) {
 
         return optionDo(true, () -> {
             update.lt(getName(column), value);
@@ -164,7 +178,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> lt(boolean option, Func1<T, ?> column, Object value) {
+    public IFUpdateBuild<T> lt(boolean option, SFunction<T, ?> column, Object value) {
 
         return optionDo(option, () -> {
             update.lt(getName(column), value);
@@ -172,7 +186,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> gte(Func1<T, ?> column, Object value) {
+    public IFUpdateBuild<T> gte(SFunction<T, ?> column, Object value) {
 
         return optionDo(true, () -> {
             update.gte(getName(column), value);
@@ -180,7 +194,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> gte(boolean option, Func1<T, ?> column, Object value) {
+    public IFUpdateBuild<T> gte(boolean option, SFunction<T, ?> column, Object value) {
 
         return optionDo(option, () -> {
             update.gte(getName(column), value);
@@ -188,7 +202,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> lte(Func1<T, ?> column, Object value) {
+    public IFUpdateBuild<T> lte(SFunction<T, ?> column, Object value) {
 
         return optionDo(true, () -> {
             update.lte(getName(column), value);
@@ -196,7 +210,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> lte(boolean option, Func1<T, ?> column, Object value) {
+    public IFUpdateBuild<T> lte(boolean option, SFunction<T, ?> column, Object value) {
 
         return optionDo(option, () -> {
             update.lte(getName(column), value);
@@ -204,7 +218,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> like(Func1<T, ?> column, String value) {
+    public IFUpdateBuild<T> like(SFunction<T, ?> column, String value) {
 
         return optionDo(true, () -> {
             update.like(getName(column), value);
@@ -212,7 +226,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> like(boolean option, Func1<T, ?> column, String value) {
+    public IFUpdateBuild<T> like(boolean option, SFunction<T, ?> column, String value) {
 
         return optionDo(option, () -> {
             update.like(getName(column), value);
@@ -220,7 +234,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> likeLeft(Func1<T, ?> column, String value) {
+    public IFUpdateBuild<T> likeLeft(SFunction<T, ?> column, String value) {
 
         return optionDo(true, () -> {
             update.likeLeft(getName(column), value);
@@ -228,7 +242,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> likeLeft(boolean option, Func1<T, ?> column, String value) {
+    public IFUpdateBuild<T> likeLeft(boolean option, SFunction<T, ?> column, String value) {
 
         return optionDo(option, () -> {
             update.likeLeft(getName(column), value);
@@ -236,7 +250,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> likeRight(Func1<T, ?> column, String value) {
+    public IFUpdateBuild<T> likeRight(SFunction<T, ?> column, String value) {
 
         return optionDo(true, () -> {
             update.likeRight(getName(column), value);
@@ -244,7 +258,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> likeRight(boolean option, Func1<T, ?> column, String value) {
+    public IFUpdateBuild<T> likeRight(boolean option, SFunction<T, ?> column, String value) {
 
         return optionDo(option, () -> {
             update.likeRight(getName(column), value);
@@ -252,7 +266,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> notLike(Func1<T, ?> column, String value) {
+    public IFUpdateBuild<T> notLike(SFunction<T, ?> column, String value) {
 
         return optionDo(true, () -> {
             update.notLike(getName(column), value);
@@ -260,7 +274,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> notLike(boolean option, Func1<T, ?> column, String value) {
+    public IFUpdateBuild<T> notLike(boolean option, SFunction<T, ?> column, String value) {
 
         return optionDo(option, () -> {
             update.notLike(getName(column), value);
@@ -268,7 +282,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> in(Func1<T, ?> column, Collection<?> values) {
+    public IFUpdateBuild<T> in(SFunction<T, ?> column, Collection<?> values) {
 
         return optionDo(true, () -> {
             update.in(getName(column), values);
@@ -276,7 +290,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> in(boolean option, Func1<T, ?> column, Collection<?> values) {
+    public IFUpdateBuild<T> in(boolean option, SFunction<T, ?> column, Collection<?> values) {
 
         return optionDo(option, () -> {
             update.in(getName(column), values);
@@ -284,7 +298,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> inArray(Func1<T, ?> column, Object... values) {
+    public IFUpdateBuild<T> inArray(SFunction<T, ?> column, Object... values) {
 
         return optionDo(true, () -> {
             update.inArray(getName(column), values);
@@ -292,7 +306,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> inArray(boolean option, Func1<T, ?> column, Object... values) {
+    public IFUpdateBuild<T> inArray(boolean option, SFunction<T, ?> column, Object... values) {
 
         return optionDo(option, () -> {
             update.inArray(getName(column), values);
@@ -300,14 +314,14 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> notIn(Func1<T, ?> column, Collection<?> values) {
+    public IFUpdateBuild<T> notIn(SFunction<T, ?> column, Collection<?> values) {
         update.notIn(getName(column), values);
         return optionDo(true, () -> {
         });
     }
 
     @Override
-    public IFUpdateBuild<T> notIn(boolean option, Func1<T, ?> column, Collection<?> values) {
+    public IFUpdateBuild<T> notIn(boolean option, SFunction<T, ?> column, Collection<?> values) {
 
         return optionDo(option, () -> {
             update.notIn(getName(column), values);
@@ -315,7 +329,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> notIn(Func1<T, ?> column, Object... values) {
+    public IFUpdateBuild<T> notIn(SFunction<T, ?> column, Object... values) {
 
         return optionDo(true, () -> {
             update.notIn(getName(column), values);
@@ -323,7 +337,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> notIn(boolean option, Func1<T, ?> column, Object... values) {
+    public IFUpdateBuild<T> notIn(boolean option, SFunction<T, ?> column, Object... values) {
 
         return optionDo(option, () -> {
             update.notIn(getName(column), values);
@@ -331,7 +345,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> between(Func1<T, ?> column, Object value1, Object value2) {
+    public IFUpdateBuild<T> between(SFunction<T, ?> column, Object value1, Object value2) {
 
         return optionDo(true, () -> {
             update.between(getName(column), value1, value2);
@@ -339,7 +353,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> between(boolean option, Func1<T, ?> column, Object value1, Object value2) {
+    public IFUpdateBuild<T> between(boolean option, SFunction<T, ?> column, Object value1, Object value2) {
 
         return optionDo(option, () -> {
             update.between(getName(column), value1, value2);
@@ -347,7 +361,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> isNull(Func1<T, ?> column) {
+    public IFUpdateBuild<T> isNull(SFunction<T, ?> column) {
 
         return optionDo(true, () -> {
             update.isNull(getName(column));
@@ -355,7 +369,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> isNull(boolean option, Func1<T, ?> column) {
+    public IFUpdateBuild<T> isNull(boolean option, SFunction<T, ?> column) {
 
         return optionDo(option, () -> {
             update.isNull(getName(column));
@@ -363,7 +377,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> isNotNull(Func1<T, ?> column) {
+    public IFUpdateBuild<T> isNotNull(SFunction<T, ?> column) {
 
         return optionDo(true, () -> {
             update.isNotNull(getName(column));
@@ -371,7 +385,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> isNotNull(boolean option, Func1<T, ?> column) {
+    public IFUpdateBuild<T> isNotNull(boolean option, SFunction<T, ?> column) {
 
         return optionDo(option, () -> {
             update.isNotNull(getName(column));
@@ -408,7 +422,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> having(Func1<T, ?> name, String value) {
+    public IFUpdateBuild<T> having(SFunction<T, ?> name, String value) {
 
         return optionDo(true, () -> {
             update.having(getName(name), value);
@@ -421,7 +435,7 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     }
 
     @Override
-    public IFUpdateBuild<T> having(boolean option, Func1<T, ?> column, String value) {
+    public IFUpdateBuild<T> having(boolean option, SFunction<T, ?> column, String value) {
         return optionDo(option, () -> this.having(column, value));
     }
 

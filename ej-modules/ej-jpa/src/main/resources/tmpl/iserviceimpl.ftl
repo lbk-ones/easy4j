@@ -1,14 +1,28 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package ${packageName};
 
 <#list importList as imp>
 import ${imp};
 </#list>
-import cn.hutool.core.bean.BeanUtil;
-import cn.hutool.core.lang.func.LambdaUtil;
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.core.util.StrUtil;
-import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
+import io.github.lbkones.pure.bean.BeanUtil;
+import io.github.lbkones.pure.bean.LambdaUtil;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.collection.MapUtil;
 import easy4j.module.jpa.base.BaseEntity;
 import easy4j.module.seed.CommonKey;
 import org.springframework.data.domain.Page;
@@ -26,8 +40,6 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-import cn.hutool.core.collection.CollUtil;
-import easy4j.infra.common.utils.ListTs;
 import easy4j.module.jpa.page.SortDto;
 
 <#list lineList as line>
@@ -42,10 +54,10 @@ public class ${interfaceImplName} extends BaseService<${domainName}Dao,String,${
     @Override
     public Map<String,Object> get${domainName}List(${domainName}Dto ${firstLowDomainName}Dto) {
         isEmptyThrow(${firstLowDomainName}Dto, "A00004");
-        Map<String,Object> res = Maps.newHashMap();
+        Map<String,Object> res = MapUtil.newHashMap();
         List<SortDto> sortDtoList = ListTs.newArrayList();
         List<SortDto> ${firstLowDomainName}DtoSortDtoList = ${firstLowDomainName}Dto.getSortDtoList();
-        if(CollUtil.isNotEmpty(${firstLowDomainName}DtoSortDtoList)){
+        if(ListTs.isNotEmpty(${firstLowDomainName}DtoSortDtoList)){
             sortDtoList.addAll(${firstLowDomainName}DtoSortDtoList);
         }else{
             String ordStr = "";
@@ -71,7 +83,7 @@ public class ${interfaceImplName} extends BaseService<${domainName}Dao,String,${
             @Override
             public Predicate toPredicate(Root<${domainName}> root, CriteriaQuery<?> query, CriteriaBuilder cb) {
                 // TODO 查询条件待定
-                List<Predicate> predicates = Lists.newArrayList();
+                List<Predicate> predicates = ListTs.mutableListOf();
                 if(StrUtil.isNotBlank(searchKey)){
                     // like
                     Predicate name = cb.like(root.get("xx").as(String.class), like(searchKey));
@@ -155,7 +167,7 @@ public class ${interfaceImplName} extends BaseService<${domainName}Dao,String,${
 	@Override
     public List<${domainName}Dto> get${domainName}ByIds(List<String> ${firstLowDomainName}Ids) {
         List<${domainName}> allById = this.daoRepository.findAllById(${firstLowDomainName}Ids);
-        if (CollUtil.isNotEmpty(allById)) {
+        if (ListTs.isNotEmpty(allById)) {
             List<${domainName}Dto> ${firstLowDomainName}Dtos = new ArrayList<>();
             for (${domainName} ${firstLowDomainName} : allById) {
                 ${domainName}Dto ${firstLowDomainName}Dto = new ${domainName}Dto();

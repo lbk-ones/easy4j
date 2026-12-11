@@ -14,13 +14,11 @@
  */
 package easy4j.infra.knife4j;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
-import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SysConstant;
-import jodd.util.StringPool;
+import io.github.lbkones.pure.system.SysConstant;
+import io.github.lbkones.pure.text.SP;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
@@ -103,7 +101,7 @@ public class DocEnvironment extends AbstractEasy4jEnvironment {
                 String[] path = annotation.path();
                 List<String> paths = ListTs.concat(value, path);
                 paths.forEach(p -> {
-                    if (p.startsWith(StringPool.SLASH)) {
+                    if (p.startsWith(SP.SLASH)) {
                         String regex = "^/+";
                         String substring = p.replaceAll(regex, "");
                         if (StrUtil.isNotBlank(substring)) {
@@ -119,7 +117,7 @@ public class DocEnvironment extends AbstractEasy4jEnvironment {
         for (Class<?> aClass : classes) {
             ControllerModule annotation = aClass.getAnnotation(ControllerModule.class);
             String name = annotation.name();
-            if (StrUtil.isNotBlank(name) && name.startsWith(StringPool.SLASH)) {
+            if (StrUtil.isNotBlank(name) && name.startsWith(SP.SLASH)) {
                 String regex = "^/+";
                 name = name.replaceAll(regex, "");
             }
@@ -138,13 +136,13 @@ public class DocEnvironment extends AbstractEasy4jEnvironment {
             i++;
         }
 
-        if (CollUtil.isEmpty(classes)) {
+        if (ListTs.isEmpty(classes)) {
             properties.setProperty("knife4j.documents[" + i + "].group", "default");
             properties.setProperty("knife4j.documents[" + i + "].name", "其他文档");
             properties.setProperty("knife4j.documents[" + i + "].locations", "classpath:markdown/*");
         } else {
             Set<String> strings = controllerMap.keySet();
-            if (CollUtil.isNotEmpty(strings)) {
+            if (ListTs.isNotEmpty(strings)) {
                 properties.setProperty("springdoc.group-configs[" + i + "].group", "default");
                 int nameInt = 0;
                 for (String s : strings) {

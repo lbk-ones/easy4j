@@ -14,7 +14,7 @@
  */
 package easy4j.module.sauth.core;
 
-import cn.hutool.extra.spring.SpringUtil;
+import io.github.lbkones.pure.spring.SpringUtil;
 import easy4j.module.sauth.authentication.AuthenticationContext;
 import easy4j.module.sauth.authentication.AuthenticationType;
 import easy4j.module.sauth.authentication.LoadAuthentication;

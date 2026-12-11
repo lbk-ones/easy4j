@@ -14,7 +14,6 @@
  */
 package easy4j.infra.base.starter.env;
 
-import easy4j.infra.common.utils.SysConstant;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.context.config.ConfigDataEnvironmentPostProcessor;
 import org.springframework.boot.env.EnvironmentPostProcessor;

@@ -17,8 +17,7 @@ package easy4j.module.jpa.gen;
 import easy4j.infra.common.annotations.Desc;
 import easy4j.infra.context.api.gen.BaseConfigCodeGen;
 import lombok.Getter;
-import org.springframework.util.Assert;
-
+import io.github.lbkones.pure.core.Assert;
 import java.io.File;
 
 

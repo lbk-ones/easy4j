@@ -15,7 +15,7 @@
 package easy4j.module.lock.config;
 
 import easy4j.infra.common.module.ModuleBoolean;
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.context.api.lock.RedissonLock;
 import easy4j.infra.context.api.lock.ZkLock;
 import easy4j.module.lock.redisson.RedissonLockImpl;

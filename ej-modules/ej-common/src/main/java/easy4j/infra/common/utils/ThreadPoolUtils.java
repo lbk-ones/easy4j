@@ -15,7 +15,7 @@
 package easy4j.infra.common.utils;
 
 
-import io.github.lbkones.pure.Easy4jThreads;
+import io.github.lbkones.pure.concurrent.Easy4jThreads;
 import lombok.extern.slf4j.Slf4j;
 
 

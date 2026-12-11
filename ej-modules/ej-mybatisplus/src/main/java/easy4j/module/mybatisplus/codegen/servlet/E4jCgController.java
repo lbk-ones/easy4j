@@ -1,3 +1,17 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.module.mybatisplus.codegen.servlet;
 
 import java.io.File;
@@ -9,16 +23,15 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.*;
 
-import cn.hutool.core.convert.Convert;
-import cn.hutool.core.util.ArrayUtil;
-import cn.hutool.core.util.RandomUtil;
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.spring.SpringUtil;
+import io.github.lbkones.pure.bean.Convert;
+import io.github.lbkones.pure.collection.ArrayUtil;
+import io.github.lbkones.pure.math.RandomUtil;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.spring.SpringUtil;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import com.google.common.collect.Lists;
-
+import io.github.lbkones.pure.collection.ListTs;
 import easy4j.infra.base.resolve.AbstractEasy4jResolve;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.utils.*;
@@ -479,7 +492,7 @@ public class E4jCgController {
             // default actions
             patchDefaultActions(pageViewRes);
             List<ClassField> fields = dtoParse.getFields();
-            List<PageViewRes.ColumnInfo> objects = Lists.newArrayList();
+            List<PageViewRes.ColumnInfo> objects = ListTs.mutableListOf();
             Class<AutoAudit> autoAuditClass = AutoAudit.class;
             List<String> auditFieldNames = Arrays.stream(ReflectUtil.getFields(autoAuditClass)).map(Field::getName).toList();
             int size = fields.size();
@@ -627,10 +640,10 @@ public class E4jCgController {
     }
 
     private static Map<String, DatabaseColumnMetadata> getDatabaseColumnMetadataMap(String dbUrl_, String tableName) throws SQLException {
-        List<String> split = StrUtil.split(dbUrl_, "@");
+        List<String> split = StrUtil.splitFields(dbUrl_, "@");
         String jdbcUrl = ListTs.get(split, 0);
         String s = ListTs.get(split, 1);
-        List<String> split1 = StrUtil.split(s, ":");
+        List<String> split1 = StrUtil.splitFields(s, ":");
         String username = ListTs.get(split1, 0);
         String password = ListTs.get(split1, 1);
         TempDataSource tempDataSource = new TempDataSource(

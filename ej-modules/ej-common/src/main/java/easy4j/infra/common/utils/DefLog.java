@@ -14,8 +14,7 @@
  */
 package easy4j.infra.common.utils;
 
-import com.google.common.collect.Lists;
-
+import io.github.lbkones.pure.collection.ListTs;
 import java.util.Collections;
 import java.util.List;
 
@@ -27,11 +26,11 @@ import java.util.List;
  */
 public class DefLog {
 
-    public static final List<String> infoLine = Collections.synchronizedList(Lists.newLinkedList());
-    public static final List<String> warnLine = Collections.synchronizedList(Lists.newLinkedList());
-    public static final List<String> errorLine = Collections.synchronizedList(Lists.newLinkedList());
-    public static final List<String> debugLine = Collections.synchronizedList(Lists.newLinkedList());
-    public static final List<String> traceLine = Collections.synchronizedList(Lists.newLinkedList());
+    public static final List<String> infoLine = Collections.synchronizedList(ListTs.newLinkedList());
+    public static final List<String> warnLine = Collections.synchronizedList(ListTs.newLinkedList());
+    public static final List<String> errorLine = Collections.synchronizedList(ListTs.newLinkedList());
+    public static final List<String> debugLine = Collections.synchronizedList(ListTs.newLinkedList());
+    public static final List<String> traceLine = Collections.synchronizedList(ListTs.newLinkedList());
 
 
     public void info(String e) {

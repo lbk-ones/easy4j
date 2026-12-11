@@ -1,9 +1,23 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.dbaccess.orm.sql;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.ArrayUtil;
-import cn.hutool.core.util.StrUtil;
-import easy4j.infra.common.utils.SP;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.collection.ArrayUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.text.SP;
 import easy4j.infra.common.utils.SqlType;
 import easy4j.infra.dbaccess.TempDataSource;
 import easy4j.infra.dbaccess.dialect.Dialect;
@@ -47,14 +61,14 @@ public class JoinSql extends AbsISql {
         // 处理别名 as 或者空格
         // 支持 as AS As aS
         if (pickArg_.indexOf(" as ") > 0) {
-            List<String> split = StrUtil.split(pickArg_, " as ");
+            List<String> split = StrUtil.splitFields(pickArg_, " as ");
             if (split.size() == 2) {
                 suffix = " as " + StrUtil.trim(split.get(1));
                 pickArg_ = StrUtil.trim(split.get(0));
             }
         } else {
             if (pickArg_.indexOf(" AS ") > 0) {
-                List<String> split = StrUtil.split(pickArg_, " AS ");
+                List<String> split = StrUtil.splitFields(pickArg_, " AS ");
                 if (split.size() == 2) {
                     suffix = " as " + StrUtil.trim(split.get(1));
                     pickArg_ = StrUtil.trim(split.get(0));
@@ -62,14 +76,14 @@ public class JoinSql extends AbsISql {
             } else {
                 int asIndex3 = pickArg_.indexOf(" As ");
                 if (asIndex3 > 0) {
-                    List<String> split = StrUtil.split(pickArg_, " As ");
+                    List<String> split = StrUtil.splitFields(pickArg_, " As ");
                     if (split.size() == 2) {
                         suffix = " as " + StrUtil.trim(split.get(1));
                         pickArg_ = StrUtil.trim(split.get(0));
                     }
                 } else {
                     if (pickArg_.indexOf(" aS ") > 0) {
-                        List<String> split = StrUtil.split(pickArg_, " aS ");
+                        List<String> split = StrUtil.splitFields(pickArg_, " aS ");
                         if (split.size() == 2) {
                             suffix = " as " + StrUtil.trim(split.get(1));
                             pickArg_ = StrUtil.trim(split.get(0));
@@ -77,7 +91,7 @@ public class JoinSql extends AbsISql {
                     }
                     int eIndex = pickArg_.indexOf(" ");
                     if (eIndex > 0) {
-                        List<String> split = StrUtil.split(pickArg_, " ");
+                        List<String> split = StrUtil.splitFields(pickArg_, " ");
                         split = split.stream().filter(StrUtil::isNotBlank).map(StrUtil::trim).toList();
                         suffix = " " + StrUtil.trim(split.get(1));
                         pickArg_ = StrUtil.trim(split.get(0));
@@ -250,7 +264,7 @@ public class JoinSql extends AbsISql {
         if (whereBuild != null) {
             accessUtils.parseWhere(whereBuild, runtimeContext);
             List<Object> whereArgs = runtimeContext.getWhereArgs();
-            if (CollUtil.isNotEmpty(whereArgs)) {
+            if (ListTs.isNotEmpty(whereArgs)) {
                 sqlAllArgs.addAll(whereArgs);
             }
             runtimeContext.setWhereArgs(sqlAllArgs);

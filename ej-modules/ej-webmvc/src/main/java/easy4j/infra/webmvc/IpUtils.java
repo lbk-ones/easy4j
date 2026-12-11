@@ -14,7 +14,7 @@
  */
 package easy4j.infra.webmvc;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

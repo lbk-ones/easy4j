@@ -14,9 +14,9 @@
  */
 package easy4j.infra.common.utils.xml;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -147,14 +147,14 @@ public class JacksonXmlUtil {
                                 }
                             } else if (fieldValue instanceof Iterable) {
                                 Iterable<?> fieldValue1 = (Iterable<?>) fieldValue;
-                                if (CollUtil.isNotEmpty(fieldValue1)) {
+                                if (ListTs.isNotEmpty(fieldValue1)) {
                                     for (Object o : fieldValue1) {
                                         checkXml(o);
                                     }
                                 }
                             } else if (fieldValue instanceof Map) {
                                 Map<?, ?> fieldValue1 = (Map<?, ?>) fieldValue;
-                                if (CollUtil.isNotEmpty(fieldValue1)) {
+                                if (ListTs.isNotEmpty(fieldValue1)) {
                                     for (Object value : fieldValue1.values()) {
                                         checkXml(value);
                                     }

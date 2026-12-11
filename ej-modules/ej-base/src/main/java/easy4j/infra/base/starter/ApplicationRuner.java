@@ -14,14 +14,14 @@
  */
 package easy4j.infra.base.starter;
 
-import cn.hutool.core.io.IoUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.properties.CodeGenProperties;
 import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.common.utils.SysLog;
-import jodd.util.StringPool;
+import io.github.lbkones.pure.text.SP;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
@@ -29,8 +29,6 @@ import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.web.context.WebServerInitializedEvent;
 import org.springframework.context.ApplicationListener;
-
-import java.io.InputStream;
 
 /**
  * 启动结束
@@ -64,38 +62,38 @@ public class ApplicationRuner implements InitializingBean, CommandLineRunner, Di
             String h2Path = Easy4j.getProperty(SysConstant.SPRING_H2_CONSOLE_PATH);
             if (StrUtil.equals(h2Enabled, "true")) {
                 // 启动提示只输出访问地址，避免凭据进入启动日志。
-                logger.info(SysLog.compact("h2 数据库管理地址 http://127.0.0.1:" + port + h2Path));
+                logger.info(LogUtil.compact("h2 数据库管理地址 http://127.0.0.1:" + port + h2Path));
             }
 
         } catch (Exception ignored) {
 
         }
         // doc print
-        if (StringPool.TRUE.equals(Easy4j.getProperty(SysConstant.KNIFE4J_ENABLE))) {
-            if (StringPool.TRUE.equals(Easy4j.getProperty(SysConstant.KNIFE4J_BASIC_ENABLE))) {
-                logger.info(SysLog.compact("接口文档已启用身份验证"));
+        if (SP.TRUE.equals(Easy4j.getProperty(SysConstant.KNIFE4J_ENABLE))) {
+            if (SP.TRUE.equals(Easy4j.getProperty(SysConstant.KNIFE4J_BASIC_ENABLE))) {
+                logger.info(LogUtil.compact("接口文档已启用身份验证"));
             }
         }
 
-        logger.info(SysLog.compact("如果需要mybatis关系型数据库代码生成，请在启动类添加注解@EnableCodeGen"));
+        logger.info(LogUtil.compact("如果需要mybatis关系型数据库代码生成，请在启动类添加注解@EnableCodeGen"));
         EjSysProperties ejSysProperties = Easy4j.getEjSysProperties();
         CodeGenProperties codeGen = ejSysProperties.getCodeGen();
         if (codeGen.isEnableBasicAuth()) {
             String username = codeGen.getUsername();
             String password = codeGen.getPassword();
             if(StrUtil.isAllNotBlank(username,password)){
-                logger.info(SysLog.compact("代码生成页面已启用身份验证"));
+                logger.info(LogUtil.compact("代码生成页面已启用身份验证"));
             }
         }
 
         // println i18n
 //        try {
-//            logger.info(SysLog.compact("println i18n:"));
+//            logger.info(LogUtil.compact("println i18n:"));
 //            InputStream resourceAsStream = ApplicationRuner.class.getResourceAsStream("/i18n/sys_zh_CN.properties");
 //            String s1 = IoUtil.readUtf8(resourceAsStream);
 //            String[] split = s1.split("\r\n");
 //            for (String string : split) {
-//                logger.info(SysLog.compact(string));
+//                logger.info(LogUtil.compact(string));
 //            }
 //
 //        } catch (Exception e) {
@@ -125,12 +123,12 @@ public class ApplicationRuner implements InitializingBean, CommandLineRunner, Di
 
         // 保持原有的 Druid 和接口文档输出条件。
         if (org.springframework.util.ClassUtils.isPresent("com.alibaba.druid.pool.DruidDataSource", getClass().getClassLoader())) {
-            logger.info(SysLog.compact("DRUID 监控地址 " + baseUrl + "/druid/login.html"));
+            logger.info(LogUtil.compact("DRUID 监控地址 " + baseUrl + "/druid/login.html"));
         }
-        if (StringPool.TRUE.equals(Easy4j.getProperty(SysConstant.KNIFE4J_ENABLE))) {
-            logger.info(SysLog.compact("接口文档所在地址 " + baseUrl + "/doc.html"));
+        if (SP.TRUE.equals(Easy4j.getProperty(SysConstant.KNIFE4J_ENABLE))) {
+            logger.info(LogUtil.compact("接口文档所在地址 " + baseUrl + "/doc.html"));
         }
-        logger.info(SysLog.compact("代码生成页面地址 " + baseUrl + "/e4j/cg/index.html"));
+        logger.info(LogUtil.compact("代码生成页面地址 " + baseUrl + "/e4j/cg/index.html"));
     }
 
     @Override
@@ -140,6 +138,6 @@ public class ApplicationRuner implements InitializingBean, CommandLineRunner, Di
 
     @Override
     public void destroy() throws Exception {
-        logger.info(SysLog.compact("系统正在关闭"));
+        logger.info(LogUtil.compact("系统正在关闭"));
     }
 }

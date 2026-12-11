@@ -14,11 +14,11 @@
  */
 package easy4j.module.redis;
 
+import io.github.lbkones.pure.core.LogUtil;
 import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.base.resolve.RedisPropertiesResolve;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.SysLog;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.SpringApplication;
 import org.springframework.core.env.ConfigurableEnvironment;
@@ -54,6 +54,6 @@ public class Easys4jRedisEnvironment extends AbstractEasy4jEnvironment {
 
     @Override
     public void handlerEnvironMent(ConfigurableEnvironment environment, SpringApplication application) {
-        Easy4j.info(SysLog.compact("redis module has been init success!"));
+        Easy4j.info(LogUtil.compact("redis module has been init success!"));
     }
 }

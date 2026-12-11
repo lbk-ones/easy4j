@@ -14,15 +14,15 @@
  */
 package io.github.lbkones.registry.nacos;
 
-import io.github.lbkones.pure.Easy4jThreads;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.concurrent.Easy4jThreads;
 import com.alibaba.cloud.nacos.NacosServiceManager;
 import com.alibaba.nacos.api.exception.NacosException;
 import com.alibaba.nacos.api.naming.NamingService;
 import com.alibaba.nacos.api.naming.pojo.Instance;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.SP;
-import easy4j.infra.common.utils.SysConstant;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.text.SP;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.context.event.NacosServicesRegisterEvent;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,11 +60,11 @@ public class NacosEventListener {
 
                 destroyed();
 
-                Easy4j.info(SysLog.compact("accept listen event,begin handler!" + serverName));
+                Easy4j.info(LogUtil.compact("accept listen event,begin handler!" + serverName));
                 String ipAddr = Easy4j.getProperty("spring.cloud.client.ip-address");
-                Easy4j.info(SysLog.compact("get ip addr:" + ipAddr));
+                Easy4j.info(LogUtil.compact("get ip addr:" + ipAddr));
                 Integer port = nacosServicesRegisterEvent.getPort();
-                Easy4j.info(SysLog.compact("get server port:" + port));
+                Easy4j.info(LogUtil.compact("get server port:" + port));
                 nacosServicesRegisterEvent.setIpAddr(ipAddr);
                 serviceList.add(nacosServicesRegisterEvent);
                 Instance instance = new Instance();
@@ -75,15 +75,15 @@ public class NacosEventListener {
                 instance.setHealthy(true);
                 instance.setEnabled(true);
                 instance.setEphemeral(true);
-                Easy4j.info(SysLog.compact("register info:" + instance));
+                Easy4j.info(LogUtil.compact("register info:" + instance));
                 nacosServiceManager.getNamingService().registerInstance(serverName, group, instance);
-                Easy4j.info(SysLog.compact("event handler success,cost " + (System.currentTimeMillis() - beginTime) + "ms"));
+                Easy4j.info(LogUtil.compact("event handler success,cost " + (System.currentTimeMillis() - beginTime) + "ms"));
             } else {
-                Easy4j.info(SysLog.compact("【" + serverName + "】skip register to nacos"));
+                Easy4j.info(LogUtil.compact("【" + serverName + "】skip register to nacos"));
             }
-            Easy4j.info(SysLog.compact(serverName + " feign direct url config is: feign." + serverName + SP.DOT + group + SP.DOT + SP.URL));
+            Easy4j.info(LogUtil.compact(serverName + " feign direct url config is: feign." + serverName + SP.DOT + group + SP.DOT + SP.URL));
         } catch (Exception e) {
-            log.error(SysLog.compact("event error!"), e);
+            log.error(LogUtil.compact("event error!"), e);
         }
 
 
@@ -97,7 +97,7 @@ public class NacosEventListener {
                     namingService.deregisterInstance(servicesRegisterEvent.getServerName(), servicesRegisterEvent.getGroup(), servicesRegisterEvent.getIpAddr(), servicesRegisterEvent.getPort());
                 }
             } catch (NacosException e) {
-                log.error(SysLog.compact("nacos deregister service error"), e);
+                log.error(LogUtil.compact("nacos deregister service error"), e);
             }
         }, "easy4j-nacos-registry-shutdown");
     }

@@ -14,16 +14,16 @@
  */
 package easy4j.module.sauth.domain;
 
-import cn.hutool.core.util.RandomUtil;
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.crypto.digest.DigestUtil;
+import io.github.lbkones.pure.math.RandomUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.crypto.DigestUtil;
 import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.dbaccess.annotations.JdbcTable;
 import easy4j.module.sauth.authentication.JWTUtils;
 import easy4j.module.seed.CommonKey;

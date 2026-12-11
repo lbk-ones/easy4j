@@ -1,15 +1,27 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package io.github.lbkones.config.httpnacos;
 
-import cn.hutool.crypto.digest.DigestUtil;
-import easy4j.infra.common.utils.SysLog;
-
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.crypto.DigestUtil;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -62,7 +74,7 @@ public class PollingListenerStrategy implements ConfigListenerStrategy {
         String taskKey = dataId + "#" + group;
 
         if (pollingTasks.containsKey(taskKey)) {
-            System.out.println(SysLog.compact("[Polling] Listening already started for " + taskKey));
+            System.out.println(LogUtil.compact("[Polling] Listening already started for " + taskKey));
             return;
         }
 
@@ -72,7 +84,7 @@ public class PollingListenerStrategy implements ConfigListenerStrategy {
         });
 
         pollingTasks.put(taskKey, task);
-        System.out.println(SysLog.compact("[Polling] Started listening: " + taskKey));
+        System.out.println(LogUtil.compact("[Polling] Started listening: " + taskKey));
     }
 
     private void doPollingListen(String dataId, String group,
@@ -85,7 +97,7 @@ public class PollingListenerStrategy implements ConfigListenerStrategy {
 
                 String cacheKey = dataId + "#" + group;
                 ConfigCache cache = configCacheMap.get(cacheKey);
-                String newMd5 = DigestUtil.md5Hex(newContent, StandardCharsets.UTF_8);
+                String newMd5 = DigestUtil.md5Hex(newContent);
                 if (cache == null || !cache.md5.equals(newMd5)) {
                     updateCache(dataId, group, newContent);
                     callback.onConfigChanged(dataId, group, newContent);
@@ -96,10 +108,10 @@ public class PollingListenerStrategy implements ConfigListenerStrategy {
 
             } catch (InterruptedException e) {
                 if (task.running) {
-                    System.err.println(SysLog.compact("[Polling] Interrupted: " + e.getMessage()));
+                    System.err.println(LogUtil.compact("[Polling] Interrupted: " + e.getMessage()));
                 }
             } catch (Exception e) {
-                System.err.println(SysLog.compact("[Polling] Error: " + e.getMessage()));
+                System.err.println(LogUtil.compact("[Polling] Error: " + e.getMessage()));
                 try {
                     Thread.sleep(2000);
                 } catch (InterruptedException ie) {

@@ -15,31 +15,29 @@
 package easy4j.module.mybatisplus.base;
 
 
-import cn.hutool.core.bean.BeanUtil;
-import cn.hutool.core.bean.copier.CopyOptions;
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.convert.Convert;
-import cn.hutool.core.date.DateException;
-import cn.hutool.core.date.DateTime;
-import cn.hutool.core.date.DateUtil;
-import cn.hutool.core.lang.func.Func1;
-import cn.hutool.core.lang.func.LambdaUtil;
-import cn.hutool.core.util.ObjectUtil;
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.spring.SpringUtil;
+import io.github.lbkones.pure.bean.BeanUtil;
+import io.github.lbkones.pure.bean.BeanUtil.CopyOptions;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.bean.Convert;
+import java.time.DateTimeException;
+import io.github.lbkones.pure.time.DateUtil;
+import io.github.lbkones.pure.bean.SFunction;
+import io.github.lbkones.pure.bean.LambdaUtil;
+import io.github.lbkones.pure.core.ObjectUtil;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.spring.SpringUtil;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.toolkit.sql.SqlInjectionUtils;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.google.common.collect.Maps;
+import io.github.lbkones.pure.collection.MapUtil;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.annotations.Desc;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.utils.BusCode;
-import easy4j.infra.common.utils.ListTs;
 import easy4j.infra.context.api.seed.MybatisPlusSnowSeed;
 import easy4j.infra.context.api.user.UserContext;
 import easy4j.infra.dbaccess.annotations.JdbcColumn;
@@ -82,7 +80,7 @@ public class BaseServiceImpl<M extends BaseMapper<T>, T> extends ServiceImpl<M, 
      * @author bokun.li
      * @date 2025/7/23
      */
-    protected <R> String getFn(Func1<R, ?> func1) {
+    protected <R> String getFn(SFunction<R, ?> func1) {
         return LambdaUtil.getFieldName(func1);
     }
 
@@ -138,7 +136,7 @@ public class BaseServiceImpl<M extends BaseMapper<T>, T> extends ServiceImpl<M, 
     }
 
     private <R> void parseKeysWith(QueryWrapper<R> queryWrapper, List<List<Object>> keys, boolean toUnderLine) {
-        if (CollUtil.isEmpty(keys)) {
+        if (ListTs.isEmpty(keys)) {
             return;
         }
         for (List<Object> key : keys) {
@@ -267,19 +265,19 @@ public class BaseServiceImpl<M extends BaseMapper<T>, T> extends ServiceImpl<M, 
      * @see src/main/resources/example.xml
      */
     public Map<String, Map<String, Object>> parseKeysToMap(List<List<Object>> keys) {
-        Map<String, Map<String, Object>> map = Maps.newHashMap();
-        Map<String, Object> eqMap = Maps.newHashMap();
-        Map<String, Object> neqMap = Maps.newHashMap();
-        Map<String, Object> likeMap = Maps.newHashMap();
-        Map<String, Object> likeLeftMap = Maps.newHashMap();
-        Map<String, Object> likeRightMap = Maps.newHashMap();
-        Map<String, Object> ltMap = Maps.newHashMap();
-        Map<String, Object> lteMap = Maps.newHashMap();
-        Map<String, Object> gtMap = Maps.newHashMap();
-        Map<String, Object> gteMap = Maps.newHashMap();
-        Map<String, Object> betweenMap = Maps.newHashMap();
-        Map<String, Object> inMap = Maps.newHashMap();
-        if (CollUtil.isNotEmpty(keys)) {
+        Map<String, Map<String, Object>> map = MapUtil.newHashMap();
+        Map<String, Object> eqMap = MapUtil.newHashMap();
+        Map<String, Object> neqMap = MapUtil.newHashMap();
+        Map<String, Object> likeMap = MapUtil.newHashMap();
+        Map<String, Object> likeLeftMap = MapUtil.newHashMap();
+        Map<String, Object> likeRightMap = MapUtil.newHashMap();
+        Map<String, Object> ltMap = MapUtil.newHashMap();
+        Map<String, Object> lteMap = MapUtil.newHashMap();
+        Map<String, Object> gtMap = MapUtil.newHashMap();
+        Map<String, Object> gteMap = MapUtil.newHashMap();
+        Map<String, Object> betweenMap = MapUtil.newHashMap();
+        Map<String, Object> inMap = MapUtil.newHashMap();
+        if (ListTs.isNotEmpty(keys)) {
             try {
                 for (List<Object> key : keys) {
                     Object name = ListTs.get(key, 0);
@@ -338,7 +336,7 @@ public class BaseServiceImpl<M extends BaseMapper<T>, T> extends ServiceImpl<M, 
                             case "between":
                                 String v1 = StrUtil.trim(key.get(2).toString());
                                 String v2 = StrUtil.trim(key.get(3).toString());
-                                List<DateTime> list = ListTs.asList(DateUtil.parse(v1), DateUtil.parse(v2));
+                                List<Date> list = ListTs.asList(DateUtil.parse(v1), DateUtil.parse(v2));
                                 betweenMap.put(columnName, list);
                                 break;
                             default:
@@ -346,7 +344,7 @@ public class BaseServiceImpl<M extends BaseMapper<T>, T> extends ServiceImpl<M, 
                         }
                     }
                 }
-            } catch (DateException dateException) {
+            } catch (DateTimeException dateException) {
                 throw EasyException.wrap(BusCode.A00057, dateException.getMessage());
             }
 
@@ -371,18 +369,14 @@ public class BaseServiceImpl<M extends BaseMapper<T>, T> extends ServiceImpl<M, 
     public void copyObjIgnoreAudit(Object source, Object target) {
         if (null == source || null == target) return;
         String[] auditParams = getAuditParams();
-        CopyOptions copyOptions = CopyOptions.create();
-        copyOptions.ignoreNullValue();
-        copyOptions.setIgnoreProperties(auditParams);
+        CopyOptions copyOptions = new CopyOptions(true, true, new HashSet<>(Arrays.asList(auditParams)));
         BeanUtil.copyProperties(source, target, copyOptions);
     }
 
     public void copyObjIgnoreAuditNotIgnoreNull(Object source, Object target) {
         if (null == source || null == target) return;
         String[] auditParams = getAuditParams();
-        CopyOptions copyOptions = CopyOptions.create();
-        //copyOptions.ignoreNullValue();
-        copyOptions.setIgnoreProperties(auditParams);
+        CopyOptions copyOptions = new CopyOptions(false, true, new HashSet<>(Arrays.asList(auditParams)));
         BeanUtil.copyProperties(source, target, copyOptions);
     }
 

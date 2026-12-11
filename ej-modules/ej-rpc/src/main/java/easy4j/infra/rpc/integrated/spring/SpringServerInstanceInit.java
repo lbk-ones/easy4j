@@ -1,8 +1,21 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.rpc.integrated.spring;
 
-import cn.hutool.core.exceptions.UtilException;
-import cn.hutool.core.util.ClassUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.rpc.domain.RpcRequest;
 import easy4j.infra.rpc.integrated.IntegratedFactory;
 import easy4j.infra.rpc.integrated.ServerInstanceInit;
@@ -45,7 +58,7 @@ public class SpringServerInstanceInit implements BeanNameAware, ServerInstanceIn
     public ListableBeanFactory getBeanFactory() {
         ListableBeanFactory factory = null == beanFactory ? applicationContext : (ListableBeanFactory) beanFactory;
         if (null == factory) {
-            throw new UtilException("No ConfigurableListableBeanFactory or ApplicationContext injected, maybe not in the Spring environment?");
+            throw new IllegalArgumentException("No ConfigurableListableBeanFactory or ApplicationContext injected, maybe not in the Spring environment?");
         } else {
             return (ListableBeanFactory) factory;
         }
@@ -59,7 +72,7 @@ public class SpringServerInstanceInit implements BeanNameAware, ServerInstanceIn
         try {
             String classIdentify = request.getInterfaceIdentify();
             Class<?> classByClassIdentify = ServerMethodInvoke.getClassByClassIdentify(classIdentify);
-            if (classByClassIdentify != null && !ClassUtil.isBasicType(classByClassIdentify)) {
+            if (classByClassIdentify != null && !ListTs.isBasicType(classByClassIdentify)) {
                 String serverName = IntegratedFactory.getConfig().getServer().getServerName();
                 if (!StrUtil.equals(serviceName, serverName)) {
                     instance = beanFactory1.getBean(serviceName, classByClassIdentify);

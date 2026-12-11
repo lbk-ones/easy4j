@@ -14,9 +14,9 @@
  */
 package io.github.lbkones.seata;
 
+import io.github.lbkones.pure.core.LogUtil;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.SysConstant;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.webmvc.AbstractEasy4JWebMvcHandler;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -51,7 +51,7 @@ public class SeataEasy4jInterceptor extends AbstractEasy4JWebMvcHandler {
             String methodType = request.getMethod();
             String currentXid = SeataUtils.getCurrentXid();
             if (log.isInfoEnabled()) {
-                log.info(SysLog.compact("seata -> ip:{},methodType:{},method:{},xid:{},branchId:{}", ip, methodType, method.getName(), currentXid, branchId));
+                log.info(LogUtil.compact("seata -> ip:{},methodType:{},method:{},xid:{},branchId:{}", ip, methodType, method.getName(), currentXid, branchId));
             }
         }
         return true;

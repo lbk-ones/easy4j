@@ -14,10 +14,10 @@
  */
 package easy4j.infra.rpc.utils;
 
-import cn.hutool.core.util.ReflectUtil;
-
+import io.github.lbkones.pure.bean.ReflectUtil;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 /**
  * 用于在代码中加载SPI服务
@@ -37,7 +37,7 @@ public class SpiUtils {
      */
     public static <T> List<T> load(final Class<T> service) {
         SERVICES.computeIfAbsent(service, type -> ServiceLoader.load(service).stream()
-                .map(ServiceLoader.Provider::type).collect(java.util.stream.Collectors.toList()));
+                .map(ServiceLoader.Provider::type).collect(Collectors.toList()));
         return newServiceInstances(service);
     }
 

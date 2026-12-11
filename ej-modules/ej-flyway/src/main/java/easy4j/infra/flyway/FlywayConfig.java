@@ -14,9 +14,9 @@
  */
 package easy4j.infra.flyway;
 
+import io.github.lbkones.pure.core.LogUtil;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.SysConstant;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.system.SysConstant;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.autoconfigure.flyway.FlywayMigrationStrategy;
 import org.springframework.context.annotation.Bean;
@@ -27,10 +27,10 @@ public class FlywayConfig implements InitializingBean {
     public void afterPropertiesSet() throws Exception {
         boolean property1 = Easy4j.getProperty(SysConstant.EASY4J_FLYWAY_ENABLE, boolean.class);
         if (property1) {
-            Easy4j.info(SysLog.compact("flyway init success...."));
-            Easy4j.info(SysLog.compact("flyway path is " + Easy4j.getProperty("spring.flyway.locations")));
+            Easy4j.info(LogUtil.compact("flyway init success...."));
+            Easy4j.info(LogUtil.compact("flyway path is " + Easy4j.getProperty("spring.flyway.locations")));
         } else {
-            Easy4j.info(SysLog.compact("Flyway is disabled. If you are sure you want to enable it, please set " + SysConstant.EASY4J_FLYWAY_ENABLE + "=true"));
+            Easy4j.info(LogUtil.compact("Flyway is disabled. If you are sure you want to enable it, please set " + SysConstant.EASY4J_FLYWAY_ENABLE + "=true"));
         }
     }
 

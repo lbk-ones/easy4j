@@ -1,16 +1,29 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.dbaccess.orm;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.lang.Assert;
-import cn.hutool.core.util.ObjectUtil;
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.db.sql.Wrapper;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.core.Assert;
+import io.github.lbkones.pure.core.ObjectUtil;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.jdbc.Wrapper;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.utils.EasyMap;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SP;
+import io.github.lbkones.pure.text.SP;
 import easy4j.infra.context.DataSourceContextHolder;
 import easy4j.infra.context.api.seed.Easy4jSeed;
 import easy4j.infra.context.api.seed.MybatisPlusSnowSeed;
@@ -426,7 +439,7 @@ public class AccessUtils implements Serializable {
         String tableName = access.getTableName();
         String schema1 = access.getSchema();
         List<EasyMap<String, Object>> mapParams = access.getMapParams();
-        if (fields.length == 0 && StrUtil.isNotBlank(tableName) && CollUtil.isNotEmpty(mapParams)) {
+        if (fields.length == 0 && StrUtil.isNotBlank(tableName) && ListTs.isNotEmpty(mapParams)) {
             try {
                 String catalog = connection.getCatalog();
                 String schema = StrUtil.blankToDefault(schema1, connection.getSchema());
@@ -728,7 +741,7 @@ public class AccessUtils implements Serializable {
         if (where != null) {
             whereSql = where.buildQuery(whereArgs, context, context.isSkipTail());
             List<Condition> selectFields = where.getSelectFields();
-            if (CollUtil.isNotEmpty(selectFields)) {
+            if (ListTs.isNotEmpty(selectFields)) {
                 selectFieldName = selectFields.stream()
                         .filter(e -> StrUtil.isNotBlank(e.getColumn()))
                         .map(e -> fn(e.getColumn()))
@@ -775,7 +788,7 @@ public class AccessUtils implements Serializable {
         // 解析where条件
         String whereSql = update.buildQuery(whereArgs, context, context.isSkipTail());
         List<Condition> selectFields = update.getSelectFields();
-        if (CollUtil.isNotEmpty(selectFields)) {
+        if (ListTs.isNotEmpty(selectFields)) {
             selectFieldName = selectFields.stream()
                     .filter(e -> StrUtil.isNotBlank(e.getColumn()))
                     .map(e -> fn(e.getColumn()))
@@ -904,7 +917,7 @@ public class AccessUtils implements Serializable {
         ResultSet resultSet = psRes.getResultSet();
         close(resultSet);
         List<ResultSet> resultSet2 = psRes.getResultSets();
-        if (CollUtil.isNotEmpty(resultSet2)) {
+        if (ListTs.isNotEmpty(resultSet2)) {
             for (ResultSet set : resultSet2) {
                 close(set);
             }

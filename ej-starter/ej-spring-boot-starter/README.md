@@ -160,8 +160,6 @@ import cqsk.adminui.be.controller.req.bus.ops.LoginLogsControllerReq;
 import cqsk.adminui.be.dto.bus.ops.LoginLogsDto;
 import cqsk.adminui.be.service.bus.ops.ILoginLogsService;
 import easy4j.infra.common.header.EasyResult;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SP;
 import easy4j.infra.knife4j.ControllerModule;
 import easy4j.infra.knife4j.GlobalApiResponses;
 import easy4j.infra.knife4j.GlobalXAccessToken;
@@ -178,7 +176,6 @@ import org.springframework.web.bind.annotation.*;
 
 import jakarta.annotation.Resource;
 
-import java.util.ArrayList;
 import java.util.List;
 
 
@@ -286,26 +283,23 @@ public interface YourService extends IService<YourEntity> {
 ```
 # Service实现类
 
-
 ```java
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import easy4j.infra.common.header.CheckUtils;
-import easy4j.infra.common.utils.ListTs;
 import easy4j.module.mybatisplus.base.BaseServiceImpl;
 import easy4j.module.mybatisplus.base.EQueryWrapper;
-import easy4j.module.mybatisplus.base.EasyPageRes;
 import easy4j.module.mybatisplus.base.PageDto;
 import easy4j.infra.common.utils.BusCode;
 import easy4j.infra.common.exception.EasyException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.util.ArrayList;
-import java.util.List;
+
 import java.util.stream.Collectors;
-import cn.hutool.core.convert.Convert;
-import cn.hutool.core.util.ReflectUtil;
+
+import io.github.lbkones.pure.bean.ReflectUtil;
+
 import java.util.Arrays;
 import java.util.Objects;
 
@@ -321,11 +315,11 @@ public class DemoServiceImpl extends BaseServiceImpl<DemoMapper, Demo> implement
     // 是否启用
     private static final String IS_ENABLED = "isEnabled";
     // 第一位有效，第二位无效
-    private static final Object[] IS_ENABLED_VALID = new Object[]{1,0};
+    private static final Object[] IS_ENABLED_VALID = new Object[]{1, 0};
     // 删除
     private static final String IS_DELETED = "isDeleted";
     // 第一位有效，第二位无效
-    private static final Object[] IS_DELETED_VALID = new Object[]{0,1};
+    private static final Object[] IS_DELETED_VALID = new Object[]{0, 1};
 
 
     @Override
@@ -336,20 +330,20 @@ public class DemoServiceImpl extends BaseServiceImpl<DemoMapper, Demo> implement
         EQueryWrapper<Demo> objectEQueryWrapper = new EQueryWrapper<>();
         parseKeysToQuery(keys, objectEQueryWrapper);
         boolean isDeleted = ReflectUtil.hasField(Demo.class, IS_DELETED);
-        if(isDeleted){
-            objectEQueryWrapper.eq(IS_DELETED,IS_DELETED_VALID[0]);
+        if (isDeleted) {
+            objectEQueryWrapper.eq(IS_DELETED, IS_DELETED_VALID[0]);
         }
         boolean b = ReflectUtil.hasField(Demo.class, CREATE_TIME);
-        if(b){
+        if (b) {
             objectEQueryWrapper.orderByDesc(CREATE_TIME);
-        } else{
+        } else {
             List<FieldInfo> primaryKeyName = getPrimaryKeyName(Demo.class);
             FieldInfo fieldInfo = ListTs.get(primaryKeyName, 0);
-            if(null != fieldInfo){
+            if (null != fieldInfo) {
                 objectEQueryWrapper.orderByDesc(fieldInfo.getFieldName());
             }
         }
-        Page<Demo> page = page(new Page<>(pageQuery.getPageNo(), pageQuery.getPageSize()),objectEQueryWrapper);
+        Page<Demo> page = page(new Page<>(pageQuery.getPageNo(), pageQuery.getPageSize()), objectEQueryWrapper);
         EasyPageRes from = EasyPageRes.from(page);
         List<Demo> records = from.getRecords(Demo.class);
         List<DemoDto> dtos = listDemoToDto(records);
@@ -393,9 +387,9 @@ public class DemoServiceImpl extends BaseServiceImpl<DemoMapper, Demo> implement
         List<Demo> newInsert = listDemoDtoToDomain(dtoList);
 
         if (!newInsert.isEmpty()) {
-            try{
-                CheckUtils.checkInsert(saveBatch(newInsert),"Demo");
-            }catch(DuplicateKeyException exception){
+            try {
+                CheckUtils.checkInsert(saveBatch(newInsert), "Demo");
+            } catch (DuplicateKeyException exception) {
                 throw new EasyException(BusCode.A00065);
             }
         }
@@ -415,9 +409,9 @@ public class DemoServiceImpl extends BaseServiceImpl<DemoMapper, Demo> implement
             if (primaryKeyName != null && !primaryKeyName.isEmpty()) {
                 FieldInfo fieldInfo = primaryKeyName.get(0);
                 List<Object> inList = convertPrimaryKey(pList, fieldInfo);
-                if(inList != null && !inList.isEmpty()){
+                if (inList != null && !inList.isEmpty()) {
                     query.in(StrUtil.toUnderlineCase(fieldInfo.getFieldName()), inList);
-                    if(b2) query.eq(IS_DELETED, IS_DELETED_VALID[0]);
+                    if (b2) query.eq(IS_DELETED, IS_DELETED_VALID[0]);
                     List<Demo> queryList = this.getBaseMapper().selectList(query);
                     ListTs.addAll(domainList, queryList);
                 }
@@ -428,7 +422,7 @@ public class DemoServiceImpl extends BaseServiceImpl<DemoMapper, Demo> implement
 
     @Override
     public List<DemoDto> publishDemos(DemoControllerReq req) {
-        CheckUtils.checkByLambda(req,DemoControllerReq::getDemoDtos);
+        CheckUtils.checkByLambda(req, DemoControllerReq::getDemoDtos);
         // TODO
         return null;
     }
@@ -436,18 +430,18 @@ public class DemoServiceImpl extends BaseServiceImpl<DemoMapper, Demo> implement
     @Override
     @Transactional(rollbackFor = Exception.class)
     public List<DemoDto> deleteDemos(List<String> ids) {
-        CheckUtils.checkParamNotNull(ids,"ids");
+        CheckUtils.checkParamNotNull(ids, "ids");
         List<DemoDto> queryResList = getDemoByIds(ids);
         if (ListTs.isNotEmpty(queryResList)) {
             boolean b = ReflectUtil.hasField(queryResList.get(0).getClass(), IS_DELETED);
-            if(b){
+            if (b) {
                 for (DemoDto dtoItem : queryResList) {
-                    ReflectUtil.setFieldValue(dtoItem, IS_DELETED,IS_DELETED_VALID[1]);
+                    ReflectUtil.setFieldValue(dtoItem, IS_DELETED, IS_DELETED_VALID[1]);
                 }
                 DemoControllerReq req = new DemoControllerReq();
                 req.setDemoDtos(queryResList);
                 return batchUpdateDemo(req);
-            }else{
+            } else {
                 for (DemoDto item : queryResList) {
                     this.getBaseMapper().deleteById(item);
                 }
@@ -459,23 +453,23 @@ public class DemoServiceImpl extends BaseServiceImpl<DemoMapper, Demo> implement
     @Override
     @Transactional(rollbackFor = Exception.class)
     public List<DemoDto> batchUpdateDemo(DemoControllerReq req) {
-        CheckUtils.checkByLambda(req,DemoControllerReq::getDemoDtos);
+        CheckUtils.checkByLambda(req, DemoControllerReq::getDemoDtos);
         List<DemoDto> dtos = req.getDemoDtos();
         List<Demo> domainList = listDemoDtoToDomain(dtos);
         DemoMapper baseMapper1 = this.getBaseMapper();
         List<String> ids = ListTs.newList();
-        if(ListTs.isEmpty(getDemoByIds(ListTs.mapToList(domainList, this::getIdValueToStr)))){
+        if (ListTs.isEmpty(getDemoByIds(ListTs.mapToList(domainList, this::getIdValueToStr)))) {
             throw new EasyException(BusCode.A00012);
         }
-        for (Demo domain : domainList){
+        for (Demo domain : domainList) {
             clearAudit(domain);
-            try{
+            try {
                 baseMapper1.updateById(domain);
-            }catch (DuplicateKeyException e){
+            } catch (DuplicateKeyException e) {
                 throw new EasyException(BusCode.A00065);
             }
             String id = getIdValueToStr(domain);
-            if(StrUtil.isNotBlank(id)){
+            if (StrUtil.isNotBlank(id)) {
                 ids.add(id);
             }
         }
@@ -485,7 +479,7 @@ public class DemoServiceImpl extends BaseServiceImpl<DemoMapper, Demo> implement
     @Override
     @Transactional(rollbackFor = Exception.class)
     public List<DemoDto> copyDemo(DemoControllerReq req) {
-        CheckUtils.checkByLambda(req,DemoControllerReq::getDemoDtos);
+        CheckUtils.checkByLambda(req, DemoControllerReq::getDemoDtos);
         List<DemoDto> domainDtos = req.getDemoDtos();
         List<String> ids = listDemoDtoToDomain(domainDtos)
                 .stream()
@@ -494,7 +488,7 @@ public class DemoServiceImpl extends BaseServiceImpl<DemoMapper, Demo> implement
         domainDtos = getDemoByIds(ids);
         List<Demo> domainList = listDemoDtoToDomain(domainDtos);
         domainList.forEach(this::clearId);
-        this.patchPrimaryKeys(domainList,Demo.class);
+        this.patchPrimaryKeys(domainList, Demo.class);
         req.setDemoDtos(listDemoToDto(domainList));
         return saveDemo(req);
     }
@@ -502,13 +496,13 @@ public class DemoServiceImpl extends BaseServiceImpl<DemoMapper, Demo> implement
     @Override
     @Transactional(rollbackFor = Exception.class)
     public List<DemoDto> enableOrDisableDemo(DemoControllerReq req) {
-        CheckUtils.checkByLambda(req,DemoControllerReq::getDemoDtos);
+        CheckUtils.checkByLambda(req, DemoControllerReq::getDemoDtos);
         List<String> collect = listDemoDtoToDomain(req.getDemoDtos())
                 .stream().map(this::getIdValueToStr).collect(Collectors.toList());
         List<DemoDto> queryResList = getDemoByIds(collect);
         if (ListTs.isNotEmpty(queryResList)) {
             boolean b = ReflectUtil.hasField(queryResList.get(0).getClass(), IS_ENABLED);
-            if(b){
+            if (b) {
                 for (DemoDto item : queryResList) {
                     Arrays.stream(IS_ENABLED_VALID)
                             .filter(e -> !Objects.equals(ReflectUtil.getFieldValue(item, IS_ENABLED), e))
@@ -561,7 +555,6 @@ package your.service.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Mapper;
-import your.service.domains.YourEntity;
 
 @Mapper
 public interface YourMapper extends BaseMapper<YourEntity> {
@@ -635,7 +628,6 @@ public YourEntity get(@PathVariable String id) {
 使用 `CheckUtils` 进行参数校验：
 
 ```java
-import easy4j.infra.common.header.CheckUtils;
 public void test(){
     // 检查单个字段非空
     CheckUtils.checkByLambda(entity, YourEntity::getId, YourEntity::getName);
@@ -655,7 +647,6 @@ public void test(){
 所有业务异常使用统一的 `EasyException`：
 
 ```java
-import easy4j.infra.common.exception.EasyException;
 
 @Service
 public class YourServiceImpl {
@@ -701,7 +692,7 @@ B10001=请求参数不能为空
 - easy4j.infra.common.utils.ThreadPoolUtils       线程池工具
 - easy4j.infra.common.utils.SP                    字符串常量比如逗号句号什么的
 - easy4j.infra.common.utils.ServiceLoaderUtils    java拿取SPI工具集合
-- easy4j.infra.common.utils.ListTs                集合工具集
+- io.github.lbkones.pure.collection.ListTs                集合工具集
 - easy4j.infra.common.utils.EasyMap               Map工具
 - easy4j.infra.common.utils.BusCode               系统使用的i18n字段
 - easy4j.infra.common.utils.lambda.EasyLambda     lambda工具集
@@ -722,10 +713,10 @@ B10001=请求参数不能为空
 - easy4j.infra.context.api.lock.RedissonLock      redis分布式锁（如果使用了redis的话）
 - easy4j.infra.context.api.lock.DbLock            数据库分布式锁
 - easy4j.infra.context.Easy4jContext              上下文获取工具
-- cn.hutool.extra.spring.SpringUtil               通过代码的形式拿取bean
-- cn.hutool.core.convert.Convert                  类型转换
-- cn.hutool.core.date.DateUtil                    时间工具类
-- cn.hutool.core.util.StrUtil                     字符串处理
+- io.github.lbkones.pure.spring.SpringUtil               通过代码的形式拿取bean
+- io.github.lbkones.pure.bean.Convert                  类型转换
+- io.github.lbkones.pure.time.DateUtil                    时间工具类
+- io.github.lbkones.pure.text.StrUtil                     字符串处理
 - easy4j.infra.common.utils.minio.EasyMinio       MinIo工具类
 - easy4j.infra.common.utils.EasyExcelUtils        Excel工具类
 - easy4j.infra.common.utils.MonitoredBlockingQueue 阻塞队列监控

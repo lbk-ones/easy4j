@@ -1,19 +1,31 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.dbaccess.orm.runner;
 
-import cn.hutool.core.collection.ArrayIter;
-import cn.hutool.core.util.ArrayUtil;
-import cn.hutool.db.meta.JdbcType;
-import cn.hutool.db.sql.SqlUtil;
+import java.util.Arrays;
+import io.github.lbkones.pure.collection.ArrayUtil;
+import java.sql.JDBCType;
+import io.github.lbkones.pure.bean.Convert;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
 import easy4j.infra.dbaccess.orm.conditions.wd.Wd;
-import easy4j.infra.dbaccess.orm.handler.DefaultTypeHandler;
 import easy4j.infra.dbaccess.orm.handler.TypeHandler;
 
 import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.sql.*;
-import java.util.HashMap;
 import java.util.Map;
 
 public class StatementUtils {
@@ -22,7 +34,7 @@ public class StatementUtils {
         if (ArrayUtil.isEmpty(params)) {
             return ps;
         }
-        return fillParams(runtimeContext, ps, new ArrayIter<>(params));
+        return fillParams(runtimeContext, ps, Arrays.asList(params));
     }
 
     public static PreparedStatement fillParams(RuntimeContext<?> runtimeContext, PreparedStatement ps, Iterable<?> params) throws SQLException {
@@ -37,11 +49,11 @@ public class StatementUtils {
         int paramIndex = 1;//第一个参数从1计数
         for (Object param : params) {
             TypeHandler typeHandler = Wd.getTypeHandler(param);
-            JdbcType jdbcType = Wd.getJdbcType(param);
+            JDBCType jdbcType = Wd.getJdbcType(param);
             Object value = Wd.value(param);
             if (typeHandler != null) {
                 if (value == null) {
-                    jdbcType = JdbcType.NULL;
+                    jdbcType = JDBCType.NULL;
                 }
                 typeHandler.setParameter(ps, paramIndex++, value, jdbcType);
             } else {
@@ -65,12 +77,12 @@ public class StatementUtils {
 
         // 日期特殊处理，默认按照时间戳传入，避免毫秒丢失
         if (param instanceof java.util.Date) {
-            if (param instanceof java.sql.Date) {
-                ps.setDate(paramIndex, (java.sql.Date) param);
-            } else if (param instanceof java.sql.Time) {
-                ps.setTime(paramIndex, (java.sql.Time) param);
+            if (param instanceof Date) {
+                ps.setDate(paramIndex, (Date) param);
+            } else if (param instanceof Time) {
+                ps.setTime(paramIndex, (Time) param);
             } else {
-                ps.setTimestamp(paramIndex, SqlUtil.toSqlTimestamp((java.util.Date) param));
+                ps.setTimestamp(paramIndex, Convert.convert(Timestamp.class, param));
             }
             return;
         }

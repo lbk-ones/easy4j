@@ -14,11 +14,10 @@
  */
 package easy4j.module.sauth.config;
 
-
 import easy4j.infra.base.resolve.StandAbstractEasy4jResolve;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.module.ModuleBoolean;
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.context.EventPublisher;
 import easy4j.infra.context.event.NacosServicesRegisterEvent;
 import easy4j.infra.dbaccess.OrmInternal;
@@ -112,7 +111,7 @@ public class Config extends StandAbstractEasy4jResolve implements CommandLineRun
             }else{
                 return new DbSessionStrategy();
             }
-            // throw new IllegalArgumentException(SysLog.compact("not enable redis so check config: " + SysConstant.EASY4J_AUTH_SESSION_STORAGE_TYPE));
+            // throw new IllegalArgumentException(LogUtil.compact("not enable redis so check config: " + SysConstant.EASY4J_AUTH_SESSION_STORAGE_TYPE));
         }
     }
 

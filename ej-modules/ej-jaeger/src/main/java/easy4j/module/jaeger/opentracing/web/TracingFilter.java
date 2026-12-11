@@ -27,7 +27,7 @@
  */
 package easy4j.module.jaeger.opentracing.web;
 
-import easy4j.infra.common.utils.ListTs;
+import io.github.lbkones.pure.collection.ListTs;
 import io.opentracing.Scope;
 import io.opentracing.Span;
 import io.opentracing.SpanContext;

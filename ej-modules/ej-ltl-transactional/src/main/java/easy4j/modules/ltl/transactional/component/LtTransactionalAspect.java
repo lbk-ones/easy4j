@@ -14,17 +14,16 @@
  */
 package easy4j.modules.ltl.transactional.component;
 
-
-import io.github.lbkones.pure.Easy4jThreads;
-import cn.hutool.core.date.LocalDateTimeUtil;
-import cn.hutool.core.util.ObjectUtil;
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.spring.SpringUtil;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.concurrent.Easy4jThreads;
+import io.github.lbkones.pure.time.LocalDateTimeUtil;
+import io.github.lbkones.pure.core.ObjectUtil;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.spring.SpringUtil;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.google.common.collect.Maps;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.collection.MapUtil;
+import io.github.lbkones.pure.collection.ListTs;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.dbaccess.OrmInternal;
 import easy4j.infra.dbaccess.SqlFileEnums;
@@ -117,7 +116,7 @@ public class LtTransactionalAspect implements InitializingBean, CommandLineRunne
             }
         }, "reply-ltl-thread", true);
 
-        log.info(SysLog.compact("本地消息表初始化完毕"));
+        log.info(LogUtil.compact("本地消息表初始化完毕"));
     }
 
     private synchronized static void batchPoll() {
@@ -313,7 +312,7 @@ public class LtTransactionalAspect implements InitializingBean, CommandLineRunne
         localMessage.setBusinessName(annotation.businessName());
         localMessage.setRetryCount(annotation.retryCount());
         String[] parameterNames = signature.getParameterNames();
-        Map<String, String> paramMap = Maps.newHashMap();
+        Map<String, String> paramMap = MapUtil.newHashMap();
         for (int i = 0; i < parameterNames.length; i++) {
             Object arg = args[i];
             String name = arg.getClass().getName();

@@ -1,8 +1,22 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.base.starter.env;
 
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SP;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.SP;
 import lombok.Getter;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.env.PropertiesPropertySource;
@@ -10,8 +24,7 @@ import org.springframework.core.env.PropertySource;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
-import org.springframework.util.StringUtils;
-
+import io.github.lbkones.pure.text.StrUtil;
 import java.io.*;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -68,12 +81,12 @@ public class SpringBootConfigLoader {
         List<String> configLocations = new LinkedList<>();
 
         // 1. 先加载 spring.config.location（会覆盖默认位置）
-        if (StringUtils.hasText(location)) {
+        if (StrUtil.isNotBlank(location)) {
             configLocations.addAll(parseLocations(location));
         }
 
         // 2. 再加载 spring.config.additional-location（追加）
-        if (StringUtils.hasText(additionalLocation)) {
+        if (StrUtil.isNotBlank(additionalLocation)) {
             configLocations.addAll(parseLocations(additionalLocation));
         }
 
@@ -83,7 +96,7 @@ public class SpringBootConfigLoader {
         }
 
         // 4. 最后处理 spring.config.import（在所有主配置之后）
-        if (StringUtils.hasText(importLocations)) {
+        if (StrUtil.isNotBlank(importLocations)) {
             Set<String> importedSet = new HashSet<>(); // 防止重复导入
             List<String> toImport = parseLocations(importLocations);
             processImports(toImport, importedSet);
@@ -97,13 +110,13 @@ public class SpringBootConfigLoader {
      * 解析逗号分隔的位置字符串
      */
     private List<String> parseLocations(String locations) {
-        if (!StringUtils.hasText(locations)) {
+        if (!StrUtil.isNotBlank(locations)) {
             return Collections.emptyList();
         }
 
         return Arrays.stream(locations.split(SP.COMMA))
                 .map(String::trim)
-                .filter(StringUtils::hasText)
+                .filter(StrUtil::isNotBlank)
                 .collect(Collectors.toList());
     }
 
@@ -127,9 +140,9 @@ public class SpringBootConfigLoader {
             failedResources.add(errorMsg);
 
             if (!isOptional) {
-                System.err.println(SysLog.compact("[ERROR] " + errorMsg));
+                System.err.println(LogUtil.compact("[ERROR] " + errorMsg));
             } else {
-                System.out.println(SysLog.compact("[WARN] Optional config resource not found: " + location));
+                System.out.println(LogUtil.compact("[WARN] Optional config resource not found: " + location));
             }
             return;
         }
@@ -158,7 +171,7 @@ public class SpringBootConfigLoader {
             return resourceLoader.getResource(FILE_PREFIX + location);
 
         } catch (Exception e) {
-            System.err.println(SysLog.compact("[ERROR] Failed to resolve resource: " + location + ", cause: " + e.getMessage()));
+            System.err.println(LogUtil.compact("[ERROR] Failed to resolve resource: " + location + ", cause: " + e.getMessage()));
             return null;
         }
     }
@@ -181,12 +194,12 @@ public class SpringBootConfigLoader {
                 propertyResolvers.add(propertiesPropertySource);
             }
             loadedConfigs.put(location, props);
-            System.out.println(SysLog.compact("[INFO] Loaded config from: " + location));
+            System.out.println(LogUtil.compact("[INFO] Loaded config from: " + location));
 
         } catch (IOException e) {
             String errorMsg = "Failed to load config from: " + location + ", cause: " + e.getMessage();
             failedResources.add(errorMsg);
-            System.err.println(SysLog.compact("[ERROR] " + errorMsg));
+            System.err.println(LogUtil.compact("[ERROR] " + errorMsg));
         }
     }
 
@@ -211,7 +224,7 @@ public class SpringBootConfigLoader {
 
             // 检查是否已导入（防止循环导入）
             if (importedSet.contains(importLocation)) {
-                System.out.println(SysLog.compact("[WARN] Circular import detected: " + importLocation));
+                System.out.println(LogUtil.compact("[WARN] Circular import detected: " + importLocation));
                 continue;
             }
             importedSet.add(importLocation);
@@ -225,7 +238,7 @@ public class SpringBootConfigLoader {
             // spring.config.import 只支持 file: 和 classpath:
             if (!importLocation.startsWith(FILE_PREFIX) && !importLocation.startsWith(CLASSPATH_PREFIX)) {
                 String errorMsg = "spring.config.import only supports 'file:' and 'classpath:' prefixes, got: " + importLocation;
-                System.err.println(SysLog.compact("[ERROR] " + errorMsg));
+                System.err.println(LogUtil.compact("[ERROR] " + errorMsg));
                 continue;
             }
 
@@ -236,9 +249,9 @@ public class SpringBootConfigLoader {
                 failedResources.add(errorMsg);
 
                 if (!isOptional) {
-                    System.err.println(SysLog.compact("[ERROR] " + errorMsg));
+                    System.err.println(LogUtil.compact("[ERROR] " + errorMsg));
                 } else {
-                    System.out.println(SysLog.compact("[WARN] Optional import resource not found: " + importLocation));
+                    System.out.println(LogUtil.compact("[WARN] Optional import resource not found: " + importLocation));
                 }
                 continue;
             }
@@ -287,13 +300,13 @@ public class SpringBootConfigLoader {
      */
     public void printLoadSummary() {
         if (!loadedConfigs.isEmpty()) {
-            System.out.println(SysLog.compact("loaded sources (" + loadedConfigs.size() + "):"));
+            System.out.println(LogUtil.compact("loaded sources (" + loadedConfigs.size() + "):"));
             loadedConfigs.forEach((location, props) -> {
                 System.out.println("  ✓ " + location + " (" + props.size() + " properties)");
             });
         }
         if (!failedResources.isEmpty()) {
-            System.out.println(SysLog.compact("failed resources (" + failedResources.size() + "):"));
+            System.out.println(LogUtil.compact("failed resources (" + failedResources.size() + "):"));
             failedResources.forEach(resource -> System.out.println("  ✗ " + resource));
         }
     }

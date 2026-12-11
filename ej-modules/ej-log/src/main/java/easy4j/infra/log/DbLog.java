@@ -15,15 +15,15 @@
 package easy4j.infra.log;
 
 
-import cn.hutool.core.bean.BeanUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.bean.BeanUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import com.alibaba.ttl.TransmittableThreadLocal;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.base.properties.EjLogProperties;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.header.EasyResult;
-import easy4j.infra.common.utils.EStopWatch;
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.time.EStopWatch;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.context.Easy4jContextFactory;
 import easy4j.infra.context.api.dblog.Easy4jDbLog;
@@ -36,7 +36,7 @@ import easy4j.infra.dbaccess.domain.SysLogRecord;
 import easy4j.infra.dbaccess.orm.IDBAccess;
 import easy4j.infra.dbaccess.orm.conditions.FWhereBuild;
 import easy4j.infra.dbaccess.orm.conditions.IFWhereBuild;
-import jodd.exception.ExceptionUtil;
+import io.github.lbkones.pure.core.ExceptionUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 

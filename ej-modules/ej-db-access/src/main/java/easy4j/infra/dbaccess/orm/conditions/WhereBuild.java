@@ -14,16 +14,14 @@
  */
 package easy4j.infra.dbaccess.orm.conditions;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.convert.Convert;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.bean.Convert;
+import io.github.lbkones.pure.text.StrUtil;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SP;
+import io.github.lbkones.pure.text.SP;
 import easy4j.infra.dbaccess.orm.AccessUtils;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
-import jodd.util.StringPool;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -326,7 +324,7 @@ public class WhereBuild implements Serializable,IWhereBuild {
                 String string = e.toString();
                 return new Condition(string, CompareOperator.EMPTY, (Object) null);
             });
-            if (CollUtil.isNotEmpty(map)) {
+            if (ListTs.isNotEmpty(map)) {
                 selectFields.addAll(map);
             }
         }
@@ -341,7 +339,7 @@ public class WhereBuild implements Serializable,IWhereBuild {
                 String string = e.toString();
                 return new Condition(string, CompareOperator.EMPTY, (Object) null);
             });
-            if (CollUtil.isNotEmpty(map)) {
+            if (ListTs.isNotEmpty(map)) {
                 groupBy.addAll(map);
             }
         }
@@ -354,7 +352,7 @@ public class WhereBuild implements Serializable,IWhereBuild {
                 String string = e.toString();
                 return new Condition(string, CompareOperator.EMPTY, "asc");
             });
-            if (CollUtil.isNotEmpty(map)) {
+            if (ListTs.isNotEmpty(map)) {
                 orderBy.addAll(map);
             }
         }
@@ -367,7 +365,7 @@ public class WhereBuild implements Serializable,IWhereBuild {
                 String string = e.toString();
                 return new Condition(string, CompareOperator.EMPTY, "desc");
             });
-            if (CollUtil.isNotEmpty(map)) {
+            if (ListTs.isNotEmpty(map)) {
                 orderBy.addAll(map);
             }
         }
@@ -526,13 +524,13 @@ public class WhereBuild implements Serializable,IWhereBuild {
         String groupBySegment = groupBy.stream().map(e -> {
             String column = accessUtils.fn(e.getColumn());
             return accessUtils.sqlNameEscape(column, runtimeContext.getDialect(), false);
-        }).filter(StrUtil::isNotBlank).collect(Collectors.joining(StringPool.COMMA + StringPool.SPACE));
+        }).filter(StrUtil::isNotBlank).collect(Collectors.joining(SP.COMMA + SP.SPACE));
 
         if (StrUtil.isNotBlank(groupBySegment)) {
             join += " group by " + groupBySegment;
         }
 
-        if (CollUtil.isNotEmpty(havingList)) {
+        if (ListTs.isNotEmpty(havingList)) {
             StringBuilder builder = new StringBuilder();
             for (Condition condition : havingList) {
                 builder.append(SP.SPACE).append(condition.getSqlSegment(whereArgs, runtimeContext));
@@ -545,8 +543,8 @@ public class WhereBuild implements Serializable,IWhereBuild {
         String orderBySegment = orderBy.stream().map(e -> {
             String column = accessUtils.fn(e.getColumn());
             String value = Convert.toStr(e.getValue());
-            return accessUtils.sqlNameEscape(column, runtimeContext.getDialect(), false) + StringPool.SPACE + value;
-        }).filter(StrUtil::isNotBlank).collect(Collectors.joining(StringPool.COMMA + StringPool.SPACE));
+            return accessUtils.sqlNameEscape(column, runtimeContext.getDialect(), false) + SP.SPACE + value;
+        }).filter(StrUtil::isNotBlank).collect(Collectors.joining(SP.COMMA + SP.SPACE));
 
         if (StrUtil.isNotBlank(orderBySegment)) {
             join += " order by " + orderBySegment;

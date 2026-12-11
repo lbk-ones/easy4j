@@ -14,43 +14,40 @@
  */
 package easy4j.infra.dbaccess;
 
-import cn.hutool.core.bean.BeanUtil;
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.core.util.StrUtil;
-import easy4j.infra.common.utils.ObjectHolder;
-import easy4j.infra.common.utils.SP;
+import io.github.lbkones.pure.bean.BeanUtil;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.concurrent.ObjectHolder;
+import io.github.lbkones.pure.text.SP;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.dbaccess.helper.JdbcHelper;
-import easy4j.infra.dbaccess.orm.AccessException;
 import easy4j.infra.dbaccess.orm.AccessUtils;
 import easy4j.infra.dbaccess.orm.conditions.wd.Wd;
 import easy4j.infra.dbaccess.orm.conditions.wd.WdFieldInfo;
 import easy4j.infra.dbaccess.orm.conditions.wd.WdRegister;
 import easy4j.infra.dbaccess.orm.handler.TypeHandler;
-import org.apache.commons.dbutils.handlers.AbstractListHandler;
-
+import io.github.lbkones.pure.jdbc.JdbcResultUtil;
 import java.beans.BeanInfo;
 import java.beans.IntrospectionException;
 import java.beans.Introspector;
 import java.beans.PropertyDescriptor;
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
- * 该类主要解决数据库字段与类属性之间的转换存在下划线的情况(如：taskId->task_id)
- * 该类主要参考Spring JDBC的rowmapper方式
- * dbutils使用BeanHandler、BeanListHandler来处理返回集与bean的转换
- * 这里统一使用BeanPropertyHandler，当返回单条记录时，使用JdbcHelper的requiredSingleResult做处理
+ * 将结果集各行映射为 Bean，支持数据库列名和 Java 属性之间的命名转换。
+ * 调用方使用 JdbcHelper 处理需要单条记录的查询。
  *
  * @param <T>
  */
-public class BeanPropertyHandler<T> extends AbstractListHandler<T> {
+public class BeanPropertyHandler<T> {
     /**
      * 需要映射的bean对象的class类型
      */
@@ -67,6 +64,17 @@ public class BeanPropertyHandler<T> extends AbstractListHandler<T> {
      */
     public BeanPropertyHandler(Class<T> mappedClass) {
         initialize(mappedClass);
+    }
+
+    /**
+     * 映射结果集全部行，结果集由调用方关闭。
+     *
+     * @param result 非空结果集
+     * @return 映射后的 Bean 列表
+     * @throws SQLException 读取行失败时抛出
+     */
+    public List<T> handle(ResultSet result) throws SQLException {
+        return JdbcResultUtil.readRows(result, this::handleRow);
     }
 
     /**
@@ -95,11 +103,7 @@ public class BeanPropertyHandler<T> extends AbstractListHandler<T> {
             // fix: 如果数据库的字段名字为is_开头,对象字段里的字段又以is开头 这种情况
             boolean fieldIsPrefix = false;
             if (pd == null && StrUtil.startWithIgnoreCase(column, "is_")) {
-                String newName = StrUtil.replaceFirst(
-                        column.replaceAll(" ", "").toLowerCase(),
-                        "is_",
-                        "",
-                        true);
+                String newName = StrUtil.removePrefix(column.replace(" ", "").toLowerCase(Locale.ROOT), "is_");
                 pd = this.mappedFields.get(newName);
                 if (pd != null) {
                     // 说明数据库中的字段是 is_ 且对象里面的字段也是is开头

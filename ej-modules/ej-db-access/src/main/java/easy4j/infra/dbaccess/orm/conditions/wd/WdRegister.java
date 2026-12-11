@@ -1,9 +1,20 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.dbaccess.orm.conditions.wd;
 
-import cn.hutool.core.clone.CloneSupport;
-import cn.hutool.core.date.DateTime;
-import cn.hutool.core.util.ReflectUtil;
-
+import io.github.lbkones.pure.bean.ReflectUtil;
 import java.lang.reflect.Type;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -94,8 +105,6 @@ public class WdRegister {
         WdRegister.register(Map.class, WdMap.class);
         wdObjectVs.put(Map.class, new WdMap());
 
-        WdRegister.register(DateTime.class, WdDateTime.class);
-        wdObjectVs.put(DateTime.class, new WdDateTime());
 
         WdRegister.register(Object.class, WdObject.class);
         wdObjectVs.put(Object.class, new WdObject());
@@ -139,10 +148,6 @@ public class WdRegister {
         if (o1 != null) {
             if (o1 instanceof Wd<?> wd2) {
                 o1 = wd2.cloneNew();
-            }else{
-                if(o1 instanceof CloneSupport<?> o2){
-                    o1 = o2.clone();
-                }
             }
         } else {
             o1 = ReflectUtil.newInstance(clazz);

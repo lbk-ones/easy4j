@@ -14,15 +14,15 @@
  */
 package easy4j.infra.common.header;
 
-import cn.hutool.core.lang.func.Func1;
-import cn.hutool.core.lang.func.LambdaUtil;
-import cn.hutool.core.util.ObjectUtil;
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.bean.SFunction;
+import io.github.lbkones.pure.bean.LambdaUtil;
+import io.github.lbkones.pure.core.ObjectUtil;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.annotations.Desc;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.utils.BusCode;
-import easy4j.infra.common.utils.ListTs;
+import io.github.lbkones.pure.collection.ListTs;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -47,14 +47,14 @@ public class CheckUtils {
      * @see io.swagger.v3.oas.annotations.media.Schema
      */
     @SafeVarargs
-    public static <T> void checkByLambda(T t, Func1<T, ?>... message) {
+    public static <T> void checkByLambda(T t, SFunction<T, ?>... message) {
         if (t == null) {
             throw EasyException.wrap(BusCode.A00004, "checkByLambda of first arg");
         }
         if (message != null) {
             Set<String> resultList = new HashSet<>();
             Class<?> aClass = t.getClass();
-            for (Func1<T, ?> trFunction : message) {
+            for (SFunction<T, ?> trFunction : message) {
                 String fieldName = LambdaUtil.getFieldName(trFunction);
                 Field field = ReflectUtil.getField(aClass, fieldName);
                 Object value = ReflectUtil.getFieldValue(t, field);

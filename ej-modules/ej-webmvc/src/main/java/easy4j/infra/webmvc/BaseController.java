@@ -19,10 +19,9 @@ package easy4j.infra.webmvc;
 
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.header.EasyResult;
-import easy4j.infra.common.utils.SP;
-import easy4j.infra.common.utils.SysConstant;
-import org.apache.commons.lang3.StringUtils;
-
+import io.github.lbkones.pure.text.SP;
+import io.github.lbkones.pure.system.SysConstant;
+import io.github.lbkones.pure.text.StrUtil;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -55,7 +54,7 @@ public class BaseController {
     public static String getClientIpAddress(HttpServletRequest request) {
         String clientIp = request.getHeader(SysConstant.HTTP_X_FORWARDED_FOR);
 
-        if (StringUtils.isNotEmpty(clientIp) && !clientIp.equalsIgnoreCase(SysConstant.HTTP_HEADER_UNKNOWN)) {
+        if (StrUtil.isNotEmpty(clientIp) && !clientIp.equalsIgnoreCase(SysConstant.HTTP_HEADER_UNKNOWN)) {
             int index = clientIp.indexOf(SP.COMMA);
             if (index != -1) {
                 return clientIp.substring(0, index);
@@ -65,7 +64,7 @@ public class BaseController {
         }
 
         clientIp = request.getHeader(SysConstant.HTTP_X_REAL_IP);
-        if (StringUtils.isNotEmpty(clientIp) && !clientIp.equalsIgnoreCase(SysConstant.HTTP_HEADER_UNKNOWN)) {
+        if (StrUtil.isNotEmpty(clientIp) && !clientIp.equalsIgnoreCase(SysConstant.HTTP_HEADER_UNKNOWN)) {
             return clientIp;
         }
 

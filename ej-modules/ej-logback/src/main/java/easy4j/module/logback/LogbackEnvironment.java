@@ -18,9 +18,9 @@ import ch.qos.logback.classic.PatternLayout;
 import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.SP;
-import easy4j.infra.common.utils.SysConstant;
-import jodd.util.SystemUtil;
+import io.github.lbkones.pure.text.SP;
+import io.github.lbkones.pure.system.SysConstant;
+import io.github.lbkones.pure.net.NetUtil;
 import org.springframework.boot.SpringApplication;
 import org.springframework.core.env.ConfigurableEnvironment;
 
@@ -80,7 +80,7 @@ public class LogbackEnvironment extends AbstractEasy4jEnvironment {
         String property = getProperty(SysConstant.SPRING_SERVER_NAME);
         properties.setProperty("logging.pattern.console", "%d{yyyy-MM-dd HH:mm:ss.SSS} %clr(%-5level) %clr(${PID:- }){magenta} [" + property + "] [%thread] %clr(%-37.37logger{36}){cyan} " + traceIdTemplate + "- %msg%n");
         properties.setProperty("logging.pattern.file", "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level ${PID:- } [" + property + "] [%thread] %-37.37logger{36} " + traceIdTemplate + "- %msg%n");
-        String hostName = SystemUtil.info().getHostName();
+        String hostName = NetUtil.getLocalhost().getHostName();
         String filelogPath = getLogPath() + SP.SLASH + hostName;
         properties.setProperty("logging.file.name", filelogPath + ".log");
         properties.setProperty("logging.logback.rollingpolicy.max-file-size", "200MB");

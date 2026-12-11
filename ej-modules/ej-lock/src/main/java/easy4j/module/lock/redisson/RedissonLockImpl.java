@@ -14,13 +14,12 @@
  */
 package easy4j.module.lock.redisson;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.spring.SpringUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.spring.SpringUtil;
 import com.alibaba.ttl.TransmittableThreadLocal;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.utils.BusCode;
-import easy4j.infra.common.utils.ListTs;
 import easy4j.infra.context.api.lock.RedissonLock;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
@@ -109,7 +108,7 @@ public class RedissonLockImpl implements RedissonLock {
 
     @Override
     public void lock(List<String> key, int expireSecond) {
-        if (CollUtil.isEmpty(key)) return;
+        if (ListTs.isEmpty(key)) return;
         RLock multiLock = multiLock(key, false);
         if (multiLock == null) return;
         boolean b;
@@ -138,7 +137,7 @@ public class RedissonLockImpl implements RedissonLock {
             }
             objects.add(lock);
         }
-        if (CollUtil.isEmpty(objects)) return null;
+        if (ListTs.isEmpty(objects)) return null;
         if (objects.size() == 1) {
             return ListTs.get(objects, 0);
         }
@@ -147,7 +146,7 @@ public class RedissonLockImpl implements RedissonLock {
 
     @Override
     public void lock(List<String> key, boolean isFaire, int expireSecond) {
-        if (CollUtil.isEmpty(key)) return;
+        if (ListTs.isEmpty(key)) return;
 
         RLock multiLock = multiLock(key, isFaire);
         if (null == multiLock) return;

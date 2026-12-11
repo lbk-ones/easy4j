@@ -14,16 +14,14 @@
  */
 package easy4j.infra.dbaccess.dll.op;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.ObjectUtil;
-import cn.hutool.crypto.digest.DigestUtil;
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.db.sql.Wrapper;
-import com.google.common.collect.Maps;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.core.ObjectUtil;
+import io.github.lbkones.pure.crypto.DigestUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.jdbc.Wrapper;
+import io.github.lbkones.pure.collection.MapUtil;
 import easy4j.infra.common.enums.DbType;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.RegexEscapeUtils;
-import easy4j.infra.common.utils.SP;
+import io.github.lbkones.pure.text.SP;
 import easy4j.infra.dbaccess.dialect.DialectFactory;
 import easy4j.infra.dbaccess.dialect.Dialect;
 import easy4j.infra.dbaccess.dll.*;
@@ -33,6 +31,8 @@ import lombok.Data;
 import lombok.experimental.Accessors;
 
 import java.sql.Connection;
+import java.sql.Time;
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -99,7 +99,7 @@ public class OpConfig {
     /**
      * 维护各数据库方言使用的标识符前后引用符。
      */
-    public static Map<String, Wrapper> dbVsWrapper = Maps.newHashMap();
+    public static Map<String, Wrapper> dbVsWrapper = MapUtil.newHashMap();
 
     static {
         dbVsWrapper.put(DbType.MYSQL.getDb(), new Wrapper('`', '`'));
@@ -219,7 +219,7 @@ public class OpConfig {
      */
     public String splitStrAndEscape(String str, String comma, Connection connection, boolean forceEscape) {
         if (StrUtil.isBlank(str) || StrUtil.isBlank(comma)) return str;
-        String s = RegexEscapeUtils.escapeRegex(comma);
+        String s = StrUtil.escapeRegex(comma);
         String[] split = str.split(s);
         List<String> list = ListTs.asList(split);
         return list.stream().map(e -> escapeCn(autoCase(e, false), connection, forceEscape)).collect(Collectors.joining(comma));
@@ -436,8 +436,8 @@ public class OpConfig {
 
         return fieldClass == Date.class ||
                 fieldClass == java.sql.Date.class ||
-                fieldClass == java.sql.Timestamp.class ||
-                fieldClass == java.sql.Time.class ||
+                fieldClass == Timestamp.class ||
+                fieldClass == Time.class ||
                 fieldClass == LocalTime.class ||
                 fieldClass == LocalDate.class ||
                 fieldClass == LocalDateTime.class;
@@ -485,7 +485,7 @@ public class OpConfig {
      */
     public <T> String patchStrWithTemplate(T ddlTableInfo, String tempStr, Map<String, String> FIELD_MAP, Map<String, String> extParamMap, Function<T, Map<String, String>> function) {
         Map<String, String> templateParams = function.apply(ddlTableInfo);
-        if (CollUtil.isNotEmpty(extParamMap)) {
+        if (ListTs.isNotEmpty(extParamMap)) {
             templateParams.putAll(extParamMap);
         }
         String template = TEMPLATE_PARAMETER.matcher(tempStr).replaceAll(match ->

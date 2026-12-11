@@ -1,7 +1,21 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.rpc.integrated;
 
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.db.dialect.DialectFactory;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.jdbc.JdbcUrlUtil;
 import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.exception.RpcException;
 import easy4j.infra.rpc.utils.RpcJdbcTempDataSource;
@@ -41,7 +55,7 @@ public class DefaultConnectionManager implements ConnectionManager {
             if (StrUtil.isBlank(registryJdbcUrl)) {
                 throw new RpcException("RPC not loaded yet, please switch scenarios to call");
             }
-            String s = DialectFactory.identifyDriver(registryJdbcUrl);
+            String s = JdbcUrlUtil.identifyDriver(registryJdbcUrl);
             if (s == null) {
                 throw new RpcException("not identify driver :" + registryJdbcUrl);
             }

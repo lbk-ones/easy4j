@@ -14,8 +14,8 @@
  */
 package easy4j.module.sauth.encryption;
 
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.crypto.digest.DigestUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.crypto.DigestUtil;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.utils.BusCode;
 import easy4j.module.sauth.domain.ISecurityEasy4jUser;

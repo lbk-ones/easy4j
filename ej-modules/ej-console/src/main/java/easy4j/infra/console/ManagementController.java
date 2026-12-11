@@ -1,3 +1,17 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.console;
 
 import easy4j.infra.base.starter.env.Easy4j;
@@ -9,15 +23,19 @@ import org.springframework.jdbc.datasource.lookup.AbstractRoutingDataSource;
 import org.springframework.util.ClassUtils;
 
 import javax.sql.DataSource;
+import java.lang.reflect.Array;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Date;
+import java.util.Objects;
+import java.util.TreeMap;
 
 import static easy4j.infra.console.ConsoleResponses.*;
 
@@ -111,14 +129,14 @@ public class ManagementController {
                 }
             }
             // 稳定排序，避免翻页时因注册表遍历顺序变化而重复或漏掉指标。
-            meters.sort(java.util.Comparator.comparing(meter -> {
+            meters.sort(Comparator.comparing(meter -> {
                 try { return String.valueOf(meterType.getMethod("getId").invoke(meter)); }
                 catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
             }));
             int pageNo = page == null ? 1 : Integer.parseInt(page);
             if (pageNo < 1 || pageNo > 100000) throw new IllegalArgumentException("页码无效");
             int limit = 10;
-            Map<String, List<Object>> groupedMeters = new java.util.TreeMap<>();
+            Map<String, List<Object>> groupedMeters = new TreeMap<>();
             for (Object meter : meters) {
                 Object id = meterType.getMethod("getId").invoke(meter);
                 String name = (String) meterIdType.getMethod("getName").invoke(id);
@@ -234,13 +252,13 @@ public class ManagementController {
             List<Migration> rows = new ArrayList<>();
             for (Object flyway : Easy4j.currentApplicationContext().getBeansOfType(type).values()) {
                 Object infos = service.getMethod("all").invoke(type.getMethod("info").invoke(flyway));
-                int length = java.lang.reflect.Array.getLength(infos);
+                int length = Array.getLength(infos);
                 for (int i = 0; i < length; i++) {
-                    Object migration = java.lang.reflect.Array.get(infos, i);
-                    rows.add(new Migration(java.util.Objects.toString(info.getMethod("getVersion").invoke(migration), null),
+                    Object migration = Array.get(infos, i);
+                    rows.add(new Migration(Objects.toString(info.getMethod("getVersion").invoke(migration), null),
                             (String) info.getMethod("getDescription").invoke(migration),
-                            java.util.Objects.toString(info.getMethod("getType").invoke(migration), null),
-                            java.util.Objects.toString(info.getMethod("getState").invoke(migration), null),
+                            Objects.toString(info.getMethod("getType").invoke(migration), null),
+                            Objects.toString(info.getMethod("getState").invoke(migration), null),
                             (String) info.getMethod("getScript").invoke(migration),
                             (Date) info.getMethod("getInstalledOn").invoke(migration),
                             (Number) info.getMethod("getExecutionTime").invoke(migration)));

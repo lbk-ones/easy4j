@@ -14,11 +14,11 @@
  */
 package easy4j.infra.dbaccess.dll.op;
 
-import cn.hutool.core.util.ReflectUtil;
+import io.github.lbkones.pure.bean.ReflectUtil;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.header.CheckUtils;
 import easy4j.infra.common.utils.BusCode;
-import easy4j.infra.common.utils.ListTs;
+import io.github.lbkones.pure.collection.ListTs;
 import easy4j.infra.dbaccess.dll.op.api.*;
 import easy4j.infra.dbaccess.dll.op.impl.al.*;
 import easy4j.infra.dbaccess.dll.op.impl.cc.*;

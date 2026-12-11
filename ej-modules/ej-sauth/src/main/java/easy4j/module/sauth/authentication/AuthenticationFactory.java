@@ -1,10 +1,24 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.module.sauth.authentication;
 
-import cn.hutool.core.util.StrUtil;
-import com.google.common.collect.Maps;
+import io.github.lbkones.pure.system.ServiceLoaderUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.collection.MapUtil;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.utils.BusCode;
-import easy4j.infra.common.utils.ServiceLoaderUtils;
 import easy4j.module.sauth.domain.ISecurityEasy4jUser;
 
 import java.util.List;
@@ -21,7 +35,7 @@ public class AuthenticationFactory {
     public static final String USERNAME_PASSWORD = "username";
 
 
-    private static final Map<String, AuthenticationCore> authenticationMap = Maps.newHashMap();
+    private static final Map<String, AuthenticationCore> authenticationMap = MapUtil.newHashMap();
 
     /**
      * 设置默认认证器，同时通过SPI加载默认扩展认证器
@@ -47,7 +61,7 @@ public class AuthenticationFactory {
         authenticationMap.put(bearerJwtTokenAuthAuthentication.getName(), bearerJwtTokenAuthAuthentication);
         authenticationMap.put(accessTokenAuthentication.getName(), accessTokenAuthentication);
         authenticationMap.put(emailCodeAuthentication.getName(), emailCodeAuthentication);
-        List<AuthenticationCore> load = ServiceLoaderUtils.load(AuthenticationCore.class);
+        List<AuthenticationCore> load = ServiceLoaderUtil.loadList(AuthenticationCore.class);
         for (AuthenticationCore authenticationCore : load) {
             String name = authenticationCore.getName();
             if (StrUtil.isNotBlank(name)) {

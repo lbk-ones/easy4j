@@ -14,13 +14,13 @@
  */
 package easy4j.infra.context.api.gen;
 
-import cn.hutool.core.util.StrUtil;
-import easy4j.infra.common.utils.ListTs;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.collection.ListTs;
 import freemarker.cache.ClassTemplateLoader;
 import freemarker.template.Configuration;
 import freemarker.template.Template;
 import freemarker.template.TemplateException;
-import jodd.util.StringPool;
+import io.github.lbkones.pure.text.SP;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.core.io.Resource;
@@ -113,7 +113,7 @@ public abstract class AbstractCodeGen<T extends BaseConfigCodeGen> implements Co
     // 加载template
     private Configuration loadTemplate() {
         Configuration cfg = new Configuration(Configuration.VERSION_2_3_31);
-        cfg.setTemplateLoader(new ClassTemplateLoader(this.getClass(), StringPool.SLASH + configGen.getTmplClassPath()));
+        cfg.setTemplateLoader(new ClassTemplateLoader(this.getClass(), SP.SLASH + configGen.getTmplClassPath()));
         return cfg;
     }
 

@@ -14,11 +14,11 @@
  */
 package easy4j.module.sauth.core;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.utils.BusCode;
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.webmvc.CookieUtil;
 import easy4j.infra.webmvc.WebContextUtil;
 import easy4j.module.sauth.authentication.AuthenticationContext;

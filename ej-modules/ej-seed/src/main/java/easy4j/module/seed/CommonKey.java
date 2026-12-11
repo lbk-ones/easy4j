@@ -14,13 +14,12 @@
  */
 package easy4j.module.seed;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.lang.Snowflake;
-import cn.hutool.core.net.NetUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.math.Snowflake;
+import io.github.lbkones.pure.net.NetUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SysLog;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.context.api.seed.SnowSeed;
 import easy4j.infra.dbaccess.OrmInternal;
@@ -34,10 +33,10 @@ import org.slf4j.LoggerFactory;
 
 import java.io.Serializable;
 import java.net.InetAddress;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Random;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -72,10 +71,10 @@ public class CommonKey implements SnowSeed {
 
 
     private static long getWorkerId() {
-        LinkedHashSet<String> localIpList = NetUtil.localIpv4s();
+        Set<String> localIpList = NetUtil.localIpv4s();
         long workerId = 0L;
         String ipSegment = Easy4j.getEjSysProperties().getSeedIpSegment();
-        log.info(SysLog.compact("分布式雪花主键策略IP前缀为：" + ipSegment));
+        log.info(LogUtil.compact("分布式雪花主键策略IP前缀为：" + ipSegment));
 
         IDBAccess dbAccess = OrmInternal.getNoTransactionOrm();
 
@@ -94,8 +93,8 @@ public class CommonKey implements SnowSeed {
             boolean isEable = notHhIpList.size() == 1 || notHhIpList.stream().anyMatch(e -> StrUtil.isNotBlank(ipSegment) && e.startsWith(ipSegment));
             if (isEable) {
                 List<String> collect = notHhIpList.stream().filter(e -> StrUtil.isNotBlank(ipSegment) && e.startsWith(ipSegment)).collect(Collectors.toList());
-                if (CollUtil.isNotEmpty(collect) && collect.size() >= 2) {
-                    log.info(SysLog.compact("符合分布式雪花主键策略的IP为：" + JacksonUtil.toJson(collect)));
+                if (ListTs.isNotEmpty(collect) && collect.size() >= 2) {
+                    log.info(LogUtil.compact("符合分布式雪花主键策略的IP为：" + JacksonUtil.toJson(collect)));
                 }
                 String masterIp = notHhIpList.size() == 1 ? notHhIpList.get(0) : ListTs.get(collect, 0);
                 if (Objects.nonNull(masterIp)) {
@@ -127,7 +126,7 @@ public class CommonKey implements SnowSeed {
                     enabled = true;
                 }
             } else {
-                log.warn(SysLog.compact("分布式雪花算法ip未配置，可能导致主键冲突，请配置 seed.ip.segment 【ip的前几位字母】"));
+                log.warn(LogUtil.compact("分布式雪花算法ip未配置，可能导致主键冲突，请配置 seed.ip.segment 【ip的前几位字母】"));
             }
         } catch (Throwable e) {
             log.error("节点IP更新失败--->" + e.getMessage());
@@ -138,7 +137,7 @@ public class CommonKey implements SnowSeed {
             Random random = new Random();
             workerId = random.nextInt(31);
         }
-        log.info(SysLog.compact("服务降级取到雪花算法的工作ID为{}", String.valueOf(workerId)));
+        log.info(LogUtil.compact("服务降级取到雪花算法的工作ID为{}", String.valueOf(workerId)));
         return workerId;
     }
 

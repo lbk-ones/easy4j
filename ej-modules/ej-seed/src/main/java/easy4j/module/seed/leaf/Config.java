@@ -14,7 +14,7 @@
  */
 package easy4j.module.seed.leaf;
 
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.core.LogUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.InitializingBean;
@@ -53,7 +53,7 @@ public class Config implements InitializingBean {
 
     @Override
     public void afterPropertiesSet() throws Exception {
-        logger.info(SysLog.compact("LEAF 分布式主键开始初始化"));
+        logger.info(LogUtil.compact("LEAF 分布式主键开始初始化"));
 
 
     }

@@ -14,14 +14,14 @@
  */
 package io.github.lbkones.registry.nacos;
 
-import cn.hutool.system.SystemUtil;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.system.SystemUtil;
 import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.base.properties.NacosPropetiesParse;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.base.starter.env.Easy4jEnvironmentFirst;
-import easy4j.infra.common.utils.SysConstant;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.system.SysConstant;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.context.config.ConfigDataEnvironmentPostProcessor;
@@ -56,7 +56,7 @@ public class ScaNacosRegistryEnvironment extends AbstractEasy4jEnvironment {
     public Properties getProperties() {
         if (!isSca()) return null;
         if (getEnvProperty("spring.cloud.nacos.discovery.enabled", Boolean.class,true) == false) {
-            System.out.println(SysLog.compact("skip load nacos discovery first step"));
+            System.out.println(LogUtil.compact("skip load nacos discovery first step"));
             return null;
         }
         Properties properties = new Properties();
@@ -65,7 +65,7 @@ public class ScaNacosRegistryEnvironment extends AbstractEasy4jEnvironment {
 
         boolean forceRegister = getEnvProperty(SysConstant.EASY4J_FORCE_REGISTER_TO_REGISTRY, boolean.class);
         if (!SystemUtil.getOsInfo().isLinux() && !forceRegister) {
-            System.out.println(SysLog.compact("It is detected that the current machine is running on the local machine, so it will not be registered to the registry. If registration is required, please change " + SysConstant.EASY4J_FORCE_REGISTER_TO_REGISTRY + " value to true"));
+            System.out.println(LogUtil.compact("It is detected that the current machine is running on the local machine, so it will not be registered to the registry. If registration is required, please change " + SysConstant.EASY4J_FORCE_REGISTER_TO_REGISTRY + " value to true"));
             setProperties(properties, SysConstant.SPRING_REGISTER_TO_NACOS, "false");
         }
 
@@ -86,7 +86,7 @@ public class ScaNacosRegistryEnvironment extends AbstractEasy4jEnvironment {
 
     @Override
     public void handlerEnvironMent(ConfigurableEnvironment environment, SpringApplication application) {
-        log.info(SysLog.compact(SCA_ENV + "已初始化。。"));
+        log.info(LogUtil.compact(SCA_ENV + "已初始化。。"));
 
     }
 }

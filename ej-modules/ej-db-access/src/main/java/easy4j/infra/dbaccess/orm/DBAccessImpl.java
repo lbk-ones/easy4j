@@ -1,9 +1,22 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.dbaccess.orm;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.utils.EasyMap;
-import easy4j.infra.common.utils.ListTs;
 import easy4j.infra.dbaccess.Page;
 import easy4j.infra.dbaccess.dialect.Dialect;
 import easy4j.infra.dbaccess.dll.op.meta.DatabaseColumnMetadata;
@@ -74,7 +87,7 @@ public class DBAccessImpl implements IDBAccess {
     @Override
     public <T> List<T> save(Iterable<T> params, Class<T> clazz) {
         List<T> empty = new ArrayList<>();
-        if (CollUtil.isEmpty(params)) return empty;
+        if (ListTs.isEmpty(params)) return empty;
         if (clazz == null) return empty;
         Access<T> tAccess = new Access<T>()
                 .setParams(params)
@@ -89,7 +102,7 @@ public class DBAccessImpl implements IDBAccess {
 
     @Override
     public <T> int batchSave(Iterable<T> params, Class<T> clazz, int batchSize) {
-        if (CollUtil.isEmpty(params)) return 0;
+        if (ListTs.isEmpty(params)) return 0;
         if (clazz == null) return 0;
         Access<T> tAccess = new Access<T>()
                 .setParams(params)
@@ -266,7 +279,7 @@ public class DBAccessImpl implements IDBAccess {
 
     @Override
     public <T> int deleteByIds(Iterable<T> params, Class<T> clazz) {
-        if (CollUtil.isEmpty(params)) return 0;
+        if (ListTs.isEmpty(params)) return 0;
         if (clazz == null) return 0;
         Access<T> tAccess = new Access<T>()
                 .setClazz(clazz)
@@ -323,7 +336,7 @@ public class DBAccessImpl implements IDBAccess {
 
     @Override
     public <T> int dynamicUpdate(List<EasyMap<String, Object>> value, String tableName, String schema, boolean isSkipNull) {
-        if (CollUtil.isEmpty(value)) return 0;
+        if (ListTs.isEmpty(value)) return 0;
         if (StrUtil.isBlank(tableName)) return 0;
         Access<T> tAccess = new Access<T>()
                 .setMapParams(value)
@@ -349,7 +362,7 @@ public class DBAccessImpl implements IDBAccess {
 
     @Override
     public <T> int dynamicSave(List<EasyMap<String, Object>> value, String tableName, String schema) {
-        if (CollUtil.isEmpty(value)) return 0;
+        if (ListTs.isEmpty(value)) return 0;
         if (StrUtil.isBlank(tableName)) return 0;
         Access<T> tAccess = new Access<T>()
                 .setMapParams(value)
@@ -366,7 +379,7 @@ public class DBAccessImpl implements IDBAccess {
     // 为了简单批量直接循环
     @Override
     public <T> int updateByIds(Iterable<T> params, boolean isSkipNull, Class<T> clazz) {
-        if (CollUtil.isEmpty(params)) return 0;
+        if (ListTs.isEmpty(params)) return 0;
         if (clazz == null) return 0;
         Access<T> tAccess = new Access<T>()
                 .setSkipNullIs(isSkipNull)

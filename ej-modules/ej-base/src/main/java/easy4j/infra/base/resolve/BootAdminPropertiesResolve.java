@@ -15,8 +15,8 @@
 package easy4j.infra.base.resolve;
 
 
-import cn.hutool.core.util.StrUtil;
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.system.SysConstant;
 
 /**
  * 处理SpringBootAdmin 的配置

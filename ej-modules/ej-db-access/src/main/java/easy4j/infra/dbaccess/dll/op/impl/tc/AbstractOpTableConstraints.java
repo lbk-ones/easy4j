@@ -14,10 +14,9 @@
  */
 package easy4j.infra.dbaccess.dll.op.impl.tc;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.header.CheckUtils;
-import easy4j.infra.common.utils.ListTs;
 import easy4j.infra.dbaccess.dll.DDLFieldInfo;
 import easy4j.infra.dbaccess.dll.DDLTableInfo;
 import easy4j.infra.dbaccess.dll.op.DdlKeys;
@@ -70,7 +69,7 @@ public abstract class AbstractOpTableConstraints implements OpTableConstraints {
      */
     private void handlerConstraint(DDLTableInfo ddlTableInfo, OpConfig opConfig, List<String> segments) {
         List<DDLFieldInfo> fields = ddlTableInfo.getFieldInfoList();
-        if (CollUtil.isEmpty(fields)) return;
+        if (ListTs.isEmpty(fields)) return;
         String tableName = opConfig.replaceSpecialSymbol(ddlTableInfo.getTableName());
         List<String> primary = DdlKeys.primary(fields);
         if (!primary.isEmpty()) {

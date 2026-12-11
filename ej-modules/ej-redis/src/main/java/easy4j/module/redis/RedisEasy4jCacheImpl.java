@@ -14,8 +14,8 @@
  */
 package easy4j.module.redis;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.extra.spring.SpringUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.spring.SpringUtil;
 import easy4j.infra.context.AutoRegisterContext;
 import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.context.api.cache.RedisEasy4jCache;
@@ -116,7 +116,7 @@ public class RedisEasy4jCacheImpl extends RedisEasy4jCache implements AutoRegist
         ValueOperations<String, Object> ops = redisTemplate.opsForValue();
         List<Object> values = ops.multiGet(new HashSet<>(keys));
 
-        if (CollUtil.isEmpty(values)) {
+        if (ListTs.isEmpty(values)) {
             return Collections.emptyMap();
         }
 

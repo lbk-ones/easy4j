@@ -14,7 +14,7 @@
  */
 package easy4j.infra.context;
 
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.core.LogUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -50,11 +50,11 @@ public class Easy4jContextAutoRegister implements ApplicationListener<ContextRef
             Map<String, AutoRegisterContext> contextBeans =
                     applicationContext.getBeansOfType(AutoRegisterContext.class);
 
-            log.info(SysLog.compact("find " + contextBeans.size() + " context"));
+            log.info(LogUtil.compact("find " + contextBeans.size() + " context"));
             for (AutoRegisterContext context : contextBeans.values()) {
                 long beginTime = System.currentTimeMillis();
                 context.registerToContext(easy4jContext);
-                log.info(SysLog.compact(context.getName() + " context init success! in " + (System.currentTimeMillis() - beginTime) + " ms "));
+                log.info(LogUtil.compact(context.getName() + " context init success! in " + (System.currentTimeMillis() - beginTime) + " ms "));
             }
             // publish event
             applicationContext.publishEvent(new RegisterEvent(this, easy4jContext));

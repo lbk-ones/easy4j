@@ -14,18 +14,18 @@
  */
 package easy4j.module.sauth.session;
 
-import io.github.lbkones.pure.Easy4jThreads;
-import cn.hutool.core.convert.Convert;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.concurrent.Easy4jThreads;
+import io.github.lbkones.pure.bean.Convert;
+import io.github.lbkones.pure.text.StrUtil;
 import com.fasterxml.jackson.core.type.TypeReference;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.header.CheckUtils;
 import easy4j.infra.common.header.EasyResult;
 import easy4j.infra.common.utils.BusCode;
-import easy4j.infra.common.utils.SP;
-import easy4j.infra.common.utils.SysConstant;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.text.SP;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.context.api.sca.NacosInvokeDto;
 import easy4j.infra.dbaccess.OrmInternal;
@@ -111,7 +111,7 @@ public class DbSessionStrategy extends AbstractSessionStrategy implements Initia
     public SecuritySession getSession(String token) {
         if (isClient) {
             if (!sAuthEnable) {
-                log.error(SysLog.compact("auth is not enable!"));
+                log.error(LogUtil.compact("auth is not enable!"));
                 throw EasyException.wrap(BusCode.A000031, "auth is not enable!");
             }
             // cache
@@ -150,7 +150,7 @@ public class DbSessionStrategy extends AbstractSessionStrategy implements Initia
     public SecuritySession saveSession(SecuritySession securitySession) {
         if (isClient) {
             if (!sAuthEnable) {
-                log.error(SysLog.compact("auth is not enable!"));
+                log.error(LogUtil.compact("auth is not enable!"));
                 throw EasyException.wrap(BusCode.A000031, "auth is not enable!");
             }
             NacosInvokeDto build = NacosInvokeDto.builder()
@@ -187,7 +187,7 @@ public class DbSessionStrategy extends AbstractSessionStrategy implements Initia
     public void deleteSession(String token) {
         if (isClient) {
             if (!sAuthEnable) {
-                log.error(SysLog.compact("auth is not enable!"));
+                log.error(LogUtil.compact("auth is not enable!"));
                 throw EasyException.wrap(BusCode.A000031, "auth is not enable!");
             }
             NacosInvokeDto build = NacosInvokeDto.builder()
@@ -219,7 +219,7 @@ public class DbSessionStrategy extends AbstractSessionStrategy implements Initia
 
         if (isClient) {
             if (!sAuthEnable) {
-                log.error(SysLog.compact("auth is not enable!"));
+                log.error(LogUtil.compact("auth is not enable!"));
                 throw EasyException.wrap(BusCode.A000031, "auth is not enable!");
             }
             ISecurityEasy4jSession o = securityContext.getSession();
@@ -263,7 +263,7 @@ public class DbSessionStrategy extends AbstractSessionStrategy implements Initia
     public SecuritySession refreshSession(String token, Integer expireTime, TimeUnit timeUnit) {
         if (isClient) {
             if (!sAuthEnable) {
-                log.error(SysLog.compact("auth is not enable!"));
+                log.error(LogUtil.compact("auth is not enable!"));
                 throw EasyException.wrap(BusCode.A000031, "auth is not enable!");
             }
             NacosInvokeDto build = NacosInvokeDto.builder()

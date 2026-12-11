@@ -14,7 +14,6 @@
  */
 package io.github.lbkones.encryption.util;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonParser;
@@ -35,8 +34,7 @@ import com.fasterxml.jackson.datatype.jsr310.ser.LocalDateTimeSerializer;
 import com.fasterxml.jackson.datatype.jsr310.ser.LocalTimeSerializer;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.util.StringUtils;
-
+import io.github.lbkones.pure.text.StrUtil;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.math.BigInteger;
@@ -372,7 +370,7 @@ public class EncryptionJson {
      */
     public static ObjectNode parseObject(String text) {
         try {
-            if (StringUtils.hasText(text)) {
+            if (StrUtil.isNotBlank(text)) {
                 return toObject(text, ObjectNode.class);
             } else {
                 return (ObjectNode) mapper.readTree(text);

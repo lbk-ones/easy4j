@@ -14,7 +14,8 @@
  */
 package easy4j.module.datasource;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import com.alibaba.druid.DbType;
 import com.alibaba.druid.pool.DruidDataSource;
 import com.alibaba.druid.util.JdbcUtils;
@@ -22,8 +23,7 @@ import easy4j.infra.base.resolve.DataSourceUrlResolve;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.utils.SqlType;
-import easy4j.infra.common.utils.SysConstant;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.system.SysConstant;
 import org.springframework.boot.SpringApplication;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.ConfigurableEnvironment;
@@ -71,7 +71,7 @@ public class DataSourceEnvironment extends AbstractEasy4jEnvironment {
         String dbType = getDbType();
         if ("other".equals(dbType)) {
             // No data source was found! Please configure (easy4j.data-source-url), or check if the configuration center is accessible. If no database is required, please enable H2 in the startup annotation.
-            throw new IllegalArgumentException(SysLog.compact("No data source was found! Please configure (" + SysConstant.DB_URL_STR_NEW + "), or check if the configuration center is accessible. If no database is required, please enable H2 in the startup annotation."));
+            throw new IllegalArgumentException(LogUtil.compact("No data source was found! Please configure (" + SysConstant.DB_URL_STR_NEW + "), or check if the configuration center is accessible. If no database is required, please enable H2 in the startup annotation."));
         }
         String driverClassName = SqlType.getDriverClassName(dbType);
         String validateSql = SqlType.getValidateSql(dbType);

@@ -1,13 +1,27 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package io.github.lbkones.config.httpnacos;
 
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.crypto.digest.DigestUtil;
-import com.google.common.collect.Maps;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.crypto.DigestUtil;
+import io.github.lbkones.pure.collection.MapUtil;
 import easy4j.infra.base.properties.NacosPropetiesParse;
 import easy4j.infra.base.starter.env.PropertySourceConverter;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SP;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.SP;
 import io.github.lbkones.config.api.AbstractCcSpi;
 import io.github.lbkones.config.api.ConfigChange;
 import lombok.extern.slf4j.Slf4j;
@@ -100,10 +114,10 @@ public class CcHttpNacosSpi extends AbstractCcSpi {
             String nurl = nacosPropetiesParse.getNacosConfigUrl();
             String nameSpace = nacosPropetiesParse.getNacosConfigNameSpace();
             if (StrUtil.isNotBlank(username) && StrUtil.isNotBlank(password)) {
-                System.out.println(SysLog.compact("Initializing Nacos HTTP client with username/password authentication"));
+                System.out.println(LogUtil.compact("Initializing Nacos HTTP client with username/password authentication"));
                 client = new CompatibleNacosHttpClient(nurl, nameSpace, username, password);
             } else {
-                System.out.println(SysLog.compact("Initializing Nacos HTTP client without authentication"));
+                System.out.println(LogUtil.compact("Initializing Nacos HTTP client without authentication"));
                 client = new CompatibleNacosHttpClient(nurl, nameSpace);
             }
 
@@ -117,12 +131,12 @@ public class CcHttpNacosSpi extends AbstractCcSpi {
 
                     @Override
                     public void onConfigChange(String dataId, String group, String configInfo) {
-                        String md5 = DigestUtil.md5Hex(configInfo, StandardCharsets.UTF_8);
-                        System.out.println(SysLog.compact("The value in the configuration center has changed " + dataId + "@" + group) + " last md5 is " + lastMd5 + " current md5 is " + md5);
+                        String md5 = DigestUtil.md5Hex(configInfo);
+                        System.out.println(LogUtil.compact("The value in the configuration center has changed " + dataId + "@" + group) + " last md5 is " + lastMd5 + " current md5 is " + md5);
                         if (StrUtil.isNotBlank(configInfo)) {
                             if (StrUtil.equals(lastMd5, md5)) return;
                             ConfigChange change = CcHttpNacosSpi.this.configChange;
-                            Map<@Nullable String, @Nullable Object> res = Maps.newHashMap();
+                            Map<@Nullable String, @Nullable Object> res = MapUtil.newHashMap();
                             Properties properties = getProperties(dataId, configInfo);
                             for (Object o : properties.keySet()) {
                                 Object o1 = properties.get(o);

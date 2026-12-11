@@ -1,8 +1,21 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.common.utils.config;
 
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.http.HttpRequest;
-import cn.hutool.http.HttpResponse;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.net.HttpUtil;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import lombok.Data;
@@ -15,7 +28,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 基于Hutool HttpUtil的Nacos配置中心OpenAPI客户端
+ * 使用 ej-pure 的 HTTP 客户端读取 Nacos 配置中心的 OpenAPI 响应，并将配置转换为 Spring 属性源。
+ *
  * @author bokun.li
  * @date 2025/10/22
  */
@@ -91,15 +105,15 @@ public class NacosConfigClient {
             params.put("password",password);
         }
 
-        // 4. 发送GET请求（使用Hutool的HttpRequest）
-        try (HttpResponse response = HttpRequest.get(url)
-                .addHeaders(headers) // 添加请求头
-                .form(params) // 添加表单参数（自动编码）
-                .timeout(10000) // 超时时间10秒
-                .charset(StandardCharsets.UTF_8)
-                .execute()) { // 执行请求
+        {
+            HttpUtil.Response response = HttpUtil.createGet(url)
+                    .header("Accept", headers.get("Accept"))
+                    .query(params)
+                    .timeout(10000)
+                    .charset(StandardCharsets.UTF_8)
+                    .execute();
 
-            // 5. 处理响应
+            // 处理响应
             int statusCode = response.getStatus();
             String body = response.body(); // 指定编码解析响应体
 

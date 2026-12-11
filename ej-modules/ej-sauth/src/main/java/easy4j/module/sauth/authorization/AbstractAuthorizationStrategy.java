@@ -14,14 +14,13 @@
  */
 package easy4j.module.sauth.authorization;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.utils.BusCode;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SP;
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.text.SP;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.context.THConstant;
 import easy4j.module.sauth.annotations.HasPermission;
@@ -53,9 +52,9 @@ public abstract class AbstractAuthorizationStrategy implements SecurityAuthoriza
     public void authorization(HttpServletRequest request, OnlineUserInfo securityUserInfo, HandlerMethod handlerMethod) throws EasyException {
         if (securityUserInfo == null) return;
         Set<SecurityAuthority> authorities = securityUserInfo.getAuthorityList();
-        if (CollUtil.isNotEmpty(authorities)) {
+        if (ListTs.isNotEmpty(authorities)) {
             authorities = authorities.stream().filter(SecurityAuthority::isEnabled).collect(Collectors.toSet());
-            if (CollUtil.isEmpty(authorities)) {
+            if (ListTs.isEmpty(authorities)) {
                 return;
             }
         } else {

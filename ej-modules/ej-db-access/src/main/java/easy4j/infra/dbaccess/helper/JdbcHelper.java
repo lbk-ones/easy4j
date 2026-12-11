@@ -14,10 +14,9 @@
  */
 package easy4j.infra.dbaccess.helper;
 
-import cn.hutool.core.lang.Assert;
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.spring.SpringUtil;
-import easy4j.infra.common.enums.DbType;
+import io.github.lbkones.pure.core.Assert;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.spring.SpringUtil;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.dbaccess.dialect.DialectFactory;
 import easy4j.infra.dbaccess.exception.DbAccessException;
@@ -32,7 +31,7 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.Properties;
 
-import static cn.hutool.core.lang.Validator.isEmpty;
+import static io.github.lbkones.pure.core.ObjectUtil.isEmpty;
 
 /**
  * Jdbc操作帮助类
@@ -418,8 +417,8 @@ public abstract class JdbcHelper {
      */
     public static String buildPageOrder(String order, String orderby) {
         if (isEmpty(orderby) || isEmpty(order)) return "";
-        String[] orderByArray = StrUtil.split(orderby, ',').toArray(new String[]{});
-        String[] orderArray = StrUtil.split(order, ',').toArray(new String[]{});
+        String[] orderByArray = StrUtil.splitFields(orderby, ',').toArray(new String[]{});
+        String[] orderArray = StrUtil.splitFields(order, ',').toArray(new String[]{});
         if (orderArray.length != orderByArray.length)
             throw new RuntimeException("分页多重排序参数中,排序字段与排序方向的个数不相等");
         StringBuilder orderStr = new StringBuilder(30);

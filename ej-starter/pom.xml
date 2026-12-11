@@ -23,6 +23,16 @@
     <description>easy4j starters parent pom</description>
     <properties>
     </properties>
+    <dependencyManagement>
+        <dependencies>
+            <!-- 未导入 ej-bom 的 Starter 同样使用仓库统一的 Commons Lang 版本。 -->
+            <dependency>
+                <groupId>org.apache.commons</groupId>
+                <artifactId>commons-lang3</artifactId>
+                <version>${commons-lang3.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
     <dependencies>
     </dependencies>
 

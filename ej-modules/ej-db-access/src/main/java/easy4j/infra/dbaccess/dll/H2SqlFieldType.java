@@ -1,8 +1,22 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.dbaccess.dll;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import com.fasterxml.jackson.annotation.JsonFormat;
-import easy4j.infra.common.utils.ObjectHolder;
+import io.github.lbkones.pure.concurrent.ObjectHolder;
 import lombok.Getter;
 
 import java.math.BigDecimal;
@@ -53,7 +67,7 @@ public enum H2SqlFieldType {
     BLOB("BLOB", null, "", "二进制大对象，无长度限制，存储图片、文件等二进制数据", byte[].class),
 
     // ========================= 日期时间类型 =========================
-    TIMESTAMP("TIMESTAMP", null, "", "日期时间类型，格式'YYYY-MM-DD HH:MM:SS'，支持毫秒", Date.class, java.sql.Date.class, java.sql.Timestamp.class, Timestamp.class, LocalDateTime.class),
+    TIMESTAMP("TIMESTAMP", null, "", "日期时间类型，格式'YYYY-MM-DD HH:MM:SS'，支持毫秒", Date.class, java.sql.Date.class, Timestamp.class, Timestamp.class, LocalDateTime.class),
     DATETIME("DATETIME", null, "", "TIMESTAMP 的别名，日期时间类型", Date.class, LocalDateTime.class, Timestamp.class),
     TIMESTAMP_WITH_TIME_ZONE("TIMESTAMP WITH TIME ZONE", null, "", "日期时间类型，格式'YYYY-MM-DD HH:MM:SS'，支持毫秒", Date.class, Timestamp.class, LocalDateTime.class),
     DATE("DATE", null, "", "日期类型，格式'YYYY-MM-DD'，范围0001-01-01~9999-12-31", Date.class, LocalDate.class),

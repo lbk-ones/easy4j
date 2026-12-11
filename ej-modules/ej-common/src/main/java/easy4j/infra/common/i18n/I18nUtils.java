@@ -14,10 +14,10 @@
  */
 package easy4j.infra.common.i18n;
 
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.spring.SpringUtil;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.spring.SpringUtil;
 import easy4j.infra.common.utils.BusCode;
-import easy4j.infra.common.utils.SysLog;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.InitializingBean;
 
@@ -50,7 +50,7 @@ public class I18nUtils implements InitializingBean {
 
     @Override
     public void afterPropertiesSet() throws Exception {
-        log.info(SysLog.compact("i18nUtils工具加载成功"));
+        log.info(LogUtil.compact("i18nUtils工具加载成功"));
     }
 
 

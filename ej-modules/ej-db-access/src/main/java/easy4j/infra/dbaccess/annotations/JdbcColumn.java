@@ -14,9 +14,9 @@
  */
 package easy4j.infra.dbaccess.annotations;
 
-import cn.hutool.db.meta.JdbcType;
+import java.sql.JDBCType;
 import easy4j.infra.common.annotations.Desc;
-import easy4j.infra.common.utils.SP;
+import io.github.lbkones.pure.text.SP;
 import easy4j.infra.dbaccess.orm.handler.DefaultTypeHandler;
 import easy4j.infra.dbaccess.orm.handler.TypeHandler;
 
@@ -58,7 +58,7 @@ public @interface JdbcColumn {
     String placeHolder() default SP.QUESTION_MARK;
 
     // jdbcType
-    JdbcType jdbcType() default JdbcType.NULL;
+    JDBCType jdbcType() default JDBCType.NULL;
 
     // 类型转换器
     Class<? extends TypeHandler<?>> typeHandler() default DefaultTypeHandler.class;

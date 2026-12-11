@@ -16,7 +16,7 @@ package easy4j.module.sauth.session;
 
 import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.ListTs;
+import io.github.lbkones.pure.collection.ListTs;
 import easy4j.module.sauth.domain.SecuritySession;
 import lombok.extern.slf4j.Slf4j;
 

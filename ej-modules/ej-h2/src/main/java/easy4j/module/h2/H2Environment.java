@@ -20,7 +20,7 @@ import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.base.resolve.DataSourceUrlResolve;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.system.SysConstant;
 import org.h2.Driver;
 import org.springframework.boot.SpringApplication;
 import org.springframework.core.annotation.Order;

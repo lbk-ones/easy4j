@@ -15,7 +15,7 @@
  */
 package easy4j.infra.dbaccess.orm.handler;
 
-import cn.hutool.db.meta.JdbcType;
+import java.sql.JDBCType;
 import easy4j.infra.dbaccess.orm.AccessException;
 import easy4j.infra.dbaccess.orm.runner.StatementUtils;
 
@@ -38,22 +38,22 @@ import java.sql.SQLException;
 public abstract class BaseTypeHandler<T> extends TypeReference<T> implements TypeHandler<T> {
 
   @Override
-  public void setParameter(PreparedStatement ps, int i, T parameter, JdbcType jdbcType) throws SQLException {
+  public void setParameter(PreparedStatement ps, int i, T parameter, JDBCType jdbcType) throws SQLException {
     if (parameter == null) {
       try {
         int typeOfNull = StatementUtils.getTypeOfNull(ps, i);
         ps.setNull(i, typeOfNull);
       } catch (SQLException e) {
-        throw new AccessException("Error setting null for parameter #" + i + " with JdbcType " + jdbcType + " . "
-            + "Try setting a different JdbcType for this parameter or a different jdbcTypeForNull configuration property. "
+        throw new AccessException("Error setting null for parameter #" + i + " with JDBCType " + jdbcType + " . "
+            + "Try setting a different JDBCType for this parameter or a different jdbcTypeForNull configuration property. "
             + "Cause: " + e, e);
       }
     } else {
       try {
         setNonNullParameter(ps, i, parameter, jdbcType);
       } catch (Exception e) {
-        throw new AccessException("Error setting non null for parameter #" + i + " with JdbcType " + jdbcType + " . "
-            + "Try setting a different JdbcType for this parameter or a different configuration property. " + "Cause: "
+        throw new AccessException("Error setting non null for parameter #" + i + " with JDBCType " + jdbcType + " . "
+            + "Try setting a different JDBCType for this parameter or a different configuration property. " + "Cause: "
             + e, e);
       }
     }
@@ -89,7 +89,7 @@ public abstract class BaseTypeHandler<T> extends TypeReference<T> implements Typ
     }
   }
 
-  public abstract void setNonNullParameter(PreparedStatement ps, int i, T parameter, JdbcType jdbcType)
+  public abstract void setNonNullParameter(PreparedStatement ps, int i, T parameter, JDBCType jdbcType)
       throws SQLException;
 
   /**

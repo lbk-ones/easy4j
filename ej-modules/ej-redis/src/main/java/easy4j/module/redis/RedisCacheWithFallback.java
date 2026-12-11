@@ -14,11 +14,12 @@
  */
 package easy4j.module.redis;
 
-import cn.hutool.core.util.ObjectUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.core.ObjectUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.SP;
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.text.SP;
+import io.github.lbkones.pure.system.SysConstant;
+import io.github.lbkones.pure.time.SystemClock;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,7 +33,6 @@ import org.springframework.data.redis.serializer.RedisSerializer;
 import org.springframework.data.redis.serializer.SerializationException;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
 import org.springframework.lang.Nullable;
-import org.springframework.util.StopWatch;
 
 import java.nio.ByteBuffer;
 import java.time.Duration;
@@ -166,18 +166,16 @@ public class RedisCacheWithFallback<K> {
         if (StrUtil.isBlank(redisKey)) return getFromDatabase(data);
         Object value = null;
         try {
-            // 添加Redis操作的监控
-            StopWatch watch = new StopWatch();
-            watch.start();
-
-            // forceFlush为true代表需要强制刷新
-            if(!this.forceFlush){
-                // 执行Redis操作
+            /*
+             * 以单调时钟记录查询阶段的耗时，强制刷新时跳过缓存查询。
+             */
+            long startNanos = SystemClock.nanoTime();
+            if (!this.forceFlush) {
                 value = executeRedisOperation(redisKey);
             }
 
-            watch.stop();
-            logger.debug("Redis operation completed in {} ms", watch.getTotalTimeMillis());
+            long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(SystemClock.nanoTime() - startNanos);
+            logger.debug("Redis operation completed in {} ms", elapsedMillis);
 
             // 操作成功，重置失败计数
             resetFailureCount();

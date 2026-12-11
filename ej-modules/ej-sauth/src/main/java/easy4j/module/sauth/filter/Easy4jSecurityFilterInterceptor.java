@@ -14,15 +14,15 @@
  */
 package easy4j.module.sauth.filter;
 
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.spring.SpringUtil;
+import io.github.lbkones.pure.system.ServiceLoaderUtil;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.spring.SpringUtil;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.utils.BusCode;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.ServiceLoaderUtils;
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.context.api.user.UserContext;
 import easy4j.infra.webmvc.AbstractEasy4JWebMvcHandler;
@@ -209,7 +209,7 @@ public class Easy4jSecurityFilterInterceptor extends AbstractEasy4JWebMvcHandler
         } catch (Throwable ignored) {
         }
         if (iBearerAuthentication == null) {
-            List<T> load = ServiceLoaderUtils.load(aClass);
+            List<T> load = ServiceLoaderUtil.loadList(aClass);
             if (ListTs.isEmpty(load)) {
                 try {
                     iBearerAuthentication = SpringUtil.getBean(aClass);

@@ -15,10 +15,10 @@
 package easy4j.module.jpa.base;
 
 
-import cn.hutool.core.convert.Convert;
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.core.util.StrUtil;
-import com.google.common.collect.Maps;
+import io.github.lbkones.pure.bean.Convert;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.collection.MapUtil;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.module.jpa.annotations.AllowCopy;
@@ -133,7 +133,7 @@ public abstract class BaseDto implements Serializable {
      * jpa的动态跟新有点傻 所以单独处理一下 类似动态更新 将某些被选中的字段拷贝到 modal 实体里面 为空的就不拷贝了
      * 在字段上面加 @AllowCopy 注解（可以加到父类的字段上面去） 标识这个字段可以被拷贝到其他对象里头
      * 和上面那个 toNewEntity 有点相像 但是这个要高级那么一丢丢
-     * 支持 cn.hutool.core.annotation.Alias 这个注解  可以把当前dto的这个字段的值 赋值到 另外一个对象的另外一个属性上面去
+     * 通过实体字段别名注解配置映射  可以把当前dto的这个字段的值 赋值到 另外一个对象的另外一个属性上面去
      * ！！！ 为空的属性不会被拷贝  ！！！
      *
      * @param toObj
@@ -170,7 +170,7 @@ public abstract class BaseDto implements Serializable {
      */
     public Map<String, String> GetFieldDesc() {
         Object obj = this;
-        Map<String, String> hashMap = Maps.newHashMap();
+        Map<String, String> hashMap = MapUtil.newHashMap();
         Field[] fields = ReflectUtil.getFields(obj.getClass());
         for (Field field : fields) {
             if (field.isAnnotationPresent(FieldDesc.class)) {

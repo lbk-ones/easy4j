@@ -1,19 +1,34 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package io.github.lbkones.config.api;
 
-import io.github.lbkones.pure.Easy4jThreads;
-import cn.hutool.core.lang.Tuple;
-import cn.hutool.core.util.RandomUtil;
-import cn.hutool.core.util.StrUtil;
-import com.google.common.collect.Maps;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.MonitoredBlockingQueue;
-import easy4j.infra.common.utils.SP;
+import io.github.lbkones.pure.concurrent.Easy4jThreads;
+import io.github.lbkones.pure.collection.TupleUtil.Tuple;
+import io.github.lbkones.pure.math.RandomUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.collection.MapUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.concurrent.MonitoredBlockingQueue;
+import io.github.lbkones.pure.text.SP;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 
@@ -30,15 +45,15 @@ public abstract class AbstractConfigCenter implements ConfigCenter {
     private final Logger logger = LoggerFactory.getLogger(this.getClass());
 
     // callback cache
-    protected final Map<String, ConfigCallbackFunction> cacheKeyMap = Maps.newConcurrentMap();
+    protected final Map<String, ConfigCallbackFunction> cacheKeyMap = new ConcurrentHashMap<>();
 
     // last key map
-    protected final Map<String, String> oldKeyMap = Maps.newConcurrentMap();
+    protected final Map<String, String> oldKeyMap = new ConcurrentHashMap<>();
 
-    protected final Map<String, String> newKeyMap = Maps.newConcurrentMap();
+    protected final Map<String, String> newKeyMap = new ConcurrentHashMap<>();
 
     // key vs List<String>
-    protected final Map<String, List<String>> keyVsKey = Maps.newConcurrentMap();
+    protected final Map<String, List<String>> keyVsKey = new ConcurrentHashMap<>();
 
     // queue
     protected final MonitoredBlockingQueue<Tuple> queue = new MonitoredBlockingQueue<>(new LinkedBlockingQueue<>());
@@ -59,10 +74,10 @@ public abstract class AbstractConfigCenter implements ConfigCenter {
                     if (logger.isDebugEnabled()) {
                         logger.debug(queue.getMetrics().toString());
                     }
-                    String key = take.get(0);
-                    String value = take.get(1);
-                    String operateType = take.get(2);
-                    String keyName = take.get(3);
+                    String key = take.get(0, String.class);
+                    String value = take.get(1, String.class);
+                    String operateType = take.get(2, String.class);
+                    String keyName = take.get(3, String.class);
                     ConfigCallbackFunction configCallbackFunction = cacheKeyMap.get(key);
                     if (null != configCallbackFunction) {
                         try {
@@ -184,7 +199,7 @@ public abstract class AbstractConfigCenter implements ConfigCenter {
 
     @Override
     public synchronized Map<String, String> subscribe(List<String> key, ConfigCallbackFunction configCallbackFunction) {
-        Map<String, String> resMap = Maps.newHashMap();
+        Map<String, String> resMap = MapUtil.newHashMap();
         for (String s : key) {
             String s1 = get(s);
             resMap.put(s, s1);
@@ -197,7 +212,7 @@ public abstract class AbstractConfigCenter implements ConfigCenter {
 
     @Override
     public Map<String, String> get(List<String> keys) {
-        Map<String, String> res = Maps.newHashMap();
+        Map<String, String> res = MapUtil.newHashMap();
         if (ListTs.isEmpty(keys)) return res;
         for (String key : keys) {
             String s = newKeyMap.get(key);

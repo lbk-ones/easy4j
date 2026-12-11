@@ -1,3 +1,17 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.rpc.protocol;
 
 import easy4j.infra.rpc.client.RpcUrl;
@@ -20,6 +34,8 @@ import easy4j.infra.rpc.server.RpcServer;
 import easy4j.infra.rpc.utils.Host;
 import org.junit.jupiter.api.Test;
 
+import java.net.InetSocketAddress;
+import java.util.ArrayList;
 import java.util.List;
 import java.time.Duration;
 import java.util.UUID;
@@ -27,6 +43,7 @@ import easy4j.infra.rpc.registry.RegistryFactory;
 import easy4j.infra.rpc.server.DefaultServerNode;
 import static org.awaitility.Awaitility.await;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -241,7 +258,7 @@ class RpcProtocolTest {
     }
 
     public static class CustomProtocol extends HttpRpcProtocol {
-        private static final java.util.List<Long> budgets = new java.util.ArrayList<>();
+        private static final List<Long> budgets = new ArrayList<>();
 
         @Override
         public easy4j.infra.rpc.domain.RpcResponse invoke(RpcClient client, RpcRequest request, Host host, long timeoutMillis) {
@@ -266,8 +283,8 @@ class RpcProtocolTest {
 
     @Test
     void doesNotReplayHttpRequestAfterServerClosesWithoutResponse() throws Exception {
-        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
-        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var server = com.sun.net.httpserver.HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var calls = new AtomicInteger();
         server.createContext("/rpc", exchange -> {
             exchange.getRequestBody().readAllBytes();
             calls.incrementAndGet();

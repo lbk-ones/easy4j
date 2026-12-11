@@ -14,7 +14,7 @@
  */
 package easy4j.infra.log;
 
-import io.github.lbkones.pure.Easy4jThreads;
+import io.github.lbkones.pure.concurrent.Easy4jThreads;
 import easy4j.infra.base.properties.EjLogProperties;
 import easy4j.infra.context.AutoRegisterContext;
 import easy4j.infra.context.Easy4jContext;

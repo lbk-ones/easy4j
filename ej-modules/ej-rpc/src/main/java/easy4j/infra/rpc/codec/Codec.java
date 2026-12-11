@@ -1,7 +1,20 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.rpc.codec;
 
-import cn.hutool.core.util.ByteUtil;
-
+import io.github.lbkones.pure.bean.Convert;
 import java.nio.ByteOrder;
 import java.util.zip.CRC32;
 
@@ -53,15 +66,15 @@ public class Codec {
      */
     public static short getCheckSum(long msgId, int magic, byte version, byte frameType, int dataLength, byte[] body) {
         CRC32 crc32 = new CRC32();
-        crc32.update(ByteUtil.longToBytes(msgId, ByteOrder.BIG_ENDIAN));
+        crc32.update(Convert.longToBytes(msgId, ByteOrder.BIG_ENDIAN));
         // 写入 magic（4字节）
-        crc32.update(ByteUtil.intToBytes(magic, ByteOrder.BIG_ENDIAN));
+        crc32.update(Convert.intToBytes(magic, ByteOrder.BIG_ENDIAN));
         // 写入 version（1字节）
         crc32.update(version);
         // 写入 frameType（1字节）
         crc32.update(frameType);
         // 写入 dataLength（4字节）
-        crc32.update(ByteUtil.intToBytes(dataLength, ByteOrder.BIG_ENDIAN));
+        crc32.update(Convert.intToBytes(dataLength, ByteOrder.BIG_ENDIAN));
         // 写入 body
         crc32.update(body);
         // 转为 16 位 CRC

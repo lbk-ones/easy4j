@@ -14,16 +14,16 @@
  */
 package easy4j.infra.webmvc;
 
-import cn.hutool.core.convert.Convert;
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.bean.Convert;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.annotations.Desc;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.exception.ExceptionList;
 import easy4j.infra.common.header.EasyResult;
 import easy4j.infra.common.i18n.I18nUtils;
 import easy4j.infra.common.utils.BusCode;
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.context.api.dblog.Easy4jDbLog;
 import io.swagger.v3.oas.annotations.media.Schema;

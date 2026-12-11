@@ -14,7 +14,7 @@
  */
 package easy4j.infra.base.resolve;
 
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.system.SysConstant;
 
 /**
  * 处理连接加密码

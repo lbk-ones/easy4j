@@ -14,14 +14,17 @@
  */
 package easy4j.infra.base.resolve;
 
-import cn.hutool.core.convert.Convert;
-import cn.hutool.core.util.ObjectUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.system.SystemUtil;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.bean.Convert;
+import io.github.lbkones.pure.core.ObjectUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.exception.EasyException;
-import easy4j.infra.common.utils.*;
-import jodd.util.StringPool;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.SP;
+import io.github.lbkones.pure.system.SysConstant;
 import org.springframework.boot.context.properties.bind.Binder;
 
 import java.io.IOException;
@@ -145,8 +148,8 @@ public abstract class AbstractEasy4jResolve<T, R> implements Easy4jResolve<T, R>
         String name = field.getName();
         String underlineCase = StrUtil.toUnderlineCase(name);
         String lowerCase = underlineCase.toLowerCase();
-        String s = lowerCase.replaceAll(StringPool.UNDERSCORE, StringPool.DASH);
-        return SysConstant.PARAM_PREFIX + StringPool.DOT + s;
+        String s = lowerCase.replaceAll(SP.UNDERSCORE, SP.DASH);
+        return SysConstant.PARAM_PREFIX + SP.DOT + s;
     }
 
 
@@ -280,7 +283,7 @@ public abstract class AbstractEasy4jResolve<T, R> implements Easy4jResolve<T, R>
      */
     public String getLogPath() {
         String path = "";
-        if (cn.hutool.system.SystemUtil.getOsInfo().isWindows()) {
+        if (SystemUtil.getOsInfo().isWindows()) {
             path = "logs";
         } else {
             path = Easy4j.getProperty(SysConstant.EASY4J_LOG_PATH,"logs");
@@ -320,7 +323,7 @@ public abstract class AbstractEasy4jResolve<T, R> implements Easy4jResolve<T, R>
         boolean used = false;
         try (ServerSocket serverSocket = new ServerSocket(port)) {
         } catch (IOException e) {
-            System.out.println(SysLog.compact("the, port[" + port + "] is in use."));
+            System.out.println(LogUtil.compact("the, port[" + port + "] is in use."));
             used = true;
         }
         return !used;

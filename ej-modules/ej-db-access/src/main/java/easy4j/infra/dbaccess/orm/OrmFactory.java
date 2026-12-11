@@ -1,10 +1,24 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.dbaccess.orm;
 
-import io.github.lbkones.pure.Easy4jThreads;
-import cn.hutool.core.bean.BeanUtil;
-import cn.hutool.core.bean.copier.CopyOptions;
-import cn.hutool.crypto.digest.MD5;
-import cn.hutool.extra.spring.SpringUtil;
+import io.github.lbkones.pure.concurrent.Easy4jThreads;
+import io.github.lbkones.pure.bean.BeanUtil;
+import io.github.lbkones.pure.bean.BeanUtil.CopyOptions;
+import io.github.lbkones.pure.crypto.DigestUtil;
+import io.github.lbkones.pure.spring.SpringUtil;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import easy4j.infra.common.utils.SqlType;
@@ -12,6 +26,7 @@ import easy4j.infra.dbaccess.TempDataSource;
 
 import javax.sql.DataSource;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -217,7 +232,7 @@ public class OrmFactory {
                     // 其他配置
                     config.setAutoCommit(true);              // 自动提交
                     config.setReadOnly(false);               // 不是只读
-                    String s = MD5.create().digestHex(key);
+                    String s = DigestUtil.md5().digestHex(key);
                     config.setPoolName(key.replaceAll(":", "-"));      // 连接池名称
                     config.setInitializationFailTimeout(1);  // 初始化失败超时（秒）
                     config.setIsolateInternalQueries(false); // 隔离内部查询
@@ -245,10 +260,7 @@ public class OrmFactory {
             }
         }
         if (ormProperties != null) {
-            CopyOptions copyOptions = CopyOptions
-                    .create()
-                    .setIgnoreNullValue(true)
-                    .setIgnoreProperties("plugins");
+            CopyOptions copyOptions = new CopyOptions(true, true, Set.of("plugins"));
             BeanUtil.copyProperties(ormProperties, accessConfig, copyOptions);
         }
 

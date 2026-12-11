@@ -1,16 +1,28 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.module.sauth.authentication;
 
-import cn.hutool.core.bean.BeanUtil;
-import cn.hutool.core.bean.copier.CopyOptions;
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.stream.StreamUtil;
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.spring.SpringUtil;
+import io.github.lbkones.pure.bean.BeanUtil;
+import io.github.lbkones.pure.bean.BeanUtil.CopyOptions;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.spring.SpringUtil;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.utils.BusCode;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.webmvc.CookieUtil;
 import easy4j.infra.webmvc.WebContextUtil;
 import easy4j.module.sauth.authentication.repeat.RepeatAuthentication;
@@ -19,12 +31,8 @@ import easy4j.module.sauth.domain.*;
 import easy4j.module.sauth.encryption.IPwdEncryptionService;
 import easy4j.module.sauth.filter.Easy4jSecurityFilterInterceptor;
 import easy4j.module.sauth.session.SessionStrategy;
-import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.web.context.request.RequestAttributes;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -126,7 +134,7 @@ public abstract class AbstractAuthenticationCore implements AuthenticationCore {
         // user == dbUser
         ISecurityEasy4jUser user = onlineUserInfo.getUser();
         if (user != null) {
-            if (CollUtil.isNotEmpty(authorityList)) {
+            if (ListTs.isNotEmpty(authorityList)) {
                 List<String> roleCodes = ListTs.mapDistinctToList(new ArrayList<>(authorityList), SecurityAuthority::getRoleCode);
                 user.setRoleCodeList(roleCodes);
             }
@@ -191,7 +199,7 @@ public abstract class AbstractAuthenticationCore implements AuthenticationCore {
                 // 再全拷贝一下 防止污染 dbUser 因为这个值很有可能是从外部传过来的
                 BeanUtil.copyProperties(dbUser, securityUser);
                 // 反向拷贝一下 以外部传进来的值为优先 没有的从查出来用户信息里面兼容
-                BeanUtil.copyProperties(reqUser, securityUser, CopyOptions.create().ignoreNullValue());
+                BeanUtil.copyProperties(reqUser, securityUser, new CopyOptions(true, true, Set.of()));
                 // 重新拷贝给reqUser
                 BeanUtil.copyProperties(securityUser, reqUser);
             }

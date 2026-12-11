@@ -13,7 +13,6 @@
  */
 package easy4j.module.jaeger.spring.starter;
 
-import easy4j.module.jaeger.ThreadLocalTools;
 import easy4j.module.jaeger.spring.autoconfig.TracerAutoConfiguration;
 import easy4j.module.jaeger.spring.starter.customizers.HigherBitTracerBuilderCustomizer;
 import easy4j.module.jaeger.spring.starter.customizers.TraceContextCodecTracerBuilderCustomizer;
@@ -38,8 +37,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.util.StringUtils;
-
+import io.github.lbkones.pure.text.StrUtil;
 import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
@@ -85,7 +83,7 @@ public class JaegerAutoConfiguration {
         JaegerConfigurationProperties.RemoteReporter remoteReporter = properties.getRemoteReporter();
 
         JaegerConfigurationProperties.HttpSender httpSender = properties.getHttpSender();
-        if (!StringUtils.isEmpty(httpSender.getUrl())) {
+        if (!StrUtil.isEmpty(httpSender.getUrl())) {
             reporters.add(getHttpReporter(metrics, remoteReporter, httpSender));
         } else {
             reporters.add(getUdpReporter(metrics, remoteReporter, properties.getUdpSender()));
@@ -126,10 +124,10 @@ public class JaegerAutoConfiguration {
         if (httpSenderProperties.getMaxPayload() != null) {
             builder = builder.withMaxPacketSize(httpSenderProperties.getMaxPayload());
         }
-        if (!StringUtils.isEmpty(httpSenderProperties.getUsername())
-                && !StringUtils.isEmpty(httpSenderProperties.getPassword())) {
+        if (!StrUtil.isEmpty(httpSenderProperties.getUsername())
+                && !StrUtil.isEmpty(httpSenderProperties.getPassword())) {
             builder.withAuth(httpSenderProperties.getUsername(), httpSenderProperties.getPassword());
-        } else if (!StringUtils.isEmpty(httpSenderProperties.getAuthToken())) {
+        } else if (!StrUtil.isEmpty(httpSenderProperties.getAuthToken())) {
             builder.withAuth(httpSenderProperties.getAuthToken());
         }
 
@@ -189,7 +187,7 @@ public class JaegerAutoConfiguration {
             return new RateLimitingSampler(properties.getRateLimitingSampler().getMaxTracesPerSecond());
         }
 
-        if (!StringUtils.isEmpty(properties.getRemoteControlledSampler().getHostPort())) {
+        if (!StrUtil.isEmpty(properties.getRemoteControlledSampler().getHostPort())) {
             JaegerConfigurationProperties.RemoteControlledSampler samplerProperties
                     = properties.getRemoteControlledSampler();
 

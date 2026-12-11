@@ -14,7 +14,7 @@
  */
 package easy4j.infra.common.utils;
 
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.io.BufferedReader;

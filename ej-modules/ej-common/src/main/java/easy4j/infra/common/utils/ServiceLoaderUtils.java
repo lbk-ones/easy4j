@@ -14,7 +14,8 @@
  */
 package easy4j.infra.common.utils;
 
-import cn.hutool.core.util.ReflectUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.bean.ReflectUtil;
 import easy4j.infra.common.exception.EasyException;
 
 import java.util.*;

@@ -14,7 +14,7 @@
 package easy4j.module.jaeger.spring.autoconfig;
 
 import com.alibaba.druid.spring.boot.autoconfigure.DruidDataSourceAutoConfigure;
-import easy4j.infra.common.utils.ListTs;
+import io.github.lbkones.pure.collection.ListTs;
 import easy4j.infra.common.utils.SqlType;
 import easy4j.module.jaeger.opentracing.jdbc.TracingDataSource;
 import easy4j.module.jaeger.opentracing.web.ServletFilterSpanDecorator;

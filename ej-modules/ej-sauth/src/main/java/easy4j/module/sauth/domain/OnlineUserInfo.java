@@ -1,13 +1,27 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.module.sauth.domain;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.spring.SpringUtil;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.spring.SpringUtil;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.SP;
-import easy4j.infra.common.utils.SysConstant;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.text.SP;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.module.sauth.context.SecurityContext;
 import easy4j.module.sauth.core.loadauthority.LoadAuthorityApi;
@@ -77,7 +91,7 @@ public class OnlineUserInfo {
 
     // 权限列表获取
     public synchronized void handlerAuthorityList(String username) {
-        if (CollUtil.isNotEmpty(this.authorityList)) {
+        if (ListTs.isNotEmpty(this.authorityList)) {
             return;
         }
         if (context == null) {
@@ -102,7 +116,7 @@ public class OnlineUserInfo {
                     if (null != o1) {
                         this.authorityList = JacksonUtil.toSet(JacksonUtil.toJson(o1), SecurityAuthority.class);
                         // 这里还是刷一下吧
-                        if(CollUtil.isEmpty(this.authorityList)){
+                        if(ListTs.isEmpty(this.authorityList)){
                             Set<SecurityAuthority> authorityList1 = LoadAuthorityApi.getAuthorityList(username);
                             hp.put(REDIS_KEY_PREFIX_AUTHORITY_KEY, username, authorityList1);
                             this.authorityList = authorityList1;
@@ -115,7 +129,7 @@ public class OnlineUserInfo {
                 }
             } catch (Throwable e) {
                 if (log.isErrorEnabled()) {
-                    log.error(SysLog.compact(REDIS_KEY_PREFIX_AUTHORITY_KEY + " redis is error " + e.getMessage() + " so now use degrade methods!"));
+                    log.error(LogUtil.compact(REDIS_KEY_PREFIX_AUTHORITY_KEY + " redis is error " + e.getMessage() + " so now use degrade methods!"));
                 }
                 // degrade
                 this.authorityList = LoadAuthorityApi.getAuthorityList(username);
@@ -142,7 +156,7 @@ public class OnlineUserInfo {
                 }
             } catch (Exception e) {
                 if (log.isErrorEnabled()) {
-                    log.error(SysLog.compact("clearAuthorityList exception because redis is error: " + e.getMessage()));
+                    log.error(LogUtil.compact("clearAuthorityList exception because redis is error: " + e.getMessage()));
                 }
             }
         }
@@ -162,7 +176,7 @@ public class OnlineUserInfo {
                 }
             } catch (Exception e) {
                 if (log.isErrorEnabled()) {
-                    log.error(SysLog.compact("clearAuthorityList exception because redis is error: " + e.getMessage()));
+                    log.error(LogUtil.compact("clearAuthorityList exception because redis is error: " + e.getMessage()));
                 }
             }
         }

@@ -1,17 +1,28 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.dbaccess.orm.runner;
 
-import cn.hutool.core.convert.Convert;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.bean.Convert;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.utils.EasyMap;
 import easy4j.infra.dbaccess.BeanPropertyHandler;
 import easy4j.infra.dbaccess.orm.AccessUtils;
 import easy4j.infra.dbaccess.orm.OperateType;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
-import org.apache.commons.dbutils.handlers.MapListHandler;
-import org.apache.commons.dbutils.handlers.ScalarHandler;
-
+import io.github.lbkones.pure.jdbc.JdbcResultUtil;
 import java.sql.Connection;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.*;
 
@@ -41,8 +52,7 @@ public class SqlRunner {
                 try {
                     // 返回map
                     if(context.isReturnMap()){
-                        MapListHandler mapHandler = new MapListHandler();
-                        List<Map<String, Object>> handle1 = mapHandler.handle(psRes.getResultSet());
+                        List<Map<String, Object>> handle1 = JdbcResultUtil.readMaps(psRes.getResultSet());
                         List<EasyMap<String, Object>> list = new ArrayList<>();
                         if (context.isResultFieldToCamel()) {
                             for (Map<String, Object> stringObjectMap : handle1) {
@@ -71,13 +81,12 @@ public class SqlRunner {
 
                 }
             }else if(OperateType.getOperateTypeByRunnerType(SqlRunnerTypeEnum.count).contains(operateType)){
-                ScalarHandler<Object> tBeanListHandler = new ScalarHandler<>(1);
                 Long count;
                 LogSql.exeBegin(context);
                 psRes = jdbcUtils.query(context);
                 LogSql.exeEnd(context);
                 try {
-                    Object handle = tBeanListHandler.handle(psRes.getResultSet());
+                    Object handle = JdbcResultUtil.firstColumn(psRes.getResultSet());
                     count = Convert.convert(Long.class,handle);
                 } catch (SQLException e) {
                     throw AccessUtils.translate("select_count",context.getSql(),e,context.getConfig().getDataSource());
@@ -86,13 +95,12 @@ public class SqlRunner {
                 context.setCount(count);
                 context.setEffectRows(Math.toIntExact(count));
             }else if(OperateType.getOperateTypeByRunnerType(SqlRunnerTypeEnum.exist).contains(operateType)){
-                ScalarHandler<Object> tBeanListHandler = new ScalarHandler<>(1);
                 Long count;
                 LogSql.exeBegin(context);
                 psRes = jdbcUtils.query(context);
                 LogSql.exeEnd(context);
                 try {
-                    Object handle = tBeanListHandler.handle(psRes.getResultSet());
+                    Object handle = JdbcResultUtil.firstColumn(psRes.getResultSet());
                     count = Convert.convert(Long.class,handle);
                 } catch (SQLException e) {
                     throw AccessUtils.translate("select_exist",context.getSql(),e,context.getConfig().getDataSource());

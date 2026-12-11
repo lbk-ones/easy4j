@@ -14,10 +14,10 @@
  */
 package io.github.lbkones.seata;
 
-import cn.hutool.core.util.ObjectUtil;
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.extra.spring.SpringUtil;
-import com.google.common.collect.Maps;
+import io.github.lbkones.pure.core.ObjectUtil;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.spring.SpringUtil;
+import io.github.lbkones.pure.collection.MapUtil;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.annotations.Desc;
 import easy4j.infra.context.Easy4jContext;
@@ -117,7 +117,7 @@ public class BaseTccAction {
         if (null == context) return;
         Map<String, Object> actionContext = context.getActionContext();
         if (null == actionContext) {
-            Map<String, Object> contextMap = Maps.newHashMap();
+            Map<String, Object> contextMap = MapUtil.newHashMap();
             context.setActionContext(contextMap);
         }
         if (ObjectUtil.isNotEmpty(object)) {
@@ -146,7 +146,7 @@ public class BaseTccAction {
             logger.info("none enable seata server or degrade invoke!");
             Method[] methods = ReflectUtil.getMethods(aClass);
             String commitMethod = null;
-            Map<String, Method> methodMap = Maps.newHashMap();
+            Map<String, Method> methodMap = MapUtil.newHashMap();
             for (Method method : methods) {
                 TwoPhaseBusinessAction annotation = AnnotationUtils.getAnnotation(method, TwoPhaseBusinessAction.class);
                 if (annotation != null) {

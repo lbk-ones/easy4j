@@ -14,19 +14,19 @@
  */
 package easy4j.infra.dbaccess.dll.op.impl.mp;
 
-import cn.hutool.core.bean.BeanUtil;
-import cn.hutool.core.bean.copier.CopyOptions;
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.bean.BeanUtil;
+import io.github.lbkones.pure.bean.BeanUtil.CopyOptions;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
-import com.google.common.collect.Maps;
+import io.github.lbkones.pure.collection.MapUtil;
 import easy4j.infra.common.annotations.Desc;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.header.CheckUtils;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SP;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.SP;
 import easy4j.infra.dbaccess.annotations.JdbcColumn;
 import easy4j.infra.dbaccess.dialect.Dialect;
 import easy4j.infra.dbaccess.dll.DDLField;
@@ -56,6 +56,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * 扫描实体类、字段和相关映射注解，生成用于建表或结构预览的期望模型。
@@ -116,7 +117,7 @@ public class JavaClassMetaInfoParse implements MetaInfoParse {
             DDLIndex[] indexes = annotation.indexes();
             for (DDLIndex index : indexes) {
                 Map<String, Object> annotationAttributes = AnnotationUtils.getAnnotationAttributes(index);
-                DDLIndexInfo ddlIndexInfo = BeanUtil.mapToBean(annotationAttributes, DDLIndexInfo.class, true, CopyOptions.create().ignoreError());
+                DDLIndexInfo ddlIndexInfo = BeanUtil.mapToBean(annotationAttributes, DDLIndexInfo.class, new CopyOptions(false, true, Set.of(), false, true));
                 ddlIndexInfo.setDdlIndex(index);
                 objects.add(ddlIndexInfo);
             }
@@ -137,7 +138,7 @@ public class JavaClassMetaInfoParse implements MetaInfoParse {
         DDLTable annotation = aclass.getAnnotation(DDLTable.class);
         if (null != annotation) {
             Map<String, Object> annotationAttributes = AnnotationUtils.getAnnotationAttributes(annotation);
-            ddlTableInfo = BeanUtil.mapToBean(annotationAttributes, DDLTableInfo.class, true, CopyOptions.create().ignoreError());
+            ddlTableInfo = BeanUtil.mapToBean(annotationAttributes, DDLTableInfo.class, new CopyOptions(false, true, Set.of(), false, true));
         }
         ddlTableInfo.setTableName(getTableName(aclass,this.opContext.getDialect()));
         ddlTableInfo.setDomainClass(aclass);
@@ -146,7 +147,7 @@ public class JavaClassMetaInfoParse implements MetaInfoParse {
         ddlTableInfo.setSchema(this.opContext.getSchema());
         ddlTableInfo.setDbType(this.opContext.getDbType());
         List<DDLIndexInfo> ddlIndexInfos = getIndexInfoList(aclass);
-        Map<String, DDLIndexInfo> columnVsIndexMap = Maps.newHashMap();
+        Map<String, DDLIndexInfo> columnVsIndexMap = MapUtil.newHashMap();
 
         /*
          * 先整理索引归属，再解析字段，使两处使用相同的索引名和列名规则。
@@ -217,7 +218,7 @@ public class JavaClassMetaInfoParse implements MetaInfoParse {
                 DDLField annotation = field.getAnnotation(DDLField.class);
                 if (null != annotation) {
                     Map<String, Object> annotationAttributes = AnnotationUtils.getAnnotationAttributes(annotation);
-                    DDLFieldInfo ddlFieldInfo1 = BeanUtil.mapToBean(annotationAttributes, DDLFieldInfo.class, true, CopyOptions.create().ignoreError());
+                    DDLFieldInfo ddlFieldInfo1 = BeanUtil.mapToBean(annotationAttributes, DDLFieldInfo.class, new CopyOptions(false, true, Set.of(), false, true));
                     ddlFieldInfo1.setDefNum(annotation.defInt());
                     fieldMetaInfoExtraParse(ddlTableInfo, newInstance, field, ddlFieldInfo1, columnVsIndexMap);
                     objects.add(ddlFieldInfo1);

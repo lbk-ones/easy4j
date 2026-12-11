@@ -14,14 +14,13 @@
  */
 package easy4j.infra.common.exception;
 
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.annotations.Desc;
 import easy4j.infra.common.i18n.I18nUtils;
 import easy4j.infra.common.utils.BusCode;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SP;
-import jodd.util.StringPool;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.SP;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -171,10 +170,10 @@ public class EasyException extends RuntimeException {
     private static String handlerDotMessage(String message) {
         String s12 = message;
         if (StrUtil.isNotBlank(message)) {
-            String[] split = message.split(StringPool.COMMA);
+            String[] split = message.split(SP.COMMA);
             if (split.length > 1) {
                 String s = split[0];
-                String s1 = s + StringPool.COMMA;
+                String s1 = s + SP.COMMA;
                 List<String> objects = ListTs.newArrayList();
                 for (int i = 0; i < split.length; i++) {
                     if (i > 0) {

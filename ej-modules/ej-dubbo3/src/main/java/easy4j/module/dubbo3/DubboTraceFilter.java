@@ -14,10 +14,9 @@
  */
 package easy4j.module.dubbo3;
 
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.spring.SpringUtil;
-import com.google.common.collect.Maps;
-import io.jaegertracing.internal.JaegerTracer;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.spring.SpringUtil;
+import io.github.lbkones.pure.collection.MapUtil;
 import io.opentracing.Scope;
 import io.opentracing.Span;
 import io.opentracing.SpanContext;
@@ -25,7 +24,6 @@ import io.opentracing.Tracer;
 import io.opentracing.propagation.Format;
 import io.opentracing.propagation.TextMapAdapter;
 import io.opentracing.tag.Tags;
-import io.opentracing.util.GlobalTracer;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.dubbo.common.constants.CommonConstants;
 import org.apache.dubbo.common.extension.Activate;
@@ -110,7 +108,7 @@ public class DubboTraceFilter implements Filter {
             // 从dubbo2.js 、 dubbo-client 、 http网关 过来的
             String attachment = invocation.getAttachment(DUBBO_TRACE_ID);
             if(StrUtil.isNotBlank(attachment)){
-                Map<String,String> map = Maps.newHashMap();
+                Map<String,String> map = MapUtil.newHashMap();
                 map.put(DUBBO_TRACE_ID,attachment);
                 TextMapAdapter entries = new TextMapAdapter(map);
                 SpanContext extract = globalTracer.extract(Format.Builtin.TEXT_MAP, entries);

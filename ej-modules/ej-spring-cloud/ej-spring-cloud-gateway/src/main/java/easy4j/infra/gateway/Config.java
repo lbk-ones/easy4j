@@ -14,7 +14,8 @@
  */
 package easy4j.infra.gateway;
 
-import cn.hutool.core.collection.CollUtil;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.collection.ListTs;
 import com.alibaba.csp.sentinel.adapter.gateway.common.rule.GatewayFlowRule;
 import com.alibaba.csp.sentinel.adapter.gateway.common.rule.GatewayRuleManager;
 import com.alibaba.csp.sentinel.adapter.gateway.sc.SentinelGatewayFilter;
@@ -22,7 +23,6 @@ import com.alibaba.csp.sentinel.adapter.gateway.sc.callback.GatewayCallbackManag
 import com.alibaba.csp.sentinel.slots.block.RuleConstant;
 import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.SysLog;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.AutoConfigureBefore;
 import org.springframework.boot.autoconfigure.web.reactive.error.ErrorWebFluxAutoConfiguration;
@@ -114,14 +114,14 @@ public class Config {
         int qps = Easy4j.getProperty(Easy4j.getEjSysPropertyName(EjSysProperties::getScaGatewayFlowQps), int.class);
         // 为每个路由 ID 配置流控规则
         for (String routeId : allRouteIds) {
-            Easy4j.info(SysLog.compact("流控资源******" + routeId + "******qps:" + qps));
+            Easy4j.info(LogUtil.compact("流控资源******" + routeId + "******qps:" + qps));
             GatewayFlowRule rule = new GatewayFlowRule();
             rule.setResource(routeId);  // 使用路由 ID 作为资源名
             rule.setCount(qps);         // 限流阈值
             rule.setGrade(RuleConstant.FLOW_GRADE_QPS);
             rules.add(rule);
         }
-        if (CollUtil.isNotEmpty(rules)) {
+        if (ListTs.isNotEmpty(rules)) {
             GatewayRuleManager.loadRules(rules);
         }
     }

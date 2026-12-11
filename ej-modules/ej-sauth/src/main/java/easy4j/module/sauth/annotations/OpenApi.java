@@ -14,7 +14,7 @@
  */
 package easy4j.module.sauth.annotations;
 
-import easy4j.infra.common.utils.SysConstant;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.module.sauth.authentication.AuthenticationType;
 import easy4j.module.sauth.authentication.IBearerAuthentication;
 import easy4j.module.sauth.authentication.LoadAuthentication;

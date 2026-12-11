@@ -14,10 +14,10 @@
  */
 package easy4j.infra.dbaccess.orm.conditions;
 
-import cn.hutool.core.lang.func.Func1;
+import io.github.lbkones.pure.bean.SFunction;
 
 public abstract class IFUpdateBuild<T> extends LambdaConditionBuild<T, IFUpdateBuild<T>>
-        implements IWhere, StUpdateCondition<IFUpdateBuild<T>, Func1<T, ?>> {
+        implements IWhere, StUpdateCondition<IFUpdateBuild<T>, SFunction<T, ?>> {
 
     @Override
     public abstract IFUpdateBuild<T> withLogicOperator(LogicOperator operator);

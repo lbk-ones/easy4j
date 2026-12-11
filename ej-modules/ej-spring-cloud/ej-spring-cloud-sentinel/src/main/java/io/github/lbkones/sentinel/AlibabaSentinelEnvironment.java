@@ -1,11 +1,25 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package io.github.lbkones.sentinel;
 
+import io.github.lbkones.pure.core.LogUtil;
 import easy4j.infra.base.properties.NacosPropetiesParse;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.SP;
-import easy4j.infra.common.utils.SysConstant;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.text.SP;
+import io.github.lbkones.pure.system.SysConstant;
 import org.springframework.boot.SpringApplication;
 import org.springframework.core.env.ConfigurableEnvironment;
 
@@ -27,7 +41,7 @@ public class AlibabaSentinelEnvironment extends AbstractEasy4jEnvironment {
     @Override
     public Properties getProperties() {
 
-        System.out.println(SysLog.compact("begin handler alibaba sentinel environment"));
+        System.out.println(LogUtil.compact("begin handler alibaba sentinel environment"));
         Properties properties = new Properties();
         ClassLoader classLoader = this.getClass().getClassLoader();
         // 与feign相关的配置
@@ -52,7 +66,7 @@ public class AlibabaSentinelEnvironment extends AbstractEasy4jEnvironment {
         try {
             // 如果引入了 sentinel-datasource-nacos 则自动配置nacos地址
             classLoader.loadClass("com.alibaba.csp.sentinel.datasource.nacos.NacosDataSource");
-            System.out.println(SysLog.compact("begin load nacos config...."));
+            System.out.println(LogUtil.compact("begin load nacos config...."));
             NacosPropetiesParse build = NacosPropetiesParse.build(this.getConfigEnvironment(), true);
             properties.setProperty("spring.cloud.sentinel.datasource.flow-rule.nacos.server-addr", build.getNacosConfigUrl());
             properties.setProperty("spring.cloud.sentinel.datasource.flow-rule.nacos.dataId", "sentinel-flow-rules");
@@ -70,11 +84,11 @@ public class AlibabaSentinelEnvironment extends AbstractEasy4jEnvironment {
             properties.setProperty("spring.cloud.sentinel.datasource.degrade-rule.nacos.password", build.getNacosConfigPassword());
             properties.setProperty("spring.cloud.sentinel.datasource.degrade-rule.nacos.rule-type", "degrade");
         } catch (Exception ex) {
-            System.err.println(SysLog.compact("load sentinel nacos config error...." + ex.getMessage()));
+            System.err.println(LogUtil.compact("load sentinel nacos config error...." + ex.getMessage()));
         }
 
         String logPath = this.getLogPath() + SP.SLASH + "csp";
-        System.out.println(SysLog.compact("alibaba sentinel log path is " + logPath));
+        System.out.println(LogUtil.compact("alibaba sentinel log path is " + logPath));
 
         properties.setProperty("spring.cloud.sentinel.log.dir", logPath);
         // 区分HTTP大小写
@@ -83,7 +97,7 @@ public class AlibabaSentinelEnvironment extends AbstractEasy4jEnvironment {
 
         // 使用dashboard
         Boolean enabled = Easy4j.getProperty(SysConstant.EASY4J_SENTINEL_DASHBOARD_ENABLE, Boolean.class, false);
-        System.out.println(SysLog.compact("alibaba sentinel dashboard enabled is  " + enabled));
+        System.out.println(LogUtil.compact("alibaba sentinel dashboard enabled is  " + enabled));
         String url = Easy4j.getProperty(SysConstant.EASY4J_SENTINEL_DASHBOARD_CONSOLE_URL, String.class, "");
         Integer runtimePort = Easy4j.getProperty(SysConstant.EASY4J_SENTINEL_DASHBOARD_RUNTIME_PORT, Integer.class, 8719);
         if (enabled == true) {
@@ -96,6 +110,6 @@ public class AlibabaSentinelEnvironment extends AbstractEasy4jEnvironment {
 
     @Override
     public void handlerEnvironMent(ConfigurableEnvironment environment, SpringApplication application) {
-        System.out.println(SysLog.compact("enable cloud sentinel module"));
+        System.out.println(LogUtil.compact("enable cloud sentinel module"));
     }
 }

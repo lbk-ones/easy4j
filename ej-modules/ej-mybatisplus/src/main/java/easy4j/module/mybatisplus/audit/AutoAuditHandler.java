@@ -14,19 +14,15 @@
  */
 package easy4j.module.mybatisplus.audit;
 
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.spring.SpringUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.spring.SpringUtil;
 import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.context.api.user.UserContext;
 import easy4j.module.mybatisplus.MybatisPlusProperties;
 import org.apache.ibatis.reflection.MetaObject;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.Date;
-import java.util.Optional;
 
 /**
  * 自动审计

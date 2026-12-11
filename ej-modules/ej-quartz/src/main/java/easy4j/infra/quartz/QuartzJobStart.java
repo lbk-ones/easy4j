@@ -1,12 +1,26 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package easy4j.infra.quartz;
 
-import cn.hutool.core.lang.Pair;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.collection.Pair;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.ListTs;
-import easy4j.infra.common.utils.SP;
-import easy4j.infra.common.utils.SysConstant;
-import easy4j.infra.common.utils.SysLog;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.SP;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.context.api.lock.DbLock;
 import lombok.extern.slf4j.Slf4j;
 import org.quartz.*;
@@ -72,7 +86,7 @@ public class QuartzJobStart implements ApplicationContextAware, ApplicationListe
                     }
                     int refreshCount = 0;
                     try {
-                        log.info(SysLog.compact("begin scan quartz job class..."));
+                        log.info(LogUtil.compact("begin scan quartz job class..."));
                         Map<String, Object> beansWithAnnotation = applicationContext.getBeansWithAnnotation(Easy4jQzJob.class);
                         // pause all
                         scheduler.standby();
@@ -80,7 +94,7 @@ public class QuartzJobStart implements ApplicationContextAware, ApplicationListe
                             Class<?> aClass1 = value.getClass();
                             boolean isSubclass = Job.class.isAssignableFrom(aClass1);
                             if (!isSubclass) {
-                                log.info(SysLog.compact("skip the class register quartz job" + aClass1.getName()));
+                                log.info(LogUtil.compact("skip the class register quartz job" + aClass1.getName()));
                                 return;
                             }
                             Class<? extends Job> aClass11 = (Class<? extends Job>) aClass1;
@@ -157,13 +171,13 @@ public class QuartzJobStart implements ApplicationContextAware, ApplicationListe
                         dbLock.unLock(lockKey);
                     }
 
-                    log.info(SysLog.compact("success refresh {} quartz job class", String.valueOf(refreshCount)));
+                    log.info(LogUtil.compact("success refresh {} quartz job class", String.valueOf(refreshCount)));
                     Boolean property = Easy4j.getProperty("spring.quartz.auto-startup", boolean.class);
                     if (!property && !scheduler.isStarted()) {
-                        log.info(SysLog.compact("starting quartz job ....."));
+                        log.info(LogUtil.compact("starting quartz job ....."));
                         long begin = System.currentTimeMillis();
                         scheduler.start();
-                        log.info(SysLog.compact("starting quartz job cost.....{}ms", String.valueOf(System.currentTimeMillis() - begin)));
+                        log.info(LogUtil.compact("starting quartz job cost.....{}ms", String.valueOf(System.currentTimeMillis() - begin)));
                     }
 
                 }
@@ -183,7 +197,7 @@ public class QuartzJobStart implements ApplicationContextAware, ApplicationListe
             for (Pair<Class<?>, Method> classMethodPair : methodJobList) {
                 Class<?> key = classMethodPair.getKey();
                 Method value = classMethodPair.getValue();
-                log.info(SysLog.compact("begin reschedule method job:" + key.getName() + "#" + value.getName()));
+                log.info(LogUtil.compact("begin reschedule method job:" + key.getName() + "#" + value.getName()));
                 if (value.isAnnotationPresent(Easy4jQzJob.class)) {
                     Easy4jQzJob annotation = value.getAnnotation(Easy4jQzJob.class);
                     if (annotation.restartRefresh()) {

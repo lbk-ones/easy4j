@@ -14,7 +14,7 @@
  */
 package easy4j.infra.base.console;
 
-import cn.hutool.core.util.ReflectUtil;
+import io.github.lbkones.pure.bean.ReflectUtil;
 import easy4j.infra.common.annotations.Desc;
 import easy4j.infra.common.utils.BusCode;
 

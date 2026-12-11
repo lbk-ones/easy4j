@@ -14,15 +14,14 @@
  */
 package easy4j.module.jpa.gen;
 
-import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.ReflectUtil;
-import cn.hutool.core.util.StrUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.annotations.Desc;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.context.api.gen.AbstractCodeGen;
 import easy4j.infra.knife4j.ControllerModule;
 import easy4j.module.jpa.gen.domain.GenField;
-import easy4j.infra.common.utils.ListTs;
 import easy4j.module.jpa.Comment;
 import easy4j.module.jpa.base.BaseDto;
 import easy4j.module.jpa.base.BaseService;
@@ -34,7 +33,7 @@ import freemarker.template.Template;
 import freemarker.template.TemplateException;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jodd.util.StringPool;
+import io.github.lbkones.pure.text.SP;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import org.springframework.core.io.ClassPathResource;
@@ -92,7 +91,7 @@ public class JpaGen extends AbstractCodeGen<ConfigJpaGen> {
 //        checkDir(realTmplPath, "");
         String scanpackage = StrUtil.blankToDefault(configJpaGen.getScanPackageName(), "domain");
         Configuration cfg = new Configuration(Configuration.VERSION_2_3_31);
-        cfg.setTemplateLoader(new ClassTemplateLoader(JpaGen.class, StringPool.SLASH + classPathTmpl));
+        cfg.setTemplateLoader(new ClassTemplateLoader(JpaGen.class, SP.SLASH + classPathTmpl));
         //cfg.setDirectoryForTemplateLoading(file);
         String domainBasePackage = workPath + "." + scanpackage;
         String interfacePackageName = workPath + ".service";
@@ -102,7 +101,7 @@ public class JpaGen extends AbstractCodeGen<ConfigJpaGen> {
         String controllerPackageName = workPath + ".controller";
         List<Class<?>> classes = scanClasses(domainBasePackage);
 
-        if (CollUtil.isEmpty(classes)) {
+        if (ListTs.isEmpty(classes)) {
             throw new EasyException(domainBasePackage + "下没有找到需要生成的Entity实体");
         }
 
@@ -163,8 +162,8 @@ public class JpaGen extends AbstractCodeGen<ConfigJpaGen> {
             genInterface.setGenDomainName(aValue);
             genInterface.setControllerName(simpleName + "Controller");
 
-            importList.add(workPath + StringPool.DOT + "dto" + StringPool.DOT + simpleName + "Dto");
-            importList.add(workPath + StringPool.DOT + "service" + StringPool.DOT + "I" + simpleName + "Service");
+            importList.add(workPath + SP.DOT + "dto" + SP.DOT + simpleName + "Dto");
+            importList.add(workPath + SP.DOT + "service" + SP.DOT + "I" + simpleName + "Service");
             genInterface.setImportList(importList);
 
 
@@ -204,7 +203,7 @@ public class JpaGen extends AbstractCodeGen<ConfigJpaGen> {
             genInterface.setFirstLowDomainName(StrUtil.lowerFirst(simpleName));
 
             List<String> importList = ListTs.newArrayList();
-            importList.add(workPath + StringPool.DOT + "dto" + StringPool.DOT + simpleName + "Dto");
+            importList.add(workPath + SP.DOT + "dto" + SP.DOT + simpleName + "Dto");
             genInterface.setImportList(importList);
 
             if (configJpaGen.getGenNote()) {
@@ -265,10 +264,10 @@ public class JpaGen extends AbstractCodeGen<ConfigJpaGen> {
             importList.add(BaseService.class.getName());
 
 
-            importList.add(workPath + StringPool.DOT + "dto" + StringPool.DOT + simpleName + "Dto");
-            importList.add(workPath + StringPool.DOT + "service" + StringPool.DOT + "I" + simpleName + "Service");
-            importList.add(workPath + StringPool.DOT + "domain" + StringPool.DOT + simpleName);
-            importList.add(workPath + StringPool.DOT + "dao" + StringPool.DOT + simpleName + "Dao");
+            importList.add(workPath + SP.DOT + "dto" + SP.DOT + simpleName + "Dto");
+            importList.add(workPath + SP.DOT + "service" + SP.DOT + "I" + simpleName + "Service");
+            importList.add(workPath + SP.DOT + "domain" + SP.DOT + simpleName);
+            importList.add(workPath + SP.DOT + "dao" + SP.DOT + simpleName + "Dao");
 
             genInterface.setImportList(importList);
             String s1 = combineUrlAndPackageName(s2, interfaceImplPackageName) + File.separator + genInterface.getInterfaceImplName() + ".java";

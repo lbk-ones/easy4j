@@ -14,7 +14,6 @@
  */
 package easy4j.module.sauth.core;
 
-import cn.hutool.core.util.StrUtil;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.utils.BusCode;
 import easy4j.module.sauth.authentication.AuthenticationContext;

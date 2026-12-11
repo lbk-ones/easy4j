@@ -22,6 +22,7 @@
         <maven.compiler.target>17</maven.compiler.target>
         <maven.compiler.parameters>true</maven.compiler.parameters>
         <maven.compiler.compilerVersion>17</maven.compiler.compilerVersion>
+        <commons-lang3.version>3.18.0</commons-lang3.version>
     </properties>
 
     <developers>
