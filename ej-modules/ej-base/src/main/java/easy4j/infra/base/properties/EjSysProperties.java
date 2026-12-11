@@ -802,6 +802,12 @@ public class EjSysProperties {
     private ConsoleProperties console = new ConsoleProperties();
 
     /**
+     * Redis 实例采样和应用缓存统计设置。
+     */
+    @NestedConfigurationProperty
+    private RedisMonitorProperties redisMonitor = new RedisMonitorProperties();
+
+    /**
      * RPC 运行参数和监控采集配置。
      */
     @NestedConfigurationProperty

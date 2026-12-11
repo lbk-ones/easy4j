@@ -19,6 +19,7 @@ import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.context.api.cache.RedisEasy4jCache;
 import easy4j.infra.context.api.idempotent.Easy4jIdempotentStorage;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
@@ -73,14 +74,30 @@ public class Config {
 
 
     /**
-     * redis缓存
+     * 创建普通 Redis 缓存。
      *
-     * @author bokun.li
-     * @date 2025/6/12
+     * @param redisTemplate Easy4j 配置的 Redis 模板
+     * @return 默认有效期为三十分钟的普通缓存
      */
-    @Bean("redisEasy4jCache")
     public RedisEasy4jCache redisEasy4jCache(RedisTemplate<String, Object> redisTemplate) {
         return new RedisEasy4jCacheImpl("redis-easy4j-cache-impl", redisTemplate, Duration.ofMinutes(30L));
+    }
+
+    /**
+     * 将普通 Redis 缓存登记到当前应用的采集器。
+     *
+     * @param redisTemplate Easy4j 配置的 Redis 模板
+     * @param monitoring 当前应用的可选监控服务
+     * @return 已装配的普通缓存
+     */
+    @Bean("redisEasy4jCache")
+    RedisEasy4jCache monitoredRedisEasy4jCache(RedisTemplate<String, Object> redisTemplate,
+                                              ObjectProvider<RedisMonitorService> monitoring) {
+        var cache = redisEasy4jCache(redisTemplate);
+        if (cache instanceof RedisEasy4jCacheImpl instrumented) {
+            instrumented.bindMonitor(monitoring.getIfUnique());
+        }
+        return cache;
     }
 
 

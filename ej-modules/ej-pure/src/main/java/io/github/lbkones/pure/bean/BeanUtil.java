@@ -18,8 +18,6 @@ import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.text.NamingCase;
 import io.github.lbkones.pure.text.StrUtil;
 
-import java.util.Arrays;
-
 import java.beans.IntrospectionException;
 import java.beans.Introspector;
 import java.beans.PropertyDescriptor;
@@ -32,7 +30,9 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
+import java.util.AbstractMap;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -57,6 +57,11 @@ public final class BeanUtil {
     private static final Map<Class<?>, Object> PRIMITIVE_DEFAULTS = Map.of(
             boolean.class, false, char.class, '\0', byte.class, (byte) 0, short.class, (short) 0,
             int.class, 0, long.class, 0L, float.class, 0.0F, double.class, 0.0D);
+
+    /*
+     * 宽松模式跳过读取失败的属性。独立标记将这类属性与可覆盖目标的真实空值区分开。
+     */
+    private static final Object UNREADABLE = new Object();
 
     private static final ClassValue<Supplier<?>> FACTORIES = new ClassValue<>() {
         /**
@@ -101,19 +106,7 @@ public final class BeanUtil {
      * @throws IllegalArgumentException 目标实例无法创建或属性复制失败时抛出
      */
     public static <R> List<R> copyList(Collection<?> source, Class<R> targetType) {
-        if (ListTs.isEmpty(source)) {
-            return new ArrayList<>();
-        }
-        Supplier<R> factory = instanceFactory(targetType);
-        List<R> result = new ArrayList<>(source.size());
-        for (Object value : source) {
-            R target = factory.get();
-            if (value != null) {
-                copyProperties(value, target);
-            }
-            result.add(target);
-        }
-        return result;
+        return copyToList(source, targetType, CopyOptions.DEFAULT);
     }
 
     /**
@@ -234,26 +227,13 @@ public final class BeanUtil {
      * @param resolver 将属性声明中的类型变量绑定到目标类型的函数
      * @param <T> 目标类型
      * @return 新创建的 Bean 或记录
+     * @throws NullPointerException 源值或目标类型为空时抛出
+     * @throws IllegalArgumentException 源值不兼容、目标无法构造或属性转换失败时抛出
      */
     static <T> T convertBean(Object source, Class<T> targetType, UnaryOperator<Type> resolver) {
+        Objects.requireNonNull(source, "源对象");
         if (targetType.isRecord()) {
-            RecordComponent[] components = targetType.getRecordComponents();
-            Class<?>[] parameterTypes = new Class<?>[components.length];
-            Object[] arguments = new Object[components.length];
-            Map<?, ?> values = source instanceof Map<?, ?> map ? map : beanToMap(source);
-            for (int index = 0; index < components.length; index++) {
-                RecordComponent component = components[index];
-                parameterTypes[index] = component.getType();
-                Object value = values.get(component.getName());
-                arguments[index] = value == null
-                        ? primitiveDefault(component.getType())
-                        : Convert.convert(resolver.apply(component.getGenericType()), value);
-            }
-            try {
-                return invokeConstructor(targetType.getDeclaredConstructor(parameterTypes), arguments);
-            } catch (ReflectiveOperationException exception) {
-                throw new IllegalArgumentException("无法创建记录 " + targetType.getName(), reflectionCause(exception));
-            }
+            return createRecord(source, targetType, CopyOptions.DEFAULT, resolver);
         }
 
         boolean hasWritableProperties = !PROPERTIES.get(targetType).writers().isEmpty();
@@ -267,6 +247,85 @@ public final class BeanUtil {
     }
 
     /**
+     * 先选取匹配且允许复制的属性，再按组件的声明顺序解析构造参数。
+     * 缺失、排除或跳过的组件使用 Java 类型默认值，规范构造器始终负责校验整条记录。
+     *
+     * @param source 非空原对象或映射
+     * @param type 已确认是 Record 的目标类型
+     * @param options 已确定的拷贝配置，覆盖配置仅用于已有目标
+     * @param resolver 组件类型的泛型解析规则，不能为空
+     * @param <T> 目标记录类型
+     * @return 通过规范构造器创建的记录
+     * @throws IllegalArgumentException 组件读取、转换或记录构造失败时抛出
+     */
+    private static <T> T createRecord(Object source, Class<T> type, CopyOptions options,
+                                      UnaryOperator<Type> resolver) {
+        RecordComponent[] components = type.getRecordComponents();
+        Map<String, RecordComponent> byName = new LinkedHashMap<>();
+        for (RecordComponent component : components) {
+            byName.put(component.getName(), component);
+        }
+
+        boolean fromMap = source instanceof Map<?, ?>;
+        Map<?, ?> input = source instanceof Map<?, ?> map ? map : PROPERTIES.get(source.getClass()).readers();
+        Map<String, Map.Entry<?, ?>> selected = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> entry : input.entrySet()) {
+            if (entry.getKey() == null) {
+                continue;
+            }
+            String sourceName = entry.getKey().toString();
+            RecordComponent component = findProperty(byName, sourceName, options);
+            if (component == null || isIgnored(sourceName, component.getName(), options)) {
+                continue;
+            }
+            /*
+             * 显式组件名优先于下划线及大小写别名，即使该键的值为空。
+             * Bean 属性此时只记录访问器，避免读取不参与构造的属性。
+             */
+            String componentName = component.getName();
+            if (sourceName.equals(componentName)) {
+                selected.put(componentName, entry);
+            } else {
+                selected.putIfAbsent(componentName, entry);
+            }
+        }
+
+        Class<?>[] parameterTypes = new Class<?>[components.length];
+        Object[] arguments = new Object[components.length];
+        for (int index = 0; index < components.length; index++) {
+            RecordComponent component = components[index];
+            Class<?> parameterType = component.getType();
+            parameterTypes[index] = parameterType;
+            arguments[index] = primitiveDefault(parameterType);
+            Map.Entry<?, ?> entry = selected.get(component.getName());
+            if (entry == null) {
+                continue;
+            }
+            Object value = fromMap ? entry.getValue()
+                    : readProperty((String) entry.getKey(), (AccessibleObject) entry.getValue(), source,
+                                   options.skipErrors());
+            if (value == null || value == UNREADABLE) {
+                continue;
+            }
+            try {
+                Object converted = Convert.convert(resolver.apply(component.getGenericType()), value);
+                if (converted != null) {
+                    arguments[index] = converted;
+                }
+            } catch (RuntimeException exception) {
+                if (!options.skipErrors()) {
+                    throw new IllegalArgumentException("无法转换记录组件 " + component.getName(), exception);
+                }
+            }
+        }
+        try {
+            return invokeConstructor(type.getDeclaredConstructor(parameterTypes), arguments);
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalArgumentException("无法创建记录 " + type.getName(), reflectionCause(exception));
+        }
+    }
+
+    /**
      * 将 Bean 的可读属性收集为映射，属性值保持原引用。
      *
      * @param source 非空的 JavaBean 或记录实例
@@ -277,7 +336,7 @@ public final class BeanUtil {
     public static Map<String, Object> beanToMap(Object source) {
         Map<String, Object> result = new LinkedHashMap<>();
         PROPERTIES.get(source.getClass()).readers().forEach((name, member) ->
-                result.put(name, readProperty(name, member, source)));
+                result.put(name, readProperty(name, member, source, false)));
         return result;
     }
 
@@ -290,9 +349,11 @@ public final class BeanUtil {
      * @return 独立结果映射
      */
     public static Map<String, Object> beanToMap(Object source, boolean underline, boolean ignoreNull) {
-        Map<String, Object> properties = beanToMap(source);
         Map<String, Object> result = new LinkedHashMap<>();
-        properties.forEach((name, value) -> {
+        if (source == null) {
+            return result;
+        }
+        beanToMap(source).forEach((name, value) -> {
             if (value != null || !ignoreNull) {
                 result.put(underline ? NamingCase.toUnderlineCase(name) : name, value);
             }
@@ -301,7 +362,8 @@ public final class BeanUtil {
     }
 
     /**
-     * 按配置创建 Bean 并映射源值。
+     * 按配置创建 Bean 或 Record 并映射源值。Record 缺省组件使用 Java 默认值，
+     * 组件全部解析完毕后调用规范构造器。
      *
      * @param source 源 Bean 或映射，可为空
      * @param type 非空目标类
@@ -314,7 +376,8 @@ public final class BeanUtil {
             return null;
         }
         if (type.isRecord()) {
-            return convertBean(source, type);
+            return createRecord(source, type, options == null ? CopyOptions.DEFAULT : options,
+                                UnaryOperator.identity());
         }
         T result = instanceFactory(type).get();
         copyProperties(source, result, options);
@@ -367,13 +430,13 @@ public final class BeanUtil {
     }
 
     /**
-     * 判断类型是否具有 Bean 可写属性或公开实例字段。
+     * 判断类型是否提供此工具可以写入的 Bean 属性或公开字段。
      *
      * @param type 要检查的类型，可为空
-     * @return 适合作为 Bean 目标时返回 true
+     * @return 至少存在一个可写属性时返回 true
      */
     public static boolean isBean(Class<?> type) {
-        return hasSetter(type) || hasPublicField(type);
+        return type != null && !PROPERTIES.get(type).writers().isEmpty();
     }
 
     /**
@@ -420,31 +483,45 @@ public final class BeanUtil {
     }
 
     /**
-     * 读取点分隔的嵌套 Bean 或映射属性，映射允许精确键优先命中。
+     * 读取点分隔的嵌套 Bean 或映射属性，每层映射先检查剩余路径是否为精确键。
      *
      * @param source 源 Bean 或映射，可为空
-     * @param path 点分隔的非空属性路径
+     * @param path 点分隔的属性路径，可为空
      * @param <T> 预期结果类型
-     * @return 属性值，缺少任一层属性时返回 null
+     * @return 属性值，路径为空或缺少任一层属性时返回 null
+     * @throws IllegalArgumentException 属性读取失败时抛出
      */
     @SuppressWarnings("unchecked")
     public static <T> T getProperty(Object source, String path) {
-        if (source instanceof Map<?, ?> map && map.containsKey(path)) {
-            return (T) map.get(path);
+        if (StrUtil.isEmpty(path)) {
+            return null;
         }
         Object current = source;
-        for (String name : StrUtil.splitFields(path, '.')) {
-            if (current == null) {
+        int start = 0;
+        while (current != null && start < path.length()) {
+            int separator = path.indexOf('.', start);
+            if (current instanceof Map<?, ?> map) {
+                String remainder = path.substring(start);
+                if (separator < 0 || map.containsKey(remainder)) {
+                    return (T) map.get(remainder);
+                }
+            }
+            if (separator == start) {
                 return null;
             }
+            String name = separator < 0 ? path.substring(start) : path.substring(start, separator);
             if (current instanceof Map<?, ?> values) {
                 current = values.get(name);
             } else {
                 AccessibleObject reader = PROPERTIES.get(current.getClass()).readers().get(name);
-                current = reader == null ? null : readProperty(name, reader, current);
+                current = reader == null ? null : readProperty(name, reader, current, false);
             }
+            if (separator < 0) {
+                return (T) current;
+            }
+            start = separator + 1;
         }
-        return (T) current;
+        return null;
     }
 
     /**
@@ -537,26 +614,32 @@ public final class BeanUtil {
     }
 
     /**
-     * 按选项把一组 Bean 或映射复制为新目标实例。
+     * 按选项把一组 Bean 或映射复制为新目标实例。非空元素映射为 Record 时，
+     * 将组件值传给规范构造器。为空的元素使用目标类型的默认构造策略。
      *
      * @param source 可为空的源集合
      * @param type 目标类型，非空源集合时必须提供
-     * @param options 拷贝选项，可为空
+     * @param options 拷贝选项，为 null 时使用默认选项
      * @param <T> 目标类型
-     * @return 独立可修改列表
+     * @return 按源集合遍历顺序返回独立可修改列表
+     * @throws IllegalArgumentException 目标实例无法创建或属性复制失败时抛出
      */
     public static <T> List<T> copyToList(Collection<?> source, Class<T> type, CopyOptions options) {
-        if (options == null || options.equals(CopyOptions.DEFAULT)) {
-            return copyList(source, type);
+        if (ListTs.isEmpty(source)) {
+            return new ArrayList<>();
         }
-        List<T> result = new ArrayList<>(source == null ? 0 : source.size());
-        if (source != null && !source.isEmpty()) {
-            Supplier<T> factory = instanceFactory(type);
-            for (Object value : source) {
-                T target = factory.get();
-                copyProperties(value, target, options);
-                result.add(target);
+        Supplier<T> factory = instanceFactory(type);
+        CopyOptions settings = options == null ? CopyOptions.DEFAULT : options;
+        List<T> result = new ArrayList<>(source.size());
+        boolean record = type.isRecord();
+        for (Object value : source) {
+            if (record && value != null) {
+                result.add(createRecord(value, type, settings, UnaryOperator.identity()));
+                continue;
             }
+            T target = factory.get();
+            copyProperties(value, target, settings);
+            result.add(target);
         }
         return result;
     }
@@ -597,7 +680,7 @@ public final class BeanUtil {
      * @param value 源值，可为空
      */
     public static void setProperty(Object target, String name, Object value) {
-        PropertyWriter writer = findWriter(PROPERTIES.get(target.getClass()).writers(), name, CopyOptions.DEFAULT);
+        PropertyWriter writer = findProperty(PROPERTIES.get(target.getClass()).writers(), name, CopyOptions.DEFAULT);
         if (writer != null) {
             writeProperty(writer, target, value, CopyOptions.DEFAULT, UnaryOperator.identity());
         }
@@ -627,7 +710,7 @@ public final class BeanUtil {
      * 将源对象的属性复制到已有目标对象。默认写入空引用值并覆盖已有属性，
      * 目标为 Bean 时按声明类型转换属性值，为映射时保留原值。
      *
-     * @param source 源 Bean、记录或属性映射，为 null 时直接结束
+     * @param source 源 Bean、记录或属性映射，为 null 或与目标为同一实例时直接结束
      * @param target 已有的目标 Bean 或可修改的映射，不能为空
      * @throws NullPointerException     目标对象为空时抛出
      * @throws IllegalArgumentException 属性读取、转换或写入失败时抛出
@@ -654,7 +737,7 @@ public final class BeanUtil {
      * 然后用下划线转驼峰规则查找，只有目标可写且符合配置时才读取对应的源属性。
      * 复制失败时已写入目标 Bean 的值会保留，调用方负责同步对共享源对象和目标对象的访问。
      *
-     * @param source  源 Bean、记录或属性映射，为 null 时直接结束
+     * @param source  源 Bean、记录或属性映射，为 null 或与目标为同一实例时直接结束
      * @param target  已有的目标 Bean 或可修改的映射，不能为空
      * @param options 拷贝配置，为 null 时使用 {@link CopyOptions#DEFAULT}
      * @throws NullPointerException          目标对象为空时抛出
@@ -668,7 +751,7 @@ public final class BeanUtil {
     /**
      * 按拷贝配置和当前 Bean 的泛型绑定写入属性。字段和访问器仍使用原来的属性缓存。
      *
-     * @param source 原对象或映射，可为空
+     * @param source 原对象或映射，可为空，与目标为同一实例时跳过复制
      * @param target 非空目标对象
      * @param options 拷贝配置，可为空
      * @param resolver 非空目标属性类型解析函数
@@ -676,7 +759,7 @@ public final class BeanUtil {
     @SuppressWarnings("unchecked")
     private static void copyProperties(Object source, Object target, CopyOptions options, UnaryOperator<Type> resolver) {
         Objects.requireNonNull(target, "目标对象");
-        if (source == null) {
+        if (source == null || source == target) {
             return;
         }
         CopyOptions settings = options == null ? CopyOptions.DEFAULT : options;
@@ -694,7 +777,7 @@ public final class BeanUtil {
             map.forEach((key, value) -> {
                 if (key != null) {
                     String name = key.toString();
-                    PropertyWriter writer = findWriter(writers, name, settings);
+                    PropertyWriter writer = findProperty(writers, name, settings);
                     if (canWrite(name, writer, target, targetProperties, settings)) {
                         writeProperty(writer, target, value, settings, resolver);
                     }
@@ -702,9 +785,10 @@ public final class BeanUtil {
             });
         } else {
             PROPERTIES.get(source.getClass()).readers().forEach((name, member) -> {
-                PropertyWriter writer = findWriter(writers, name, settings);
+                PropertyWriter writer = findProperty(writers, name, settings);
                 if (canWrite(name, writer, target, targetProperties, settings)) {
-                    writeProperty(writer, target, readProperty(name, member, source), settings, resolver);
+                    Object value = readProperty(name, member, source, settings.skipErrors());
+                    writeProperty(writer, target, value, settings, resolver);
                 }
             });
         }
@@ -718,34 +802,37 @@ public final class BeanUtil {
      * @param options 已确定的拷贝配置
      */
     private static void copyToMap(Object source, Map<Object, Object> target, CopyOptions options) {
-        if (options.overwrite() && !options.ignoreNullValues() && options.ignoredProperties().isEmpty()) {
-            target.putAll(source instanceof Map<?, ?> input ? input : beanToMap(source));
+        if (source instanceof Map<?, ?> input) {
+            /*
+             * 源可为目标的视图。复制条目后再读取或写入目标，避免访问顺序映射的重排
+             * 打断源迭代。使用列表保留原键对象，也让身份映射自行决定键的等价关系。
+             */
+            List<Map.Entry<?, ?>> entries = new ArrayList<>(input.size());
+            input.forEach((key, value) -> {
+                boolean ignored = key instanceof String name && options.ignoredProperties().contains(name);
+                if (!ignored && (!options.ignoreNullValues() || value != null)) {
+                    entries.add(new AbstractMap.SimpleImmutableEntry<>(key, value));
+                }
+            });
+            if (!options.overwrite()) {
+                entries.removeIf(entry -> target.get(entry.getKey()) != null);
+            }
+            entries.forEach(entry -> target.put(entry.getKey(), entry.getValue()));
             return;
         }
 
         /*
-         * 先选取条目再批量写入，避免遍历过程中改变源映射或其视图。
-         * 目标已有值的判断基于写入前的状态。
+         * 先收集符合条件的 Bean 属性，严格模式读取失败时无需写入部分结果。
          */
-        Map<Object, Object> updates = new LinkedHashMap<>();
-        if (source instanceof Map<?, ?> input) {
-            input.forEach((key, value) -> {
-                boolean ignored = key instanceof String name && options.ignoredProperties().contains(name);
-                if (!ignored && (!options.ignoreNullValues() || value != null)
-                        && (options.overwrite() || target.get(key) == null)) {
-                    updates.put(key, value);
+        Map<String, Object> updates = new LinkedHashMap<>();
+        PROPERTIES.get(source.getClass()).readers().forEach((name, member) -> {
+            if (!options.ignoredProperties().contains(name) && (options.overwrite() || target.get(name) == null)) {
+                Object value = readProperty(name, member, source, options.skipErrors());
+                if (value != UNREADABLE && (!options.ignoreNullValues() || value != null)) {
+                    updates.put(name, value);
                 }
-            });
-        } else {
-            PROPERTIES.get(source.getClass()).readers().forEach((name, member) -> {
-                if (!options.ignoredProperties().contains(name) && (options.overwrite() || target.get(name) == null)) {
-                    Object value = readProperty(name, member, source);
-                    if (!options.ignoreNullValues() || value != null) {
-                        updates.put(name, value);
-                    }
-                }
-            });
-        }
+            }
+        });
         if (!updates.isEmpty()) {
             target.putAll(updates);
         }
@@ -767,44 +854,57 @@ public final class BeanUtil {
         if (writer == null) {
             return false;
         }
-        Set<String> ignored = options.ignoredProperties();
-        if (!ignored.isEmpty() && (ignored.contains(sourceName) || ignored.contains(writer.name()))) {
+        if (isIgnored(sourceName, writer.name(), options)) {
             return false;
         }
         if (options.overwrite()) {
             return true;
         }
         AccessibleObject reader = targetProperties.readers().get(writer.name());
-        return reader != null && readProperty(writer.name(), reader, target) == null;
+        return reader != null && readProperty(writer.name(), reader, target, options.skipErrors()) == null;
+    }
+
+    /**
+     * 检查原名及映射后的规范名，确保名称转换后仍执行排除规则。
+     *
+     * @param sourceName 原始源属性名，不能为空
+     * @param targetName 目标属性名或组件名，不能为空
+     * @param options 已确定的拷贝配置
+     * @return 任一名称在排除范围时返回 true
+     */
+    private static boolean isIgnored(String sourceName, String targetName, CopyOptions options) {
+        Set<String> ignored = options.ignoredProperties();
+        return ignored.contains(sourceName) || ignored.contains(targetName);
     }
 
     /**
      * 优先按原属性名匹配，在需要时再按已有的下划线转驼峰规则匹配。
      *
-     * @param writers 目标属性映射
-     * @param name    源属性名
+     * @param properties 目标属性或组件映射
+     * @param name 源属性名
      * @param options 属性匹配规则
-     * @return 目标可写属性，找不到时返回 null
+     * @param <T> 属性描述或记录组件的类型
+     * @return 匹配的目标，找不到时返回 null
      */
-    private static PropertyWriter findWriter(Map<String, PropertyWriter> writers, String name, CopyOptions options) {
-        PropertyWriter writer = writers.get(name);
-        if (writer != null) {
-            return writer;
+    private static <T> T findProperty(Map<String, T> properties, String name, CopyOptions options) {
+        T property = properties.get(name);
+        if (property != null) {
+            return property;
         }
         String camelName = name.indexOf('_') >= 0 ? NamingCase.toCamelCase(name) : name;
-        writer = writers.get(camelName);
-        if (writer == null && options.caseInsensitive()) {
-            for (Map.Entry<String, PropertyWriter> entry : writers.entrySet()) {
+        property = properties.get(camelName);
+        if (property == null && options.caseInsensitive()) {
+            for (Map.Entry<String, T> entry : properties.entrySet()) {
                 if (entry.getKey().equalsIgnoreCase(name) || entry.getKey().equalsIgnoreCase(camelName)) {
                     return entry.getValue();
                 }
             }
         }
-        return writer;
+        return property;
     }
 
     /**
-     * 识别 JavaBean 访问器、记录类组件和可以直接访问的公开字段。
+     * 识别 JavaBean 访问器、与读取方法成对的链式 setter、记录类组件和公开字段。
      *
      * @param type 待分析类型
      * @return 不可修改的可读及可写属性映射
@@ -813,6 +913,7 @@ public final class BeanUtil {
     private static BeanProperties describe(Class<?> type) {
         Map<String, AccessibleObject> readers = new LinkedHashMap<>();
         Map<String, PropertyWriter> writers = new LinkedHashMap<>();
+        ConvertTypeBindings bindings = new ConvertTypeBindings(type);
         try {
             for (PropertyDescriptor property : Introspector.getBeanInfo(type, Introspector.IGNORE_ALL_BEANINFO)
                     .getPropertyDescriptors()) {
@@ -825,9 +926,12 @@ public final class BeanUtil {
                     readers.put(name, getter);
                 }
                 Method setter = property.getWriteMethod();
+                if (setter == null && getter != null) {
+                    setter = findChainedSetter(type, getter);
+                }
                 if (setter != null) {
-                    writers.put(name, new PropertyWriter(name, setter, setter.getGenericParameterTypes()[0],
-                            setter.getParameterTypes()[0]));
+                    Type propertyType = bindings.resolve(setter.getGenericParameterTypes()[0]);
+                    writers.put(name, new PropertyWriter(name, setter, propertyType, setter.getParameterTypes()[0]));
                 }
             }
         } catch (IntrospectionException exception) {
@@ -835,7 +939,10 @@ public final class BeanUtil {
         }
         if (type.isRecord()) {
             for (RecordComponent component : type.getRecordComponents()) {
-                readers.putIfAbsent(component.getName(), component.getAccessor());
+                /*
+                 * 组件的规范访问器决定记录值，避免同名 JavaBean getter 返回展示值或派生值时改写原始数据。
+                 */
+                readers.put(component.getName(), component.getAccessor());
             }
         }
         for (Field field : type.getFields()) {
@@ -846,10 +953,47 @@ public final class BeanUtil {
             readers.putIfAbsent(field.getName(), field);
             if (!Modifier.isFinal(modifiers)) {
                 String name = field.getName();
-                writers.putIfAbsent(name, new PropertyWriter(name, field, field.getGenericType(), field.getType()));
+                Type propertyType = bindings.resolve(field.getGenericType());
+                writers.putIfAbsent(name, new PropertyWriter(name, field, propertyType, field.getType()));
             }
         }
+        /*
+         * JavaBean 将 isPrimary() 识别为 primary，注解和字段映射可能仍使用 isPrimary。
+         * 在确认所有正常属性后补充别名，保留显式同名属性的优先级。
+         */
+        readers.forEach((name, reader) -> {
+            PropertyWriter writer = writers.get(name);
+            if (writer != null && reader instanceof Method getter
+                    && getter.getReturnType() == boolean.class && getter.getName().startsWith("is")) {
+                writers.putIfAbsent(getter.getName(), writer);
+            }
+        });
         return new BeanProperties(Collections.unmodifiableMap(readers), Collections.unmodifiableMap(writers));
+    }
+
+    /**
+     * JDK 属性描述器只识别返回 void 的 setter。这里复用读取方法的名称后缀和类型，
+     * 将返回声明类或其子类型的公开实例方法识别为链式 setter。
+     *
+     * @param type 正在分析属性的 Bean 类型
+     * @param getter JDK 已识别的公开属性读取方法
+     * @return 参数类型与读取方法返回类型相同的链式 setter，无匹配时返回 null
+     */
+    private static Method findChainedSetter(Class<?> type, Method getter) {
+        String getterName = getter.getName();
+        String suffix = getterName.substring(getterName.startsWith("is") ? 2 : 3);
+        try {
+            Method setter = type.getMethod("set" + suffix, getter.getReturnType());
+            if (!Modifier.isStatic(setter.getModifiers())
+                    && setter.getDeclaringClass().isAssignableFrom(setter.getReturnType())) {
+                return setter;
+            }
+        } catch (NoSuchMethodException ignored) {
+            /*
+             * 只有读取方法的属性保持只读。
+             */
+        }
+        return null;
     }
 
     /**
@@ -858,16 +1002,20 @@ public final class BeanUtil {
      * @param name   属性名，用于定位错误
      * @param member 属性读取方法或公开字段
      * @param source 非空源实例
-     * @return 属性值，可能为空
-     * @throws IllegalArgumentException 反射调用失败时抛出
+     * @param skipErrors 是否跳过读取失败
+     * @return 属性值，可能为空，宽松模式下读取失败时返回内部标记
+     * @throws IllegalArgumentException 严格模式下属性读取失败时抛出
      */
-    private static Object readProperty(String name, AccessibleObject member, Object source) {
+    private static Object readProperty(String name, AccessibleObject member, Object source, boolean skipErrors) {
         try {
             if (!member.canAccess(source)) {
                 member.trySetAccessible();
             }
             return member instanceof Method getter ? getter.invoke(source) : ((Field) member).get(source);
-        } catch (ReflectiveOperationException exception) {
+        } catch (ReflectiveOperationException | RuntimeException exception) {
+            if (skipErrors) {
+                return UNREADABLE;
+            }
             throw new IllegalArgumentException("无法读取属性 " + name, reflectionCause(exception));
         }
     }
@@ -877,7 +1025,7 @@ public final class BeanUtil {
      *
      * @param writer           目标属性描述
      * @param target           非空目标实例
-     * @param value            源属性值，可为空
+     * @param value            源属性值，可为空，读取失败的内部标记会被跳过
      * @param options          空引用及异常处理规则
      * @param resolver         非空目标属性类型解析函数
      * @throws IllegalArgumentException 转换或反射调用失败时抛出
@@ -885,7 +1033,7 @@ public final class BeanUtil {
     private static void writeProperty(PropertyWriter writer, Object target, Object value, CopyOptions options,
                                       UnaryOperator<Type> resolver) {
         boolean skipNull = options.ignoreNullValues() || writer.rawType().isPrimitive();
-        if (value == null && skipNull) {
+        if (value == UNREADABLE || (value == null && skipNull)) {
             return;
         }
         try {
@@ -902,7 +1050,7 @@ public final class BeanUtil {
             } else {
                 ((Field) member).set(target, converted);
             }
-        } catch (ReflectiveOperationException | IllegalArgumentException exception) {
+        } catch (ReflectiveOperationException | RuntimeException exception) {
             if (!options.skipErrors()) {
                 throw new IllegalArgumentException("无法写入属性 " + writer.name(), reflectionCause(exception));
             }
@@ -952,8 +1100,8 @@ public final class BeanUtil {
      * @param ignoreNullValues  为 true 时跳过空引用值，目标是 Bean 时也跳过转换产生的空引用值
      * @param overwrite         为 false 时只填充值为 null 的目标属性或映射键，目标 Bean 的只写属性会跳过
      * @param ignoredProperties 要跳过的属性名，按大小写精确匹配源名称或最终目标属性名，为 null 时不排除
-     * @param caseInsensitive   是否忽略源和目标属性名的大小写
-     * @param skipErrors        是否继续复制无法写入或转换的属性之外的其他属性
+     * @param caseInsensitive   是否在映射 Bean 或 Record 时忽略属性名的大小写
+     * @param skipErrors        是否跳过读取、转换或写入失败的单个属性，构造器及目标映射写入失败仍会抛出
      */
     public record CopyOptions(boolean ignoreNullValues, boolean overwrite, Set<String> ignoredProperties,
                               boolean caseInsensitive, boolean skipErrors) {
@@ -970,7 +1118,7 @@ public final class BeanUtil {
          * @param overwrite         是否覆盖已有值
          * @param ignoredProperties 要排除的属性名，为 null 时按空集合处理
          * @param caseInsensitive 是否进行大小写不敏感匹配
-         * @param skipErrors 是否跳过无法转换或写入的属性
+         * @param skipErrors 是否跳过无法读取、转换或写入的属性
          * @throws NullPointerException 属性名集合包含 null 元素时抛出
          */
         public CopyOptions {

@@ -45,6 +45,14 @@ public final class LogUtil {
         } catch (IllegalFormatException invalidFormat) {
             formatted = template;
         }
-        return "[[EASY4J]] -> " + formatted;
+        return prefix() + formatted;
+    }
+
+    /**
+     * 前缀
+     * @return 日志前缀
+     */
+    public static String prefix(){
+        return "[[EASY4J]] -> ";
     }
 }

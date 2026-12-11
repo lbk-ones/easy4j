@@ -93,3 +93,32 @@ easy4j.redis-server-url=redis-1:6379,redis-2:6379,redis-3:6379@${REDIS_PASSWORD}
 单节点和集群的密码中间如果有 `:`，将连接串中的 `@${REDIS_PASSWORD}` 改为 `@:${REDIS_PASSWORD}`，显式留空用户名。当前连接串解析会丢弃密码末尾的 `:` 或 `@`，这些字符应避免出现在连接串密码的末尾。
 
 应用启动后，日志出现 `redis server return PONG` 表示 Redis 连通性检查通过。
+
+## 控制台 Redis 监控
+
+在启用 Easy4j 控制台的应用打开「Redis 监控」。总览提供实例与业务趋势，业务缓存页可下钻查看普通和降级缓存，实例页显示最近一次连接和 `INFO` 快照。无需单独部署指标库。
+
+| 配置 | 默认值 | 用途 |
+| --- | --- | --- |
+| `easy4j.redis-monitor.enabled` | 跟随 `easy4j.console.enabled` | 控制后台监控采样 |
+| `easy4j.redis-monitor.interval` | `15s` | 两次采样的间隔，最小 1 秒，最大 5 分钟 |
+| `easy4j.redis-monitor.retention` | `1h` | 进程内历史保留时长，最多 1 小时和 361 个采样点 |
+
+采样使用当前应用的 Redis 连接配置。Redis 关闭、掉线或 `INFO` 无权限时，可继续查看已登记的业务缓存数据。应用启动或新增缓存后，需要两个采样点才能计算窗口增量。使用 [降级缓存 Skill](../../.agents/skills/easy4j/references/cache.md) 核对缓存配置与统计口径。
+
+## Redis 与控制台回归测试
+
+在已启动的 Kiri 中创建独立 Redis，并取得映射到本机的端口。
+
+```powershell
+kiri run --rm -d --name easy4j-fallback-test -p 127.0.0.1::6379 redis:7.4
+docker --context kiri exec easy4j-fallback-test redis-cli ping
+docker --context kiri port easy4j-fallback-test 6379/tcp
+```
+
+在仓库根目录运行测试。将示例中的 `16379` 换成命令输出的端口。省略 Redis 地址时，仅执行无需真实 Redis 的回归测试。
+
+```powershell
+mvn -pl :ej-redis,:ej-console -am "-Dtest=RedisMonitorServiceTest,RedisCacheWithFallbackTest,RedisCacheWithFallbackIntegrationTest,ConsoleServletTest,ConsoleDatabaseTest" "-Dsurefire.failIfNoSpecifiedTests=false" "-Deasy4j.test.redis.address=redis://127.0.0.1:16379" test
+docker --context kiri stop easy4j-fallback-test
+```

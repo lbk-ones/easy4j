@@ -4,7 +4,7 @@
 
 ```powershell
 mvn -P rpc-example -pl :ej-rpc-example-main -am "-DskipTests" package
-java -jar ej-texample/ej-rpc-example/ej-rpc-example-main/target/ej-rpc-example-main-2.1.6.jar
+java -jar ej-texample/ej-rpc-example/ej-rpc-example-main/target/ej-rpc-example-main-2.1.7.jar
 ```
 
 打开 [Easy4j 控制台](http://127.0.0.1:9096/e4j/console/index.html)，使用 `demo` / `rpc-demo` 登录，点击「微服务 RPC 监控」。监控表在启动时初始化。默认每 15 秒封窗，首轮上报前返回空数据。

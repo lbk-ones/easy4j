@@ -45,7 +45,8 @@ public class ConsoleServlet extends Easy4jServlet {
     ConsoleServlet(ApplicationContext context) {
         super("easy4j-console-ui");
         setObtainClasses(new Class[]{LogController.class, SnapshotController.class, RuntimeController.class,
-                OverviewController.class, ManagementController.class, RpcMonitorController.class});
+                OverviewController.class, ManagementController.class, RpcMonitorController.class,
+                RedisMonitorController.class});
         this.context = context;
         setRedirectHome("index.html");
     }

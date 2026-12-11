@@ -1,6 +1,33 @@
 # ej-console-example
 
-基于 `ej-spring-boot-starter` 的控制台示例。默认连接 Kiri 中的 MySQL 和单节点 Redis，Quartz 使用 MySQL 保存任务；RPC JDBC 注册中心通过 `rpc` profile 启用。以下配置与凭据仅用于本地测试。
+基于 `ej-spring-boot-starter` 的控制台示例。完整场景连接 Kiri 中的 MySQL 和单节点 Redis，Quartz 使用 MySQL 保存任务，默认启用 `rpc` profile。以下配置与凭据仅用于本地测试。
+
+## 快速查看 Redis 监控
+
+`redis-demo` profile 只需连接外部 Redis，示例数据源使用进程内 H2。已有 Redis 时直接复用，否则在 Kiri 启动一个本地实例。
+
+```powershell
+docker --context kiri run -d --name easy4j-console-redis -p 127.0.0.1:16379:6379 redis:7.4
+docker --context kiri exec easy4j-console-redis redis-cli ping
+```
+
+使用 JDK 21，从仓库根目录构建和启动。Maven profile 将示例与本次工作区里的框架源码一起构建。
+
+```powershell
+mvn -P console-example -pl :ej-console-example -am "-DskipTests" package
+java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.profiles.active=redis-demo
+```
+
+以 `example` / `example-password` 登录 [Redis 监控](http://127.0.0.1:9089/e4j/console/index.html#/redis)。采样间隔为 2 秒，等待两个采样点即可看到趋势。刚启动时可选「最近 5 分钟」观察变化。如果 Redis 使用其他地址，启动时传入 `--easy4j.redis-server-url=127.0.0.1:实际端口`。
+
+| 位置 | 预期效果 |
+| --- | --- |
+| 总览 | 实例和业务分别显示命中率，回源压力和 Redis 延迟随采样更新 |
+| 业务缓存 | 普通缓存定期主动失效并重新加载，订单降级缓存同时产生正常命中、空结果命中和强制刷新 |
+| 库存降级详情 | 大约在启动 8 秒后出现五次 Redis 类型错误，随后约 30 秒进入熔断旁路，最后探测成功并恢复。每分钟重复一次 |
+| Redis 实例 | 显示真实 Redis 版本、连接、内存和 Key 空间。库存熔断期间 Redis 仍会正常响应 PING |
+
+类型错误只使用短 TTL 的演示键。回源由进程内的示例函数模拟，控制台展示的驱动调用、命中、错误和耗时都由实际请求采样产生。
 
 ## 1. 启动 MySQL 和 Redis
 
@@ -38,18 +65,17 @@ docker --context kiri exec easy4j-console-mysql mysql -uconsole -pconsole-passwo
 
 ## 2. 启动示例
 
-使用 JDK 21 和 Maven。在项目根目录先安装本地模块，再运行示例：
+完整场景使用 JDK 21 和 Maven，从项目根目录构建并运行：
 
 ```powershell
-mvn -DskipTests install
-mvn -f ej-texample/pom.xml -N install
-mvn -f ej-texample/ej-console-example/pom.xml org.springframework.boot:spring-boot-maven-plugin:3.5.9:run
+mvn -P console-example -pl :ej-console-example -am "-DskipTests" package
+java -jar ej-texample/ej-console-example/target/ej-console-example.jar
 ```
 
-也可以在 IDE 中直接运行 `example.console.ConsoleExampleApplication`。同时验证 RPC 注册中心时，在 IDE 启用 `rpc` profile，或执行：
+也可以在 IDE 中直接运行 `example.console.ConsoleExampleApplication`。完整场景默认启用 RPC 注册中心，也可显式指定 `rpc` profile：
 
 ```powershell
-mvn -f ej-texample/ej-console-example/pom.xml -Dspring-boot.run.profiles=rpc org.springframework.boot:spring-boot-maven-plugin:3.5.9:run
+java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.profiles.active=rpc
 ```
 
 打开 <http://localhost:9088/e4j/console/>，用户名 `example`，密码 `example-password`。默认连接地址和凭据在 `application.yml` 中；RPC 使用相同的 MySQL 数据库，配置在 `application-rpc.yml` 中。

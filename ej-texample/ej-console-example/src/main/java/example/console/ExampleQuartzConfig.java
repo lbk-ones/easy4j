@@ -21,11 +21,13 @@ import org.quartz.JobExecutionContext;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 
 /**
  * 为控制台准备一条可观察的定时任务。
  */
 @Configuration
+@Profile("!redis-demo")
 public class ExampleQuartzConfig {
     @Bean
     public ApplicationRunner exampleJob(Easy4jQzScheduler scheduler) {

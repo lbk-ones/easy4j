@@ -17,4 +17,6 @@ spring:
   quartz:
     job-store-type: jdbc
   profiles:
-    include: rpc
+    default: rpc
+    group:
+      redis: rpc

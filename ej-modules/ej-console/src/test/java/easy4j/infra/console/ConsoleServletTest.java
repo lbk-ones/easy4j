@@ -16,7 +16,9 @@ package easy4j.infra.console;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import easy4j.infra.common.utils.json.JacksonUtil;
+import easy4j.infra.context.api.cache.RedisMonitorQuery;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletConfig;
@@ -24,6 +26,7 @@ import org.springframework.mock.web.MockServletConfig;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -32,6 +35,64 @@ import static org.junit.jupiter.api.Assertions.*;
  * 验证控制台静态页面和查询接口沿用同一套访问认证。
  */
 class ConsoleServletTest {
+    /**
+     * 验证 Redis 新接口仍受控制台认证保护，窗口和缓存标识会传给所属应用的采样服务。
+     *
+     * @throws Exception Servlet 或 JSON 处理失败
+     */
+    @Test
+    void redisMonitorUsesConsoleAuthenticationAndApplicationSamples() throws Exception {
+        try (var context = new GenericApplicationContext()) {
+            context.registerBean(RedisMonitorQuery.class, () -> (minutes, cacheId) -> {
+                var cache = new RedisMonitorQuery.Cache("1", "orders", "fallback", "open",
+                        Map.of("LOAD", 4L), Map.of("hitRatio", 0.75));
+                var point = new RedisMonitorQuery.Point(1L, "ready", Map.of("loadPerSecond", 1.0));
+                if (cacheId != null) {
+                    assertEquals(5, minutes);
+                    assertEquals("1", cacheId);
+                }
+                return new RedisMonitorQuery.Report(true, null, 15_000, 1L,
+                        new RedisMonitorQuery.Node("offline", 1L, null, Map.of()), Map.of(), Map.of(),
+                        1, List.of(cache), List.of(), List.of(point));
+            });
+            context.refresh();
+            var servlet = new ConsoleServlet(context);
+            var config = new MockServletConfig();
+            config.addInitParameter("enableBasicAuth", "true");
+            config.addInitParameter("username", "reader");
+            config.addInitParameter("password", "test-password");
+            servlet.init(config);
+            try {
+                for (String endpoint : List.of("overview", "trends", "caches", "nodes")) {
+                    String path = "/api/redis/" + endpoint;
+                    var request = new MockHttpServletRequest("GET", "/app/e4j/console" + path);
+                    request.setContextPath("/app");
+                    request.setServletPath("/e4j/console");
+                    request.setPathInfo(path);
+                    request.addParameter("minutes", "5");
+                    request.addParameter("cacheId", "1");
+                    var response = new MockHttpServletResponse();
+                    servlet.service(request, response);
+                    assertEquals(401, response.getStatus());
+                    request.addHeader("Authorization", "Basic " + Base64.getEncoder().encodeToString(
+                            "reader:test-password".getBytes(StandardCharsets.UTF_8)));
+                    response = new MockHttpServletResponse();
+                    servlet.service(request, response);
+                    assertEquals(200, response.getStatus());
+                    var json = new ObjectMapper().readTree(response.getContentAsString(StandardCharsets.UTF_8));
+                    assertTrue(json.path("available").asBoolean(), json::toString);
+                    if ("overview".equals(endpoint)) {
+                        assertEquals("offline", json.path("node").path("status").asText());
+                        assertEquals(0.75, json.path("caches").path(0).path("metrics").path("hitRatio").asDouble());
+                        assertEquals(1.0, json.path("cacheTrend").path(0).path("values").path("loadPerSecond").asDouble());
+                    }
+                }
+            } finally {
+                servlet.destroy();
+            }
+        }
+    }
+
     /**
      * 校验 Java 实体输出沿用列表和权限字段的 JSON 名称，失败响应只包含可用状态及提示。
      *

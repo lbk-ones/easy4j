@@ -26,7 +26,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 按声明的泛型目标解析 Bean 属性类型。每次绑定只在本次 Bean 转换期间使用，不保存 Bean 或全局缓存。
+ * 按目标的类型声明解析 Bean 属性中的泛型变量。
+ * 解析器在建立属性元数据或执行一次转换时使用，持有类型信息。
  */
 final class ConvertTypeBindings {
     private final Map<TypeVariable<?>, Type> variables = new HashMap<>();
@@ -34,9 +35,9 @@ final class ConvertTypeBindings {
     /**
      * 收集目标类、外部类与继承层级的泛型参数。
      *
-     * @param target 非空的目标类型声明
+     * @param target 非空的目标类型声明，可以是具体类或带实参的参数化类型
      */
-    ConvertTypeBindings(ParameterizedType target) {
+    ConvertTypeBindings(Type target) {
         bind(target, new HashSet<>());
     }
 

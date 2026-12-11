@@ -1,0 +1,77 @@
+# 配置
+
+- 先定位配置的所有者。应用配置沿用现有前缀、类型化绑定和配置源。框架 `easy4j.*` 从当前版本的 `EjSysProperties`、嵌套对象及启动逻辑确认定义、默认值和兼容别名。
+- 查应用已有的 Profile、配置导入、本地与远程来源的优先级，以及启动阶段的消费时点。运行时读取用应用已有的类型化 Bean。启动早期获取属性时，沿用相应阶段传入的 `Environment` 或框架绑定入口。
+- 配置改动测试实际绑定、缺省值和文件或环境覆盖，涉及配置中心时确认是否支持运行时刷新。密钥和凭证使用应用已配置的秘密来源。
+
+## 应用自有的订单配置
+
+下面在现有 Spring Boot 配置中注册应用属性。已有 `@ConfigurationPropertiesScan` 时，确认该类型包含在扫描范围内即可。
+
+```java
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
+import org.springframework.context.annotation.Configuration;
+
+import java.time.Duration;
+
+/**
+ * 保存订单应用自己的缓存配置。
+ *
+ * @param statusCacheTtl 状态缓存的过期时长，默认五分钟
+ */
+@ConfigurationProperties(prefix = "orders")
+record OrderProperties(@DefaultValue("5m") Duration statusCacheTtl) {
+}
+
+/**
+ * 将订单属性注册到 Spring，供订单组件注入使用。
+ */
+@Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(OrderProperties.class)
+class OrderConfiguration {
+}
+```
+
+```yaml
+orders:
+  status-cache-ttl: 10m
+```
+
+注入 `OrderProperties` 后可通过 `statusCacheTtl()` 获取时长。应用对时长有取值限制时，沿用现有绑定校验。
+
+## 读取框架绑定的配置
+
+参考版本由 `ej-base` 注册 `EjSysProperties` Bean。以下示例读取声明的 `easy4j.redis-enable` 布尔值。实际 Redis 启用条件还受启动阶段配置转换影响，判断运行期是否有缓存服务时应核对 Bean 装配条件。
+
+```java
+import easy4j.infra.base.properties.EjSysProperties;
+import org.springframework.stereotype.Component;
+
+/**
+ * 在容器完成绑定后读取 Easy4j 的框架配置。
+ */
+@Component
+class RedisSettings {
+    private final EjSysProperties properties;
+
+    /**
+     * 注入当前应用的 Easy4j 绑定结果。
+     *
+     * @param properties 已注册并完成绑定的配置对象
+     */
+    RedisSettings(EjSysProperties properties) {
+        this.properties = properties;
+    }
+
+    /**
+     * 查询绑定后的 Redis 开关值。
+     *
+     * @return 框架配置的 Redis 开关
+     */
+    boolean isRedisEnabled() {
+        return properties.isRedisEnable();
+    }
+}
+```

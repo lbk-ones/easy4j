@@ -1,0 +1,11 @@
+easy4j:
+  server-port: 9089
+  data-source-url: jdbc:h2:mem:console_redis_demo;DB_CLOSE_DELAY=-1@sa:console-redis-demo
+  redis-enable: true
+  redis-connection-type: Single
+  redis-server-url: ${REDIS_DEMO_ADDRESS:127.0.0.1:16379}
+  redis-monitor:
+    enabled: true
+    interval: 2s
+server:
+  address: 127.0.0.1

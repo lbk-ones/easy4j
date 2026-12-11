@@ -15,6 +15,7 @@
 package easy4j.infra.dbaccess.dll.op.impl.sc;
 
 import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.core.LogUtil;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.exception.EasyException;
@@ -126,8 +127,8 @@ public abstract class AbstractOpSqlCommands implements OpSqlCommands {
     /**
      * 使用调用方提供的连接执行 DDL，并在通过事务检查后按参数决定是否关闭该连接。
      *
-     * @param newConnection 候选 DDL 连接，传入空值时跳过执行，处于业务事务时拒绝使用
-     * @param segment 待执行的 DDL 文本
+     * @param newConnection     候选 DDL 连接，传入空值时跳过执行，处于业务事务时拒绝使用
+     * @param segment           待执行的 DDL 文本
      * @param isCloseConnection 执行辅助工具是否负责释放传入连接
      */
     @Override
@@ -142,9 +143,9 @@ public abstract class AbstractOpSqlCommands implements OpSqlCommands {
      *
      * @param connection 候选 JDBC 连接
      * @param dataSource 用于检查 Spring 事务绑定及转换 SQL 异常的数据源
-     * @param segment 待执行的 DDL 脚本
-     * @param close 是否由 DDL 执行辅助工具关闭连接
-     * @param owned 该连接是否由 DDL 路径独立获取
+     * @param segment    待执行的 DDL 脚本
+     * @param close      是否由 DDL 执行辅助工具关闭连接
+     * @param owned      该连接是否由 DDL 路径独立获取
      * @throws IllegalStateException 连接绑定到 Spring 事务，或外部连接关闭了自动提交
      */
     private void execute(Connection connection, DataSource dataSource, String segment, boolean close, boolean owned) {
@@ -164,11 +165,11 @@ public abstract class AbstractOpSqlCommands implements OpSqlCommands {
     /**
      * 按实际存在的数据库列整理参数值、列名和 SQL 占位符。
      *
-     * @param dict 按输入字段名组织的参数值映射
+     * @param dict         按输入字段名组织的参数值映射
      * @param dbColumnNmes 当前数据库已存在的列名列表
-     * @param objects 要追加参数值的结果列表
-     * @param fieldNames 要追加匹配字段名的结果列表
-     * @param zwf 要追加占位符的结果列表
+     * @param objects      要追加参数值的结果列表
+     * @param fieldNames   要追加匹配字段名的结果列表
+     * @param zwf          要追加占位符的结果列表
      */
     private static void prepare(Map<String, Object> dict, List<String> dbColumnNmes, List<Object> objects, List<String> fieldNames, List<String> zwf) {
         Set<String> keys = dict.keySet();
@@ -212,7 +213,7 @@ public abstract class AbstractOpSqlCommands implements OpSqlCommands {
         if (ListTs.isEmpty(table.getFieldInfoList())) return "";
         String sql = DdlPlanner.automaticSql(context);
         if (isExe && StrUtil.isNotBlank(sql)) {
-            log.info("执行动态 DDL，数据库类型 {}，表 {}：\n{}", context.getDbType(), table.getTableName(), sql);
+            log.info(LogUtil.prefix() + "execute dynamic DDL，db type is {}，table name is {}", context.getDbType(), table.getTableName());
             exeDDLStr(sql);
         }
         return sql;
@@ -249,8 +250,8 @@ public abstract class AbstractOpSqlCommands implements OpSqlCommands {
      * 按表名模式读取源表结构，并依据目标方言生成脚本。
      * 指定目标数据源时单独打开目标连接，脚本生成完成后再按配置执行并关闭连接。
      *
-     * @param tablePrefix 用于筛选源表的 JDBC 名称匹配模式数组，留空时枚举全部匹配类型的表
-     * @param tableType 需要复制的对象类型，留空时选择普通表
+     * @param tablePrefix  用于筛选源表的 JDBC 名称匹配模式数组，留空时枚举全部匹配类型的表
+     * @param tableType    需要复制的对象类型，留空时选择普通表
      * @param copyDbConfig 目标数据源、模式、命名和执行选项，为空时只从源上下文生成 SQL
      * @return 逐表生成的 DDL 脚本列表
      */
@@ -284,7 +285,7 @@ public abstract class AbstractOpSqlCommands implements OpSqlCommands {
      *
      * @param dataSource 连接所属的数据源
      * @param connection 该复制上下文使用的源或目标连接
-     * @param schema 指定模式，留空时使用连接默认模式
+     * @param schema     指定模式，留空时使用连接默认模式
      * @return 与当前实例上下文独立的复制上下文
      */
     private OpContext copyContext(DataSource dataSource, Connection connection, String schema) {
@@ -305,8 +306,8 @@ public abstract class AbstractOpSqlCommands implements OpSqlCommands {
      * 源表结构按源方言读取，输出按目标方言生成；复制期间使用独立上下文。
      *
      * @param sourceTables 由筛选条件得到的源数据库对象
-     * @param target 用于目标查重及生成 SQL 的复制上下文
-     * @param config 复制命名和转义选项，为空时按源方言导出
+     * @param target       用于目标查重及生成 SQL 的复制上下文
+     * @param config       复制命名和转义选项，为空时按源方言导出
      * @return 需要生成的各表脚本
      * @throws IllegalArgumentException 多个源表映射到同一个目标标识
      */
@@ -319,7 +320,7 @@ public abstract class AbstractOpSqlCommands implements OpSqlCommands {
             TableIdentity sourceIdentity = new TableIdentity(sourceTable.getTableCat(), sourceTable.getTableSchem(), sourceName);
             if (!visited.add(sourceIdentity)) continue;
             String name = config == null ? sourceName : StrUtil.nullToEmpty(config.getTablePrefix()) + sourceName
-                    + StrUtil.nullToEmpty(config.getTableSuffix());
+                                                        + StrUtil.nullToEmpty(config.getTableSuffix());
             boolean forceEscape = config != null && config.isEscapeTableName();
             String targetName = target.getOpConfig().escapeCn(name, target.getConnection(), forceEscape);
             if (!destinations.add(DdlMetadata.identity(target, targetName))) {

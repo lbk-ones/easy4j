@@ -144,6 +144,71 @@ class BeanUtilTest {
     }
 
     /**
+     * 模拟将 DDL 注解映射为元数据对象，验证显式列名和带 is 前缀的主键属性可通过链式 setter 写入。
+     */
+    @Test
+    void mapsAnnotationAttributesToChainedSetters() {
+        ColumnMetadata column = BeanUtil.mapToBean(
+                Map.of("name", "start_at", "isPrimary", true),
+                ColumnMetadata.class,
+                CopyOptions.DEFAULT
+        );
+
+        assertThat(column.getName()).isEqualTo("start_at");
+        assertThat(column.isPrimary()).isTrue();
+        BeanUtil.setProperty(column, "primary", false);
+        assertThat(column.isPrimary()).isFalse();
+    }
+
+    /**
+     * 模拟由 Lombok 生成链式 setter 的元数据对象。
+     */
+    private static final class ColumnMetadata {
+        private String name;
+        private boolean primary;
+
+        /**
+         * 返回显式列名。
+         *
+         * @return 未设置时返回 null
+         */
+        public String getName() {
+            return name;
+        }
+
+        /**
+         * 设置显式列名。
+         *
+         * @param name 列名
+         * @return 当前对象
+         */
+        public ColumnMetadata setName(String name) {
+            this.name = name;
+            return this;
+        }
+
+        /**
+         * 查询该列是否属于主键。
+         *
+         * @return 属于主键时返回 true
+         */
+        public boolean isPrimary() {
+            return primary;
+        }
+
+        /**
+         * 设置主键标记。
+         *
+         * @param primary 该列是否属于主键
+         * @return 当前对象
+         */
+        public ColumnMetadata setPrimary(boolean primary) {
+            this.primary = primary;
+            return this;
+        }
+    }
+
+    /**
      * 提供可公开读写的属性、基本类型属性和只写属性，覆盖拷贝时的不同访问限制。
      */
     private static final class TestBean {

@@ -1,0 +1,71 @@
+# RPC
+
+- 先确认应用使用的 RPC 集成。在已有 Easy4j RPC 的 Spring 应用中，以下示例要求 `ej-rpc` 和对应的启动配置已启用，例如参考版本的 `@EnableEasy4jRpc`。Dubbo、OpenFeign 等应用沿用自己的客户端、契约和接入方式。
+- 提供者和消费者共享同一契约。确认服务名、接口签名、服务契约版本、实际协议和序列化配置。服务契约的版本独立于 Maven 构件版本。下面用的是参考版本支持的注解属性，旧版需按当前签名和配置替换。
+- `timeOut` 在参考版本中使用毫秒。配置超时和重试时，保留应用已有策略。会产生写入的调用按业务幂等契约设置重试。在启动或集成测试中验证导出和代理注入，再覆盖服务不可用、超时及错误映射。
+
+## 导出、引用和调用
+
+把共享接口放在应用已有的契约模块。下方提供方只演示导出路径，业务方法替换为应用现有查询。
+
+```java
+/**
+ * 定义订单查询服务的共享 RPC 契约。
+ */
+public interface OrderRpc {
+    /**
+     * 查询订单当前状态。
+     *
+     * @param orderId 已校验的订单标识
+     * @return 订单当前状态
+     */
+    String findStatus(long orderId);
+}
+```
+
+```java
+import easy4j.infra.rpc.integrated.spring.annotations.RpcService;
+
+/**
+ * 演示导出共享订单契约，固定返回值仅用于验证连通性。
+ */
+@RpcService(serviceName = "orders", version = "1.0.0")
+public class OrderRpcProvider implements OrderRpc {
+    /**
+     * 返回用于连通性验证的示例状态。
+     *
+     * @param orderId 消费方传入的订单标识
+     * @return 示例状态
+     */
+    @Override
+    public String findStatus(long orderId) {
+        return "CREATED";
+    }
+}
+```
+
+```java
+import easy4j.infra.rpc.integrated.spring.annotations.RpcProxy;
+import org.springframework.stereotype.Component;
+
+/**
+ * 通过 Spring 管理的 Easy4j RPC 代理读取订单状态。
+ */
+@Component
+class OrderStatusClient {
+    @RpcProxy(value = "orders", version = "1.0.0", timeOut = 1500)
+    private OrderRpc orders;
+
+    /**
+     * 调用远端订单查询接口。
+     *
+     * @param orderId 已校验的订单标识
+     * @return 远端服务返回的状态
+     */
+    String findStatus(long orderId) {
+        return orders.findStatus(orderId);
+    }
+}
+```
+
+应用使用直连时，检查该版本支持的配置。参考版本可设置 `easy4j.rpc.reference.orders.url`。URL 携带协议 scheme 时，由其选择协议，省略注解的 `protocol` 属性。

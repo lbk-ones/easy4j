@@ -43,6 +43,9 @@ public class RedisFallbackFactory {
         if (redisCacheWithFallback == null) return Optional.empty();
         FALLBACK_MAP.putIfAbsent(key, redisCacheWithFallback);
         RedisCacheWithFallback<K> redisCacheWithFallback1 = (RedisCacheWithFallback<K>) FALLBACK_MAP.get(key);
+        if (redisCacheWithFallback1 != null) {
+            redisCacheWithFallback1.monitorName(key);
+        }
         return Optional.ofNullable(redisCacheWithFallback1);
     }
 

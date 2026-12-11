@@ -278,6 +278,10 @@ public class AppTest {
 
 > 启动服务可以不用application.properties
 
+## AI 辅助开发
+
+将 Easy4j Skill 和应用级 `AGENTS.md` 放入使用 Easy4j 的应用仓库。Skill 提供依赖版本核对流程，以及通用工具、数据库、缓存、RPC 和配置示例。[应用接入说明](./docs/ai/README.md)
+
 # git提交规则
 
 使用 Conventional Commits 规则
