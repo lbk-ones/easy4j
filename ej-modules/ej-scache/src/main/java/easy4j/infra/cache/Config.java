@@ -70,7 +70,7 @@ public class Config {
 
         // 为特定缓存区域设置不同的过期时间
         cacheConfigurations.put(SysConstant.PARAM_PREFIX, defaultConfig.entryTtl(Duration.ofMinutes(20)));
-        long seconds = Easy4j.getProperty(SysConstant.EASY4J_AUTH_SESSION_EXPIRE_TIME, int.class);
+        long seconds = Easy4j.getEjSysProperties().getSauth().getSessionExpireTimeSeconds();
         cacheConfigurations.put(SysConstant.PARAM_PREFIX_SESSION, defaultConfig.entryTtl(Duration.ofSeconds(seconds)));
 
         return RedisCacheManager.builder(connectionFactory)

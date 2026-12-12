@@ -36,10 +36,12 @@ import org.springframework.web.method.HandlerMethod;
 
 import java.lang.reflect.Method;
 import java.util.Set;
+import java.util.Arrays;
+import java.util.stream.Stream;
 import java.util.stream.Collectors;
 
 /**
- * AbstractAuthorizationStrategy
+ * 统一判断 MVC 处理方法的登录要求和角色、权限约束。
  *
  * @author bokun.li
  * @date 2025-05
@@ -47,19 +49,19 @@ import java.util.stream.Collectors;
 public abstract class AbstractAuthorizationStrategy implements SecurityAuthorization {
 
 
-    // 默认通过
+    /**
+     * 同时执行角色和权限约束，空授权集合只能访问未声明限制的入口。
+     *
+     * @param request 当前请求
+     * @param securityUserInfo 已认证用户及其授权
+     * @param handlerMethod 访问目标
+     * @throws EasyException 角色或权限不满足
+     */
     @Override
-    public void authorization(HttpServletRequest request, OnlineUserInfo securityUserInfo, HandlerMethod handlerMethod) throws EasyException {
-        if (securityUserInfo == null) return;
-        Set<SecurityAuthority> authorities = securityUserInfo.getAuthorityList();
-        if (ListTs.isNotEmpty(authorities)) {
-            authorities = authorities.stream().filter(SecurityAuthority::isEnabled).collect(Collectors.toSet());
-            if (ListTs.isEmpty(authorities)) {
-                return;
-            }
-        } else {
-            return;
-        }
+    public void authorization(HttpServletRequest request, OnlineUserInfo securityUserInfo, HandlerMethod handlerMethod) {
+        Set<SecurityAuthority> grants = securityUserInfo == null ? null : securityUserInfo.getAuthorityList();
+        Set<SecurityAuthority> authorities = grants == null ? Set.of() :
+                grants.stream().filter(SecurityAuthority::isEnabled).collect(Collectors.toSet());
         Method method = handlerMethod.getMethod();
         Class<?> classType = handlerMethod.getBeanType();
         boolean role = hasRole(authorities, method, classType);
@@ -71,6 +73,13 @@ public abstract class AbstractAuthorizationStrategy implements SecurityAuthoriza
         }
     }
 
+    /**
+     * 选择拒绝访问时的消息，权限注解优先于角色注解。
+     *
+     * @param method 当前方法
+     * @param aClass 控制器类型
+     * @return 对应业务消息或默认拒绝码
+     */
     private String getMessage(Method method, Class<?> aClass) {
         HasPermission hasPermissionAnnotation = getHasPermissionAnnotation(method, aClass);
         HasRole hasRole = getHasRole(method, aClass);
@@ -78,162 +87,86 @@ public abstract class AbstractAuthorizationStrategy implements SecurityAuthoriza
         if (hasRole != null) {
             message = hasRole.message();
         }
-        // HasPermission Priority First !!
         if (hasPermissionAnnotation != null) {
             message = hasPermissionAnnotation.message();
         }
         return message;
     }
 
+    /**
+     * 解析有效权限规则，空白方法注解沿用类上的规则。
+     *
+     * @param method 当前方法
+     * @param aClass 控制器类型
+     * @return 首个包含有效编码或分组的注解，无规则时返回空
+     */
     private HasPermission getHasPermissionAnnotation(Method method, Class<?> aClass) {
-        HasPermission annotation = null;
-        if (method.isAnnotationPresent(HasPermission.class)) {
-            annotation = method.getAnnotation(HasPermission.class);
-            String[] value = annotation.value();
-            String[] group = annotation.group();
-            if (
-                    ListTs.asList(value).stream().allMatch(StrUtil::isBlank) &&
-                            ListTs.asList(group).stream().allMatch(StrUtil::isBlank)
-            ) {
-                if (aClass.isAnnotationPresent(HasPermission.class))
-                    annotation = aClass.getAnnotation(HasPermission.class);
-            }
-        } else {
-            if (aClass.isAnnotationPresent(HasPermission.class)) annotation = aClass.getAnnotation(HasPermission.class);
-        }
-        if (null == annotation) return null;
-        String[] value = annotation.value();
-        String[] group = annotation.group();
-        if (
-                ListTs.asList(value).stream().allMatch(StrUtil::isBlank) &&
-                        ListTs.asList(group).stream().allMatch(StrUtil::isBlank)
-        ) {
-            return null;
-        }
-        return annotation;
+        return Stream.of(method.getAnnotation(HasPermission.class), aClass.getAnnotation(HasPermission.class))
+                .filter(java.util.Objects::nonNull)
+                .filter(rule -> Stream.concat(Arrays.stream(rule.value()), Arrays.stream(rule.group()))
+                        .anyMatch(StrUtil::isNotBlank))
+                .findFirst().orElse(null);
     }
 
+    /**
+     * 解析有效角色规则，方法未指定角色时继承类规则。
+     *
+     * @param method 当前方法
+     * @param aClass 控制器类型
+     * @return 首个指定角色的注解，无规则时返回空
+     */
     private HasRole getHasRole(Method method, Class<?> aClass) {
-        HasRole annotation = null;
-        if (method.isAnnotationPresent(HasRole.class)) {
-            annotation = method.getAnnotation(HasRole.class);
-            String[] value = annotation.value();
-            if (
-                    ListTs.asList(value).stream().allMatch(StrUtil::isBlank)
-            ) {
-                if (aClass.isAnnotationPresent(HasRole.class)) annotation = aClass.getAnnotation(HasRole.class);
-            }
-        } else {
-            if (aClass.isAnnotationPresent(HasRole.class)) annotation = aClass.getAnnotation(HasRole.class);
-        }
-        if (null == annotation) return null;
-        String[] value = annotation.value();
-        if (
-                ListTs.asList(value).stream().allMatch(StrUtil::isBlank)
-        ) {
-            return null;
-        }
-        return annotation;
+        return Stream.of(method.getAnnotation(HasRole.class), aClass.getAnnotation(HasRole.class))
+                .filter(java.util.Objects::nonNull)
+                .filter(rule -> Arrays.stream(rule.value()).anyMatch(StrUtil::isNotBlank))
+                .findFirst().orElse(null);
     }
 
+    /**
+     * 按注解约定分别判断权限组和权限编码。每一项单独计算，避免前一项命中影响后续项。
+     *
+     * @param authorities 有效授权集合
+     * @param method 请求方法
+     * @param aClass 控制器类型
+     * @return 未限制或满足组合条件时为真
+     */
     private boolean hasPermission(Set<SecurityAuthority> authorities, Method method, Class<?> aClass) {
-        HasPermission annotation = getHasPermissionAnnotation(method, aClass);
-        if (null == annotation) return true;
-        String[] value = annotation.value();
-        boolean and = annotation.and();
-        boolean result = true;
-        boolean has = false;
-        String[] group = annotation.group();
-        // check group
-        for (String group2 : group) {
-            if (StrUtil.isBlank(group2)) {
-                continue;
-            }
-            for (SecurityAuthority authority : authorities) {
-                String groupAuth = authority.getGroup();
-                if (StrUtil.equals(group2, groupAuth) && StrUtil.isNotBlank(groupAuth)) {
-                    has = true;
-                    break;
-                }
-            }
-            if (and) {
-                if (!has) {
-                    result = false;
-                    break;
-                }
-            }
-        }
-        if (!and && !has) {
-            result = false;
-        }
-        for (String permissionCode : value) {
-            if (StrUtil.isBlank(permissionCode)) {
-                continue;
-            }
-            for (SecurityAuthority authority : authorities) {
-                String roleCode = authority.getRoleCode();
-                String menuCode = authority.getMenuCode();
-                String authorityCode = authority.getAuthorityCode();
-                String requestUri = authority.getPath();
-                // role
-                if (StrUtil.equals(permissionCode, roleCode) && StrUtil.isNotBlank(roleCode)) {
-                    has = true;
-                    break;
-                    // menucode
-                } else if (StrUtil.equals(menuCode, permissionCode) && StrUtil.isNotBlank(menuCode)) {
-                    has = true;
-                    break;
-                    // authority code
-                } else if (StrUtil.equals(authorityCode, permissionCode) && StrUtil.isNotBlank(authorityCode)) {
-                    has = true;
-                    break;
-                    // requestUri
-                } else if (StrUtil.equals(requestUri, permissionCode) && StrUtil.isNotBlank(requestUri)) {
-                    has = true;
-                    break;
-                }
-            }
-            if (and) {
-                if (!has) {
-                    result = false;
-                    break;
-                }
-            }
-        }
-        return result && has;
+        HasPermission rule = getHasPermissionAnnotation(method, aClass);
+        if (rule == null) return true;
+        Stream<Boolean> groups = Arrays.stream(rule.group()).filter(StrUtil::isNotBlank)
+                .map(group -> authorities.stream().anyMatch(a -> group.equals(a.getGroup())));
+        Stream<Boolean> codes = Arrays.stream(rule.value()).filter(StrUtil::isNotBlank)
+                .map(code -> authorities.stream().anyMatch(a -> code.equals(a.getAuthorityCode())
+                        || code.equals(a.getMenuCode()) || code.equals(a.getPath())
+                        || (code.equals(a.getRoleCode()) && !Easy4j.getEjSysProperties().getSauth().isRbacEnabled())));
+        Stream<Boolean> matches = Stream.concat(groups, codes);
+        return rule.and() ? matches.allMatch(Boolean::booleanValue) : matches.anyMatch(Boolean::booleanValue);
     }
 
+    /**
+     * 根据角色注解选择全部匹配或任一匹配。
+     *
+     * @param authorities 当前租户内有效的授权
+     * @param method 请求方法
+     * @param aClass 控制器类型
+     * @return 未限制或满足角色条件时为真
+     */
     private boolean hasRole(Set<SecurityAuthority> authorities, Method method, Class<?> aClass) {
-        HasRole annotation = getHasRole(method, aClass);
-        if (null == annotation) return true;
-        String[] value = annotation.value();
-        boolean and = annotation.and();
-        boolean result = true;
-        boolean has = false;
-        for (String roleCode : value) {
-            if (StrUtil.isBlank(roleCode)) {
-                continue;
-            }
-            for (SecurityAuthority authority : authorities) {
-                String roleCode1 = authority.getRoleCode();
-                if (StrUtil.equals(roleCode, roleCode1) && StrUtil.isNotBlank(roleCode1)) {
-                    has = true;
-                    break;
-                }
-            }
-            if (and) {
-                if (!has) {
-                    result = false;
-                    break;
-                }
-            }
-        }
-        if (!and && !has) {
-            result = false;
-        }
-        return result;
+        HasRole rule = getHasRole(method, aClass);
+        if (rule == null) return true;
+        Stream<Boolean> matches = Arrays.stream(rule.value()).filter(StrUtil::isNotBlank)
+                .map(code -> authorities.stream().anyMatch(a -> code.equals(a.getRoleCode())));
+        return rule.and() ? matches.allMatch(Boolean::booleanValue) : matches.anyMatch(Boolean::booleanValue);
     }
 
+    /**
+     * 先执行显式授权规则，再依据包范围和免登录注解判断是否认证。
+     *
+     * @param handlerMethod MVC 处理方法
+     * @param httpServerRequest 当前请求
+     * @param httpServerResponse 当前响应
+     * @return 需要认证时为真
+     */
     @Override
     public boolean isNeedLogin(HandlerMethod handlerMethod, HttpServletRequest httpServerRequest, HttpServletResponse httpServerResponse) {
 
@@ -241,8 +174,13 @@ public abstract class AbstractAuthorizationStrategy implements SecurityAuthoriza
         Method method = handlerMethod.getMethod();
         Class<?> beanType = handlerMethod.getBeanType();
 
-        // 外部接口直接跳过，可以指定权限扫描路径
-        String packageNme = Easy4j.getProperty(SysConstant.EASY4J_SIMPLE_AUTH_SCAN_PACKAGE_PREFIX);
+        /*
+         * 显式权限规则在扫描范围之外也要执行。
+         */
+        if (getHasRole(method, beanType) != null || getHasPermissionAnnotation(method, beanType) != null) {
+            return true;
+        }
+        String packageNme = Easy4j.getEjSysProperties().getSauth().getScanPackagePrefix();
         packageNme = StrUtil.isBlank(packageNme) ? Easy4j.mainClassPath : packageNme;
         String name = beanType.getName();
 
@@ -251,21 +189,15 @@ public abstract class AbstractAuthorizationStrategy implements SecurityAuthoriza
 
         boolean classRpcNoLogin = beanType.isAnnotationPresent(NoLogin.class) && beanType.getAnnotation(NoLogin.class).rpcNoLogin();
         boolean methodRpcNoLogin = method.isAnnotationPresent(NoLogin.class) && method.getAnnotation(NoLogin.class).rpcNoLogin();
-        // rpc 传递
-        boolean noLoginRpc = StrUtil.equals(httpServerRequest.getHeader(THConstant.EASY4J_RPC_NO_LOGIN), "1");
-
-        // 是否是免登录的 供后续模块使用
-        boolean isNoLogin = beanType.isAnnotationPresent(NoLogin.class) || method.isAnnotationPresent(NoLogin.class) || noLoginRpc;
-        getContext().registerThreadHash(THConstant.EASY4J_IS_NO_LOGIN, THConstant.EASY4J_IS_NO_LOGIN, isNoLogin);
-        // 是否明确指定rpc调用是否跳过登录
-        // 1、明确指定 NoLogin 注解里面的rpcNoLogin属性 这个默认是true
-        // 2、已经被rpc调用了 noLoginRpc==true 代表已经是了的
-        if (classRpcNoLogin || methodRpcNoLogin || noLoginRpc) {
+        /*
+         * 跳过登录仅由应用代码上的注解决定。RPC 标记只向下游传递已授权的决定。
+         */
+        boolean exempt = beanType.isAnnotationPresent(NoLogin.class) || method.isAnnotationPresent(NoLogin.class);
+        getContext().registerThreadHash(THConstant.EASY4J_IS_NO_LOGIN, THConstant.EASY4J_IS_NO_LOGIN, exempt);
+        if (classRpcNoLogin || methodRpcNoLogin) {
             getContext().registerThreadHash(THConstant.EASY4J_RPC_NO_LOGIN, THConstant.EASY4J_RPC_NO_LOGIN, "1");
-            return false;
         }
-        // 其他全部需要登录
-        return true;
+        return !exempt;
     }
 
     private Easy4jContext getContext() {

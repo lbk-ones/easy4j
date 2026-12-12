@@ -34,6 +34,7 @@ import org.springframework.data.redis.core.HashOperations;
 import org.springframework.data.redis.core.RedisTemplate;
 
 import java.util.Set;
+import easy4j.module.sauth.rbac.RbacService;
 
 /**
  * 在线信息、用户信息、权限信息组合
@@ -89,8 +90,17 @@ public class OnlineUserInfo {
         return "";
     }
 
-    // 权限列表获取
+    /**
+     * 加载当前身份的权限。租户授权每次由已验证的成员关系解析，外部实现沿用其缓存策略。
+     *
+     * @param username 经过身份验证的用户名
+     */
     public synchronized void handlerAuthorityList(String username) {
+        if (Easy4j.getEjSysProperties().getSauth().isRbacEnabled()) {
+            var rbac = Easy4j.currentApplicationContext().getBean(RbacService.class);
+            this.authorityList = rbac.authorities(user.getUserId(), user.getTenantId());
+            return;
+        }
         if (ListTs.isNotEmpty(this.authorityList)) {
             return;
         }
@@ -105,7 +115,7 @@ public class OnlineUserInfo {
         // 权限可以缓存一下
         username = getUsername(username);
         boolean redisEnable = Easy4j.getProperty(SysConstant.EASY4J_REDIS_ENABLE, boolean.class);
-        boolean isCache = Easy4j.getProperty(SysConstant.EASY4J_SIMPLE_AUTH_IS_CACHE_AUTHORITY, boolean.class);
+        boolean isCache = Easy4j.getEjSysProperties().getSauth().isCacheAuthority();
         if (redisEnable && isCache) {
             try {
                 Object bean = SpringUtil.getBean(SysConstant.REDIS_TEMPLATE_BEAN);
@@ -145,7 +155,7 @@ public class OnlineUserInfo {
      */
     public void clearAllAuthorityList() {
         boolean redisEnable = Easy4j.getProperty(SysConstant.EASY4J_REDIS_ENABLE, boolean.class);
-        boolean isCache = Easy4j.getProperty(SysConstant.EASY4J_SIMPLE_AUTH_IS_CACHE_AUTHORITY, boolean.class);
+        boolean isCache = Easy4j.getEjSysProperties().getSauth().isCacheAuthority();
         if (redisEnable && isCache) {
             try {
                 Object bean = SpringUtil.getBean(SysConstant.REDIS_TEMPLATE_BEAN);
@@ -165,7 +175,7 @@ public class OnlineUserInfo {
     public void clearAuthorityList(String key) {
         if(StrUtil.isBlank(key)) return;
         boolean redisEnable = Easy4j.getProperty(SysConstant.EASY4J_REDIS_ENABLE, boolean.class);
-        boolean isCache = Easy4j.getProperty(SysConstant.EASY4J_SIMPLE_AUTH_IS_CACHE_AUTHORITY, boolean.class);
+        boolean isCache = Easy4j.getEjSysProperties().getSauth().isCacheAuthority();
         if (redisEnable && isCache) {
             try {
                 Object bean = SpringUtil.getBean(SysConstant.REDIS_TEMPLATE_BEAN);

@@ -15,6 +15,9 @@
 package easy4j.modules.ltl.transactional.component;
 
 import easy4j.infra.base.properties.LtlProperties;
+import easy4j.infra.base.starter.env.Easy4j;
+import easy4j.infra.dbaccess.OrmInternal;
+import org.springframework.mock.env.MockEnvironment;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.dbaccess.annotations.JdbcColumn;
 import easy4j.infra.dbaccess.annotations.JdbcTable;
@@ -75,6 +78,26 @@ class LocalMessageTest {
     @AfterEach
     void closeDatabase() {
         database.shutdown();
+    }
+
+    /**
+     * 迁移前只为启用且允许建表的消息模块执行方言脚本，正常启动时应能复用其表和索引。
+     *
+     * @throws Exception 本地消息结构校验失败
+     */
+    @Test
+    void preparesMessageTableOnlyWhenRequested() throws Exception {
+        var env = new MockEnvironment().withProperty("easy4j.ltl.enable", "true")
+                .withProperty("easy4j.ltl.initialize-schema", "false");
+        try (var ignored = Easy4j.useEnvironment(env)) {
+            OrmInternal.exeAll(database);
+            String query = "select table_name from information_schema.tables where table_name = 'SYS_LOCAL_MESSAGE'";
+            assertTrue(orm.queryMapListBySql(query, false).isEmpty());
+            env.setProperty("easy4j.ltl.initialize-schema", "true");
+            OrmInternal.exeAll(database);
+            assertEquals(1, orm.queryMapListBySql(query, false).size());
+            LocalMessageSchema.initialize(database, orm, false);
+        }
     }
 
     /**

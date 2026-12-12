@@ -33,6 +33,25 @@ public abstract class ThreadEasy4jContext implements Easy4jContextThread {
     private static final ThreadLocal<Map<String, Map<String, Object>>> contextThreadLocal = new TransmittableThreadLocal<>();
 
 
+    /**
+     * 在独立的线程上下文中执行一次同步服务调用。进入时隔离调用方的身份缓存，
+     * 结束或抛出异常时恢复原上下文，避免线程池复用或本地 RPC 嵌套时串用身份。
+     *
+     * @param action 只在当前线程内执行的业务
+     * @param <T> 业务结果类型
+     * @return 本次调用的业务结果
+     */
+    public static <T> T isolated(java.util.function.Supplier<T> action) {
+        var previous = contextThreadLocal.get();
+        contextThreadLocal.remove();
+        try {
+            return action.get();
+        } finally {
+            if (previous == null) contextThreadLocal.remove();
+            else contextThreadLocal.set(previous);
+        }
+    }
+
     @Override
     public void registerThreadHash(String key, String key2, Object value) {
         Map<String, Map<String, Object>> contextMap = contextThreadLocal.get();

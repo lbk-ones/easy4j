@@ -59,8 +59,18 @@ public abstract class AbstractSecurityService extends StandardResolve implements
         }
     }
 
+    /**
+     * 优先读取当前 MVC 请求已验证的身份，兼容无本地会话的 OAuth2 请求。
+     *
+     * @return 当前身份，无有效认证时返回空
+     */
     @Override
     public OnlineUserInfo getOnlineUser() {
+        var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if (attributes instanceof org.springframework.web.context.request.ServletRequestAttributes servlet
+                && servlet.getRequest().getAttribute(OnlineUserInfo.class.getName()) instanceof OnlineUserInfo current) {
+            return current;
+        }
         SecurityContext securityContext = getSecurityContext();
         ISecurityEasy4jSession session = securityContext.getSession();
         if (session != null && session.isValid()) {
@@ -106,9 +116,14 @@ public abstract class AbstractSecurityService extends StandardResolve implements
                 getSecurityContext().removeSession();
                 getSecurityContext().removeSessionByToken(shaToken);
                 onlineUser.clearAuthorityList(username);
+                var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+                if (attributes instanceof org.springframework.web.context.request.ServletRequestAttributes servlet) {
+                    servlet.getRequest().removeAttribute(OnlineUserInfo.class.getName());
+                    servlet.getRequest().removeAttribute(SysConstant.SESSION_USER);
+                }
             }
 
-            boolean useCookies = Easy4j.getProperty(SysConstant.EASY4J_SAUTH_IS_USE_COOKIE, boolean.class);
+            boolean useCookies = Easy4j.getEjSysProperties().getSauth().isTokenUseCookie();
             if(useCookies){
                 CookieUtil.removeCookie(WebContextUtil.getResponse(),SysConstant.X_ACCESS_TOKEN);
             }
@@ -136,10 +151,11 @@ public abstract class AbstractSecurityService extends StandardResolve implements
     @Override
     public String refreshToken(int expireTime, TimeUnit timeUnit) {
         OnlineUserInfo onlineUser = getOnlineUser();
-        if (null != onlineUser) {
+        if (onlineUser != null && onlineUser.getSession() != null) {
             String shaToken = onlineUser.getSession().getShaToken();
             SessionStrategy sessionStrategy = getSessionStrategy();
-            sessionStrategy.refreshSession(shaToken, expireTime, timeUnit);
+            var refreshed = sessionStrategy.refreshSession(shaToken, expireTime, timeUnit);
+            return refreshed == null ? null : refreshed.getShaToken();
         }
         return null;
     }

@@ -73,7 +73,11 @@ public class JwtAuthAuthentication extends UserNamePasswordAuthentication {
                 context.setErrorCode(BusCode.A00063);
                 return null;
             }
-            SecuritySession sessionByUserName = getSessionStrategy().getSessionByUserName(username);
+            SecuritySession sessionByUserName = getSessionStrategy().getSessionByJwt(username, jwtToken);
+            if (sessionByUserName == null) {
+                context.setErrorCode(BusCode.A00034);
+                return null;
+            }
             context.setDbSession(sessionByUserName);
             return sessionByUserName;
         }

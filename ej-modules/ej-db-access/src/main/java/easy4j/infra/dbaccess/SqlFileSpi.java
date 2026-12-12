@@ -17,11 +17,29 @@ package easy4j.infra.dbaccess;
 import java.util.List;
 
 /**
- * 去获取各个模块中需要执行的sql脚本，需要执行的脚本不能被写死，所以用spi获取一下
+ * 模块声明需要在主库迁移前完成的建表项。实现由 SPI 发现并缓存，
+ * 每次收集都应读取当前应用的配置，不保留应用、连接或数据源。
+ *
  * @author bokun.li
  */
+@FunctionalInterface
 public interface SqlFileSpi {
 
+    /**
+     * 按依赖顺序列出当前应用启用的建表项，迁移阶段不能依赖业务 Bean 已完成初始化。
+     *
+     * @return 当前模块需要的脚本或实体组，模块未启用时返回空列表
+     */
     List<SqlFileEnums> collect();
 
+    /**
+     * 解析由模块持有的实体组，使数据库模块无需反向依赖业务模块。
+     * 子服务显式请求提前初始化时，也会按相同的枚举项解析实体。
+     *
+     * @param item 需要解析的建表项
+     * @return 按建表顺序排列的实体，其他模块的建表项返回空列表
+     */
+    default List<Class<?>> models(SqlFileEnums item) {
+        return List.of();
+    }
 }

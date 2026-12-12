@@ -72,21 +72,24 @@ public class Condition {
 
 
     /**
-     * runtimeContext accessUtils 不能为空
-     * @param argsList
-     * @param runtimeContext
-     * @return
+     * 将当前条件转换为 SQL 片段，按占位符顺序追加绑定值。
+     *
+     * @param argsList 收集本次查询参数的可变列表
+     * @param runtimeContext 已设置访问工具及方言的运行上下文
+     * @return 可拼接至查询条件的表达式
      */
     public String getSqlSegment(List<Object> argsList, RuntimeContext<?> runtimeContext) {
         AccessUtils accessUtils = runtimeContext.getAccessUtils();
-        // fix: 如果传进来的 列名包含别名 比如 a.xxx = '33' 这种，把别名单独拆出来
+        /*
+         * 普通列名只拆分一次表别名。自定义 SQL 可能同时引用多个表或带小数点的常量，
+         * 必须保留完整表达式，否则后续前缀处理可能丢失第一列的限定名。
+         */
         String column_ = this.getColumn();
         String prefix = null;
         int dotIndex = column_.indexOf(".");
-        if (dotIndex > 0) {
+        if (operator != CompareOperator.UNKNOW && dotIndex > 0) {
             prefix = StrUtil.sub(column_, 0, dotIndex);
             column_ = StrUtil.sub(column_, dotIndex + 1, column_.length());
-            // 如果是 a. 这种则将a变成字段名称
             if (StrUtil.isBlank(column_)) {
                 column_ = prefix;
                 prefix = null;
@@ -96,7 +99,6 @@ public class Condition {
         if (!ListTs.asList(CompareOperator.UNKNOW,CompareOperator.DECR_BY,CompareOperator.INCR_BY).contains(operator)) {
             column = accessUtils.sqlNameEscape(accessUtils.fn(column), runtimeContext.getDialect(), false);
         }
-        // 给参数加前缀
         String argNamePrefix = runtimeContext.getArgNamePrefix();
         argNamePrefix = StrUtil.blankToDefault(argNamePrefix, prefix);
         if (StrUtil.isNotBlank(argNamePrefix)) {
@@ -143,7 +145,6 @@ public class Condition {
             if (values != null && values.length > 0) {
                 argsList.addAll(Arrays.asList(values));
             }
-            // 不转义 直接返回
             return column;
         } else if (operator == CompareOperator.DECR_BY) {
             // 没有参数

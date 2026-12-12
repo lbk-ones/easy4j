@@ -42,6 +42,18 @@ public interface SessionStrategy {
     SecuritySession getSessionByUserName(String userName);
 
     /**
+     * 按已验签的 JWT 定位用户的具体会话，默认适用于每账号仅保留一条记录的存储。
+     *
+     * @param username 已验签的登录账号
+     * @param token JWT 原文
+     * @return 与令牌一致的会话，已被撤销或不一致时返回空
+     */
+    default SecuritySession getSessionByJwt(String username, String token) {
+        SecuritySession session = getSessionByUserName(username);
+        return session != null && token.equals(session.getRealToken()) ? session : null;
+    }
+
+    /**
      * 保存会话信息
      *
      * @param securitySession

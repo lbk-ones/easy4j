@@ -15,6 +15,9 @@
 package easy4j.module.sauth.core;
 
 import easy4j.infra.common.exception.EasyException;
+import easy4j.infra.base.starter.env.Easy4j;
+import easy4j.module.sauth.rbac.RbacService;
+import easy4j.module.sauth.authentication.AuthenticationScopeType;
 import easy4j.infra.common.utils.BusCode;
 import easy4j.module.sauth.authentication.AuthenticationContext;
 import easy4j.module.sauth.authentication.AuthenticationCore;
@@ -45,11 +48,37 @@ public class Easy4jSecurityService extends AbstractSecurityService {
 
     SecurityAuthorization authorizationStrategy;
 
+    private final java.util.Map<String, AuthenticationCore> customAuthenticators;
+
+    /**
+     * 按传统方式创建只使用内置认证器和 SPI 扩展的服务。
+     *
+     * @param sessionStrategy 会话存储
+     * @param authorizationStrategy 授权策略
+     * @param securityContext 请求上下文
+     */
     public Easy4jSecurityService(
             SessionStrategy sessionStrategy,
             SecurityAuthorization authorizationStrategy,
             SecurityContext securityContext
     ) {
+        this(sessionStrategy, authorizationStrategy, securityContext, java.util.List.of());
+    }
+
+    /**
+     * 启动时建立本应用的认证器索引，避免跨 Spring 容器共享有依赖的 Bean。
+     *
+     * @param sessionStrategy 会话存储
+     * @param authorizationStrategy 授权策略
+     * @param securityContext 请求上下文
+     * @param authenticators 当前应用注册的认证器，同名 Bean 将导致启动失败
+     */
+    public Easy4jSecurityService(SessionStrategy sessionStrategy,
+                                SecurityAuthorization authorizationStrategy,
+                                SecurityContext securityContext,
+                                java.util.List<AuthenticationCore> authenticators) {
+        this.customAuthenticators = authenticators.stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
+                AuthenticationCore::getName, java.util.function.Function.identity()));
         this.sessionStrategy = sessionStrategy;
         this.authorizationStrategy = authorizationStrategy;
         this.securityContext = securityContext;
@@ -72,54 +101,77 @@ public class Easy4jSecurityService extends AbstractSecurityService {
     }
 
 
+    /**
+     * 先验证凭据，再校验租户和会话归属，最终绑定请求身份。
+     *
+     * @param securityUser 本次请求的凭据和租户选择
+     * @param loginAware 认证成功回调，可为空
+     * @return 已认证用户、本次会话及授权
+     * @throws EasyException 身份、租户或会话无效
+     */
     @Override
     public OnlineUserInfo authentication(ISecurityEasy4jUser securityUser, Consumer<AuthenticationContext> loginAware) {
         if (securityUser == null) throw new EasyException("Please provide the user information");
-        AuthenticationCore authenticationCore = AuthenticationFactory.get(securityUser.getAuthenticationType());
+        String type = securityUser.getAuthenticationType();
+        AuthenticationCore authenticationCore = type == null ? null : customAuthenticators.get(type);
+        if (authenticationCore == null) {
+            authenticationCore = AuthenticationFactory.get(type);
+        }
         AuthenticationContext ctx = AuthenticationFactory.ctx(securityUser);
         ctx.setCheckSession(securityUser.getCheckSession() == null || securityUser.getCheckSession());
-        // querySession from db/redis
         authenticationCore.querySession(ctx);
         ctx.checkError();
 
-        // queryUserInfo from db
         authenticationCore.queryUser(ctx);
         ctx.checkError();
 
-        // init tenantId
+        /*
+         * 本地租户登录时不复用其他租户的会话，令牌访问只信任已持久化的租户。
+         */
+        boolean rbac = Easy4j.getEjSysProperties().getSauth().isRbacEnabled();
+        if (rbac && securityUser.getScope() == AuthenticationScopeType.Authentication) {
+            ctx.setDbSession(null);
+        }
         initTenantId(securityUser, ctx);
 
-        // pre verify
         authenticationCore.verifyPre(ctx);
         ctx.checkError();
 
-        // verify
         authenticationCore.verify(ctx);
         ctx.checkError();
 
-        // checkUser
         if (!authenticationCore.checkUser(ctx)) {
-            ctx.checkError(BusCode.A00036);
+            throw new EasyException(BusCode.A00036);
         }
-        // if query session is null,then gen session and dynamicSave
+        if (rbac) {
+            var access = Easy4j.currentApplicationContext().getBean(RbacService.class);
+            var identity = ctx.getDbUser();
+            var session = ctx.getDbSession();
+            if (session != null && (!java.util.Objects.equals(identity.getUserId(), session.getUserId())
+                    || session.getTenantId() == null)) {
+                throw new EasyException(BusCode.A00035);
+            }
+            Long requested = session == null ? securityUser.getTenantId() : session.getTenantId();
+            Long tenant = access.resolveTenant(identity.getUserId(), requested);
+            securityUser.setTenantId(tenant);
+            identity.setTenantId(tenant);
+        }
         ISecurityEasy4jSession dbReqSession = ctx.getDbSession();
         if (null == dbReqSession) {
             SecuritySession init = new SecuritySession().init(securityUser);
+            init.setUserId(ctx.getDbUser().getUserId());
+            init.setUsername(ctx.getDbUser().getUsername());
             saveSession(init);
             ctx.setDbSession(init);
         }
-        // refresh session
         authenticationCore.refreshSession(ctx);
         ctx.checkError();
 
-        //  genOnlineUserInfo
         OnlineUserInfo onlineUserInfo = authenticationCore.genOnlineUserInfo(ctx);
         ctx.checkError();
 
-        // bind ctx
         authenticationCore.bindSessionToCtx(ctx);
         ctx.checkError();
-        // authentication aware
         if (null != loginAware) {
             loginAware.accept(ctx);
         }

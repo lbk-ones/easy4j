@@ -33,6 +33,7 @@ import java.util.concurrent.Callable;
  * 仅在示例模块中运行，调度任务随 Spring 容器关闭。
  */
 @Component
+@org.springframework.context.annotation.Profile("!sauth-demo")
 @Slf4j
 public class DemoTraffic {
     private static final Logger LOG = LoggerFactory.getLogger(DemoTraffic.class);

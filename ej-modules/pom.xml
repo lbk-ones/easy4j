@@ -32,6 +32,7 @@
         <module>ej-idempotent</module>
         <module>ej-security</module>
         <module>ej-sauth</module>
+        <module>ej-sauth-admin</module>
         <module>ej-lock</module>
         <module>ej-context</module>
         <module>ej-common</module>

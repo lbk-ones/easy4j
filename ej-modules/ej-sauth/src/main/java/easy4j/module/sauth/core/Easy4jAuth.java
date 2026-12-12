@@ -81,6 +81,22 @@ public class Easy4jAuth {
                 .orElse(false);
     }
 
+    /**
+     * 使用账号密码登录并解析租户授权，可从服务方法或控制器调用。
+     *
+     * @param username 登录账号
+     * @param password 原始密码
+     * @param tenantId 选择的租户编号，只有一个有效租户时可为空
+     * @return 认证成功后的会话和本次授权
+     */
+    public static OnlineUserInfo login(String username, String password, Long tenantId) {
+        var user = new SecurityUser();
+        user.setUsername(username);
+        user.setPassword(password);
+        user.setTenantId(tenantId);
+        return authentication(user);
+    }
+
     public static OnlineUserInfo authentication(ISecurityEasy4jUser securityUser) {
         return get()
                 .map(e -> e.authentication(securityUser, null))

@@ -16,13 +16,11 @@ package easy4j.module.sauth.authentication;
 
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.utils.BusCode;
-import easy4j.infra.webmvc.WebContextUtil;
 import easy4j.module.sauth.core.loaduser.LoadUserApi;
 import easy4j.module.sauth.domain.ISecurityEasy4jSession;
 import easy4j.module.sauth.domain.ISecurityEasy4jUser;
 import easy4j.module.sauth.domain.SecurityUser;
 import easy4j.module.sauth.session.SessionStrategy;
-import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * 用户名和密码的认证方式
@@ -42,6 +40,10 @@ public class UserNamePasswordAuthentication extends AbstractAuthenticationCore {
     @Override
     public ISecurityEasy4jUser queryUser(AuthenticationContext context) {
         ISecurityEasy4jUser reqUser = context.getReqUser();
+        if (StrUtil.isBlank(reqUser.getPassword())) {
+            context.setErrorCode(BusCode.A00032);
+            return null;
+        }
         String username = reqUser.getUsername();
         if (StrUtil.isBlank(username)) {
             context.setErrorCode(wrapException(BusCode.A00004, "username"));
@@ -61,6 +63,9 @@ public class UserNamePasswordAuthentication extends AbstractAuthenticationCore {
     public ISecurityEasy4jSession querySession(AuthenticationContext context) {
         ISecurityEasy4jUser reqUser = context.getReqUser();
         String username = reqUser.getUsername();
+        if (easy4j.infra.base.starter.env.Easy4j.getEjSysProperties().getSauth().isRbacEnabled()) {
+            return null;
+        }
         SessionStrategy sessionStrategy = getSessionStrategy();
         ISecurityEasy4jSession session = sessionStrategy.getSessionByUserName(username);
         context.setDbSession(session);
@@ -84,13 +89,12 @@ public class UserNamePasswordAuthentication extends AbstractAuthenticationCore {
     public void verify(AuthenticationContext context) {
         String pwd = context.getReqUser().getPassword();
         ISecurityEasy4jUser dbUser = context.getDbUser();
-        if (checkRepeatSession(context)) {
-            return;
-        }
         String encryptPwd = getPwdEncryptionService().encrypt(pwd, dbUser);
         if (!StrUtil.equals(encryptPwd, dbUser.getPassword())) {
             context.setErrorCode(BusCode.A00033);
+            return;
         }
+        checkRepeatSession(context);
     }
 
 
@@ -100,9 +104,9 @@ public class UserNamePasswordAuthentication extends AbstractAuthenticationCore {
             user.setErrorCode(BusCode.A00004 + ",user");
             return;
         }
-        HttpServletRequest servletRequest = WebContextUtil.getRequest();
-        String method = servletRequest.getMethod();
-        if (!"post".equalsIgnoreCase(method)) {
+        var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if (attributes instanceof org.springframework.web.context.request.ServletRequestAttributes servlet
+                && !"post".equalsIgnoreCase(servlet.getRequest().getMethod())) {
             user.setErrorCode(BusCode.A00030);
             return;
         }

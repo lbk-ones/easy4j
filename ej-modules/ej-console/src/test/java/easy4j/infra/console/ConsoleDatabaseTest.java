@@ -128,10 +128,10 @@ class ConsoleDatabaseTest {
     @Test
     void securityQueriesOnlyPublicUserAndSessionFields() throws Exception {
         try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
-            statement.execute("create table sys_security_user (user_id bigint, username varchar(128), username_cn varchar(128), nick_name varchar(128), is_enabled int, is_deleted int, password varchar(128))");
-            statement.execute("insert into sys_security_user values (1, 'alice', 'Alice', 'A', 1, 0, 'secret-password')");
-            statement.execute("create table sys_security_session (session_id bigint, username varchar(128), user_id bigint, ip varchar(64), is_invalid int, create_time timestamp, last_update_time timestamp, sha_token varchar(128))");
-            statement.execute("insert into sys_security_session values (2, 'alice', 1, '127.0.0.1', 1, CURRENT_TIMESTAMP(), CURRENT_TIMESTAMP(), 'secret-token')");
+            statement.execute("create table sys_sec_user (user_id bigint, username varchar(128), username_cn varchar(128), nick_name varchar(128), is_enabled int, is_deleted int, password varchar(128))");
+            statement.execute("insert into sys_sec_user values (1, 'alice', 'Alice', 'A', 1, 0, 'secret-password')");
+            statement.execute("create table sys_sec_session (session_id bigint, username varchar(128), user_id bigint, ip varchar(64), is_invalid int, create_time timestamp, last_update_time timestamp, sha_token varchar(128))");
+            statement.execute("insert into sys_sec_session values (2, 'alice', 1, '127.0.0.1', 1, CURRENT_TIMESTAMP(), CURRENT_TIMESTAMP(), 'secret-token')");
         }
         try (MockedStatic<ManagementController> modules = mockStatic(ManagementController.class, CALLS_REAL_METHODS)) {
             modules.when(() -> ManagementController.hasBean("easy4j.module.sauth.core.SecurityService")).thenReturn(true);

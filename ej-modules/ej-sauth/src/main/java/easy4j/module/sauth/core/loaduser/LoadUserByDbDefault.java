@@ -14,27 +14,22 @@
  */
 package easy4j.module.sauth.core.loaduser;
 
-import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.bean.BeanUtil;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.starter.env.Easy4j;
 import io.github.lbkones.pure.text.SP;
-import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.dbaccess.orm.IDBAccess;
 import easy4j.infra.dbaccess.orm.conditions.FWhereBuild;
 import easy4j.infra.dbaccess.orm.conditions.IFWhereBuild;
 import easy4j.module.sauth.domain.ISecurityEasy4jUser;
 import easy4j.module.sauth.domain.SecurityUser;
-import easy4j.module.sauth.encryption.IPwdEncryptionService;
 import jakarta.annotation.Resource;
 import org.springframework.beans.factory.InitializingBean;
 
 import java.util.List;
 
 /**
- * 从数据库中获取用户信息，默认实现（如果默认实现但是默认没有建表则报错，提示设置EASY4J_SIMPLE_AUTH_USER_IMPL_TYPE=default）
- * 有几种情况：
- * 1、当前服务没有使用系统默认的用户信息表
- * 2、当前服务使用的是业务系统自己的用户信息表
+ * 从内置用户表或固定账号加载用户。应用提供外部加载器时不注册此实现。
  *
  * @author bokun.li
  * @date 2025-07-26
@@ -48,44 +43,44 @@ public class LoadUserByDbDefault implements LoadUserByDb, InitializingBean {
     IDBAccess idbAccess;
 
 
-    @Resource
-    IPwdEncryptionService encryptionService;
-
-
+    /**
+     * 固定账号仅用于未启用租户授权的本地服务。
+     */
     @Override
-    public void afterPropertiesSet() throws Exception {
-        simpleUser = LoadUserApi.getSimpleUser();
+    public void afterPropertiesSet() {
+        if (!Easy4j.getEjSysProperties().getSauth().isRbacEnabled()) {
+            simpleUser = LoadUserApi.getSimpleUser();
+        }
     }
 
+    /**
+     * 检查是否启用服务端默认用户表。
+     *
+     * @return 同时满足认证、服务端和默认用户实现时启用
+     */
     @Override
     public boolean select() {
-
-        // 如果配置了查询外部用户信息的bean那么就说明要走外部逻辑,不走内部默认逻辑（内部默认逻辑需要建表）
-        boolean authEnable = Easy4j.getProperty(SysConstant.EASY4J_SIMPLE_AUTH_ENABLE, boolean.class);
-        // 用户信息的实现必须是 default才能走这个类进行查询
-        String implType = Easy4j.getProperty(SysConstant.EASY4J_SIMPLE_AUTH_USER_IMPL_TYPE);
-        // 只有服务端才能使用这个类查询
-        boolean isServer = Easy4j.getProperty(SysConstant.EASY4J_SIMPLE_AUTH_IS_SERVER, boolean.class);
-        boolean equals1 = StrUtil.equals(SP.DEFAULT, implType);
-        if (!equals1) {
-            return false;
-            //throw new IllegalArgumentException(LogUtil.compact("the 【" + SysConstant.EASY4J_SIMPLE_AUTH_USER_IMPL_TYPE + "】 should be " + SP.DEFAULT));
-        }
-        return authEnable && isServer;
+        var settings = Easy4j.getEjSysProperties().getSauth();
+        return settings.isEnabled() && settings.isServer()
+                && SP.DEFAULT.equals(settings.getUserImplType());
     }
 
+    /**
+     * 根据账号获取请求独占的用户对象，避免不同请求共享令牌和租户字段。
+     *
+     * @param username 包含登录账号的请求
+     * @return 唯一且未删除的用户，缺失时返回空
+     */
     @Override
     public ISecurityEasy4jUser loadUserByUserName(ISecurityEasy4jUser username) {
-
-        if (null != simpleUser) {
-            if (StrUtil.equals(simpleUser.getUsername(), username.getUsername())) {
-                return simpleUser;
-            }
+        if (simpleUser != null && StrUtil.equals(simpleUser.getUsername(), username.getUsername())) {
+            var copy = new SecurityUser();
+            BeanUtil.copyProperties(simpleUser, copy);
+            return copy;
         }
-
         IFWhereBuild<SecurityUser> equal = FWhereBuild.get(SecurityUser.class).eq(SecurityUser::getUsername, username.getUsername());
         List<SecurityUser> securityUsers = idbAccess.query(equal, SecurityUser.class);
-        if (ListTs.isNotEmpty(securityUsers)) {
+        if (securityUsers.size() == 1 && !Integer.valueOf(1).equals(securityUsers.get(0).getIsDeleted())) {
             return securityUsers.get(0);
         }
         return null;

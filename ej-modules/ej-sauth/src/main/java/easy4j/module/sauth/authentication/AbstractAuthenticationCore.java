@@ -77,25 +77,22 @@ public abstract class AbstractAuthenticationCore implements AuthenticationCore {
                 Boolean openApiAuthenticationIs = reqUser.getOpenApiAuthenticationIs();
                 // 认证并且不是openApi的逻辑则写入Cookie
                 if (reqUser.getScope() == AuthenticationScopeType.Authentication && !openApiAuthenticationIs) {
-                    // 是否使用cookie
-                    boolean useCookies = Easy4j.getProperty(SysConstant.EASY4J_SAUTH_IS_USE_COOKIE, boolean.class);
-                    if (useCookies) {
-                        // 是否使用httponly
-                        boolean httpOnly = Easy4j.getProperty(SysConstant.EASY4J_SAUTH_COOKIE_HTTPONLY, boolean.class, false);
-                        // 是否使用secure模式
-                        boolean secure = Easy4j.getProperty(SysConstant.EASY4J_SAUTH_COOKIE_SECURE, boolean.class, false);
-                        // domain
-                        String domain = Easy4j.getProperty(SysConstant.EASY4J_SAUTH_COOKIE_DOMAIN, String.class, null);
-                        // 路径
-                        String path = Easy4j.getProperty(SysConstant.EASY4J_SAUTH_COOKIE_PATH, String.class, "/");
-                        // 同源策略 默认Lax
-                        String sameSite = Easy4j.getProperty(SysConstant.EASY4J_SAUTH_COOKIE_SAME_SITE, String.class, "Lax");
-                        // 过期时间
-                        Integer expireTime = Easy4j.getProperty(SysConstant.EASY4J_AUTH_SESSION_EXPIRE_TIME, int.class);
+                    /*
+                     * 统一读取当前应用的令牌设置，Cookie 的默认值由认证配置对象提供。
+                     */
+                    var auth = Easy4j.getEjSysProperties().getSauth();
+                    /*
+                     * RPC 工作线程没有浏览器响应，Cookie 只能由实际处理 HTTP 的应用写入。
+                     */
+                    if (auth.isTokenUseCookie() && org.springframework.web.context.request.RequestContextHolder
+                            .getRequestAttributes() instanceof org.springframework.web.context.request.ServletRequestAttributes) {
                         ISecurityEasy4jSession dbSession = context.getDbSession();
                         String token = StrUtil.blankToDefault(dbSession.getShaToken(), dbUser.getShaToken());
                         if (StrUtil.isNotBlank(token)) {
-                            CookieUtil.setCookie(WebContextUtil.getResponse(), SysConstant.X_ACCESS_TOKEN, token, expireTime, path, domain, httpOnly, secure, sameSite);
+                            CookieUtil.setCookie(WebContextUtil.getResponse(), SysConstant.X_ACCESS_TOKEN, token,
+                                    auth.getSessionExpireTimeSeconds(), auth.getTokenUseCookiePath(),
+                                    auth.getTokenUseCookieDomain(), auth.isTokenUseCookieHttponly(),
+                                    auth.isTokenUseCookieSecure(), auth.getTokenUseCookieSameSite());
                         } else {
                             logger.error("No token generation detected, skipping cookie writing");
                         }
@@ -134,10 +131,15 @@ public abstract class AbstractAuthenticationCore implements AuthenticationCore {
         // user == dbUser
         ISecurityEasy4jUser user = onlineUserInfo.getUser();
         if (user != null) {
-            if (ListTs.isNotEmpty(authorityList)) {
-                List<String> roleCodes = ListTs.mapDistinctToList(new ArrayList<>(authorityList), SecurityAuthority::getRoleCode);
-                user.setRoleCodeList(roleCodes);
-            }
+            /*
+             * 角色与权限分别存储。即使授权被全部撤回，也要覆盖用户对象上的旧角色。
+             */
+            user.setRoleCodeList(authorityList.stream()
+                    .filter(SecurityAuthority::isEnabled)
+                    .map(SecurityAuthority::getRoleCode)
+                    .filter(StrUtil::isNotBlank)
+                    .distinct()
+                    .toList());
             user.setShaToken(onlineUserInfo.getSession().getShaToken());
         }
         context.setOnlineUserInfo(onlineUserInfo);

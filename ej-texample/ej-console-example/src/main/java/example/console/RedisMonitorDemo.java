@@ -37,10 +37,10 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * 为控制台生成真实 Redis 读写和回源流量。
- * 只有 redis-demo 配置组启用该组件，单线程轮询保证每次故障演示按顺序执行。
+ * 独立权限示例以外的配置组启用该组件，单线程轮询保证每次故障演示按顺序执行。
  */
 @Component
-//@Profile("redis-demo")
+@Profile("!sauth-demo")
 final class RedisMonitorDemo implements ApplicationRunner {
     private static final Logger LOG = LoggerFactory.getLogger(RedisMonitorDemo.class);
     private static final String PREFIX = "console-example:redis-demo";

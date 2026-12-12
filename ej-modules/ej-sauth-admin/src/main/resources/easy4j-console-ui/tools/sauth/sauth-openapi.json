@@ -1,0 +1,743 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Easy4j 身份与访问管理",
+    "version": "2.1.7",
+    "description": "登录成功后使用 data.token 作为 X-Access-Token。除登录、当前身份、退出外的接口需要内置 RBAC。服务地址填写实际应用根路径。"
+  },
+  "servers": [
+    {
+      "url": "../../../../",
+      "description": "当前应用"
+    }
+  ],
+  "security": [
+    {
+      "session": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Access-Token"
+      },
+      "oauth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "仅启用令牌内省时可用。多租户请求还应传 X-Tenant-Id。"
+      }
+    }
+  },
+  "paths": {
+    "/sauth/login": {
+      "post": {
+        "summary": "密码登录",
+        "operationId": "login",
+        "parameters": [
+          {
+            "name": "X-Device-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "description": "设备编号，仅用于会话展示"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "code 为字符串 0 表示成功。失败时读取 code 和 message。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "username": {
+                          "type": "string"
+                        },
+                        "tenantId": {
+                          "type": "string"
+                        },
+                        "roles": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "permissions": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "token": {
+                          "type": "string"
+                        },
+                        "userId": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "username": {
+                    "type": "string",
+                    "example": "lin"
+                  },
+                  "password": {
+                    "type": "string",
+                    "format": "password"
+                  },
+                  "tenantId": {
+                    "type": "integer",
+                    "format": "int64",
+                    "example": 1001,
+                    "description": "多租户时必填"
+                  }
+                },
+                "required": [
+                  "username",
+                  "password"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sauth/me": {
+      "get": {
+        "summary": "当前身份",
+        "operationId": "me",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "仅多租户 Bearer 认证需要。普通会话固定在登录时选择的租户。"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "code 为字符串 0 表示成功。失败时读取 code 和 message。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "username": {
+                          "type": "string"
+                        },
+                        "tenantId": {
+                          "type": "string"
+                        },
+                        "roles": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "permissions": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "userId": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "staffNo": {
+                          "type": "string"
+                        },
+                        "jobTitle": {
+                          "type": "string"
+                        },
+                        "organizations": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "departments": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "applications": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "entryUrl": {
+                                "type": "string"
+                              },
+                              "permissions": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "oauth": []
+          }
+        ]
+      }
+    },
+    "/sauth/profile": {
+      "get": {
+        "summary": "当前任职",
+        "operationId": "profile",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "仅多租户 Bearer 认证需要。普通会话固定在登录时选择的租户。"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "code 为字符串 0 表示成功。失败时读取 code 和 message。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "tenantId": {
+                          "type": "string"
+                        },
+                        "username": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "staffNo": {
+                          "type": "string"
+                        },
+                        "jobTitle": {
+                          "type": "string"
+                        },
+                        "organization": {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "departments": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "oauth": []
+          }
+        ]
+      }
+    },
+    "/sauth/applications": {
+      "get": {
+        "summary": "查询当前成员可见的应用和有效权限",
+        "operationId": "applications",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "仅多租户 Bearer 认证需要。普通会话固定在登录时选择的租户。"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "code 为字符串 0 表示成功。失败时读取 code 和 message。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "entryUrl": {
+                            "type": "string"
+                          },
+                          "permissions": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "oauth": []
+          }
+        ]
+      }
+    },
+    "/sauth/menus": {
+      "get": {
+        "summary": "查询授权菜单",
+        "operationId": "menus",
+        "parameters": [
+          {
+            "name": "appCode",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "example": "orders",
+            "required": false
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "仅多租户 Bearer 认证需要。普通会话固定在登录时选择的租户。"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "code 为字符串 0 表示成功。失败时读取 code 和 message。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "group": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "parentCode": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "可见的上级菜单编码，根菜单为空"
+                          },
+                          "sortOrder": {
+                            "type": "integer",
+                            "format": "int32"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "oauth": []
+          }
+        ]
+      }
+    },
+    "/sauth/check": {
+      "get": {
+        "summary": "检查当前身份是否拥有指定权限",
+        "operationId": "check",
+        "parameters": [
+          {
+            "name": "permission",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "example": "order:read",
+            "required": true
+          },
+          {
+            "name": "appCode",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "example": "orders",
+            "required": false
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "仅多租户 Bearer 认证需要。普通会话固定在登录时选择的租户。"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "code 为字符串 0 表示成功。失败时读取 code 和 message。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "oauth": []
+          }
+        ]
+      }
+    },
+    "/sauth/dictionaries": {
+      "get": {
+        "summary": "读取已启用字典项",
+        "operationId": "dictionaries",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "example": "order.status",
+            "required": true
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "仅多租户 Bearer 认证需要。普通会话固定在登录时选择的租户。"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "code 为字符串 0 表示成功。失败时读取 code 和 message。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "oauth": []
+          }
+        ]
+      }
+    },
+    "/sauth/settings": {
+      "get": {
+        "summary": "按键读取已发布配置",
+        "operationId": "settings",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "example": "orders.pageSize",
+            "required": true
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "仅多租户 Bearer 认证需要。普通会话固定在登录时选择的租户。"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "code 为字符串 0 表示成功。失败时读取 code 和 message。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "oauth": []
+          }
+        ]
+      }
+    },
+    "/sauth/logout": {
+      "post": {
+        "summary": "撤销本地会话",
+        "operationId": "logout",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "code 为字符串 0 表示成功。失败时读取 code 和 message。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

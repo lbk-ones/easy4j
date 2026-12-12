@@ -67,7 +67,8 @@ Easy4J 框架包含以下核心模块：
 - **ej-mybatisplus**：整合mybatisplus
 - **ej-nacos-dubbo3**：将dubbo3的注册中心整合到nacos去，并实现nacos作为配置中心
 - **ej-redis**：redis整合模块
-- **ej-sauth**：easy4j权限认证模块
+- [ej-sauth](ej-modules/ej-sauth/README.md) 提供登录、会话、OAuth2 令牌内省和可选的租户 RBAC。
+- [ej-sauth-admin](ej-modules/ej-sauth-admin/README.md) 提供内嵌身份与访问管理界面，可运行[控制台示例](ej-texample/ej-console-example/README.md)体验双租户授权。
 - **ej-security**：整合spring-security
 - **ej-sadmin**：springboot-admin 客户端的依赖整合
 - **ej-sactuator**：actuator整合
@@ -341,29 +342,31 @@ chore：其他不修改 src 或 test 目录的变更（如配置文件）
 - **easy4j.data-ids**: nacos配置中心data-ids 多个,逗号分割如果属于不同组那么就 data-id?group=XXX_GROUP
 - **easy4j.nacos-group**: nacos配置中心group，如果设置了这个 则配置中心和注册中心可以不用填group
 - **easy4j.nacos-name-space**: nacos配置中心namespace，如果设置了这个 则配置中心和注册中心可以不用填namespace
-- **easy4j.jwt-secret**: jwt签名密钥串
-- **easy4j.session-expire-time-seconds**: 会话过期时间 默认3个小时
-- **easy4j.session-refresh-time-remaining**: 会话刷新剩余时间，秒为单位，默认十分钟
+- **easy4j.sauth.jwt-secret**: jwt签名密钥串
+- **easy4j.sauth.session-expire-time-seconds**: 会话有效期，默认 10800 秒
+- **easy4j.sauth.session-refresh-time-remaining**: 会话续期窗口，默认 600 秒
 - **easy4j.simple-link-tracking**: 单服务简单链路追踪，默认未开启，true为开启 (true|false)
 - **easy4j.print-request-log**: 是否打印简单的请求日志，默认不打印，true为打印 (true|false)
-- **easy4j.simple-auth-enable**: 简单权限认证 默认没开启 true为开启 (true|false)
-- **easy4j.simple-auth-is-server**: 简单权限认证服务端，默认不是，如果是服务端那么会自动建表，自动注册服务暴露 (true|false)
-- **easy4j.simple-auth-session-storage-type**: 权限session存储类型：db代表数据库，redis代表redis
-- **easy4j.simple-auth-username**: 简单权限认证的用户名
-- **easy4j.simple-auth-username-cn**: 简单权限认证的用户名中文
-- **easy4j.simple-auth-password**: 简单权限认证的密码，以$开头代表从环境变量中获取
-- **easy4j.simple-auth-user-impl-type**: 用户信息的实现类型（default、extra）default代表默认实现（默认实现会自动建表），extra代表是外部业务实现，如果是extra则不建默认用户表：该字段无默认值如果开启了EASY4J_SAUTH_IS_SERVER那么必须设置 (default|extra)
-- **easy4j.simple-auth-is-cache-authority**: 简单权限是否缓存权限列表 (true|false)
-- **easy4j.simple-auth-register-to-nacos**: 服务端是否将权限注册到nacos去远程调用 (true|false)
-- **easy4j.simple-auth-scan-package-prefix**: 权限扫描包名，比如org.springframework这种前缀,只有处于这个包前缀的类才会被权限验证，默认是启动类所在包路径
-- **easy4j.simple-auth-session-repeat-strategy**: 认证时会话重复策略,默认default也就是共用会话,new新建会话,reject不允许重复，public共用会话，kick把已存在的会话踢下线 (default|new|reject|public|kick)
-- **easy4j.simple-auth-access-tokens**: 认证时会话口令集合，可以以环境变量的形式配在服务器上，以$开头代表从环境变量中获取
-- **easy4j.simple-auth-token-use-cookie**: 不使用header的方式来携带token,启用cookie来进行token携带
-- **easy4j.simple-auth-token-use-cookie-httponly**: cookie是否使用httponly模式
-- **easy4j.simple-auth-token-use-cookie-secure**: cookie是否使用secure模式,如果是则强制要求https
-- **easy4j.simple-auth-token-use-cookie-domain**: cookie是否设置domain
-- **easy4j.simple-auth-token-use-cookie-path**: cookie是否设置path默认为/
-- **easy4j.simple-auth-token-use-cookie-same-site**: cookie的samesite策略默认为Lax
+- **easy4j.sauth.enabled**: 简单权限认证 默认没开启 true为开启 (true|false)
+- **easy4j.sauth.server**: 简单权限认证服务端，默认不是，如果是服务端那么会自动建表，自动注册服务暴露 (true|false)
+- **easy4j.sauth.session-storage-type**: 权限session存储类型：db代表数据库，redis代表redis
+- **easy4j.sauth.username**: 简单权限认证的用户名
+- **easy4j.sauth.username-cn**: 简单权限认证的用户名中文
+- **easy4j.sauth.password**: 简单权限认证的密码，以$开头代表从环境变量中获取
+- **easy4j.sauth.user-impl-type** 默认使用 `default` 内置用户表，选择 `extra` 时通过业务提供的 `LoadUserByDb` 加载账号。
+- **easy4j.sauth.rbac-enabled** 默认关闭。启用后本地服务端使用租户、成员、角色和资源关系解析权限。
+- **easy4j.sauth.oauth2.introspection-uri** 指定 HTTPS 令牌内省地址，客户端凭据、受众和可选作用域见[认证模块文档](ej-modules/ej-sauth/README.md)。
+- **easy4j.sauth.cache-authority**: 简单权限是否缓存权限列表 (true|false)
+- **easy4j.sauth.register-to-nacos**: 服务端是否将权限注册到nacos去远程调用 (true|false)
+- **easy4j.sauth.scan-package-prefix**: 权限扫描包名，比如org.springframework这种前缀,只有处于这个包前缀的类才会被权限验证，默认是启动类所在包路径
+- **easy4j.sauth.session-repeat-strategy**: 认证时会话重复策略,默认default也就是共用会话,new新建会话,reject不允许重复，public共用会话，kick把已存在的会话踢下线 (default|new|reject|public|kick)
+- **easy4j.sauth.access-tokens**: 认证时会话口令集合，可以以环境变量的形式配在服务器上，以$开头代表从环境变量中获取
+- **easy4j.sauth.token-use-cookie**: 不使用header的方式来携带token,启用cookie来进行token携带
+- **easy4j.sauth.token-use-cookie-httponly**: cookie是否使用httponly模式
+- **easy4j.sauth.token-use-cookie-secure**: cookie是否使用secure模式,如果是则强制要求https
+- **easy4j.sauth.token-use-cookie-domain**: cookie是否设置domain
+- **easy4j.sauth.token-use-cookie-path**: cookie是否设置path默认为/
+- **easy4j.sauth.token-use-cookie-same-site**: cookie的samesite策略默认为Lax
 - **easy4j.db-request-log-enable**: 是否启用RequestLog注解进行请求日志收集 默认启用false关闭 (true|false)
 - **easy4j.enable-print-sys-db-sql**: 是否开启系统sql日志记录 true 代表开启，默认开启 (true|false)
 - **easy4j.cache-http-content-length**: 请求体缓存字节流最大大小，默认5M

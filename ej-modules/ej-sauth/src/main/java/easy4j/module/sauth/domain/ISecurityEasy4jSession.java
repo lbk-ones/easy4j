@@ -31,7 +31,7 @@ public interface ISecurityEasy4jSession {
     Long getSessionId();
 
     /**
-     * jwt加密之后的短token 索引 IDX_SYS_SECURITY_SESSION_SHA_TOKEN
+     * jwt加密之后的短token 索引 ux_sec_token
      */
     String getShaToken();
 

@@ -27,7 +27,7 @@ import java.util.Date;
 import java.util.List;
 
 /**
- * LeafAllocDaoImpl
+ * 读写主库的号段分配记录，启动时准备分布式主键所需表。
  *
  * @author bokun.li
  * @date 2025-05
@@ -37,10 +37,15 @@ public class LeafAllocDaoImpl implements LeafAllocDao, InitializingBean {
 
     private IDBAccess dbaccess;
 
+    /**
+     * 号段服务可能在迁移前启动。先确保号段和工作节点表可用，再取得内部访问对象。
+     *
+     * @throws IllegalStateException 初始化主键表失败
+     */
     @Override
     public void afterPropertiesSet() throws Exception {
-        OrmInternal.INIT_DB_FILE_PATH.add(SqlFileEnums.DB_LEAF);
-        OrmInternal.INIT_DB_FILE_PATH.add(SqlFileEnums.DB_SNOW_IP);
+        OrmInternal.initDb(SqlFileEnums.DB_LEAF);
+        OrmInternal.initDb(SqlFileEnums.DB_SNOW_IP);
         dbaccess = OrmInternal.getNoTransactionOrm();
     }
 

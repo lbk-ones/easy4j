@@ -1,0 +1,226 @@
+/* 与内网工具集的 amethyst 主题共享主色、背景渐变和面板层次。 */
+:root {
+  --accent: #722ed1;
+  --hover: #5f22b4;
+  --ink: #25222b;
+  --muted: #5d5666;
+  --line: #e0dce8;
+  --soft: #f3e8fd;
+  --accent-line: #d9c4ef;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: linear-gradient(90deg, #fff, #d3acf7); }
+.layout { color: var(--ink); min-height: 100vh; padding-bottom: 32px; }
+.frame { width: min(94%, 1840px); margin-inline: auto; }
+header { border-bottom: 1px solid var(--accent); }
+.topline, .brand, .switcher, .back, nav, nav a, .filters, .actions, .person, .grant-count,
+.grant-search, .dialog-title, .metrics a { display: flex; align-items: center; }
+.topline { min-height: 56px; gap: 12px; }
+.brand { color: var(--accent); font-size: 18px; font-weight: 700; gap: 11px; }
+.brand .anticon { color: #ff1973; font-size: 28px; }
+.brand small { color: var(--hover); border-left: 1px solid #722ed155; padding-left: 13px; line-height: 1.1; }
+.switcher, .topline .top-button {
+  background: #ffffff68;
+  border: 1px solid #722ed166;
+  border-radius: 7px;
+  color: #30203e;
+}
+.switcher { padding-left: 12px; margin-left: auto; }
+.switcher:hover { background: #ffffffb8; }
+.switcher .anticon-bank { color: var(--accent); font-size: 17px; }
+.switcher .ant-select { min-width: 162px; max-width: 28vw; }
+.back { gap: 7px; color: #4f3569; font-weight: 500; margin-left: 9px; }
+.back:hover, nav a:hover { color: var(--hover); }
+nav { border-bottom: 1px solid #722ed126; padding: 8px 1px 0; gap: 5px; margin-bottom: 16px; }
+nav a { padding: 12px 19px; gap: 9px; color: var(--muted); font-size: 15px; font-weight: 600;
+  white-space: nowrap; border-radius: 8px 8px 0 0; border-bottom: 3px solid transparent; }
+nav a .anticon { font-size: 17px; }
+nav a[aria-current], nav a:hover { color: var(--accent); background: var(--soft); }
+nav a[aria-current] { border-color: var(--accent); }
+.metrics, .panel {
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: #fff;
+  box-shadow: 0 5px 20px #57138107;
+  overflow: hidden;
+}
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 14px; }
+.metrics a { gap: 16px; padding: 14px clamp(20px, 3vw, 60px); color: inherit; position: relative; }
+.metrics a:hover { background: #faf6fe; color: var(--accent); }
+.metrics a + a::before { content: ''; position: absolute; inset: 24% auto 24% 0; width: 1px; background: #ede7f3; }
+.metrics strong { display: block; font-size: 26px; line-height: 1.2; font-weight: 650;
+  margin-top: 2px; font-variant-numeric: tabular-nums; }
+.metric-icon, .avatar { display: grid; place-items: center; flex-shrink: 0; }
+.metric-icon { height: 45px; width: 45px; border-radius: 12px; font-size: 22px; }
+.tone0 { color: #722ed1; background: #f2e7ff; }
+.tone1 { color: #b52976; background: #fce8f5; }
+.tone2 { color: #514ec5; background: #ecebff; }
+.tone3 { color: #087b73; background: #e3f7f3; }
+.tone4 { color: #a85614; background: #fff1df; }
+small, .muted, code { font-size: 13px; color: #766b83; font-weight: 400; }
+code { font-family: "Cascadia Code", Consolas, monospace; }
+.filters { padding: 16px 20px; gap: 10px; flex-wrap: wrap; }
+.filters .ant-input-affix-wrapper { width: clamp(210px, 20vw, 340px); }
+.filters .ant-input-prefix, .grant-search .ant-input-prefix { margin-right: 7px; color: #8a799d; }
+.filters .ant-select { min-width: 128px; max-width: 210px; }
+.relation-filters { align-items: end; }
+.relation-field { flex: 1 1 136px; min-width: 0; }
+.relation-field:nth-child(2), .relation-field:nth-child(4) { flex-grow: 1.65; }
+.relation-field label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
+.filters .relation-field .ant-select { width: 100%; min-width: 0; max-width: none; }
+.relation-filters .actions { display: none; }
+.actions { gap: 10px; margin-left: auto; }
+.panel .ant-table-thead > tr > th { font-size: 13px; font-weight: 600; padding-block: 13px; }
+.panel .ant-table-tbody > tr > td { padding-block: 9px; overflow-wrap: anywhere; }
+.panel .ant-table-cell:first-child { padding-inline-start: 22px; }
+.panel .ant-table-cell[data-title="操作"] { white-space: nowrap; }
+.panel .ant-btn-link { padding: 0; font-size: 13px; }
+.panel .ant-pagination { padding: 0 22px; }
+.panel .ant-pagination-total-text { margin-inline-end: auto; color: var(--muted); }
+.person { gap: 12px; }
+.person strong { font-weight: 600; }
+.person small, .checks small { display: block; font-size: 12px; margin-top: 1px; }
+.avatar { height: 36px; width: 36px; border-radius: 50%; font-weight: 600; }
+.pill { display: inline-block; background: #f5eeff; color: var(--hover); padding: 3px 9px; font-size: 12px;
+  border-radius: 5px; margin: 2px 5px 2px 0; }
+.status { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: #83778d; white-space: nowrap; }
+.status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.status.on { color: #12825b; }
+.ant-alert { margin-bottom: 14px; }
+.editor .ant-modal-body { max-height: 65dvh; overflow-y: auto; padding: 14px 5px 0; margin-inline: -5px; }
+.editor .ant-modal-footer { border-top: 1px solid #eeeaf3; padding-top: 16px; margin-top: 6px; }
+.dialog-title { gap: 12px; flex-wrap: wrap; font-size: 18px; padding-right: 26px; }
+.dialog-title small { font-size: 13px; color: var(--accent); overflow-wrap: anywhere; }
+.editor .ant-form-item { margin-bottom: 17px; }
+.editor .ant-input-number { width: 100%; }
+.form-row, .checks { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 0 18px; }
+.grant-search { gap: 10px; }
+.grant-search .ant-select { max-width: 160px; }
+.grant-count { justify-content: space-between; padding: 17px 0 11px; color: var(--muted); font-size: 13px; }
+.checks { gap: 10px; }
+.checks .ant-checkbox-wrapper { padding: 12px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+.checks .ant-checkbox-wrapper-checked { background: #faf6fe; border-color: #b68be9; color: var(--hover); }
+.checks .ant-checkbox-wrapper:hover { border-color: var(--accent); }
+
+@media (max-width: 980px) {
+  .frame { width: 96%; }
+  nav a { flex: 1; justify-content: center; padding: 12px 6px; gap: 6px; font-size: 14px; }
+  .metrics a { gap: 11px; padding: 14px 18px; }
+  .filters { padding: 14px; }
+}
+@media (max-width: 780px) {
+  .frame { width: calc(100% - 24px); }
+  .brand small, .back span:last-child { display: none; }
+  .brand { font-size: 15px; gap: 6px; }
+  .brand .anticon { font-size: 22px; }
+  .topline { flex-wrap: wrap; gap: 8px; padding-block: 10px; }
+  .switcher { padding-left: 8px; }
+  .switcher .ant-select { min-width: 134px; max-width: 50vw; }
+  .back { margin-left: 2px; padding: 6px; }
+  nav { display: grid; grid-template-columns: repeat(3,1fr); margin-bottom: 10px; gap: 3px; }
+  nav a { padding: 9px 2px; font-size: 13px; }
+  .metrics { grid-template-columns: repeat(2, minmax(0,1fr)); margin-bottom: 10px; }
+  .metrics a:nth-child(odd)::before { display: none; }
+  .metrics strong { font-size: 21px; }
+  .metric-icon { height: 36px; width: 36px; font-size: 19px; }
+  .filters .ant-input-affix-wrapper { width: 100%; }
+  .filters .ant-select { flex: 1; min-width: 108px; max-width: none; }
+  .actions:not(:empty) { width: 100%; flex-wrap: wrap; }
+  .actions .ant-btn { flex: auto; padding-inline: 10px; }
+  .panel .ant-pagination { padding: 0 12px; }
+}
+@media (max-width: 530px) {
+  .switcher { order: 4; width: 100%; }
+  .switcher .ant-select { flex: 1; max-width: none; }
+  .topline .top-button { margin-left: auto; }
+  .form-row, .checks { grid-template-columns: minmax(0, 1fr); }
+  .grant-search { flex-wrap: wrap; }
+  .grant-search .ant-select { max-width: none; }
+}
+
+/* 窄屏使用同一组表格字段和操作，按行显示标题，避免横向滚动才能操作。 */
+@media (max-width: 700px) {
+  .panel .ant-table-content table { width: 100% !important; display: block; }
+  .panel .ant-table-content :is(colgroup, thead, .ant-table-measure-row) { display: none; }
+  .panel .ant-table-tbody { display: block; }
+  .panel .ant-table-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border-top: 1px solid var(--line);
+    padding: 8px 14px;
+  }
+  .panel .ant-table-tbody .ant-table-row > .field {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    min-width: 0;
+    white-space: normal;
+    padding: 5px 0;
+    border: none;
+    font-size: 13px;
+  }
+  .panel .ant-table-row > .field:first-child { font-size: 15px; font-weight: 600; }
+  .panel .ant-table-row > .field:is([data-title="排序号"], [data-title="状态"], [data-title="成员数"], [data-title="权限数"]) {
+    grid-column: auto;
+  }
+  .panel .ant-table-row > .field:not(:first-child)::before {
+    content: attr(data-title);
+    flex: 0 0 72px;
+    color: #766b83;
+  }
+  .panel .ant-table-row > .field[data-title="所属角色"] { flex-wrap: wrap; }
+  .panel .ant-table-placeholder { display: grid; }
+  .panel .ant-table-placeholder > .ant-table-cell { min-width: 0; padding-inline: 0; }
+  .panel .ant-table-placeholder .ant-table-expanded-row-fixed { margin: 0; max-width: 100%; }
+}
+
+.subnav { display: flex; flex-wrap: wrap; gap: 7px; padding: 7px; background: white; border-radius: 10px;
+  border: 1px solid var(--line); margin-bottom: 12px; }
+.subnav a { padding: 8px 16px; color: var(--muted); display: flex; align-items: center; gap: 8px;
+  font-weight: 550; border-radius: 6px; }
+.subnav a:hover { background: var(--soft); color: var(--accent); }
+.subnav a[aria-current] { background: var(--accent); color: white; }
+.block { display: block; }
+.batch-row { display: grid; grid-template-columns: 1fr 1.4fr 1.45fr 90px 36px; gap: 10px; align-items: center; }
+.batch-row > button { margin-top: 12px; }
+.json-view, .json-input { font-family: Consolas, "Microsoft YaHei UI", monospace; }
+.json-view { padding: 16px; margin: 10px 0; background: #f8f6fb; border: 1px solid var(--line); border-radius: 8px;
+  max-height: 56vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: #4f3569; }
+.api-lab { display: grid; grid-template-columns: 206px minmax(0,1fr) minmax(0,1.2fr); }
+.api-list { padding: 14px; background: #faf8fd; }
+.api-list a { display: block; margin: 6px 10px 12px; font-weight: 600; white-space: nowrap; }
+.api-list button { display:flex; align-items:center; gap: 8px; padding: 11px 10px; border: none;
+  color: var(--ink); width: 100%; background: transparent; border-radius: 7px; cursor:pointer; font: inherit; }
+.api-list .ant-tag { width: 48px; }
+.api-list button.chosen, .api-list button:hover { background: var(--soft); color: var(--accent); font-weight: 600; }
+.api-request, .api-response { padding: 22px; min-width: 0; border-left: 1px solid var(--line); overflow-wrap: anywhere; }
+.api-lab h2 { margin: 0 0 16px; font-size: 18px; }
+.api-lab p { color: var(--muted); }
+.full, .api-request .ant-select { width: 100%; }
+@media (max-width: 980px) {
+  .api-lab { grid-template-columns: 1fr; }
+  .api-list { display: flex; overflow-x:auto; }
+  .api-list button { white-space: nowrap; }
+  .batch-row { grid-template-columns: repeat(2,minmax(0,1fr)); border-bottom: 1px solid var(--line); padding: 10px 0; }
+  .batch-row > button { margin: 0; }
+}
+@media (max-width: 700px) {
+  .subnav { gap: 3px; }
+  .subnav a { flex: 1; padding: 8px 4px; justify-content: center; white-space: nowrap; font-size: 13px; }
+  .subnav a .anticon { display: none; }
+  .panel .ant-table-row > .field:not(:first-child)::before { flex-basis: 86px; }
+  .panel .ant-table-row > .field[data-title="操作"] .ant-space { flex-wrap: wrap; }
+  .batch-row { display: block; }
+}
+
+.menu-tree { max-height: 55vh; overflow: auto; padding: 8px 0; }
+.menu-tree .ant-tree-treenode { align-items: center; padding: 5px 0; }
+.menu-node { color: #282043; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 32px; }
+.menu-node small { color: #706886; overflow-wrap: anywhere; }
+.ant-descriptions-item-content { overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .panel .ant-table-row > .field[data-title="操作"] { position: static !important; justify-content: flex-end; }
+  .panel .ant-table-row > .field[data-title="操作"]::before { margin-right: auto; }
+}

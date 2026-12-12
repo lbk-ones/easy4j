@@ -58,6 +58,10 @@ public class ConsoleServlet extends Easy4jServlet {
         if (ClassUtils.isPresent("org.quartz.Scheduler", loader) && ClassUtils.isPresent(quartzController, loader)) {
             controllers.add(ClassUtils.resolveClassName(quartzController, loader));
         }
+        String accessController = "easy4j.module.sauth.admin.SauthConsoleController";
+        if (ClassUtils.isPresent(accessController, loader)) {
+            controllers.add(ClassUtils.resolveClassName(accessController, loader));
+        }
         setObtainClasses(controllers.toArray(Class<?>[]::new));
         this.context = context;
         setRedirectHome("index.html");
@@ -90,7 +94,7 @@ public class ConsoleServlet extends Easy4jServlet {
     protected void setResponseHeaders(HttpServletResponse response, String resourcePath) {
         super.setResponseHeaders(response, resourcePath);
         if ("index.html".equals(resourcePath) || "tools/intranet-toolkit.html".equals(resourcePath)
-                || "tools/rpc-monitor.html".equals(resourcePath)) {
+                || "tools/rpc-monitor.html".equals(resourcePath) || "tools/sauth/index.html".equals(resourcePath)) {
             response.setHeader("Cache-Control", "no-cache");
             response.setDateHeader("Expires", 0);
         }

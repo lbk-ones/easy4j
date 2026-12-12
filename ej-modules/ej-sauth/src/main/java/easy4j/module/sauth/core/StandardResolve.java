@@ -36,6 +36,8 @@ public abstract class StandardResolve {
         SecurityUser securityUser = new SecurityUser();
         securityUser.setUsername(userName);
         ISecurityEasy4jUser byUserName = LoadUserApi.getByUserName(securityUser);
+        if (byUserName == null) return null;
+        byUserName.setTenantId(session.getTenantId());
         byUserName.setShaToken(session.getShaToken());
         OnlineUserInfo onlineUserInfo = new OnlineUserInfo(session, byUserName);
         onlineUserInfo.handlerAuthorityList(userName);

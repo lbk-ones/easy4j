@@ -22,6 +22,15 @@ Kryo 类型编号按类名生成，使用 Kryo 的提供者和消费者需一起
 - 直连调用（√）
 - spring代理调用（√）
 
+框架模块只依赖 `ej-context` 时，宿主应用引入 `ej-rpc` 并启用 `@EnableEasy4jRpc`。上下文刷新完成后可按类型获取单播代理。服务发现和直连引用沿用普通 RPC 配置，连接由 RPC 容器统一回收。
+
+```java
+Easy4jRpcClient client = context.get(Easy4jRpcClient.class);
+OrderApi orders = client.reference("orders", OrderApi.class);
+```
+
+`context` 是注入的 `Easy4jContext`，接口位于 `easy4j.infra.context.api.rpc`。客户端回调在关闭服务监听时仍可用。内置模块可用 Java SPI `RpcPayloadTypes` 显式声明需要序列化的 DTO，双方保持同一契约。仅本机直连时，服务端可设置 `easy4j.rpc.server.bind-address=127.0.0.1`，默认留空使用原有通配监听。
+
 直连地址可配置在 `@RpcProxy(url = "...")` 或 `easy4j.rpc.reference.<服务名>.url`。例如 `http://127.0.0.1:9898` 选择 HTTP，`easy4j://127.0.0.1:9898` 选择 Easy4j。旧的 `127.0.0.1:9898` 写法继续使用客户端默认协议。
 
 #### 按引用配置协议、版本和序列化

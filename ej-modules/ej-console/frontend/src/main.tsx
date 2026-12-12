@@ -53,6 +53,7 @@ const info: Record<string, { icon: React.ReactNode; description: string }> = {
   redis: { icon: <DatabaseOutlined />, description: '查看实例趋势、业务缓存和降级回源' },
   datasources: { icon: <DatabaseOutlined />, description: '查看已注册的多数据源' },
   metrics: { icon: <AppstoreOutlined />, description: '查询应用指标及当前测量值' },
+  sauth: { icon: <SafetyCertificateOutlined />, description: '管理租户、成员、角色与资源权限' },
   security: { icon: <SafetyCertificateOutlined />, description: '查看用户和会话' },
   flyway: { icon: <CodeOutlined />, description: '查看数据库迁移脚本与状态' },
   codegen: { icon: <CodeOutlined />, description: '生成数据库业务代码' },
@@ -70,6 +71,7 @@ function Home({ appearance }: { appearance: ConsoleAppearance }) {
   const [error, setError] = useState('');
   useEffect(() => { api('modules').then(setData).catch(e => setError(e.message)); }, []);
   const { homeEyebrow, homeTitle, homeDescription, footerText } = appearance;
+  const access = data?.tools?.find(item => item.id === 'sauth' && item.available);
   return <div className="home mx-auto">
     {(homeEyebrow || homeTitle || homeDescription) && <div className="intro">
       {homeEyebrow && <div className="eyebrow">{homeEyebrow}</div>}
@@ -85,7 +87,12 @@ function Home({ appearance }: { appearance: ConsoleAppearance }) {
         <div><strong>微服务 RPC 监控</strong><p>查看调用趋势和实例状态</p></div>
         <span className="arrow" aria-hidden="true">↗</span>
       </a>
-      {data?.records.map(item => <Link className={'portal-card' + (!item.installed ? ' unavailable' : '')} to={item.installed ? '/' + item.id : '#'} key={item.id} onClick={e => { if (!item.installed) e.preventDefault(); }}><div className="icon">{info[item.id]?.icon}</div><div><strong>{item.label}</strong><p>{info[item.id]?.description}</p>{!item.installed && <small>{item.reason || '模块未安装'}</small>}</div><span className="arrow">→</span></Link>)}
+      {access && <a className="portal-card" href={access.url} target="_blank" rel="noopener noreferrer">
+        <div className="icon">{info.sauth.icon}</div>
+        <div><strong>{access.label}</strong><p>{info.sauth.description}</p></div>
+        <span className="arrow" aria-hidden="true">↗</span>
+      </a>}
+      {data?.records.filter(item => !access || item.id !== 'security').map(item => <Link className={'portal-card' + (!item.installed ? ' unavailable' : '')} to={item.installed ? '/' + item.id : '#'} key={item.id} onClick={e => { if (!item.installed) e.preventDefault(); }}><div className="icon">{info[item.id]?.icon}</div><div><strong>{item.label}</strong><p>{info[item.id]?.description}</p>{!item.installed && <small>{item.reason || '模块未安装'}</small>}</div><span className="arrow">→</span></Link>)}
     </div>
     <h2>开发工具</h2>
     <div className="card-grid">
@@ -94,7 +101,7 @@ function Home({ appearance }: { appearance: ConsoleAppearance }) {
         <div><strong>内网工具集</strong><p>SQL、JSON、日志与文件处理</p></div>
         <span className="arrow" aria-hidden="true">↗</span>
       </a>
-      {data?.tools?.map(item => <a className={'portal-card' + (!item.available ? ' unavailable' : '')} href={item.available ? item.url : undefined} target="_blank" rel="noopener noreferrer" key={item.id}><div className="icon">{info[item.id]?.icon}</div><div><strong>{item.label}</strong><p>{info[item.id]?.description}</p>{!item.available && <small>功能未启用</small>}</div><span className="arrow">↗</span></a>)}
+      {data?.tools?.filter(item => item.id !== 'sauth').map(item => <a className={'portal-card' + (!item.available ? ' unavailable' : '')} href={item.available ? item.url : undefined} target="_blank" rel="noopener noreferrer" key={item.id}><div className="icon">{info[item.id]?.icon}</div><div><strong>{item.label}</strong><p>{info[item.id]?.description}</p>{!item.available && <small>功能未启用</small>}</div><span className="arrow">↗</span></a>)}
     </div>
     {footerText && <footer className="home-footer">{footerText}</footer>}
   </div>;
@@ -163,5 +170,3 @@ function App() {
   </ConfigProvider>;
 }
 createRoot(document.getElementById('root')!).render(<App />);
-
-

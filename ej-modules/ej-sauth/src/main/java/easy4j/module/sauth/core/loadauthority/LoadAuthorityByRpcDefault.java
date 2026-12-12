@@ -16,11 +16,8 @@ package easy4j.module.sauth.core.loadauthority;
 
 import io.github.lbkones.pure.collection.ListTs;
 import com.fasterxml.jackson.core.type.TypeReference;
-import easy4j.infra.common.header.CheckUtils;
-import easy4j.infra.common.header.EasyResult;
 import io.github.lbkones.pure.text.SP;
 import io.github.lbkones.pure.system.SysConstant;
-import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.context.api.sca.NacosInvokeDto;
 import easy4j.module.sauth.config.Config;
 import easy4j.module.sauth.context.SecurityContext;
@@ -32,6 +29,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+/**
+ * 原有 Nacos 客户端的 HTTP 权限查询实现，权限按请求缓存。
+ */
 public class LoadAuthorityByRpcDefault implements LoadAuthorityByRpc {
 
     public static final String LOAD_URL = "/sauth/loadSecurityAuthoritiesByUsername";
@@ -40,6 +40,12 @@ public class LoadAuthorityByRpcDefault implements LoadAuthorityByRpc {
     SecurityContext securityContext;
 
 
+    /**
+     * 请求内重复读取时保留已经取得的权限集。
+     *
+     * @param userName 经过验证的账号
+     * @return 当前请求对应的授权，缺少授权时返回空集合
+     */
     @Override
     public Set<SecurityAuthority> loadSecurityAuthoritiesByUsername(String userName) {
         Set<SecurityAuthority> authority = securityContext.getAuthority(userName);
@@ -50,17 +56,14 @@ public class LoadAuthorityByRpcDefault implements LoadAuthorityByRpc {
                     .path(LOAD_URL + SP.SLASH + userName)
                     .build();
             String res = NacosInvokerApi.getEasy4jNacosInvokerApi().get(build);
-            EasyResult<List<SecurityAuthority>> object = JacksonUtil.toObject(res, new TypeReference<EasyResult<List<SecurityAuthority>>>() {
-            });
-            CheckUtils.checkRpcRes(object);
-            List<SecurityAuthority> data = object.getData();
+            List<SecurityAuthority> data = NacosInvokerApi.readData(res, new TypeReference<List<SecurityAuthority>>() {});
             if(ListTs.isNotEmpty(data)){
                 HashSet<SecurityAuthority> securityAuthorities = new HashSet<>(data);
                 securityContext.setAuthority(userName, securityAuthorities);
                 return securityAuthorities;
             }
         }
-        return new HashSet<>();
+        return authority == null ? new HashSet<>() : authority;
     }
 
 

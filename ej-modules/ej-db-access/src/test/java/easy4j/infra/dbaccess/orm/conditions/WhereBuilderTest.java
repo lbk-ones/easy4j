@@ -39,6 +39,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 //@SpringBootTest(classes = SqlBuilderTest.class)
 public class WhereBuilderTest {
 
+    /**
+     * 原生条件中多个别名以及小数点均属于表达式，不能当成单个列名拆分。
+     * 同时验证用户值继续作为参数传递。
+     */
+    @Test
+    void preservesQualifiedJoinPredicates() {
+        String expression = "r.role_code = u.role_code and r.amount > 0.5 and u.user_id = ?";
+        var condition = new Condition(expression, CompareOperator.UNKNOW, 42L);
+        var parameters = new ArrayList<Object>();
+        assertEquals(expression, condition.getSqlSegment(parameters, new RuntimeContext<>()));
+        assertEquals(List.of(42L), parameters);
+    }
+
 
     public DataSource getH2DataSource() {
         String jdbcUrl = "jdbc:h2:mem:testdb";

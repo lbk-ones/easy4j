@@ -53,6 +53,13 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- 仅在测试时使用与 ej-datasource 相同的 SQL 防火墙版本校验分页语法。 -->
+        <dependency>
+            <groupId>com.alibaba</groupId>
+            <artifactId>druid-spring-boot-3-starter</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <dependency>
             <groupId>org.junit.platform</groupId>
             <artifactId>junit-platform-suite-engine</artifactId>

@@ -19,7 +19,7 @@ import easy4j.infra.dbaccess.domain.OperationLogs;
 import lombok.Getter;
 
 /**
- * 记录所有系统要用的自动建表信息
+ * 标识系统表的初始化方式。SQL 脚本按方言查找，单个框架实体直接引用，业务实体组由所在模块的 SPI 解析。
  */
 @Getter
 public enum SqlFileEnums {
@@ -29,34 +29,62 @@ public enum SqlFileEnums {
     DB_IDEMPOTENT("db/idempotent","幂等",true,null),
     DB_LEAF("db/leaf","美团分布式主键需要建的表",true,null),
     DB_SNOW_IP("db/snowip","雪花算法存IP的",true,null),
-    DB_AUTH_USER("db/auth-user","权限用户信息",false,null),
-    DB_AUTH_USER_SESSION("db/auth","权限用户会话",false,null),
+    DB_AUTH_USER("db/auth-user", "权限用户信息"),
+    DB_AUTH_USER_SESSION("db/auth", "权限用户会话"),
+    DB_AUTH_RBAC("db/auth-rbac", "租户权限与组织目录"),
+    DB_RPC_MONITOR("db/rpc-monitor", "主库 RPC 监控窗口与实例"),
     DB_FENCE("db/fence","seata的Tcc消息表",false,null),
     DB_OPERATE_LOG("","记录操作日志的日志表",false, OperationLogs.class),
     DB_LT("db/lt","本地消息表实现",false,null),
     ;
     private final String path;
     private final String desc;
-    // 是否固定执行,如果不是那么可能会跟随其他属性来动态判断
     private final boolean isFixed;
-    // 是否自动将class对象转为建表语句
     private final Class<?> autoDDLClass;
+    private final boolean modelGroup;
 
-    SqlFileEnums(String path, String desc,boolean isFixed,Class<?> autoDDLClass) {
+    /**
+     * 注册子模块提供的实体组，保留原路径作为查找标识，不再拼接方言脚本。
+     *
+     * @param path 组的唯一标识
+     * @param desc 用于说明用途的中文名称
+     */
+    SqlFileEnums(String path, String desc) {
+        this.path = path;
+        this.desc = desc;
+        this.isFixed = false;
+        this.autoDDLClass = null;
+        this.modelGroup = true;
+    }
+
+    /**
+     * 声明框架直接持有的脚本或单个实体。
+     *
+     * @param path 方言脚本目录，单个实体时为空字符串
+     * @param desc 表的用途
+     * @param isFixed 是否为固定初始化项
+     * @param autoDDLClass 单个建表实体，执行脚本时为空
+     */
+    SqlFileEnums(String path, String desc, boolean isFixed, Class<?> autoDDLClass) {
         this.path = path;
         this.desc = desc;
         this.isFixed = isFixed;
         this.autoDDLClass = autoDDLClass;
+        this.modelGroup = false;
     }
 
-    public static SqlFileEnums of(String path){
-        for (SqlFileEnums value : SqlFileEnums.values()) {
-            String path1 = value.getPath();
-            if(StrUtil.equals(path1,path)){
-             return value;
+    /**
+     * 根据脚本路径或实体组标识查找初始化项。
+     *
+     * @param path 配置中的路径或组标识
+     * @return 匹配的初始化项，未找到时返回空
+     */
+    public static SqlFileEnums of(String path) {
+        for (SqlFileEnums value : values()) {
+            if (StrUtil.equals(value.getPath(), path)) {
+                return value;
             }
         }
         return null;
     }
-
 }

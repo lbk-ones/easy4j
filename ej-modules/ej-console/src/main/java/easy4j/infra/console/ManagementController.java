@@ -221,12 +221,12 @@ public class ManagementController {
             }
             if (sessions) {
                 return query("select session_id, username, user_id, ip, is_invalid, create_time, last_update_time "
-                                + "from sys_security_session order by session_id desc", "数据库会话",
+                                + "from sys_sec_session order by session_id desc", "数据库会话",
                         row -> new Session(row.getObject(1, Long.class), row.getString(2), row.getObject(3, Long.class),
                                 row.getString(4), row.getObject(5, Integer.class), row.getTimestamp(6), row.getTimestamp(7)));
             }
             return query("select user_id, username, username_cn, nick_name, is_enabled, is_deleted "
-                            + "from sys_security_user order by user_id desc", "数据库用户",
+                            + "from sys_sec_user order by user_id desc", "数据库用户",
                     row -> new User(row.getObject(1, Long.class), row.getString(2), row.getString(3),
                             row.getString(4), row.getObject(5, Boolean.class), row.getObject(6, Integer.class)));
         } catch (Exception e) {

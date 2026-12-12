@@ -20,7 +20,6 @@ import io.github.lbkones.pure.spring.SpringUtil;
 import io.github.lbkones.pure.collection.MapUtil;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.exception.EasyException;
-import io.github.lbkones.pure.system.SysConstant;
 import easy4j.module.sauth.domain.ISecurityEasy4jUser;
 import easy4j.module.sauth.domain.SecurityUser;
 import easy4j.module.sauth.encryption.IPwdEncryptionService;
@@ -87,17 +86,18 @@ public final class LoadUserApi {
 
 
     public static ISecurityEasy4jUser getSimpleUser() {
-        String username = Easy4j.getProperty(SysConstant.EASY4J_SIMPLE_AUTH_USERNAME);
-        String password = Easy4j.getProperty(SysConstant.EASY4J_SIMPLE_AUTH_PASSWORD);
+        var settings = Easy4j.getEjSysProperties().getSauth();
+        String username = settings.getUsername();
+        String password = settings.getPassword();
         if (StrUtil.isAllNotBlank(username, password)) {
             // from env
             if (password.startsWith("$")) {
                 password = System.getenv(password.substring(1));
-                if (StrUtil.isNotBlank(password)) {
+                if (StrUtil.isBlank(password)) {
                     return null;
                 }
             }
-            String username_CN = Easy4j.getProperty(SysConstant.EASY4J_SIMPLE_AUTH_USERNAME_CN);
+            String username_CN = settings.getUsernameCn();
             SecurityUser securityUserInfo = new SecurityUser();
             securityUserInfo.setUsername(username);
             String salt = RandomUtil.randomString(4);

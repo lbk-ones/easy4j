@@ -1,0 +1,15 @@
+easy4j:
+  server-port: 9092
+  console:
+    enabled: false
+  sauth:
+    server: false
+    rbac-enabled: false
+    client-transport: ej-rpc
+  rpc:
+    register-type: none
+    server:
+      disabled: true
+    reference:
+      easy4j-ns-server:
+        url: "easy4j://127.0.0.1:19091?retryMaxCount=0"

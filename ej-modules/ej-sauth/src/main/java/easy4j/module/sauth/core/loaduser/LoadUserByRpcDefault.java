@@ -16,10 +16,7 @@ package easy4j.module.sauth.core.loaduser;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.header.CheckUtils;
-import easy4j.infra.common.header.EasyResult;
 import io.github.lbkones.pure.system.SysConstant;
-import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.context.api.sca.NacosInvokeDto;
 import easy4j.module.sauth.config.Config;
 import easy4j.module.sauth.context.SecurityContext;
@@ -30,7 +27,7 @@ import jakarta.annotation.Resource;
 import org.springframework.beans.factory.InitializingBean;
 
 /**
- * 只从远程RPC服务中查询用户信息
+ * 原有 Nacos 客户端通过内部 HTTP 接口查询用户，复用当前请求的用户缓存。
  *
  * @author bokun.li
  * @date 2025-07-26
@@ -42,10 +39,8 @@ public class LoadUserByRpcDefault implements LoadUserByRpc, InitializingBean {
 
     @Override
     public boolean select() {
-        boolean authEnable = Easy4j.getProperty(SysConstant.EASY4J_SIMPLE_AUTH_ENABLE, boolean.class);
-        // 只有客户端才能使用这个类查询
-        boolean isServer = Easy4j.getProperty(SysConstant.EASY4J_SIMPLE_AUTH_IS_SERVER, boolean.class);
-        return authEnable && !isServer;
+        var settings = Easy4j.getEjSysProperties().getSauth();
+        return settings.isEnabled() && !settings.isServer();
     }
 
     @Resource
@@ -57,14 +52,18 @@ public class LoadUserByRpcDefault implements LoadUserByRpc, InitializingBean {
     @Override
     public void afterPropertiesSet() throws Exception {
 
-        // boolean property = Easy4j.getProperty(SysConstant.EASY4J_SAUTH_ENABLE, boolean.class);
-        boolean isServer = Easy4j.getProperty(SysConstant.EASY4J_SAUTH_IS_SERVER, boolean.class);
-        if (!isServer) {
+        if (!Easy4j.getEjSysProperties().getSauth().isServer()) {
             serverName = Config.AUTH_SERVER_NAME;
         }
     }
 
 
+    /**
+     * 首次查询直接返回远程结果，后续查询读取同一请求内的缓存。
+     *
+     * @param username 含登录账号的查询条件
+     * @return 远程账号，不存在时为空
+     */
     @Override
     public ISecurityEasy4jUser loadUserByUserName(ISecurityEasy4jUser username) {
         ISecurityEasy4jUser user = securityContext.getUser(username.getUsername());
@@ -77,10 +76,8 @@ public class LoadUserByRpcDefault implements LoadUserByRpc, InitializingBean {
                     .isJson(true)
                     .build();
             String res = NacosInvokerApi.getEasy4jNacosInvokerApi().post(build);
-            EasyResult<SecurityUser> object = JacksonUtil.toObject(res, new TypeReference<EasyResult<SecurityUser>>() {
-            });
-            CheckUtils.checkRpcRes(object);
-            securityContext.setUser(username.getUsername(), object.getData());
+            user = NacosInvokerApi.readData(res, new TypeReference<SecurityUser>() {});
+            securityContext.setUser(username.getUsername(), user);
         }
         return user;
     }

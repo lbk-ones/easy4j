@@ -82,6 +82,9 @@ public class OverviewController {
                 .findFirst().orElse(null);
         boolean knife4j = Boolean.parseBoolean(Easy4j.getProperty("knife4j.enable"));
         List<Tool> tools = new ArrayList<>();
+        if (ManagementController.hasBean("easy4j.module.sauth.admin.AccessManagement")) {
+            tools.add(tool("sauth", "身份与访问管理", "./tools/sauth/index.html", true));
+        }
         tools.add(tool("codegen", "代码生成", contextPath + "/e4j/cg/index.html", codegen));
         tools.add(tool("druid", "Druid 监控", contextPath + (druidPath == null ? "/druid/login.html" : druidPath), druidPath != null));
         tools.add(tool("knife4j", "Knife4j", contextPath + "/doc.html", knife4j));

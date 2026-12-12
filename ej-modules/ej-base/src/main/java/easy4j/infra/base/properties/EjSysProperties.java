@@ -328,24 +328,6 @@ public class EjSysProperties {
     private String nacosNamespace = "public";
 
     /**
-     * jwt签名密钥串
-     */
-    @SpringVs(desc = "jwt签名密钥串")
-    private String jwtSecret = "31a9gquinkaywjlxuhtlailg7sa56h5a856adf7i38";
-
-    /**
-     * 会话过期时间 默认3个小时
-     */
-    @SpringVs(desc = "会话过期时间 默认3个小时")
-    private int sessionExpireTimeSeconds = 60 * 60 * 3;
-
-    /**
-     * 会话刷新剩余时间，秒为单位，默认十分钟
-     */
-    @SpringVs(desc = "会话刷新剩余时间，秒为单位，默认十分钟")
-    private int sessionRefreshTimeRemaining = 60 * 10;
-
-    /**
      * 单服务简单链路追踪，默认未开启，true为开启
      */
     @SpringVs(desc = "单服务简单链路追踪，默认未开启，true为开启")
@@ -357,146 +339,8 @@ public class EjSysProperties {
     @SpringVs(desc = "是否打印简单的请求日志，默认不打印，true为打印")
     private boolean printRequestLog = false;
 
-    /**
-     * 简单权限认证 默认没开启 true为开启
-     */
-    @SpringVs(desc = "简单权限认证 默认没开启 true为开启")
-    private boolean simpleAuthEnable = false;
-
     @SpringVs(desc = "是否启用传统 Web 登录的 Spring Security 配置，默认关闭")
     private boolean securityOldSchoolEnable;
-
-    /**
-     * "简单权限认证服务端，默认不是，如果是服务端那么会自动建表，自动注册服务暴露"
-     */
-    @SpringVs(desc = "简单权限认证服务端，默认不是，如果是服务端那么会自动建表，自动注册服务暴露")
-    private boolean simpleAuthIsServer = false;
-
-    /**
-     * 权限session存储类型：db代表数据库，redis代表redis
-     */
-    @SpringVs(desc = "权限session存储类型：db代表数据库，redis代表redis")
-    private String simpleAuthSessionStorageType = "db";
-
-
-    /**
-     * 简单权限认证的用户名
-     */
-    @SpringVs(desc = "简单权限认证的用户名")
-    private String simpleAuthUsername;
-
-    /**
-     * 简单权限认证的用户名中文
-     */
-    @SpringVs(desc = "简单权限认证的用户名中文")
-    private String simpleAuthUsernameCn;
-
-    /**
-     * 简单权限认证的密码，以$开头代表从环境变量中获取
-     */
-    @SpringVs(desc = "简单权限认证的密码，以$开头代表从环境变量中获取")
-    private String simpleAuthPassword;
-    /**
-     * 用户信息的实现类型（default、extra）default代表默认实现（默认实现会自动建表），extra代表是外部业务实现，如果是extra则不建默认用户表：该字段无默认值如果开启了EASY4J_SAUTH_IS_SERVER那么必须设置
-     */
-    @SpringVs(
-            valueEnums = {"default", "extra"},
-            desc = "用户信息的实现类型（default、extra）default代表默认实现（默认实现会自动建表），extra代表是外部业务实现，如果是extra则不建默认用户表：该字段无默认值如果开启了EASY4J_SAUTH_IS_SERVER那么必须设置"
-    )
-    private String simpleAuthUserImplType;
-
-    /**
-     * 简单权限是否缓存权限列表
-     */
-    @SpringVs(
-            valueEnums = {"true", "false"},
-            desc = "简单权限是否缓存权限列表"
-    )
-    private boolean simpleAuthIsCacheAuthority = false;
-
-    /**
-     * 服务端是否将权限注册到nacos去远程调用
-     */
-    @SpringVs(
-            valueEnums = {"true", "false"},
-            desc = "服务端是否将权限注册到nacos去远程调用"
-    )
-    private boolean simpleAuthRegisterToNacos = true;
-
-    /**
-     * 权限扫描包名，比如org.springframework这种前缀,只有处于这个包前缀的类才会被权限验证，默认是启动类所在包路径
-     */
-    @SpringVs(
-            desc = "权限扫描包名，比如org.springframework这种前缀,只有处于这个包前缀的类才会被权限验证，默认是启动类所在包路径"
-    )
-    private String simpleAuthScanPackagePrefix;
-
-    /**
-     * 认证时会话重复策略,默认default也就是共用会话,new新建会话,reject不允许重复，public共用会话，kick把已存在的会话踢下线
-     */
-    @SpringVs(
-            valueEnums = {"default", "new", "reject", "public", "kick"},
-            desc = "认证时会话重复策略,默认default也就是共用会话,new新建会话,reject不允许重复，public共用会话，kick把已存在的会话踢下线"
-    )
-    private String simpleAuthSessionRepeatStrategy = "default";
-
-    /**
-     * 认证时会话口令集合集合，可以以环境变量的形式配在服务器上，以$开头代表从环境变量中获取
-     */
-    @SpringVs(
-            desc = "认证时会话口令集合，可以以环境变量的形式配在服务器上，以$开头代表从环境变量中获取"
-    )
-    private List<AccessToken> simpleAuthAccessTokens;
-
-
-    /**
-     * 不使用header的方式来携带token,启用cookie来进行token携带，默认使用header
-     */
-    @SpringVs(
-            desc = "不使用header的方式来携带token,启用cookie来进行token携带"
-    )
-    private Boolean simpleAuthTokenUseCookie = false;
-
-
-    /**
-     * cookie是否使用httponly模式
-     */
-    @SpringVs(
-            desc = "cookie是否使用httponly模式"
-    )
-    private Boolean simpleAuthTokenUseCookieHttponly = false;
-
-    /**
-     * cookie是否使用secure模式,如果是则强制要求https
-     */
-    @SpringVs(
-            desc = "cookie是否使用secure模式,如果是则强制要求https"
-    )
-    private Boolean simpleAuthTokenUseCookieSecure = false;
-
-    /**
-     * cookie是否设置domain
-     */
-    @SpringVs(
-            desc = "cookie是否设置domain"
-    )
-    private String simpleAuthTokenUseCookieDomain;
-
-    /**
-     * cookie是否设置path默认为/
-     */
-    @SpringVs(
-            desc = "cookie是否设置path默认为/"
-    )
-    private String simpleAuthTokenUseCookiePath = "/";
-
-    /**
-     * cookie的samesite策略默认为Lax
-     */
-    @SpringVs(
-            desc = "cookie的samesite策略默认为Lax"
-    )
-    private String simpleAuthTokenUseCookieSameSite = "Lax";
 
     /**
      * 是否启用RequestLog注解进行请求日志收集 默认启用,false=关闭
@@ -806,6 +650,12 @@ public class EjSysProperties {
      */
     @NestedConfigurationProperty
     private LtlProperties ltl = new LtlProperties();
+
+    /**
+     * 认证、会话存储、租户授权和第三方令牌配置。
+     */
+    @NestedConfigurationProperty
+    private SauthProperties sauth = new SauthProperties();
 
     /**
      * Redis 实例采样和应用缓存统计设置。

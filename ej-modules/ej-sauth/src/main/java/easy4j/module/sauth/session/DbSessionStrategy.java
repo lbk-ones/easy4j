@@ -21,14 +21,13 @@ import io.github.lbkones.pure.text.StrUtil;
 import com.fasterxml.jackson.core.type.TypeReference;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.exception.EasyException;
-import easy4j.infra.common.header.CheckUtils;
-import easy4j.infra.common.header.EasyResult;
 import easy4j.infra.common.utils.BusCode;
 import io.github.lbkones.pure.text.SP;
 import io.github.lbkones.pure.system.SysConstant;
-import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.context.api.sca.NacosInvokeDto;
-import easy4j.infra.dbaccess.OrmInternal;
+import easy4j.infra.dbaccess.orm.OrmFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import easy4j.infra.dbaccess.orm.IDBAccess;
 import easy4j.infra.dbaccess.orm.conditions.FWhereBuild;
 import easy4j.infra.dbaccess.orm.conditions.IFWhereBuild;
@@ -63,7 +62,11 @@ public class DbSessionStrategy extends AbstractSessionStrategy implements Initia
     public static final String REFRESH_SESSION = "/sauth/refreshSession";
     public static final String GET_SESSION_BY_USER_NAME = "/sauth/getSessionByUserName";
 
-    private static IDBAccess dbAccess;
+    @Autowired
+    private ObjectProvider<DataSource> sources;
+
+    private IDBAccess dbAccess;
+    private Thread cleaner;
 
     @Resource
     SecurityContext securityContext;
@@ -76,9 +79,13 @@ public class DbSessionStrategy extends AbstractSessionStrategy implements Initia
 
     @Override
     public void afterPropertiesSet() throws Exception {
-        dbAccess = OrmInternal.getNoTransactionOrm();
-        sAuthEnable = Easy4j.getProperty(SysConstant.EASY4J_SAUTH_ENABLE, boolean.class);
-        isServer = Easy4j.getProperty(SysConstant.EASY4J_SAUTH_IS_SERVER, boolean.class);
+        DataSource source = sources.getIfAvailable();
+        if (source != null) {
+            dbAccess = OrmFactory.getInternal(source, config -> config.setInTransaction(false).setPrintSqlIs(false));
+        }
+        var settings = Easy4j.getEjSysProperties().getSauth();
+        sAuthEnable = settings.isEnabled();
+        isServer = settings.isServer();
         if (!isServer && sAuthEnable) {
             serverName = Config.AUTH_SERVER_NAME;
             isClient = true;
@@ -89,12 +96,25 @@ public class DbSessionStrategy extends AbstractSessionStrategy implements Initia
         }
     }
 
+    /**
+     * 关闭容器时终止当前实例的清理线程。
+     */
+    @jakarta.annotation.PreDestroy
+    public void stopCleaner() {
+        if (cleaner != null) cleaner.interrupt();
+    }
+
+    /**
+     * 周期清理过期记录，覆盖服务重启前写入的数据库会话。
+     */
     private void scheduleClear() {
-        Easy4jThreads.startThread(() -> {
+        cleaner = Easy4jThreads.startThread(() -> {
             while (!Thread.currentThread().isInterrupted()) {
                 try {
                     TimeUnit.MINUTES.sleep(5L);
                     clearInValidSession();
+                    dbAccess.delete(FWhereBuild.get(SecuritySession.class)
+                            .lte(SecuritySession::getExpireTimeSeconds, io.github.lbkones.pure.time.SystemClock.now()), SecuritySession.class);
                 } catch (InterruptedException e) {
                     log.error("db-session-clear-thread 被中断，准备退出");
                     Thread.currentThread().interrupt();
@@ -126,10 +146,8 @@ public class DbSessionStrategy extends AbstractSessionStrategy implements Initia
 
                 String res = NacosInvokerApi.getEasy4jNacosInvokerApi().get(build);
 
-                EasyResult<SecuritySession> object = JacksonUtil.toObject(res, new TypeReference<EasyResult<SecuritySession>>() {
-                });
-                CheckUtils.checkRpcRes(object);
-                securityContext.setSessionByToken(token, object.getData());
+                session = NacosInvokerApi.readData(res, new TypeReference<SecuritySession>() {});
+                securityContext.setSessionByToken(token, session);
             }
             return session == null ? null : Convert.convert(SecuritySession.class, session);
         } else {
@@ -162,17 +180,14 @@ public class DbSessionStrategy extends AbstractSessionStrategy implements Initia
                     .build();
 
             String res = NacosInvokerApi.getEasy4jNacosInvokerApi().post(build);
-            EasyResult<SecuritySession> object = JacksonUtil.toObject(res, new TypeReference<EasyResult<SecuritySession>>() {
-            });
-            CheckUtils.checkRpcRes(object);
-            SecuritySession data = object.getData();
+            SecuritySession data = NacosInvokerApi.readData(res, new TypeReference<SecuritySession>() {});
             securityContext.setSession(data);
             if (null != data) {
                 securityContext.setSessionByToken(data.getShaToken(), data);
             }
             return data;
         } else {
-            super.saveSession(securitySession);
+            securitySession.setSessionId(null);
             SecuritySession save = dbAccess.save(securitySession, SecuritySession.class);
             if (save!=null) {
                 return securitySession;
@@ -198,9 +213,7 @@ public class DbSessionStrategy extends AbstractSessionStrategy implements Initia
                     .build();
 
             String res = NacosInvokerApi.getEasy4jNacosInvokerApi().delete(build);
-            EasyResult<Object> object = JacksonUtil.toObject(res, new TypeReference<EasyResult<Object>>() {
-            });
-            CheckUtils.checkRpcRes(object);
+            NacosInvokerApi.readData(res, new TypeReference<Object>() {});
             securityContext.removeSessionByToken(token);
             ISecurityEasy4jSession session = securityContext.getSession();
             if (session != null && StrUtil.equals(session.getShaToken(), token)) {
@@ -209,8 +222,27 @@ public class DbSessionStrategy extends AbstractSessionStrategy implements Initia
         } else {
             IFWhereBuild<SecuritySession> eq = FWhereBuild.get(SecuritySession.class).eq(SecuritySession::getShaToken, token);
             dbAccess.delete(eq, SecuritySession.class);
+            securityContext.removeSessionByToken(token);
         }
 
+    }
+
+    /**
+     * 同一账号可同时登录多个租户，按令牌精确定位，再以区分大小写的方式核对。
+     *
+     * @param username 签名声明中的账号
+     * @param token 已验证签名的令牌
+     * @return 有效匹配记录，撤销后返回空
+     */
+    @Override
+    public SecuritySession getSessionByJwt(String username, String token) {
+        if (isClient) {
+            return super.getSessionByJwt(username, token);
+        }
+        var session = dbAccess.queryOne(FWhereBuild.get(SecuritySession.class)
+                .eq(SecuritySession::getUsername, username)
+                .eq(SecuritySession::getRealToken, token), SecuritySession.class);
+        return session != null && token.equals(session.getRealToken()) ? session : null;
     }
 
     @Override
@@ -231,10 +263,8 @@ public class DbSessionStrategy extends AbstractSessionStrategy implements Initia
                         .build();
 
                 String res = NacosInvokerApi.getEasy4jNacosInvokerApi().get(build);
-                EasyResult<SecuritySession> object = JacksonUtil.toObject(res, new TypeReference<EasyResult<SecuritySession>>() {
-                });
-                CheckUtils.checkRpcRes(object);
-                SecuritySession data = object.getData();
+                SecuritySession data = NacosInvokerApi.readData(res, new TypeReference<SecuritySession>() {});
+                o = data;
                 if (data != null) {
                     securityContext.setSessionByToken(data.getShaToken(), data);
                 }
@@ -273,16 +303,31 @@ public class DbSessionStrategy extends AbstractSessionStrategy implements Initia
                     .build();
 
             String res = NacosInvokerApi.getEasy4jNacosInvokerApi().get(build);
-            EasyResult<SecuritySession> object = JacksonUtil.toObject(res, new TypeReference<EasyResult<SecuritySession>>() {
-            });
-            CheckUtils.checkRpcRes(object);
-            SecuritySession data = object.getData();
+            SecuritySession data = NacosInvokerApi.readData(res, new TypeReference<SecuritySession>() {});
             if (null != data) {
                 securityContext.setSessionByToken(data.getShaToken(), data);
             }
             return data;
         } else {
-            return super.refreshSession(token, expireTime, timeUnit);
+            /*
+             * 用单条条件更新续期，避免删除再插入期间丢失会话或复活被撤销的令牌。
+             */
+            SecuritySession current = getSession(token);
+            if (current == null || !current.isValid()) return null;
+            var settings = Easy4j.getEjSysProperties().getSauth();
+            long now = io.github.lbkones.pure.time.SystemClock.now();
+            if (current.getExpireTimeSeconds() <= now + settings.getSessionRefreshTimeRemaining() * 1000L) {
+                long duration = expireTime != null && timeUnit != null
+                        ? timeUnit.toMillis(expireTime) : settings.getSessionExpireTimeSeconds() * 1000L;
+                var change = new easy4j.infra.dbaccess.orm.conditions.UpdateBuild()
+                        .set(true, "expire_time_seconds", now + duration)
+                        .set(true, "last_update_time", new java.util.Date(now))
+                        .eq("sha_token", token).eq("is_invalid", 0).gt("expire_time_seconds", now);
+                if (dbAccess.update(change, SecuritySession.class) == 0) return null;
+                current.setExpireTimeSeconds(now + duration);
+                current.setLastUpdateTime(new java.util.Date(now));
+            }
+            return current;
         }
     }
 }

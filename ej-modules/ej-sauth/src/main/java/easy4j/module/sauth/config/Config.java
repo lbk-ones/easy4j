@@ -19,14 +19,34 @@ import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.module.ModuleBoolean;
 import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.context.EventPublisher;
+import easy4j.infra.base.properties.SauthProperties;
+import easy4j.module.sauth.rpc.RpcSecurityService;
+import org.springframework.context.annotation.Condition;
+import org.springframework.context.annotation.Conditional;
+import org.springframework.context.annotation.ConditionContext;
+import org.springframework.core.type.AnnotatedTypeMetadata;
 import easy4j.infra.context.event.NacosServicesRegisterEvent;
 import easy4j.infra.dbaccess.OrmInternal;
-import easy4j.infra.dbaccess.SqlFileEnums;
+import easy4j.infra.dbaccess.orm.IDBAccess;
+import easy4j.module.sauth.rbac.RbacService;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.ApplicationContext;
+import org.springframework.core.annotation.Order;
+import org.springframework.core.Ordered;
 import easy4j.module.sauth.authorization.DefaultAuthorizationStrategy;
 import easy4j.module.sauth.authorization.SecurityAuthorization;
 import easy4j.module.sauth.context.Easy4jSecurityContext;
 import easy4j.module.sauth.context.SecurityContext;
 import easy4j.module.sauth.controller.SAuthController;
+import easy4j.module.sauth.controller.IdentityController;
+import easy4j.module.sauth.controller.RbacController;
+import easy4j.module.sauth.controller.RbacIdentity;
+import easy4j.module.sauth.authentication.IntrospectionIdentityProvider;
+import easy4j.module.sauth.authentication.AuthenticationCore;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.SmartInitializingSingleton;
+import org.springframework.context.annotation.Lazy;
+import easy4j.module.sauth.authentication.OAuth2IdentityProvider;
 import easy4j.module.sauth.core.Easy4jSecurityService;
 import easy4j.module.sauth.core.SecurityService;
 import easy4j.module.sauth.core.loadauthority.LoadAuthorityApi;
@@ -38,30 +58,45 @@ import easy4j.module.sauth.core.loaduser.LoadUserByRpc;
 import easy4j.module.sauth.core.loaduser.LoadUserByRpcDefault;
 import easy4j.module.sauth.encryption.IPwdEncryptionService;
 import easy4j.module.sauth.encryption.PwdEncryptionService;
-import easy4j.module.sauth.enums.SecuritySessionType;
 import easy4j.module.sauth.session.DbSessionStrategy;
 import easy4j.module.sauth.session.RedisSessionStrategy;
 import easy4j.module.sauth.session.SessionStrategy;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import javax.sql.DataSource;
-import java.util.List;
 
 /**
- * Config
- *
- * @author bokun.li
- * @date 2025-05
+ * 装配认证、会话与可选租户授权。先初始化本地存储，随后按配置向注册中心发布服务。
  */
+@Order(Ordered.HIGHEST_PRECEDENCE)
 @Slf4j
 @Configuration
 public class Config extends StandAbstractEasy4jResolve implements CommandLineRunner {
+
+    /**
+     * 服务端和原 Nacos 客户端沿用原有的存储与加载器。
+     * ej-rpc 客户端只消费已核验的身份，无需装配数据源、远程查表或会话写入流程。
+     */
+    public static class LocalOrNacos implements Condition {
+        /**
+         * 按应用启动环境决定是否装配传统组件。
+         *
+         * @param context 当前条件装配环境
+         * @param metadata 待装配组件的注解信息
+         * @return 未选择 ej-rpc 客户端时返回真
+         */
+        @Override
+        public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+            var settings = Easy4j.getEjSysPropertiesFromEnv(context.getEnvironment()).getSauth();
+            return !settings.isEnabled() || settings.isServer()
+                    || settings.getClientTransport() != SauthProperties.ClientTransport.EJ_RPC;
+        }
+    }
 
     public static final String AUTH_SERVER_NAME = "easy4j-ns-server";
 
@@ -69,25 +104,99 @@ public class Config extends StandAbstractEasy4jResolve implements CommandLineRun
     EventPublisher eventPublisher;
 
 
-    @Override
-    public void run(String... args) throws Exception {
-        List<SqlFileEnums> sqlFileEnums = SqlFileSpiCollect.checkSf();
-        if (sqlFileEnums.contains(SqlFileEnums.DB_AUTH_USER)) {
-            OrmInternal.initDb(SqlFileEnums.DB_AUTH_USER);
-        }
-        if (sqlFileEnums.contains(SqlFileEnums.DB_AUTH_USER_SESSION)) {
-            OrmInternal.initDb(SqlFileEnums.DB_AUTH_USER_SESSION);
-        }
-        boolean property = Easy4j.getProperty(SysConstant.EASY4J_SAUTH_ENABLE, boolean.class);
-        boolean isServer = Easy4j.getProperty(SysConstant.EASY4J_SAUTH_IS_SERVER, boolean.class);
-        if (property && isServer) {
-            // must set user impl type
-            String type = Easy4j.getRequiredProperty(SysConstant.EASY4J_SIMPLE_AUTH_USER_IMPL_TYPE);
-            boolean isRegister = Easy4j.getRequiredProperty(SysConstant.EASY4J_SIMPLE_AUTH_REGIST_TO_NACOS, boolean.class);
-            if (isRegister) {
-                eventPublisher.publishEvent(new NacosServicesRegisterEvent(this, AUTH_SERVER_NAME,SysConstant.NACOS_AUTH_GROUP,Easy4j.getProperty(SysConstant.EASY4J_SERVER_PORT, int.class)));
+    /**
+     * Flyway 通过 SPI 提前建表。该回调覆盖未启用迁移的应用，并按实际会话实现补齐必要项。
+     * 同一数据源已完成的项由 OrmInternal 跳过，延迟加载时也在首个请求前完成。
+     *
+     * @param application 当前应用容器，按实际的会话存储和数据源选择模型
+     * @return 初始化认证服务端存储的回调，关闭认证或自动建表时直接跳过
+     */
+    @Bean
+    @Lazy(false)
+    public SmartInitializingSingleton sauthSchemaInitialization(ApplicationContext application) {
+        return () -> {
+            var environment = application.getEnvironment();
+            var settings = Easy4j.getEjSysPropertiesFromEnv(environment).getSauth();
+            if (!settings.isEnabled() || !settings.isServer()
+                    || environment.getProperty(SysConstant.DISABLED_DB_AUTO_DDL, Boolean.class, false)) {
+                return;
             }
+            var items = SauthSqlFileSpi.entries(settings, application.getBean(SessionStrategy.class) instanceof DbSessionStrategy);
+            if (!items.isEmpty()) {
+                OrmInternal.initDb(application.getBean(DataSource.class), items);
+            }
+        };
+    }
+
+    /**
+     * 服务开始监听后再注册远程认证入口，避免客户端过早发现尚未就绪的实例。
+     *
+     * @param args 应用启动参数，本模块读取统一配置
+     */
+    @Override
+    public void run(String... args) {
+        var settings = Easy4j.getEjSysProperties().getSauth();
+        if (settings.isEnabled() && settings.isServer() && settings.isRegisterToNacos()) {
+            eventPublisher.publishEvent(new NacosServicesRegisterEvent(this, AUTH_SERVER_NAME,
+                    SysConstant.NACOS_AUTH_GROUP, Easy4j.getProperty(SysConstant.EASY4J_SERVER_PORT, int.class)));
         }
+    }
+
+    /**
+     * 启用本地租户授权。外部授权模式由原有的权限加载器接管。
+     *
+     * @param orm 参与应用事务的 ORM
+     * @return 内置权限查询服务
+     */
+    @Bean
+    @ConditionalOnProperty(name = {"easy4j.sauth.enabled", "easy4j.sauth.server",
+            "easy4j.sauth.rbac-enabled"}, havingValue = "true")
+    public RbacService rbacService(IDBAccess orm) {
+        return new RbacService(orm);
+    }
+
+    /**
+     * 仅为本地内置租户授权服务注册业务端只读接口。
+     *
+     * @param orm 当前应用的 ORM
+     * @param rbac 本地租户权限服务
+     * @return 业务端目录控制器
+     */
+    @Bean
+    @ConditionalOnProperty(name = {"easy4j.sauth.enabled", "easy4j.sauth.server",
+            "easy4j.sauth.rbac-enabled"}, havingValue = "true")
+    public RbacController rbacController(IDBAccess orm, RbacService rbac) {
+        return new RbacController(orm, rbac);
+    }
+
+    /**
+     * 注册安全的账号登录和当前身份查询接口。
+     *
+     * @param service 当前应用实际选择的认证服务
+     * @param rbac 内置租户服务，只在服务端开启 RBAC 时可用
+     * @param orm 内置租户目录使用的数据库入口
+     * @return 登录控制器
+     */
+    @Bean
+    @ConditionalOnProperty(name = {"easy4j.sauth.enabled", "easy4j.sauth.server"}, havingValue = "true")
+    public IdentityController identityController(SecurityService service, ObjectProvider<RbacService> rbac,
+                                                 ObjectProvider<IDBAccess> orm) {
+        var access = rbac.getIfAvailable();
+        return new IdentityController(service, access == null ? null : new RbacIdentity(orm.getObject(), access));
+    }
+
+    /**
+     * 存在内省配置且应用未提供外部验证器时使用内置客户端。
+     *
+     * @param orm 本地用户查询入口
+     * @return OAuth2 主体解析器
+     */
+    @Bean
+    @ModuleBoolean(SysConstant.EASY4J_SAUTH_ENABLE)
+    @ConditionalOnMissingBean(OAuth2IdentityProvider.class)
+    @ConditionalOnProperty(name = "easy4j.sauth.oauth2.introspection-uri")
+    public OAuth2IdentityProvider oauth2IdentityProvider(IDBAccess orm) {
+        return new IntrospectionIdentityProvider(Easy4j.getEjSysProperties().getSauth().getOauth2(), orm);
     }
 
     // 上下文
@@ -97,25 +206,26 @@ public class Config extends StandAbstractEasy4jResolve implements CommandLineRun
         return new Easy4jSecurityContext();
     }
 
-    // 会话策略
+    /**
+     * 数据库为默认会话存储，只有明确选择 Redis 并启用其组件时才使用缓存。
+     *
+     * @return 当前应用选择的存储策略
+     */
     @Bean
     @ConditionalOnMissingBean(SessionStrategy.class)
+    @Conditional(LocalOrNacos.class)
     public SessionStrategy sessionStrategy() {
-        String property = Easy4j.getProperty(SysConstant.EASY4J_AUTH_SESSION_STORAGE_TYPE);
-        if (SecuritySessionType.DB.name().equalsIgnoreCase(property)) {
-            return new DbSessionStrategy();
-        } else {
-            boolean redisEnable = Easy4j.getProperty(SysConstant.EASY4J_REDIS_ENABLE, boolean.class,false);
-            if (redisEnable) {
-                return new RedisSessionStrategy();
-            }else{
-                return new DbSessionStrategy();
-            }
-            // throw new IllegalArgumentException(LogUtil.compact("not enable redis so check config: " + SysConstant.EASY4J_AUTH_SESSION_STORAGE_TYPE));
+        if (SauthSqlFileSpi.redisSessions(Easy4j.getEjSysProperties())) {
+            return new RedisSessionStrategy();
         }
+        return new DbSessionStrategy();
     }
 
-    // 授权机制
+    /**
+     * 使用注解检查当前身份的有效授权。
+     *
+     * @return 默认授权策略
+     */
     @Bean
     @ModuleBoolean(SysConstant.EASY4J_SAUTH_ENABLE)
     @ConditionalOnMissingBean(SecurityAuthorization.class)
@@ -123,51 +233,27 @@ public class Config extends StandAbstractEasy4jResolve implements CommandLineRun
         return new DefaultAuthorizationStrategy();
     }
 
-    // 核心业务类
+    /**
+     * 聚合当前应用的认证扩展，按认证名称优先匹配 Spring Bean。
+     *
+     * @param sessions 会话存储
+     * @param authorization 授权策略
+     * @param context 当前请求的安全上下文
+     * @param authenticators 业务注册的认证器，可为空集合
+     * @return 负责认证和会话绑定的服务
+     */
     @Bean
     @ModuleBoolean(SysConstant.EASY4J_SAUTH_ENABLE)
-    @ConditionalOnBean(DataSource.class)
-    public SecurityService securityService() {
-        return new Easy4jSecurityService(
-                sessionStrategy(),
-                authorizationStrategy(),
-                securityContext()
-        );
+    @ConditionalOnMissingBean(SecurityService.class)
+    public SecurityService securityService(ObjectProvider<SessionStrategy> sessions, SecurityAuthorization authorization,
+                                           SecurityContext context, ObjectProvider<AuthenticationCore> authenticators) {
+        var settings = Easy4j.getEjSysProperties().getSauth();
+        if (!settings.isServer() && settings.getClientTransport() == SauthProperties.ClientTransport.EJ_RPC) {
+            return new RpcSecurityService(Easy4j.getContext(), context, settings.getRpcServiceName());
+        }
+        return new Easy4jSecurityService(sessions.getObject(), authorization, context,
+                authenticators.orderedStream().toList());
     }
-
-//    @Bean
-//    @Module(SysConstant.EASY4J_SAUTH_ENABLE)
-//    @ConditionalOnBean(DataSource.class)
-//    public FilterConfig filterConfig() {
-//        return new FilterConfig(easy4jSecurityFilterInterceptor());
-//    }
-
-    // 拦截器
-//    @Bean
-//    @Module(SysConstant.EASY4J_SAUTH_ENABLE)
-//    @ConditionalOnBean(value = {DataSource.class})
-//    public Easy4jSecurityFilterInterceptor easy4jSecurityFilterInterceptor() {
-//        return new Easy4jSecurityFilterInterceptor(
-//                sessionStrategy(),
-//                securityContext(),
-//                authorizationStrategy(),
-//                securityAuthentication()
-//        );
-//    }
-
-    // 权限认证
-//    @Bean
-//    @ModuleBoolean(SysConstant.EASY4J_SAUTH_ENABLE)
-//    @ConditionalOnMissingBean(SecurityAuthentication.class)
-//    public SecurityAuthentication securityAuthentication() {
-//        return new DefaultSecurityAuthentication(
-//                authorizationStrategy(),
-//                encryptionService(),
-//                sessionStrategy(),
-//                securityContext()
-//        );
-//    }
-
 
     //密码加密方式
     @Bean
@@ -178,16 +264,16 @@ public class Config extends StandAbstractEasy4jResolve implements CommandLineRun
     }
 
 
-    // 权限认证
-//    @Bean
-//    @ModuleBoolean(SysConstant.EASY4J_SAUTH_ENABLE)
-//    @ConditionalOnMissingBean(LoadUserBy.class)
-//    public LoadUserBy loadUserByUserName() {
-//        return new DefaultLoadUserByUserName();
-//    }
-
+    /**
+     * 注册原有 RPC 接口。内置多租户模式仅向应用提供受限的身份接口。
+     *
+     * @return 传统远程认证控制器
+     */
     @Bean
     @ModuleBoolean(SysConstant.EASY4J_SAUTH_ENABLE)
+    @ConditionalOnProperty(name = "easy4j.sauth.rbac-enabled", havingValue = "false", matchIfMissing = true)
+    @ConditionalOnProperty(name = "easy4j.sauth.register-to-nacos", havingValue = "true", matchIfMissing = true)
+    @Conditional(LocalOrNacos.class)
     public SAuthController sAuthController() {
         return new SAuthController();
     }
@@ -197,12 +283,14 @@ public class Config extends StandAbstractEasy4jResolve implements CommandLineRun
     @Bean
     @ConditionalOnMissingBean(LoadUserByDb.class)
     @ModuleBoolean(SysConstant.EASY4J_SAUTH_ENABLE)
+    @Conditional(LocalOrNacos.class)
     public LoadUserByDb loadUserByDbDefault() {
         return new LoadUserByDbDefault();
     }
 
     @Bean
     @ModuleBoolean(SysConstant.EASY4J_SAUTH_ENABLE)
+    @Conditional(LocalOrNacos.class)
     public LoadUserByRpc loadUserByRpcDefault() {
         return new LoadUserByRpcDefault();
     }
@@ -210,6 +298,7 @@ public class Config extends StandAbstractEasy4jResolve implements CommandLineRun
 
     @Bean(LoadAuthorityApi.rpcBeanName)
     @ModuleBoolean(SysConstant.EASY4J_SAUTH_ENABLE)
+    @Conditional(LocalOrNacos.class)
     public LoadAuthorityByRpc loadAuthorityByRpc() {
         return new LoadAuthorityByRpcDefault();
     }

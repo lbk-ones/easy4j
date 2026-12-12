@@ -14,7 +14,6 @@
  */
 package easy4j.module.sauth.controller;
 
-import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.header.EasyResult;
 import easy4j.module.sauth.core.Easy4jAuth;
@@ -110,12 +109,16 @@ public class SAuthController {
         return EasyResult.ok(byUserName);
     }
 
+    /**
+     * 按认证服务端配置的会话有效期请求续期，续期窗口由存储策略判断。
+     *
+     * @param token 待续期的会话令牌
+     * @return 包含当前会话的结果，会话不存在时数据为空
+     */
     @GetMapping("refreshSession/{token}")
     public EasyResult<SecuritySession> refreshSession(@PathVariable String token) {
-        EjSysProperties ejSysProperties2 = Easy4j.getEjSysProperties();
-        int sessionExpireTimeSeconds1 = ejSysProperties2.getSessionExpireTimeSeconds();
-        SecuritySession securitySession1 = sessionStrategy.refreshSession(token, sessionExpireTimeSeconds1, TimeUnit.SECONDS);
-        return EasyResult.ok(securitySession1);
+        int seconds = Easy4j.getEjSysProperties().getSauth().getSessionExpireTimeSeconds();
+        return EasyResult.ok(sessionStrategy.refreshSession(token, seconds, TimeUnit.SECONDS));
     }
 
     @GetMapping("loadSecurityAuthoritiesByUsername/{username}")

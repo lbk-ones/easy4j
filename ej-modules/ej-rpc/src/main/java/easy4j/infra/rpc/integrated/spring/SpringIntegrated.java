@@ -137,6 +137,16 @@ public class SpringIntegrated implements ApplicationListener<ContextRefreshedEve
     }
 
     /**
+     * 注册上下文回调，客户端模式关闭本地监听时仍可使用。
+     *
+     * @return 共享 RPC 运行时的上下文适配器
+     */
+    @Bean
+    public ContextRpcClient contextRpcClient() {
+        return new ContextRpcClient();
+    }
+
+    /**
      * 为应用提供可注入的泛化调用代理。
      */
     @Bean

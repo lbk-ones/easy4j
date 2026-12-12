@@ -21,6 +21,8 @@ import easy4j.infra.rpc.domain.RpcRequest;
 import easy4j.infra.rpc.domain.RpcResponse;
 import easy4j.infra.rpc.domain.Transport;
 import easy4j.infra.rpc.integrated.spring.BeanImport;
+import easy4j.infra.context.api.rpc.RpcPayloadTypes;
+import io.github.lbkones.pure.system.ServiceLoaderUtil;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.File;
@@ -59,6 +61,13 @@ public class SerializerSecurityRegistry {
         ALLOW_CLAZZ_SET.addAll(Arrays.asList(getCollectionClassType()));
         // 动态扫描出来的
         ALLOW_CLAZZ_SET.addAll(getScanTypes());
+        /*
+         * 内置契约可能位于嵌套 JAR 中，且不属于应用扫描包。只登记本地 SPI 明确声明的类型，
+         * 避免依赖类名后缀或扩大 Kryo 的反序列化范围。
+         */
+        for (RpcPayloadTypes provider : ServiceLoaderUtil.loadList(RpcPayloadTypes.class)) {
+            ALLOW_CLAZZ_SET.addAll(provider.types());
+        }
         // 内定的传输类
         ALLOW_CLAZZ_SET.addAll(Arrays.asList(getProtocolInnerFields()));
         for (Class<?> clazz : ALLOW_CLAZZ_SET) {

@@ -16,8 +16,6 @@ package example.console;
 
 import easy4j.infra.base.starter.Easy4JStarter;
 import easy4j.infra.log.operate.EnableEasy4jOperateLog;
-import easy4j.infra.quartz.EnableEasy4jQzJobs;
-import easy4j.infra.rpc.integrated.spring.annotations.EnableEasy4jRpc;
 import easy4j.module.mybatisplus.codegen.servlet.EnableCodeGen;
 import org.springframework.boot.SpringApplication;
 
@@ -27,8 +25,6 @@ import org.springframework.boot.SpringApplication;
 @Easy4JStarter(serverPort = 9088, serverName = "console-example")
 @EnableEasy4jOperateLog
 @EnableCodeGen
-@EnableEasy4jQzJobs
-@EnableEasy4jRpc
 public class ConsoleExampleApplication {
     /**
      * 启动示例，按激活的 Spring Profile 装配演示功能。

@@ -35,7 +35,7 @@ public class AuthenticationFactory {
     public static final String USERNAME_PASSWORD = "username";
 
 
-    private static final Map<String, AuthenticationCore> authenticationMap = MapUtil.newHashMap();
+    private static final Map<String, AuthenticationCore> authenticationMap = MapUtil.newConcurrentMap();
 
     /**
      * 设置默认认证器，同时通过SPI加载默认扩展认证器
@@ -70,18 +70,24 @@ public class AuthenticationFactory {
         }
     }
 
-    public static void register(String name,AuthenticationCore core){
-        authenticationMap.putIfAbsent(name,core);
+    /**
+     * 按名称并发注册共享认证器，保留已经注册的同名实现。
+     *
+     * @param name 认证方式名称
+     * @param core 无请求级可变字段的线程安全认证器
+     */
+    public static void register(String name, AuthenticationCore core) {
+        authenticationMap.putIfAbsent(name, core);
     }
 
     /**
      * 通过类型名获取认证器
      *
-     * @param type
-     * @return
+     * @param type 认证方式的精确名称
+     * @return 已注册的共享认证器
      */
     public static AuthenticationCore get(String type) {
-        AuthenticationCore authenticationCore = authenticationMap.get(type);
+        AuthenticationCore authenticationCore = type == null ? null : authenticationMap.get(type);
         if (authenticationCore == null) {
             throw EasyException.wrap(BusCode.A00047, type);
         }

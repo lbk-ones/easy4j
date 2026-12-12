@@ -60,9 +60,9 @@ public class AccessTokenAuthentication extends UserNamePasswordAuthentication {
             synchronized (AccessTokenAuthentication.class) {
                 if (USER_MAP.get(accessToken) == null) {
                     EjSysProperties ejSysProperties = Easy4j.getEjSysProperties();
-                    List<AccessToken> simpleAuthAccessTokens = ejSysProperties.getSimpleAuthAccessTokens();
-                    for (AccessToken simpleAuthAccessToken : simpleAuthAccessTokens) {
-                        String token = simpleAuthAccessToken.getToken();
+                    List<AccessToken> configuredTokens = ejSysProperties.getSauth().getAccessTokens();
+                    for (AccessToken configuredToken : configuredTokens) {
+                        String token = configuredToken.getToken();
                         withToken(token);
                     }
                 }

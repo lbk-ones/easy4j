@@ -14,174 +14,250 @@
  */
 package easy4j.infra.dbaccess;
 
-import com.mysql.cj.log.Log;
-import io.github.lbkones.pure.system.ServiceLoaderUtil;
-import io.github.lbkones.pure.core.LogUtil;
-import io.github.lbkones.pure.collection.ListTs;
-import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.resolve.StandAbstractEasy4jResolve;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
-import easy4j.infra.common.utils.*;
+import easy4j.infra.base.starter.env.Easy4j;
+import easy4j.infra.common.header.CheckUtils;
+import easy4j.infra.common.utils.SqlType;
 import easy4j.infra.dbaccess.dll.op.DynamicDDL;
 import easy4j.infra.dbaccess.helper.DDlHelper;
 import easy4j.infra.dbaccess.helper.JdbcHelper;
-import easy4j.infra.dbaccess.orm.OrmFactory;
+import easy4j.infra.dbaccess.orm.DBAccessImpl;
 import easy4j.infra.dbaccess.orm.IDBAccess;
-import lombok.Getter;
-import lombok.Setter;
+import easy4j.infra.dbaccess.orm.OrmFactory;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.concurrent.ObjectHolder;
+import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.spring.SpringUtil;
+import io.github.lbkones.pure.system.ServiceLoaderUtil;
+import io.github.lbkones.pure.system.SysConstant;
 import lombok.extern.slf4j.Slf4j;
-import org.jspecify.annotations.NonNull;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.init.ScriptStatementFailedException;
 
 import javax.sql.DataSource;
-
 import java.io.File;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.util.HashSet;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 模块内部使用的orm工具类，内部使用orm默认都为主数据源
+ * 在主库初始化框架脚本与模块实体。显式建表和 Flyway 前置阶段使用传入的数据源，
+ * 运行期内部 ORM 保留原有非事务行为。初始化状态按数据源隔离，释放数据源后允许回收。
  *
  * @author bokun.li
  * @date 2025-05
  */
-@Setter
-@Getter
 @Slf4j
 public class OrmInternal extends StandAbstractEasy4jResolve {
     public static final String CACHE_KEY = "easy4j-no-transaction-master-orm";
-    public static final Set<SqlFileEnums> INITED_FILE_PATH = new HashSet<>();
-    public static final Set<SqlFileEnums> INIT_DB_FILE_PATH = new HashSet<>();
+    public static final Set<SqlFileEnums> INITED_FILE_PATH = ConcurrentHashMap.newKeySet();
+    public static final Set<SqlFileEnums> INIT_DB_FILE_PATH = Collections.synchronizedSet(new LinkedHashSet<>());
+    /*
+     * 旧的公开集合保留为已执行项汇总。实际跳过条件还要检查当前数据源，
+     * 否则提前建表或运行第二个应用会使 Flyway 所在的库漏建表。所有读写均在登记集合的锁内。
+     */
+    private static final Map<Object, Set<SqlFileEnums>> COMPLETED = new WeakHashMap<>();
 
-    // 初始化的两个表，这两个表会默认创建
     static {
         INIT_DB_FILE_PATH.add(SqlFileEnums.DB_LOG);
         INIT_DB_FILE_PATH.add(SqlFileEnums.DB_SIMPLE_LOCK);
     }
 
     /**
+     * 获取内部主库 ORM 并检查新登记的脚本。保留非事务设置，不继承业务 ORM 的事务策略。
      *
-     * 获取不带事务,且不被全局属性影响的orm实例(只受spring中的printSqlIs属性的实时值影响)
-     * datasource为获取当前Spring中的主数据源
-     * 内部使用orm默认都为主数据源 所以直接缓存
+     * @return 可复用的主库访问对象
      */
     public static IDBAccess getNoTransactionOrm() {
         if (ObjectHolder.INSTANCE.getObject(CACHE_KEY) == null) {
-            IDBAccess idbAccess = getIdbAccess(null);
-            ObjectHolder.INSTANCE.setObject(CACHE_KEY, idbAccess);
+            ObjectHolder.INSTANCE.setObject(CACHE_KEY, getIdbAccess());
         }
         IDBAccess object = (IDBAccess) ObjectHolder.INSTANCE.getObject(CACHE_KEY);
         init(object);
         return object;
     }
 
-    private static @NonNull IDBAccess getIdbAccess(DataSource dataSource) {
-        return OrmFactory.getInternal(dataSource, e -> {
-            e.setInTransaction(false);
-            e.setPrintSqlIs(true);
-            // 全部sql都打印
-            e.setOnlyPrintSlowSql(false);
+    /**
+     * 为初始化创建不绑定业务事务的 ORM。
+     *
+     * @return 非事务访问对象
+     */
+    private static IDBAccess getIdbAccess() {
+        return OrmFactory.getInternal(null, config -> {
+            config.setInTransaction(false);
+            config.setPrintSqlIs(true);
+            config.setOnlyPrintSlowSql(false);
         });
     }
 
+    /**
+     * 子服务首次使用系统表前可显式初始化指定项，不等待 Flyway 或单例初始化回调。
+     *
+     * @param path 需要提前创建的脚本或实体组
+     * @throws IllegalStateException 初始化失败时保留原因，调用方可在故障恢复后重试
+     */
     public static void initDb(SqlFileEnums path) {
-        INIT_DB_FILE_PATH.add(path);
-        getNoTransactionOrm();
+        if (!disabled()) {
+            var application = Easy4j.currentApplicationContext();
+            DataSource source = application != null
+                    ? application.getBean(DataSource.class) : SpringUtil.getBean(DataSource.class);
+            initDb(source, List.of(path));
+        }
     }
 
     /**
-     * flyway迁移前最后一次执行
+     * 在指定库同步执行一组初始化项。只处理本次请求，避免把一个应用的可选模块登记到其他应用。
      *
-     * @param dataSource 传入数据源
+     * @param dataSource 建表和执行脚本使用的目标数据源，连接由本次初始化负责释放
+     * @param items 按依赖顺序排列的初始化项，重复项只执行一次
+     * @throws IllegalStateException 任一已提供的脚本或实体组执行失败
+     */
+    public static void initDb(DataSource dataSource, Collection<SqlFileEnums> items) {
+        if (items.isEmpty() || disabled()) return;
+        CheckUtils.notNull(dataSource, "dataSource");
+        initialize(null, dataSource, items, true);
+    }
+
+    /**
+     * 在主库 Flyway 修复与迁移之前收集模块声明。仅使用当前环境的配置，不能把 SPI 结果写回全局集合。
+     *
+     * @param dataSource Flyway 实际使用的数据源
+     * @throws IllegalStateException 建表失败，阻止迁移脚本访问残缺的表结构
      */
     public static void exeAll(DataSource dataSource) {
-        List<SqlFileSpi> load = ServiceLoaderUtil.loadList(SqlFileSpi.class);
-        log.info(LogUtil.compact("load sql file spi -> " + load.size() + " records"));
-        for (SqlFileSpi sqlFileSpi : load) {
-            List<SqlFileEnums> collect = sqlFileSpi.collect();
-            if (ListTs.isNotEmpty(collect)) {
-                for (SqlFileEnums sqlFileEnums : collect) {
-                    log.info(LogUtil.compact("sql file is -> " + sqlFileEnums.getPath()));
-                }
-                INIT_DB_FILE_PATH.addAll(collect);
+        if (disabled()) return;
+        Set<SqlFileEnums> items;
+        synchronized (INIT_DB_FILE_PATH) {
+            items = new LinkedHashSet<>(INIT_DB_FILE_PATH);
+        }
+        for (SqlFileSpi provider : ServiceLoaderUtil.loadList(SqlFileSpi.class)) {
+            List<SqlFileEnums> collected = provider.collect();
+            if (ListTs.isNotEmpty(collected)) {
+                items.addAll(collected);
             }
         }
-        // 这里比较特殊，不使用缓存的 orm实例
-        IDBAccess dbAccess = getIdbAccess(dataSource);
-        init(dbAccess);
+        initDb(dataSource, items);
     }
 
     /**
-     * 初始化已登记的内置 SQL 脚本。同批次复用 JDBC 会话，已完成或没有对应方言脚本的项在本进程内跳过。
-     * 真实执行失败时记录原始异常，释放当前会话，继续其他脚本，并允许之后的调用重试失败项。
+     * 同时覆盖配置文件和应用环境尚未绑定时的启动参数。
      *
-     * @param jdbcDbAccess 负责获取初始化连接的 ORM 实例，为空时跳过初始化
+     * @return 全局禁止自动建表时返回真
+     */
+    private static boolean disabled() {
+        var env = Easy4j.currentEnvironment();
+        return env == null
+                ? Boolean.parseBoolean(AbstractEasy4jEnvironment.getInitParameterValue(SysConstant.DISABLED_DB_AUTO_DDL))
+                : env.getProperty(SysConstant.DISABLED_DB_AUTO_DDL, Boolean.class, false);
+    }
+
+    /**
+     * 按原有运行期策略尝试已登记脚本。失败时保留日志并继续，后续获取 ORM 时可重试失败项。
+     *
+     * @param jdbcDbAccess 当前 ORM，为空时跳过
      */
     public static void init(IDBAccess jdbcDbAccess) {
+        if (jdbcDbAccess == null || disabled()) return;
+        DataSource source = jdbcDbAccess instanceof DBAccessImpl access
+                ? access.getAccessUtils().getAccessConfig().getDataSource() : null;
+        initialize(jdbcDbAccess, source, INIT_DB_FILE_PATH, false);
+    }
 
-        if (jdbcDbAccess == null) return;
-
-        if (StrUtil.equals("true", AbstractEasy4jEnvironment.getInitParameterValue(SysConstant.DISABLED_DB_AUTO_DDL)))
-            return;
-
+    /**
+     * 在同一临界区内检查并执行初始化。相邻 SQL 脚本共享连接，切换到实体前先归还连接，
+     * 允许只有一个可用连接的池运行动态 DDL。整组成功后才标记完成。
+     *
+     * @param access 旧入口提供的 ORM，已显式指定数据源时可以为空
+     * @param source 实体 DDL 使用的数据源，非框架 ORM 未公开数据源时为空
+     * @param items 当前批次要执行的项
+     * @param required 显式建表和迁移前置阶段为真，失败时立即中止
+     * @throws IllegalStateException 必需项执行失败
+     */
+    private static void initialize(IDBAccess access, DataSource source,
+                                   Collection<SqlFileEnums> items, boolean required) {
         synchronized (INIT_DB_FILE_PATH) {
+            var completed = COMPLETED.computeIfAbsent(source == null ? access : source,
+                    key -> EnumSet.noneOf(SqlFileEnums.class));
             Connection connection = null;
             String databaseType = null;
             try {
-                for (SqlFileEnums script : INIT_DB_FILE_PATH) {
-                    if (INITED_FILE_PATH.contains(script)) {
-                        continue;
-                    }
-                    String path = script.getPath();
-                    Class<?> autoDDLClass = script.getAutoDDLClass();
-                    if (StrUtil.isBlank(path) && autoDDLClass != null) {
+                for (SqlFileEnums item : items) {
+                    if (completed.contains(item) && INITED_FILE_PATH.contains(item)) continue;
+                    String path = item.getPath();
+                    boolean models = item.isModelGroup() || item.getAutoDDLClass() != null;
+                    try {
+                        if (models) {
+                            JdbcHelper.close(connection);
+                            connection = null;
+                            initializeModels(source, item);
+                        } else {
+                            if (connection == null) {
+                                connection = source == null ? access.getConnection() : source.getConnection();
+                                databaseType = JdbcHelper.getDatabaseType(connection);
+                            }
+                            path += "/" + databaseType + ".sql";
+                            if (!new File(path).isFile() && !new ClassPathResource(path).exists()) {
+                                log.warn(LogUtil.prefix() + "skipped database initialization, SQL script not found: {}", path);
+                            } else {
+                                DDlHelper.execDDL(connection, null, List.of(path), false);
+                                log.info(LogUtil.compact("the " + path + " db initialization succeeded"));
+                            }
+                        }
+                    } catch (Exception failure) {
                         JdbcHelper.close(connection);
                         connection = null;
-                        INITED_FILE_PATH.add(script);
-                        log.info(LogUtil.compact("begin auto ddl class" + autoDDLClass.getName()));
-                        autoDDL(autoDDLClass);
-                        continue;
-                    }
-                    try {
-                        /*
-                         * 同批内置脚本使用同一数据库会话，避免为每个脚本重新连接和读取数据库类型。
-                         */
-                        if (connection == null) {
-                            connection = jdbcDbAccess.getConnection();
-                            databaseType = JdbcHelper.getDatabaseType(connection);
-                        }
-                        path += "/" + databaseType + ".sql";
-                        if (!new File(path).isFile() && !new ClassPathResource(path).exists()) {
-                            log.warn(LogUtil.prefix() + "skipped database initialization, SQL script not found: {}", path);
-                            INITED_FILE_PATH.add(script);
+                        if (!models && isExistingObject(databaseType, failure)) {
+                            log.info(LogUtil.prefix() + "database object already exists for script {}", path);
+                        } else if (required) {
+                            throw new IllegalStateException("初始化数据库失败 " + item + " (" + path + ")", failure);
+                        } else {
+                            log.error(LogUtil.prefix() + "database initialization failed for script {}", path, failure);
                             continue;
                         }
-                        DDlHelper.execDDL(connection, null, List.of(path), false);
-                        INITED_FILE_PATH.add(script);
-                        log.info(LogUtil.compact("the " + path + " db initialization succeeded"));
-                    } catch (Exception e) {
-                        /*
-                         * 内置脚本可能在应用重启时遇到已有对象。仅将明确的对象重复错误视为已存在。
-                         */
-                        JdbcHelper.close(connection);
-                        connection = null;
-                        if (isExistingObject(databaseType, e)) {
-                            INITED_FILE_PATH.add(script);
-                            log.info(LogUtil.prefix() + "database object already exists for script {}", path);
-                        } else {
-                            log.error(LogUtil.prefix() + "database initialization failed for script {}", path, e);
-                        }
                     }
+                    completed.add(item);
+                    INITED_FILE_PATH.add(item);
                 }
             } finally {
                 JdbcHelper.close(connection);
             }
         }
+    }
 
+    /**
+     * 在同一个目标库按声明顺序建表或补列。业务实体由所属模块解析，未注册提供者时不能误报完成。
+     *
+     * @param source 指定数据源，非标准 ORM 未公开时沿用主库连接配置
+     * @param item 框架实体或业务实体组
+     * @throws IllegalStateException 实体组缺少提供者
+     */
+    private static void initializeModels(DataSource source, SqlFileEnums item) {
+        Set<Class<?>> models = new LinkedHashSet<>();
+        if (item.isModelGroup()) {
+            for (SqlFileSpi provider : ServiceLoaderUtil.loadList(SqlFileSpi.class)) {
+                models.addAll(provider.models(item));
+            }
+        } else {
+            models.add(item.getAutoDDLClass());
+        }
+        if (models.isEmpty()) {
+            throw new IllegalStateException("未找到建表实体，请检查 SqlFileSpi 注册 " + item);
+        }
+        DataSource target = source == null ? getTempDataSource() : source;
+        for (Class<?> model : models) {
+            try (var ddl = new DynamicDDL(target, null, model)) {
+                ddl.autoDDLByJavaClass(true);
+            }
+        }
     }
 
     /**
@@ -206,6 +282,11 @@ public class OrmInternal extends StandAbstractEasy4jResolve {
         };
     }
 
+    /**
+     * 按应用主库配置创建不占用连接池的临时数据源。
+     *
+     * @return 每次请求新建 JDBC 连接的数据源
+     */
     public static TempDataSource getTempDataSource() {
         String normalDbUrl = getNormalDbUrl();
         String url = getUrl(normalDbUrl);
@@ -216,23 +297,16 @@ public class OrmInternal extends StandAbstractEasy4jResolve {
     }
 
     /**
-     * auto DDL
+     * 使用主库连接配置按实体尝试自动建表，沿用独立调用时记录失败日志的行为。
+     * 需要阻止迁移的模块应使用显式初始化入口。
      *
-     * @author bokun.li
-     * @date 2025/9/18
+     * @param aclass 声明表结构的实体类
      */
     public static void autoDDL(Class<?> aclass) {
-        try {
-            long begin = System.currentTimeMillis();
-            DataSource tempDataSource = getTempDataSource();
-            String s = null;
-            try (DynamicDDL dynamicDDL = new DynamicDDL(tempDataSource, null, aclass)) {
-                s = dynamicDDL.autoDDLByJavaClass(true);
-            }
-            long end = System.currentTimeMillis();
-            log.info(LogUtil.prefix() + "autoDDL {} total cost {} ms,segment is {}", aclass.getName(), (end - begin), ListTs.splitToStr(s, SP.NEWLINE, SP.SPACE));
-        } catch (Exception e) {
-            log.error("autoDDL appear error" + e.getMessage());
+        try (var ddl = new DynamicDDL(getTempDataSource(), null, aclass)) {
+            ddl.autoDDLByJavaClass(true);
+        } catch (Exception failure) {
+            log.error("实体自动建表失败 {}", aclass, failure);
         }
     }
 }

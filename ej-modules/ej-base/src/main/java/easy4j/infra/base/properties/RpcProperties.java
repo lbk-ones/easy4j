@@ -66,6 +66,10 @@ public class RpcProperties {
     public static class Server {
         private boolean disabled;
         private String serverName;
+        /**
+         * 指定 RPC 监听地址，留空延续默认监听行为。本机直连示例可限定回环地址。
+         */
+        private String bindAddress;
         private Integer port;
         private List<String> protocols = List.of("easy4j");
         private List<String> serializations = List.of("KRYO", "HESSION", "JACKSON");

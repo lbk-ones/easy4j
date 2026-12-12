@@ -82,6 +82,13 @@
             <version>${revision}</version>
         </dependency>
 
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-ltl-transactional</artifactId>
+            <version>${revision}</version>
+        </dependency>
+
+
 
         <dependency>
             <groupId>io.github.lbk-ones</groupId>

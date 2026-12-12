@@ -1,0 +1,11 @@
+easy4j:
+  server-port: 9091
+  data-source-url: jdbc:h2:mem:sauth_demo;DB_CLOSE_DELAY=-1@sa:sauth-demo
+  redis-enable: false
+  db-request-log-enable: false
+  operate-log-enable: false
+  rpc:
+    server:
+      port: 19091
+server:
+  address: 127.0.0.1

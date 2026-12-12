@@ -45,8 +45,7 @@ public class ShaTokenAuthentication extends AbstractAuthenticationCore {
             context.setErrorCode(BusCode.A00005);
             return null;
         }
-        SessionStrategy sessionStrategy = getSessionStrategy();
-        SecuritySession session = sessionStrategy.getSession(shaToken);
+        ISecurityEasy4jSession session = context.getDbSession();
         context.setDbSession(session);
         if (null != session) {
             // 从会话中取出租户ID放到用户请求信息中去
@@ -73,6 +72,10 @@ public class ShaTokenAuthentication extends AbstractAuthenticationCore {
         ISecurityEasy4jUser reqUser = context.getReqUser();
         String shaToken = reqUser.getShaToken();
         ISecurityEasy4jSession dbSession = context.getDbSession();
+        if (StrUtil.isBlank(shaToken)) {
+            context.setErrorCode(BusCode.A00005);
+            return null;
+        }
         if (null == dbSession) {
             SessionStrategy sessionStrategy = getSessionStrategy();
             SecuritySession session = sessionStrategy.getSession(shaToken);
@@ -113,6 +116,7 @@ public class ShaTokenAuthentication extends AbstractAuthenticationCore {
         String shaToken = reqUser.getShaToken();
         SessionStrategy sessionStrategy = getSessionStrategy();
         SecuritySession securitySession = sessionStrategy.refreshSession(shaToken, null, null);
+        if (securitySession == null) context.setErrorCode(BusCode.A00035);
         context.setDbSession(securitySession);
     }
 }

@@ -28,6 +28,9 @@ import easy4j.infra.context.api.user.UserContext;
 import easy4j.infra.webmvc.AbstractEasy4JWebMvcHandler;
 import easy4j.infra.webmvc.CookieUtil;
 import easy4j.module.sauth.annotations.OpenApi;
+import easy4j.module.sauth.authentication.OAuth2IdentityProvider;
+import easy4j.module.sauth.rbac.RbacService;
+import easy4j.module.sauth.domain.SecurityAuthority;
 import easy4j.module.sauth.authentication.AuthenticationScopeType;
 import easy4j.module.sauth.authentication.AuthenticationType;
 import easy4j.module.sauth.authentication.IBearerAuthentication;
@@ -69,7 +72,7 @@ public class Easy4jSecurityFilterInterceptor extends AbstractEasy4JWebMvcHandler
     }
 
     public String getToken(HttpServletRequest request) {
-        boolean useCookies = Easy4j.getProperty(SysConstant.EASY4J_SAUTH_IS_USE_COOKIE, boolean.class);
+        boolean useCookies = Easy4j.getEjSysProperties().getSauth().isTokenUseCookie();
         String token = null;
         if (!useCookies) {
             token = StrUtil.blankToDefault(request.getHeader(SysConstant.X_ACCESS_TOKEN), request.getParameter(SysConstant.X_ACCESS_TOKEN));
@@ -81,8 +84,7 @@ public class Easy4jSecurityFilterInterceptor extends AbstractEasy4JWebMvcHandler
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, HandlerMethod handler) {
-        boolean property1 = Easy4j.getProperty(SysConstant.EASY4J_SAUTH_ENABLE, boolean.class);
-        if (!property1) {
+        if (!Easy4j.getEjSysProperties().getSauth().isEnabled()) {
             // 未开启sauth模块的时候，检测一下网关
             try {
                 // 出现过异常就直接跳过了
@@ -110,12 +112,17 @@ public class Easy4jSecurityFilterInterceptor extends AbstractEasy4JWebMvcHandler
         Class<?> beanType = handler.getBeanType();
         // 开放api授权
         if (method.isAnnotationPresent(OpenApi.class) || beanType.isAnnotationPresent(OpenApi.class)) {
-            handlerOpenApi(request, method, beanType, authorizationStrategy1);
+            handlerOpenApi(request, handler, authorizationStrategy1);
         } else {
 
             // take session
             String token = getToken(request);
             if (!authorizationStrategy1.isNeedLogin(handler, request, response)) {
+                return true;
+            }
+            String authorization = request.getHeader("Authorization");
+            if (authorization != null && authorization.regionMatches(true, 0, "Bearer ", 0, 7)) {
+                authenticateBearer(request, handler, authorization.substring(7).trim());
                 return true;
             }
             boolean b1 = authorizationStrategy1.needTakeToken(handler, request, response);
@@ -144,6 +151,7 @@ public class Easy4jSecurityFilterInterceptor extends AbstractEasy4JWebMvcHandler
                 ) {
                     throw new EasyException(user.getErrorCode());
                 }
+                request.setAttribute(OnlineUserInfo.class.getName(), onlineUserInfo);
                 bindUserCtx(user);
                 request.setAttribute(SysConstant.SESSION_USER, user);
             } else {
@@ -159,13 +167,15 @@ public class Easy4jSecurityFilterInterceptor extends AbstractEasy4JWebMvcHandler
      * 处理 OpenApi类型
      *
      * @param request                http请求体对象
-     * @param method                 方法
-     * @param beanType               bean class对象
+     * @param handler 目标控制器方法
      * @param authorizationStrategy1 权限实现
      * @author bokun.li
      * @date 2025/11/14
      */
-    private void handlerOpenApi(HttpServletRequest request, Method method, Class<?> beanType, SecurityAuthorization authorizationStrategy1) {
+    private void handlerOpenApi(HttpServletRequest request, HandlerMethod handler,
+                                SecurityAuthorization authorizationStrategy1) {
+        Method method = handler.getMethod();
+        Class<?> beanType = handler.getBeanType();
         OpenApi annotation = method.getAnnotation(OpenApi.class);
         if (annotation == null) {
             annotation = beanType.getAnnotation(OpenApi.class);
@@ -198,7 +208,43 @@ public class Easy4jSecurityFilterInterceptor extends AbstractEasy4JWebMvcHandler
             throw new EasyException(user.getErrorCode());
         }
         bindUserCtx(user);
+        request.setAttribute(OnlineUserInfo.class.getName(), onlineUserInfo);
         request.setAttribute(SysConstant.SESSION_USER, user);
+        authorizationStrategy1.authorization(request, onlineUserInfo, handler);
+    }
+
+    /**
+     * 校验第三方访问令牌并按本地有效成员关系授权，身份只在当前请求内生效。
+     *
+     * @param request 携带可选租户选择头的请求
+     * @param handler 目标控制器方法
+     * @param token 去除方案前缀的原始令牌
+     * @throws EasyException 未启用令牌认证、账号不可用或缺少权限
+     */
+    private void authenticateBearer(HttpServletRequest request, HandlerMethod handler, String token) {
+        var application = Easy4j.currentApplicationContext();
+        var provider = application.getBeanProvider(OAuth2IdentityProvider.class).getIfAvailable();
+        if (provider == null || StrUtil.isBlank(token)) throw new EasyException(BusCode.A00034);
+        var user = provider.authenticate(token);
+        if (user == null || !user.isEnabled() || !user.isAccountNonExpired()
+                || !user.isAccountNonLocked() || !user.isCredentialsNonExpired()) {
+            throw new EasyException(BusCode.A00034);
+        }
+        var rbac = application.getBeanProvider(RbacService.class).getIfAvailable();
+        if (rbac != null) {
+            String tenant = request.getHeader("X-Tenant-Id");
+            if (tenant != null && !tenant.matches("[1-9][0-9]{0,17}")) throw new EasyException(BusCode.A00034);
+            user.setTenantId(rbac.resolveTenant(user.getUserId(), tenant == null ? user.getTenantId() : Long.valueOf(tenant)));
+        }
+        var online = new OnlineUserInfo(user);
+        online.handlerAuthorityList(user.getUsername());
+        user.setRoleCodeList(online.getAuthorityList().stream().filter(SecurityAuthority::isEnabled).map(SecurityAuthority::getRoleCode)
+                .filter(StrUtil::isNotBlank).distinct().toList());
+        getAuthorizationStrategy().checkByUserInfo(user);
+        getAuthorizationStrategy().authorization(request, online, handler);
+        bindUserCtx(user);
+        request.setAttribute(SysConstant.SESSION_USER, user);
+        request.setAttribute(OnlineUserInfo.class.getName(), online);
     }
 
     @Nullable

@@ -16,7 +16,6 @@ package easy4j.module.sauth.authentication.repeat;
 
 import io.github.lbkones.pure.collection.MapUtil;
 import easy4j.infra.base.starter.env.Easy4j;
-import io.github.lbkones.pure.system.SysConstant;
 import easy4j.module.sauth.authentication.AuthenticationContext;
 
 import java.util.Map;
@@ -45,7 +44,7 @@ public class RepeatAuthentication {
 
 
     public static boolean check(AuthenticationContext ctx) {
-        String type = Easy4j.getProperty(SysConstant.EASY4J_SIMPLE_AUTH_SESSION_REPEAT_STRATEGY, "default");
+        String type = Easy4j.getEjSysProperties().getSauth().getSessionRepeatStrategy();
         if (!ctx.isCheckSession()) {
             type = "default";
         }

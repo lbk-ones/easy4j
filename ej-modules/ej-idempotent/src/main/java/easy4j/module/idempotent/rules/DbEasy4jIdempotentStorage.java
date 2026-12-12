@@ -37,7 +37,7 @@ import java.util.Iterator;
 import java.util.List;
 
 /**
- * storage-type db
+ * 使用主库记录幂等键和有效期，首次读取前完成表初始化。
  */
 @Component("dbIdempotentStorage")
 @Slf4j
@@ -54,11 +54,15 @@ public class DbEasy4jIdempotentStorage implements Easy4jIdempotentStorage, Initi
     private static final List<Easy4jKeyIdempotent> cache = ListTs.newCopyOnWriteArrayList();
 
 
+    /**
+     * 在存储可用前同步创建幂等记录表，复用迁移前已经完成的初始化结果。
+     *
+     * @throws IllegalStateException 初始化幂等记录表失败
+     */
     @Override
     public void afterPropertiesSet() throws Exception {
-        OrmInternal.INIT_DB_FILE_PATH.add(SqlFileEnums.DB_IDEMPOTENT);
+        OrmInternal.initDb(SqlFileEnums.DB_IDEMPOTENT);
         dbAccess = OrmInternal.getNoTransactionOrm();
-//        schedule();
     }
 
     // 初始延迟十秒

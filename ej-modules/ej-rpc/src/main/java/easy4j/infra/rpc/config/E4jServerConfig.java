@@ -38,6 +38,7 @@ public class E4jServerConfig {
     E4jServerConfig(RpcProperties.Server properties) {
         disabled = properties.isDisabled();
         serverName = properties.getServerName();
+        bindAddress = properties.getBindAddress();
         port = properties.getPort();
         protocols = properties.getProtocols();
         serializations = properties.getSerializations().stream()
@@ -58,6 +59,11 @@ public class E4jServerConfig {
      * 服务名称
      */
     private String serverName;
+
+    /**
+     * 网络监听地址，留空时由 Netty 使用通配地址。
+     */
+    private String bindAddress;
 
     /**
      * 要监听的端口

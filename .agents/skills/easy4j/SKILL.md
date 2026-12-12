@@ -35,6 +35,7 @@ description: 按项目实际依赖的 Easy4j 版本编写或维护 Java 应用�
 | --- | --- |
 | 选集合、字符串、Bean、时间、校验等工具 | [常用工具](references/utilities.md) |
 | 写查询、映射或数据库事务 | [数据库访问](references/database.md) |
+| 接入登录、OAuth2 资源服务器、租户 RBAC 或权限管理界面 | [身份认证与授权](references/sauth.md) |
 | 在业务事务中发布本地消息 | [本地消息表](references/local-message.md) |
 | 读写或失效应用缓存，配置 `RedisCacheWithFallback` 降级查询 | [Redis 缓存](references/cache.md) |
 | 导出接口或调用远端服务 | [RPC](references/rpc.md) |

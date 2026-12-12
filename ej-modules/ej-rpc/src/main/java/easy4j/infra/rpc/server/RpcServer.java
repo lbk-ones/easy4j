@@ -390,8 +390,12 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
                                     new ProtocolDetector(protocols, RpcServer.this));
                         }
                     });
-            // Store the channel before waiting so close() can clean up a failed/interrupted bind.
-            var binding = activeBootstrap.bind(port);
+            /*
+             * 直连演示可以只监听回环地址。先记录通道再等待绑定结果，
+             * 即使绑定失败或线程中断也能在关闭时回收通道。
+             */
+            String address = serverConfig.getServer().getBindAddress();
+            var binding = StrUtil.isBlank(address) ? activeBootstrap.bind(port) : activeBootstrap.bind(address, port);
             listener = binding.channel();
             binding.sync();
             boundPort = ((InetSocketAddress) listener.localAddress()).getPort();

@@ -37,7 +37,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 重写部分flyway执行逻辑
+ * 先为主库准备内置表，再依次修复和执行主库、各动态数据源的迁移脚本。
  *
  * @author bokun.li
  * @date 2025-07-28
@@ -45,19 +45,18 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 public class Easy4jFlywayMigrationStrategy implements FlywayMigrationStrategy {
 
+    /**
+     * 同一 Flyway 配置的数据源负责建表和迁移，避免单独解析 URL 后丢失自定义连接参数。
+     * 框架表属于主库，不复制到独立的动态业务库。
+     *
+     * @param flyway Spring Boot 创建的主库迁移实例
+     * @throws IllegalStateException 内置表初始化失败，迁移不会继续执行
+     */
     @Override
     public void migrate(Flyway flyway) {
         try {
-
-            // fix 修复一些脚本还没执行 但是flyway脚本可能对那些表做操作了已经
-            String flywayUrl = Easy4j.getProperty(FlywayConstant.FLYWAY_URL);
-            String driverClassName = Easy4j.getProperty(FlywayConstant.FLYWAY_DRIVER_CLASS_NAME);
-            String user = Easy4j.getProperty(FlywayConstant.FLYWAY_USER);
-            String password = Easy4j.getProperty(FlywayConstant.FLYWAY_PASSWORD);
-            TempDataSource tempDataSource = new TempDataSource(driverClassName, flywayUrl, user, password);
-            log.info(LogUtil.compact("The last execution of all dynamic SQL scripts"));
             long ddlStart = System.nanoTime();
-            OrmInternal.exeAll(tempDataSource);
+            OrmInternal.exeAll(flyway.getConfiguration().getDataSource());
             log.info(LogUtil.compact("内置 SQL 初始化耗时 {}ms"), TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - ddlStart));
             repairAndMigrate(flyway, "primary");
 
@@ -66,9 +65,10 @@ public class Easy4jFlywayMigrationStrategy implements FlywayMigrationStrategy {
         } catch (Exception e) {
             log.error("flyway 出现异常",e);
             if (e instanceof FlywayValidateException) {
-                // default disabled content check
                 boolean checkSumDisabled = Easy4j.getProperty(SysConstant.EASY4J_FLYWAY_CHECKSUM_DISABLED, boolean.class, true);
-                // only server can throw checksum exception
+                /*
+                 * 开发环境或显式关闭校验时，仅允许忽略脚本校验和不一致。
+                 */
                 if (!SystemUtil.getOsInfo().isLinux() || checkSumDisabled) {
                     String message = e.getMessage();
                     if (StrUtil.contains(message, "Migration checksum mismatch")) {
@@ -81,6 +81,12 @@ public class Easy4jFlywayMigrationStrategy implements FlywayMigrationStrategy {
         }
     }
 
+    /**
+     * 在迁移前修复历史记录，并在异常退出时保留耗时日志。
+     *
+     * @param flyway 当前目标库的迁移实例
+     * @param dataSourceName 日志标识
+     */
     private static void repairAndMigrate(Flyway flyway, String dataSourceName) {
         long start = System.nanoTime();
         try {

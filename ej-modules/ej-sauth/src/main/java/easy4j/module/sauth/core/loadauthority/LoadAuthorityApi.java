@@ -18,7 +18,6 @@ import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.spring.SpringUtil;
 import easy4j.infra.base.starter.env.Easy4j;
-import io.github.lbkones.pure.system.SysConstant;
 import easy4j.module.sauth.domain.SecurityAuthority;
 
 import java.util.HashSet;
@@ -53,11 +52,9 @@ public class LoadAuthorityApi {
     }
 
     private static LoadAuthorityBy autoGetQuery(){
-        boolean authEnable = Easy4j.getProperty(SysConstant.EASY4J_SIMPLE_AUTH_ENABLE, boolean.class);
-        if(!authEnable) return null;
-        // only server query extra
-        boolean isServer = Easy4j.getProperty(SysConstant.EASY4J_SIMPLE_AUTH_IS_SERVER, boolean.class);
-        if(isServer){
+        var settings = Easy4j.getEjSysProperties().getSauth();
+        if (!settings.isEnabled()) return null;
+        if (settings.isServer()) {
             return getLoadAuthorityByDb();
         }else{
             return LoadAuthorityByRpcHolder.loadAuthorityByRpc;

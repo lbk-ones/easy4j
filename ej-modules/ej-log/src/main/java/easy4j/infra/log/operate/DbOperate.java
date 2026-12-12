@@ -24,6 +24,9 @@ import easy4j.infra.dbaccess.orm.conditions.WhereBuild;
 
 import java.util.List;
 
+/**
+ * 使用内部非事务 ORM 保存操作日志，独立于业务操作的事务结果。
+ */
 public class DbOperate implements OperateLogRepository {
 
     private static IDBAccess dbAccess = null;
@@ -32,9 +35,14 @@ public class DbOperate implements OperateLogRepository {
         dbAccess.save(operationLogs,OperationLogs.class);
     }
 
+    /**
+     * 记录第一条操作日志前检查实体表，与 Flyway 使用相同的初始化入口。
+     *
+     * @throws IllegalStateException 操作日志表创建失败
+     */
     @Override
     public void init() {
-        OrmInternal.INIT_DB_FILE_PATH.add(SqlFileEnums.DB_OPERATE_LOG);
+        OrmInternal.initDb(SqlFileEnums.DB_OPERATE_LOG);
         dbAccess = OrmInternal.getNoTransactionOrm();
     }
 

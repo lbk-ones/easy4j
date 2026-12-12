@@ -812,29 +812,29 @@ B10001=请求参数不能为空
 ### 5.1 JWT与签名密钥
 | 参数 | 说明 |
 |------|------|
-| `easy4j.jwt-secret` | JWT签名密钥串 |
+| `easy4j.sauth.jwt-secret` | JWT签名密钥串 |
 
 ### 5.2 会话管理
 | 参数 | 说明 | 默认值 |
 |------|------|--------|
-| `easy4j.session-expire-time-seconds` | 会话过期时间 | 3小时 |
-| `easy4j.session-refresh-time-remaining` | 会话刷新剩余时间（秒） | 10分钟 |
+| `easy4j.sauth.session-expire-time-seconds` | 会话有效期（秒） | 10800 |
+| `easy4j.sauth.session-refresh-time-remaining` | 会话续期窗口（秒） | 600 |
 
 ### 5.3 简单权限认证（Simple Auth）
 | 参数 | 说明 | 默认值 | 必填 |
 |------|------|--------|------|
-| `easy4j.simple-auth-enable` | 简单权限认证是否开启 | false | 否 |
-| `easy4j.simple-auth-is-server` | 是否为权限认证服务端，是则自动建表和注册服务 | false | 否 |
-| `easy4j.simple-auth-session-storage-type` | 权限session存储类型 | - | 是(db\|redis) |
-| `easy4j.simple-auth-username` | 权限认证用户名 | - | 是 |
-| `easy4j.simple-auth-username-cn` | 权限认证用户名中文 | - | 否 |
-| `easy4j.simple-auth-password` | 权限认证密码，$开头代表从环境变量获取 | - | 是 |
-| `easy4j.simple-auth-user-impl-type` | 用户信息实现类型(default\|extra) | - | 当is-server=true时必填 |
-| `easy4j.simple-auth-is-cache-authority` | 权限列表是否缓存 | false | 否 |
-| `easy4j.simple-auth-register-to-nacos` | 服务端是否将权限注册到nacos供远程调用 | false | 否 |
-| `easy4j.simple-auth-scan-package-prefix` | 权限扫描包名前缀 | 启动类所在包 | 否 |
-| `easy4j.simple-auth-session-repeat-strategy` | 认证会话重复策略 | default | 否 |
-| `easy4j.simple-auth-access-tokens` | 认证会话口令集合，$开头代表从环境变量获取 | - | 否 |
+| `easy4j.sauth.enabled` | 简单权限认证是否开启 | false | 否 |
+| `easy4j.sauth.server` | 是否为权限认证服务端，是则自动建表和注册服务 | false | 否 |
+| `easy4j.sauth.session-storage-type` | 会话存储类型 db 或 redis | db | 否 |
+| `easy4j.sauth.username` | 固定账号用户名 | - | 否 |
+| `easy4j.sauth.username-cn` | 权限认证用户名中文 | - | 否 |
+| `easy4j.sauth.password` | 固定账号密码，$开头代表从环境变量获取 | - | 否 |
+| `easy4j.sauth.user-impl-type` | 用户信息实现类型(default\|extra) | default | 否 |
+| `easy4j.sauth.cache-authority` | 权限列表是否缓存 | false | 否 |
+| `easy4j.sauth.register-to-nacos` | 服务端是否将权限注册到nacos供远程调用 | true | 否 |
+| `easy4j.sauth.scan-package-prefix` | 权限扫描包名前缀 | 启动类所在包 | 否 |
+| `easy4j.sauth.session-repeat-strategy` | 认证会话重复策略 | default | 否 |
+| `easy4j.sauth.access-tokens` | 认证会话口令集合，$开头代表从环境变量获取 | - | 否 |
 
 #### 会话重复策略说明
 - `default/public`: 共用会话
@@ -845,12 +845,12 @@ B10001=请求参数不能为空
 ### 5.4 Cookie配置（用于Token携带）
 | 参数 | 说明 | 默认值 |
 |------|------|--------|
-| `easy4j.simple-auth-token-use-cookie` | 是否使用Cookie而非Header携带token | false |
-| `easy4j.simple-auth-token-use-cookie-httponly` | Cookie是否使用HttpOnly模式 | false |
-| `easy4j.simple-auth-token-use-cookie-secure` | Cookie是否使用Secure模式（强制HTTPS） | false |
-| `easy4j.simple-auth-token-use-cookie-domain` | Cookie是否设置domain | false |
-| `easy4j.simple-auth-token-use-cookie-path` | Cookie的path属性 | / |
-| `easy4j.simple-auth-token-use-cookie-same-site` | Cookie的SameSite策略 | Lax |
+| `easy4j.sauth.token-use-cookie` | 是否使用Cookie而非Header携带token | false |
+| `easy4j.sauth.token-use-cookie-httponly` | Cookie是否使用HttpOnly模式 | false |
+| `easy4j.sauth.token-use-cookie-secure` | Cookie是否使用Secure模式（强制HTTPS） | false |
+| `easy4j.sauth.token-use-cookie-domain` | Cookie 的域名 | 未指定 |
+| `easy4j.sauth.token-use-cookie-path` | Cookie的path属性 | / |
+| `easy4j.sauth.token-use-cookie-same-site` | Cookie的SameSite策略 | Lax |
 
 ---
 
@@ -1099,13 +1099,13 @@ easy4j.seata-enable=true
 
 ### 场景3: 权限认证服务端
 ```properties
-easy4j.simple-auth-enable=true
-easy4j.simple-auth-is-server=true
-easy4j.simple-auth-session-storage-type=redis
-easy4j.simple-auth-user-impl-type=default
-easy4j.simple-auth-username=admin
-easy4j.simple-auth-password=$AUTH_PASSWORD
-easy4j.simple-auth-register-to-nacos=true
+easy4j.sauth.enabled=true
+easy4j.sauth.server=true
+easy4j.sauth.session-storage-type=redis
+easy4j.sauth.user-impl-type=default
+easy4j.sauth.username=admin
+easy4j.sauth.password=$AUTH_PASSWORD
+easy4j.sauth.register-to-nacos=true
 ```
 ### 请求日志配置
 

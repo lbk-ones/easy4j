@@ -56,13 +56,14 @@ public class BasicAuthAuthentication extends AbstractAuthenticationCore {
             context.setErrorCode(BusCode.A00034);
             return null;
         }
-        // extract username 、password and decode
-        String base64Credentials = basicToken.substring("Basic ".length());
-        String credentials = new String(
-                Base64.getDecoder().decode(base64Credentials),
-                StandardCharsets.UTF_8
-        );
-        // username:password
+        String credentials;
+        try {
+            byte[] decoded = Base64.getDecoder().decode(basicToken.substring("Basic ".length()));
+            credentials = new String(decoded, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException invalid) {
+            context.setErrorCode(BusCode.A00034);
+            return null;
+        }
         final String[] values = credentials.split(":", 2);
         if (values.length != 2) {
             context.setErrorCode(BusCode.A00034);
@@ -77,7 +78,7 @@ public class BasicAuthAuthentication extends AbstractAuthenticationCore {
         context.setDbUser(byUserName);
 
         ISecurityEasy4jSession dbSession = context.getDbSession();
-        if (null == dbSession) {
+        if (dbSession == null && !easy4j.infra.base.starter.env.Easy4j.getEjSysProperties().getSauth().isRbacEnabled()) {
             SessionStrategy sessionStrategy = getSessionStrategy();
             SecuritySession session = sessionStrategy.getSessionByUserName(username);
             context.setDbSession(session);
@@ -111,17 +112,21 @@ public class BasicAuthAuthentication extends AbstractAuthenticationCore {
         }
     }
 
+    /**
+     * 先验证当前请求的凭证，避免复用会话时绕过密码校验。
+     *
+     * @param context 持有本次请求及已加载账号的认证上下文
+     */
     @Override
     public void verify(AuthenticationContext context) {
-        if (checkRepeatSession(context)) {
-            return;
-        }
         ISecurityEasy4jUser dbUser = context.getDbUser();
         ISecurityEasy4jUser reqUser = context.getReqUser();
 
         String encrypt = getPwdEncryptionService().encrypt(reqUser.getPassword(), dbUser);
         if (!StrUtil.equals(encrypt, dbUser.getPassword())) {
             context.setErrorCode(BusCode.A00033);
+            return;
         }
+        checkRepeatSession(context);
     }
 }

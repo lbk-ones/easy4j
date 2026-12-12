@@ -13,7 +13,7 @@ easy4j:
 
   operate-log-enable: true
   db-request-log-enable: true
-  # 本地示例使用 Kiri 容器中的 MySQL 与单节点 Redis。
+  # 默认环境使用 Db2 与单节点 Redis，sauth-demo 单独使用 H2。
   data-source-url: jdbc:db2://127.0.0.1:50000/DEVDB:sslConnection=false;@db2inst1:DevDb2026
   redis-enable: true
   # 应用运行在宿主机上，直接连接 Kiri 映射到本机的端口。
@@ -21,9 +21,12 @@ easy4j:
   redis-connection-type: Single
   boot:
     debug: true
-  simple-auth-enable: true
-  simple-auth-user-impl-type: default
-  simple-auth-is-server: true
+  sauth:
+    enabled: true
+    server: true
+    register-to-nacos: false
+    rbac-enabled: true
 spring:
   profiles:
     default: rpc
+#    include: sauth-demo

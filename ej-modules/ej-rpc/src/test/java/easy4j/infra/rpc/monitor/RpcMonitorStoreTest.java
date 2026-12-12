@@ -14,7 +14,11 @@
  */
 package easy4j.infra.rpc.monitor;
 
+import easy4j.infra.base.starter.env.Easy4j;
+import easy4j.infra.dbaccess.OrmInternal;
+import easy4j.infra.dbaccess.orm.OrmFactory;
 import easy4j.infra.rpc.client.RpcClient;
+import org.springframework.mock.env.MockEnvironment;
 import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.domain.RpcCallMetadata;
 import easy4j.infra.rpc.domain.RpcRequest;
@@ -193,6 +197,32 @@ class RpcMonitorStoreTest {
         store.write(batch);
         store.write(batch);
         assertEquals(Map.of(0, 3L, 1, 3L, 2, 3L), callsByTier(source));
+    }
+
+    /**
+     * 显式指定监控库或关闭采集时不能污染主库。恢复主库采集后，两张表都必须在迁移前存在。
+     *
+     * @throws SQLException 无法维持用例的内存数据库连接
+     */
+    @Test
+    void preparesOnlyLocalMonitorTablesBeforeMigration() throws SQLException {
+        var source = new JdbcDataSource();
+        source.setURL("jdbc:h2:mem:" + UUID.randomUUID());
+        var orm = OrmFactory.getInternal(source, config -> config.setInTransaction(false));
+        var env = new MockEnvironment().withProperty("easy4j.rpc.monitor.enabled", "true")
+                .withProperty("easy4j.rpc.monitor.storage.url", "jdbc:h2:mem:outside");
+        String query = "select table_name from information_schema.tables where table_name like 'RPC_MONITOR_%'";
+        try (var keeper = source.getConnection(); var ignored = Easy4j.useEnvironment(env)) {
+            OrmInternal.exeAll(source);
+            assertTrue(orm.queryMapListBySql(query, false).isEmpty());
+            env.setProperty("easy4j.rpc.monitor.storage.url", "");
+            env.setProperty("easy4j.rpc.monitor.collect", "false");
+            OrmInternal.exeAll(source);
+            assertTrue(orm.queryMapListBySql(query, false).isEmpty());
+            env.setProperty("easy4j.rpc.monitor.collect", "true");
+            OrmInternal.exeAll(source);
+            assertEquals(2, orm.queryMapListBySql(query, false).size());
+        }
     }
 
     /**

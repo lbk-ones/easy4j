@@ -141,30 +141,29 @@ public class SysConstant {
     public static final String EASY4J_NACOS_NAMESPACE = PARAM_PREFIX + SP.DOT + "nacos-namespace";
 
     public static final String EASY4J_SECURITY_OLD_SCHOOL = PARAM_PREFIX + SP.DOT + "security-old-school-enable";
-    public static final String EASY4J_SAUTH_ENABLE = PARAM_PREFIX + SP.DOT + "simple-auth-enable";
-    public static final String EASY4J_SAUTH_IS_SERVER = PARAM_PREFIX + SP.DOT + "simple-auth-is-server";
-    public static final String EASY4J_SAUTH_IS_USE_COOKIE = PARAM_PREFIX + SP.DOT + "simple-auth-token-use-cookie";
-    public static final String EASY4J_SAUTH_COOKIE_HTTPONLY = PARAM_PREFIX + SP.DOT + "simple-auth-token-use-cookie-httponly";
-    public static final String EASY4J_SAUTH_COOKIE_SECURE = PARAM_PREFIX + SP.DOT + "simple-auth-token-use-cookie-secure";
-    public static final String EASY4J_SAUTH_COOKIE_DOMAIN = PARAM_PREFIX + SP.DOT + "simple-auth-token-use-cookie-domain";
-    public static final String EASY4J_SAUTH_COOKIE_PATH = PARAM_PREFIX + SP.DOT + "simple-auth-token-use-cookie-path";
-    public static final String EASY4J_SAUTH_COOKIE_SAME_SITE = PARAM_PREFIX + SP.DOT + "simple-auth-token-use-cookie-same-site";
+    public static final String EASY4J_SAUTH_ENABLE = PARAM_PREFIX + SP.DOT + "sauth.enabled";
+    public static final String EASY4J_SAUTH_IS_SERVER = PARAM_PREFIX + SP.DOT + "sauth.server";
+    public static final String EASY4J_SAUTH_IS_USE_COOKIE = PARAM_PREFIX + SP.DOT + "sauth.token-use-cookie";
+    public static final String EASY4J_SAUTH_COOKIE_HTTPONLY = PARAM_PREFIX + SP.DOT + "sauth.token-use-cookie-httponly";
+    public static final String EASY4J_SAUTH_COOKIE_SECURE = PARAM_PREFIX + SP.DOT + "sauth.token-use-cookie-secure";
+    public static final String EASY4J_SAUTH_COOKIE_DOMAIN = PARAM_PREFIX + SP.DOT + "sauth.token-use-cookie-domain";
+    public static final String EASY4J_SAUTH_COOKIE_PATH = PARAM_PREFIX + SP.DOT + "sauth.token-use-cookie-path";
+    public static final String EASY4J_SAUTH_COOKIE_SAME_SITE = PARAM_PREFIX + SP.DOT + "sauth.token-use-cookie-same-site";
     public static final String EASY4J_PRINT_REQUEST_LOG = PARAM_PREFIX + SP.DOT + "print-request-log";
-    public static final String EASY4J_AUTH_SESSION_STORAGE_TYPE = PARAM_PREFIX + SP.DOT + "simple-auth-session-storage-type";
-    public static final String EASY4J_AUTH_SESSION_EXPIRE_TIME = PARAM_PREFIX + SP.DOT + "session-expire-time-seconds";
-    public static final String EASY4J_SIMPLE_AUTH_ENABLE = PARAM_PREFIX + SP.DOT + "simple-auth-enable";
-    public static final String EASY4J_SIMPLE_AUTH_IS_SERVER = PARAM_PREFIX + SP.DOT + "simple-auth-is-server";
-    public static final String EASY4J_SIMPLE_AUTH_SCAN_PACKAGE_PREFIX = PARAM_PREFIX + SP.DOT + "simple-auth-scan-package-prefix";
-    public static final String EASY4J_SIMPLE_AUTH_USERNAME = PARAM_PREFIX + SP.DOT + "simple-auth-username";
-    public static final String EASY4J_SIMPLE_AUTH_USERNAME_CN = PARAM_PREFIX + SP.DOT + "simple-auth-username-cn";
+    public static final String EASY4J_AUTH_SESSION_STORAGE_TYPE = PARAM_PREFIX + SP.DOT + "sauth.session-storage-type";
+    public static final String EASY4J_AUTH_SESSION_EXPIRE_TIME = PARAM_PREFIX + SP.DOT + "sauth.session-expire-time-seconds";
+    public static final String EASY4J_SIMPLE_AUTH_ENABLE = EASY4J_SAUTH_ENABLE;
+    public static final String EASY4J_SIMPLE_AUTH_IS_SERVER = EASY4J_SAUTH_IS_SERVER;
+    public static final String EASY4J_SIMPLE_AUTH_SCAN_PACKAGE_PREFIX = PARAM_PREFIX + SP.DOT + "sauth.scan-package-prefix";
+    public static final String EASY4J_SIMPLE_AUTH_USERNAME = PARAM_PREFIX + SP.DOT + "sauth.username";
+    public static final String EASY4J_SIMPLE_AUTH_USERNAME_CN = PARAM_PREFIX + SP.DOT + "sauth.username-cn";
 
-    // 用户信息的实现类型（default、extra）default代表默认实现（默认实现会自动建表），extra代表是外部业务实现，如果是extra则不建默认用户表：该字段无默认值如果开启了EASY4J_SAUTH_IS_SERVER那么必须设置
-    public static final String EASY4J_SIMPLE_AUTH_USER_IMPL_TYPE = PARAM_PREFIX + SP.DOT + "simple-auth-user-impl-type";
-    public static final String EASY4J_SIMPLE_AUTH_REGIST_TO_NACOS = PARAM_PREFIX + SP.DOT + "simple-auth-register-to-nacos";
-    public static final String EASY4J_SIMPLE_AUTH_IS_CACHE_AUTHORITY = PARAM_PREFIX + SP.DOT + "simple-auth-is-cache-authority";
+    public static final String EASY4J_SIMPLE_AUTH_USER_IMPL_TYPE = PARAM_PREFIX + SP.DOT + "sauth.user-impl-type";
+    public static final String EASY4J_SIMPLE_AUTH_REGIST_TO_NACOS = PARAM_PREFIX + SP.DOT + "sauth.register-to-nacos";
+    public static final String EASY4J_SIMPLE_AUTH_IS_CACHE_AUTHORITY = PARAM_PREFIX + SP.DOT + "sauth.cache-authority";
 
-    public static final String EASY4J_SIMPLE_AUTH_PASSWORD = PARAM_PREFIX + SP.DOT + "simple-auth-password";
-    public static final String EASY4J_SIMPLE_AUTH_SESSION_REPEAT_STRATEGY = PARAM_PREFIX + SP.DOT + "simple-auth-session-repeat-strategy";
+    public static final String EASY4J_SIMPLE_AUTH_PASSWORD = PARAM_PREFIX + SP.DOT + "sauth.password";
+    public static final String EASY4J_SIMPLE_AUTH_SESSION_REPEAT_STRATEGY = PARAM_PREFIX + SP.DOT + "sauth.session-repeat-strategy";
     public static final String EASY4J_ENABLE_DB_REQUEST_LOG = PARAM_PREFIX + SP.DOT + "db-request-log-enable";
     public static final String EASY4J_ENABLE_OPERATE_LOG = PARAM_PREFIX + SP.DOT + "operate-log-enable";
 

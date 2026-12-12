@@ -17,21 +17,18 @@ package easy4j.module.sauth.domain;
 import io.github.lbkones.pure.math.RandomUtil;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.crypto.DigestUtil;
-import com.baomidou.mybatisplus.annotation.FieldFill;
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableField;
-import com.baomidou.mybatisplus.annotation.TableId;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import easy4j.infra.base.starter.env.Easy4j;
-import io.github.lbkones.pure.system.SysConstant;
+import io.github.lbkones.pure.time.SystemClock;
 import easy4j.infra.dbaccess.annotations.JdbcTable;
 import easy4j.module.sauth.authentication.JWTUtils;
-import easy4j.module.seed.CommonKey;
 import io.swagger.v3.oas.annotations.media.Schema;
+import easy4j.infra.dbaccess.dll.DDLField;
+import easy4j.infra.dbaccess.dll.DDLTable;
+import easy4j.infra.dbaccess.dll.idx.DDLIndex;
+import easy4j.infra.dbaccess.dll.idx.IndexType;
 import lombok.Data;
 
-import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.Date;
 
 /**
@@ -41,14 +38,20 @@ import java.util.Date;
  * @date 2025-05
  */
 @Data
-@JdbcTable(name = "sys_security_session")
+@JdbcTable(name = "sys_sec_session")
+@DDLTable(tableName = "sys_sec_session", comment = "登录会话", indexes = {
+        @DDLIndex(name = "ux_sec_token", keys = "sha_token", type = IndexType.UNIQUE),
+        @DDLIndex(name = "ix_sec_session_user", keys = {"username", "tenant_id"}),
+        @DDLIndex(name = "ix_sec_session_list", keys = {"tenant_id", "is_invalid", "session_id"}),
+        @DDLIndex(name = "ix_sec_expiry", keys = "expire_time_seconds")
+})
 public class SecuritySession implements ISecurityEasy4jSession {
 
     /**
      * sessionId
      */
     @Schema(description = "主键ID")
-    @TableId(value = "session_id", type = IdType.AUTO)
+    @DDLField(name = "session_id", isPrimary = true, isAutoIncrement = true)
     private Long sessionId;
 
 
@@ -56,14 +59,13 @@ public class SecuritySession implements ISecurityEasy4jSession {
      * 用户名（账号）
      */
     @Schema(description = "用户名（账号）")
-    @TableField("username")
     private String username;
 
     /**
      * 租户ID
      */
     @Schema(description = "租户ID")
-    @TableField("tenant_id")
+    @DDLField(name = "tenant_id")
     private Long tenantId;
 
 
@@ -71,7 +73,7 @@ public class SecuritySession implements ISecurityEasy4jSession {
      * 访问token
      */
     @Schema(description = "访问token")
-    @TableField("sha_token")
+    @DDLField(name = "sha_token", dataLength = 128, isNotNull = true, comment = "访问令牌摘要")
     private String shaToken;
 
 
@@ -79,7 +81,7 @@ public class SecuritySession implements ISecurityEasy4jSession {
      * 原始TOKEN(通过原始token生成访问token)
      */
     @Schema(description = "原始TOKEN(通过原始token生成访问token)")
-    @TableField("real_token")
+    @DDLField(name = "real_token", dataLength = 1024, isNotNull = true, comment = "签名令牌原文")
     private String realToken;
 
 
@@ -87,7 +89,7 @@ public class SecuritySession implements ISecurityEasy4jSession {
      * 过期时间
      */
     @Schema(description = "过期时间")
-    @TableField("expire_time_seconds")
+    @DDLField(name = "expire_time_seconds")
     private Long expireTimeSeconds;
 
 
@@ -95,7 +97,7 @@ public class SecuritySession implements ISecurityEasy4jSession {
      * 用户姓名（中文）
      */
     @Schema(description = "用户姓名（中文）")
-    @TableField("username_cn")
+    @DDLField(name = "username_cn")
     private String usernameCn;
 
 
@@ -103,7 +105,7 @@ public class SecuritySession implements ISecurityEasy4jSession {
      * 访问token随机值
      */
     @Schema(description = "访问token随机值")
-    @TableField("sha_token_salt")
+    @DDLField(name = "sha_token_salt")
     private String shaTokenSalt;
 
 
@@ -111,7 +113,7 @@ public class SecuritySession implements ISecurityEasy4jSession {
      * 用户姓名（英文）
      */
     @Schema(description = "用户姓名（英文）")
-    @TableField("username_en")
+    @DDLField(name = "username_en")
     private String usernameEn;
 
 
@@ -119,23 +121,23 @@ public class SecuritySession implements ISecurityEasy4jSession {
      * UA
      */
     @Schema(description = "UA")
-    @TableField("user_agent")
+    @DDLField(name = "user_agent", dataLength = 1024)
     private String userAgent;
 
 
     /**
-     * 是否失效 1在线 0被踢
+     * 是否失效 0在线 1被踢
      */
     @Schema(description = "是否失效 0在线 1被踢")
-    @TableField("is_invalid")
-    private Integer isInvalid;
+    @DDLField(name = "is_invalid", isNotNull = true, defInt = 0, comment = "会话撤销标记，0 未撤销，1 已撤销")
+    private Integer isInvalid = 0;
 
 
     /**
      * 访问token生成方式
      */
     @Schema(description = "访问token生成方式")
-    @TableField("sha_token_type")
+    @DDLField(name = "sha_token_type")
     private Integer shaTokenType;
 
 
@@ -143,7 +145,7 @@ public class SecuritySession implements ISecurityEasy4jSession {
      * 设备唯一ID
      */
     @Schema(description = "设备唯一ID")
-    @TableField("device_id")
+    @DDLField(name = "device_id")
     private String deviceId;
 
 
@@ -151,7 +153,6 @@ public class SecuritySession implements ISecurityEasy4jSession {
      * 会话IP
      */
     @Schema(description = "会话IP")
-    @TableField("ip")
     private String ip;
 
 
@@ -159,98 +160,109 @@ public class SecuritySession implements ISecurityEasy4jSession {
      * 用户ID
      */
     @Schema(description = "用户ID")
-    @TableField("user_id")
+    @DDLField(name = "user_id")
     private Long userId;
 
     /**
      * 昵称
      */
     @Schema(description = "昵称")
-    @TableField("nick_name")
+    @DDLField(name = "nick_name")
     private String nickName;
 
 
-    // 创建人
-    @TableField(value="create_by",fill = FieldFill.INSERT)
     @Schema(description = "创建人用户代码")
+    @DDLField(name = "create_by")
     private String createBy;
 
-    @TableField(value="create_name",fill = FieldFill.INSERT)
     @Schema(description = "创建人姓名")
+    @DDLField(name = "create_name")
     private String createName;
 
-    // 创建时间
-    @TableField(value="create_time",fill = FieldFill.INSERT)
     @Schema(description = "创建时间")
+    @DDLField(name = "create_time")
     private Date createTime;
 
-    // 更新人
-    @TableField(value="update_by",fill = FieldFill.INSERT_UPDATE)
     @Schema(description = "更新人代码")
+    @DDLField(name = "update_by")
     private String updateBy;
 
-    @TableField(value="update_name",fill = FieldFill.INSERT_UPDATE)
     @Schema(description = "更新人姓名")
+    @DDLField(name = "update_name")
     private String updateName;
 
-    // 更新时间
-    @TableField(value="last_update_time",fill = FieldFill.INSERT_UPDATE)
     @Schema(description = "更新时间")
+    @DDLField(name = "last_update_time")
     private Date lastUpdateTime;
 
 
     /**
-     * 校验是否被篡改
+     * 核对存储的摘要，字段缺失时按无效会话处理。
      *
-     * @return
+     * @return 摘要非空且匹配时返回真
      */
     public boolean isNotTampered() {
-        return StrUtil.equals(shaToken, DigestUtil.sha1Hex(realToken + this.shaTokenSalt));
+        return StrUtil.isNotBlank(shaToken) && shaToken.equals(genShaToken());
     }
 
+    /**
+     * 为已有签名令牌和盐生成访问摘要，保留旧会话的摘要格式。
+     *
+     * @return 缺少必要输入时返回空串
+     */
     public String genShaToken() {
         if (StrUtil.hasBlank(this.realToken, this.shaTokenSalt)) return "";
         return DigestUtil.sha1Hex(realToken + this.shaTokenSalt);
     }
 
+    /**
+     * 根据以毫秒存储的绝对时间判断会话是否在有效期内。
+     *
+     * @return 到期瞬间及之后均为假
+     */
     public boolean isNotExpired() {
-        //if (this.loginDateTime == null) return true;
-        //long time = this.loginDateTime.getTime();
-        Date date = new Date(expireTimeSeconds);
-        return new Date().before(date);
+        return expireTimeSeconds != null && SystemClock.now() < expireTimeSeconds;
     }
 
+    /**
+     * 生成仅供当前会话使用的随机盐。
+     *
+     * @return 随机字符串
+     */
     public String genSalt() {
         return RandomUtil.randomString(5);
     }
 
+    /**
+     * 检查有效期、摘要及撤销状态。
+     *
+     * @return 所有字段均有效时允许访问
+     */
     @JsonIgnore
     public boolean isValid() {
-        return this.isNotExpired() && this.isNotTampered() && this.isInvalid == 0;
+        return Integer.valueOf(0).equals(isInvalid) && isNotExpired() && isNotTampered();
     }
 
     /**
-     * 初始化token
+     * 为已认证用户创建会话，并固化此次请求的租户和设备信息。
      *
-     * @param reqUser 请求传参|区别于数据库中查出来的用户信息
+     * @param reqUser 完成账号和租户校验的请求
+     * @return 初始化后的当前会话
      */
     public SecuritySession init(ISecurityEasy4jUser reqUser) {
         String username = reqUser.getUsername();
         String usernameCn = reqUser.getUsernameCn();
-        long l = Easy4j.getProperty(SysConstant.EASY4J_AUTH_SESSION_EXPIRE_TIME, int.class) * 1000L;
-        long expireTimeMilli = LocalDateTime.now().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() + l;
+        long duration = Easy4j.getEjSysProperties().getSauth().getSessionExpireTimeSeconds() * 1000L;
+        long expireTimeMilli = SystemClock.now() + duration;
         this.realToken = JWTUtils.genJwtToken(username, usernameCn, expireTimeMilli, null);
         this.shaTokenSalt = genSalt();
         this.shaToken = genShaToken();
-        //this.loginDateTime = new Date();
         this.isInvalid = 0;
         this.username = reqUser.getUsername();
+        this.usernameCn = usernameCn;
         this.userId = reqUser.getUserId();
-        this.sessionId = CommonKey.gennerLong();
+        this.createTime = new Date();
         this.expireTimeSeconds = expireTimeMilli;
-        //this.extMap = reqUser.getExtMap() == null ? new HashMap<>() : reqUser.getExtMap();
-        //this.deptCode = reqUser.getDeptCode();
-        //this.deptName = reqUser.getDeptName();
         this.deviceId = reqUser.getDeviceId();
         this.ip = reqUser.getIp();
         this.userAgent = reqUser.getUserAgent();

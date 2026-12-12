@@ -14,7 +14,6 @@
  */
 package easy4j.module.sauth.authentication;
 
-import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.module.seed.CommonKey;
@@ -51,12 +50,12 @@ public class JWTUtils {
      * @param username 登录名
      * @param userNameCn 用户显示名称，可为空
      * @param expireTime 会话过期时间戳，单位为毫秒
-     * @param signSecret 签名密钥，空白时读取系统配置
+     * @param signSecret 签名密钥，空白时读取 easy4j.sauth.jwt-secret
      * @return 签名后的紧凑令牌
      */
     public static String genJwtToken(String username, String userNameCn, long expireTime, String signSecret) {
         if (StrUtil.isBlank(signSecret)) {
-            signSecret = Easy4j.getProperty(Easy4j.getEjSysPropertyName(EjSysProperties::getJwtSecret), "Unknown");
+            signSecret = Easy4j.getEjSysProperties().getSauth().getJwtSecret();
         }
         Map<String, Object> claims = new HashMap<>();
         claims.put(JWT_USER_NAME_KEY, username);
@@ -70,7 +69,7 @@ public class JWTUtils {
      * 验证令牌格式和签名。
      *
      * @param token 待验证令牌，可为空
-     * @param signSecret 签名密钥，空白时读取系统配置
+     * @param signSecret 签名密钥，空白时读取 easy4j.sauth.jwt-secret
      * @return 令牌格式正确且签名有效时为 true
      */
     public static boolean verify(String token, String signSecret) {
@@ -98,7 +97,7 @@ public class JWTUtils {
     }
 
     /**
-     * 使用指定密钥验证，缺省时沿用当前系统配置。
+     * 使用指定密钥验证，缺省时读取 easy4j.sauth.jwt-secret。
      *
      * @param token 签名令牌，可为空
      * @param secret 签名密钥，可为空
@@ -106,7 +105,7 @@ public class JWTUtils {
      */
     private static byte[] verifiedPayload(String token, String secret) {
         if (StrUtil.isBlank(secret)) {
-            secret = Easy4j.getProperty(Easy4j.getEjSysPropertyName(EjSysProperties::getJwtSecret), "Unknown");
+            secret = Easy4j.getEjSysProperties().getSauth().getJwtSecret();
         }
         return JwtUtil.verifyHs256(token, secret.getBytes(StandardCharsets.UTF_8),
                 header -> JacksonUtil.parseObject(header).path("alg").asText());

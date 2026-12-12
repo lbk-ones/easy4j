@@ -14,15 +14,13 @@
  */
 package easy4j.module.sauth.session;
 
-import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.base.starter.env.Easy4j;
 import io.github.lbkones.pure.collection.ListTs;
 import easy4j.module.sauth.domain.SecuritySession;
 import lombok.extern.slf4j.Slf4j;
 
-import java.util.Date;
+import io.github.lbkones.pure.time.SystemClock;
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -37,28 +35,31 @@ public abstract class AbstractSessionStrategy implements SessionStrategy {
     public List<SecuritySession> cacheSessionList = ListTs.newCopyOnWriteArrayList();
 
 
+    /**
+     * 进入配置的续期窗口后重新保存会话，刷新存储中的到期时间。
+     *
+     * @param token 会话令牌
+     * @param expireTime 续期时长，未指定或缺少单位时使用认证配置
+     * @param timeUnit 续期时长单位，可为空
+     * @return 当前会话，未找到时返回空
+     */
     @Override
     public SecuritySession refreshSession(String token, Integer expireTime, TimeUnit timeUnit) {
-        EjSysProperties ejSysProperties = Easy4j.getEjSysProperties();
-
-        SecuritySession securitySession1 = getSession(token);
-        if (Objects.nonNull(securitySession1)) {
-            long expireTimeSeconds = securitySession1.getExpireTimeSeconds();
-            int sessionRefreshTimeRemaining = ejSysProperties.getSessionRefreshTimeRemaining();
-            // 还剩10分钟的时候刷新会话
-            if (expireTimeSeconds > 0 && (new Date().getTime() + sessionRefreshTimeRemaining * 1000L) >= expireTimeSeconds) {
-                deleteSession(token);
-                long sessionExpireTimeSeconds = new Date().getTime() + (ejSysProperties.getSessionExpireTimeSeconds() * 1000L);
-                if (null != expireTime && timeUnit != null) {
-                    long millis = new Date().getTime() + timeUnit.toMillis(expireTime);
-                    securitySession1.setExpireTimeSeconds(millis);
-                } else {
-                    securitySession1.setExpireTimeSeconds(sessionExpireTimeSeconds);
-                }
-                saveSession(securitySession1);
-            }
+        SecuritySession session = getSession(token);
+        if (session == null) {
+            return null;
         }
-        return securitySession1;
+        var settings = Easy4j.getEjSysProperties().getSauth();
+        long now = SystemClock.now();
+        long expiresAt = session.getExpireTimeSeconds();
+        if (expiresAt > 0 && expiresAt <= now + settings.getSessionRefreshTimeRemaining() * 1000L) {
+            long duration = expireTime != null && timeUnit != null
+                    ? timeUnit.toMillis(expireTime) : settings.getSessionExpireTimeSeconds() * 1000L;
+            deleteSession(token);
+            session.setExpireTimeSeconds(now + duration);
+            saveSession(session);
+        }
+        return session;
     }
 
     @Override

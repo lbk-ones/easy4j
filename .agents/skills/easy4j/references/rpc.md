@@ -70,6 +70,12 @@ class OrderStatusClient {
 
 应用使用直连时，检查该版本支持的配置。参考版本可设置 `easy4j.rpc.reference.orders.url`。URL 携带协议 scheme 时，由其选择协议，省略注解的 `protocol` 属性。
 
+## 通过上下文使用客户端
+
+在仅依赖 `ej-context` 的模块中使用 `easy4j.infra.context.api.rpc.Easy4jRpcClient`。宿主应用启用 `@EnableEasy4jRpc` 后，`ej-rpc` 通过 `AutoRegisterContext` 回调注册实现。在容器完成刷新后通过 `context.get(Easy4jRpcClient.class).reference("orders", OrderRpc.class)` 获取单播代理。支持服务发现与 `easy4j.rpc.reference.orders.url` 直连。不要在 Bean 构造期间提前读取上下文。
+
+内置契约需要在嵌套 JAR 中声明 Kryo 传输类型时，通过 Java SPI 实现 `easy4j.infra.context.api.rpc.RpcPayloadTypes`，只列出双方共享的具体传输类型。`easy4j.rpc.server.bind-address` 可限制服务监听地址，未设置时沿用原有监听行为。可参考[认证调用示例](../../../../ej-texample/ej-console-example/README.md#双进程验证-ej-rpc-鉴权)。
+
 ## RPC 监控
 
 参考源码的 JDBC 写入连接配置使用 `easy4j.rpc.monitor.storage.url`、`storage.username` 和 `storage.password`。从平铺连接配置迁移时，将 `easy4j.rpc.monitor.jdbc-url` 改为 `easy4j.rpc.monitor.storage.url`，并将平铺的用户名和密码移到同一个 `storage` 配置组。独立查询使用 `easy4j.rpc-monitor.query.enabled` 和 `easy4j.rpc-monitor.query.datasource` 配置。读写端应指向同一监控库，并使用相同的环境标识。
