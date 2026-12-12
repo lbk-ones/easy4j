@@ -18,6 +18,7 @@ import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.utils.servletmvc.MethodType;
 import easy4j.infra.common.utils.servletmvc.UMapping;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.util.ClassUtils;
 
 import java.util.ArrayList;
@@ -25,9 +26,29 @@ import java.util.List;
 import static easy4j.infra.console.ConsoleResponses.*;
 
 /**
- * 展示模块是否已安装，实际连通性由模块页面单独检查。
+ * 提供控制台展示文案和首页模块清单，实际连通性由模块页面单独检查。
  */
 public class OverviewController {
+    /**
+     * 读取当前 Servlet 所属应用的控制台文案，并禁止缓存，确保重新打开页面时读取当前配置。
+     *
+     * @param response 当前响应，用于设置缓存策略
+     * @return 仅包含页面展示所需的纯文本文案
+     */
+    @UMapping(url = "/api/appearance", method = MethodType.GET)
+    public Appearance appearance(HttpServletResponse response) {
+        var appearance = Easy4j.getEjSysProperties().getConsole().getAppearance();
+        response.setHeader("Cache-Control", "no-store");
+        return new Appearance(
+                appearance.getBrandName(),
+                appearance.getBrandSubtitle(),
+                appearance.getHomeEyebrow(),
+                appearance.getHomeTitle(),
+                appearance.getHomeDescription(),
+                appearance.getFooterText()
+        );
+    }
+
     /**
      * 检测当前应用的模块及外部工具入口。
      *

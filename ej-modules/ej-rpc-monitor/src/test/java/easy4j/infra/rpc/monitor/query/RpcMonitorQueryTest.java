@@ -15,6 +15,7 @@
 package easy4j.infra.rpc.monitor.query;
 
 import easy4j.infra.base.properties.RpcMonitorQueryProperties;
+import easy4j.infra.dbaccess.orm.OrmFactory;
 import easy4j.infra.rpc.monitor.JdbcRpcMetricStore;
 import easy4j.infra.rpc.monitor.RpcMetricBatch;
 import easy4j.infra.rpc.monitor.RpcMonitorCollectionAutoConfiguration;
@@ -29,8 +30,10 @@ import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
 
 import javax.sql.DataSource;
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -91,8 +94,8 @@ class RpcMonitorQueryTest {
     }
 
     /**
-     * 写入端使用库管理员初始化测试表，监控界面仅使用有 SELECT 权限的独立用户。
-     * 运行查询时屏蔽 RPC 自动装配和观测器类，验证监控端可以单独部署。
+     * 模拟资源使用率仍为浮点列的监控库，验证新版写入端可继续写入旧列。
+     * 查询时屏蔽 RPC 自动装配和观测器类，监控端使用仅有 SELECT 权限的独立用户读取这些值。
      *
      * @throws Exception 测试库建表、授权或样本写入失败
      */
@@ -102,18 +105,27 @@ class RpcMonitorQueryTest {
         JdbcDataSource writer = new JdbcDataSource();
         writer.setURL(url + ";DB_CLOSE_DELAY=-1");
         writer.setUser("sa");
-        var store = new JdbcRpcMetricStore(writer, new RpcMonitorProperties());
+        var properties = new RpcMonitorProperties();
         long now = System.currentTimeMillis();
+        new JdbcRpcMetricStore(writer, properties).cleanup("demo", now);
+        try (var connection = writer.getConnection(); var statement = connection.createStatement()) {
+            for (String column : List.of("cpu_percent", "jvm_cpu_percent", "memory_percent", "jvm_memory_percent", "disk_percent")) {
+                statement.execute("alter table rpc_monitor_instance alter column " + column + " double precision");
+            }
+            statement.execute("create user rpc_reader password 'test-reader-password'");
+            statement.execute("grant select on rpc_monitor_window, rpc_monitor_instance to rpc_reader");
+        }
         long start = Math.floorDiv(now, 15_000) * 15_000 - 15_000;
         var series = new RpcMetricBatch.Series("orders", "provider", RpcObserver.Kind.SERVER);
         var counters = new RpcMetricBatch.Counters(12, 11, 12, 1_000_000, 1, 0, 0, 0, 0, 0, 0);
         var snapshot = new RpcMetricBatch.Instance("orders", "provider", "127.0.0.1", 9080,
                 now - 60_000, now, now + 45_000, RpcMetricBatch.InstanceStatus.NORMAL,
-                100, 1, 10, 5, 30, 15, 40, List.of("easy4j"), List.of("1.0.0"));
-        store.write(new RpcMetricBatch("demo", "writer", 15_000, Map.of(start, Map.of(series, counters)), List.of(snapshot)));
-        try (var connection = writer.getConnection(); var statement = connection.createStatement()) {
-            statement.execute("create user rpc_reader password 'test-reader-password'");
-            statement.execute("grant select on rpc_monitor_window, rpc_monitor_instance to rpc_reader");
+                100, 1, 10.125, 5.25, 30.375, 15.5, 40.625, List.of("easy4j"), List.of("1.0.0"));
+        new JdbcRpcMetricStore(writer, properties)
+                .write(new RpcMetricBatch("demo", "writer", 15_000, Map.of(start, Map.of(series, counters)), List.of(snapshot)));
+        try (var connection = writer.getConnection(); var statement = connection.createStatement();
+             var rows = statement.executeQuery("select cpu_percent from rpc_monitor_instance")) {
+            assertThat(rows.getMetaData().getColumnType(1)).isEqualTo(Types.DOUBLE);
         }
 
         contextRunner.withClassLoader(new FilteredClassLoader(RpcMonitorCollectionAutoConfiguration.class, RpcObserver.class))
@@ -128,12 +140,33 @@ class RpcMonitorQueryTest {
                 .run(context -> {
                     assertThat(context).hasSingleBean(RpcMonitorQuery.class);
                     var query = context.getBean(RpcMonitorQuery.class);
-                    assertThat(query.instances().getInstances()).hasSize(1);
+                    assertThat(query.instances().getInstances()).satisfiesExactly(instance -> {
+                        assertThat(instance.getCpuPercent()).isEqualTo(10.125);
+                        assertThat(instance.getJvmCpuPercent()).isEqualTo(5.25);
+                        assertThat(instance.getMemoryPercent()).isEqualTo(30.375);
+                        assertThat(instance.getJvmMemoryPercent()).isEqualTo(15.5);
+                        assertThat(instance.getDiskPercent()).isEqualTo(40.625);
+                    });
                     var trend = query.trend(1, "orders", "provider", "SERVER");
                     assertThat(trend.getPoints()).hasSize(1);
                     assertThat(trend.getPoints().get(0).getCallCount()).isEqualTo(12);
                     assertThat(query.trend(1, "inventory", null, "SERVER").getPoints()).isEmpty();
                 });
+    }
+
+    /**
+     * 读取超过双精度浮点数有效位数的定点值，验证 ORM 投影不会在读取时丢失小数精度。
+     */
+    @Test
+    void mapsDecimalValuesWithoutFloatingPointRounding() {
+        JdbcDataSource source = new JdbcDataSource();
+        source.setURL("jdbc:h2:mem:" + UUID.randomUUID());
+        source.setUser("sa");
+        var database = OrmFactory.getInternal(source, config -> config.setPrintSqlIs(false));
+        var percent = new BigDecimal("10.12345678901234567890");
+        var rows = database.query("SELECT CAST(? AS DECIMAL(30, 20)) AS cpu_percent",
+                RpcMonitorInstanceView.class, percent);
+        assertThat(rows).satisfiesExactly(row -> assertThat(row.getCpuPercent()).isEqualByComparingTo(percent));
     }
 
     /**

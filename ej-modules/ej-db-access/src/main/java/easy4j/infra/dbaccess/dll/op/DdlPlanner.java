@@ -510,6 +510,7 @@ public final class DdlPlanner {
 
     /**
      * 统一 JDBC 和方言生成器对常见类型使用的别名，并为字符、二进制和定点数类型保留相关参数。
+     * PostgreSQL 驱动以 BPCHAR 报告定长字符列，需保留长度后再与模型中的 CHAR 比较。
      *
      * @param type 原始类型名或带参数的类型声明
      * @param size 从元数据读取的列长度或精度，未知时为空
@@ -527,7 +528,7 @@ public final class DdlPlanner {
         }
         normalized = switch (normalized) {
             case "CHARACTER VARYING", "VARCHAR2" -> "VARCHAR";
-            case "CHARACTER" -> "CHAR";
+            case "CHARACTER", "BPCHAR" -> "CHAR";
             case "BINARY VARYING" -> "VARBINARY";
             case "NATIONAL CHARACTER VARYING", "NVARCHAR2" -> "NVARCHAR";
             case "INT", "INT4", "SERIAL" -> "INTEGER";

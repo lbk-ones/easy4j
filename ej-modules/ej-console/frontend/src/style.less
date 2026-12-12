@@ -1,17 +1,18 @@
 :root { font-family: "Microsoft YaHei", sans-serif; color: #25213a; background: #f8f7fc; }
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; background: radial-gradient(ellipse at 50% 0%, #eee5ff 0%, #f8f7fc 47%, #f8f7fc 100%); }
-.header { height: 68px; display: flex; align-items: center; padding: 0 max(24px, calc((100vw - 1120px)/2)); background: rgba(255,255,255,.88); border-bottom: 1px solid #ece7f4; }
-.brand { color: #251c39; font-size: 18px; font-weight: 700; text-decoration: none; white-space: nowrap; }
-.brand span { display:inline-grid; place-items:center; background:#722ed1; color:white; border-radius:10px; width:34px; height:34px; margin-right:8px; }
-.brand small { color:#867e95; margin-left:10px; font-size:13px; font-weight:400; }
+.header { min-height: 68px; display: flex; align-items: center; padding: 8px max(24px, calc((100vw - 1120px)/2)); background: rgba(255,255,255,.88); border-bottom: 1px solid #ece7f4; }
+.brand { display:inline-flex; align-items:center; gap:8px; min-width:0; color:#251c39; font-size:18px; font-weight:700; text-decoration:none; overflow-wrap:anywhere; }
+.brand-icon { display:grid; place-items:center; flex:none; background:#722ed1; color:white; border-radius:10px; width:34px; height:34px; }
+.brand small { color:#867e95; margin-left:2px; font-size:13px; font-weight:400; }
 .toolkit-nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-bottom: 12px; }
 .toolkit-frame { display: block; width: 100%; height: max(420px, calc(100dvh - 136px)); border: 1px solid #eeeaf5; border-radius: 12px; background: #fff; }
 .home,.page { max-width:1120px; margin:auto; padding: 52px 24px 80px; }
-.intro { text-align:center; padding: 20px 0 45px; }
+.intro { text-align:center; padding: 20px 0 45px; overflow-wrap:anywhere; }
 .eyebrow { color:#8a62c5; font-size:11px; letter-spacing: .18em; font-weight:700; }
 h1 { font-size:34px; margin:12px 0; letter-spacing: .02em; }
 .intro p,.muted { color:#898397; }
+.home-footer { margin-top:32px; color:#726981; font-size:13px; text-align:center; white-space:pre-line; overflow-wrap:anywhere; }
 h2 { font-size:16px; margin: 34px 0 16px; color:#39304a; }
 .card-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
 .portal-card { display:flex; align-items:center; gap:16px; min-height:116px; padding:22px; border:1px solid #eeeaf5; background:#fff; border-radius:16px; box-shadow:0 8px 30px rgba(65,40,107,.035); color:inherit; text-decoration:none; transition:transform .2s, box-shadow .2s, border-color .2s; }

@@ -17,20 +17,36 @@ package easy4j.infra.dbaccess;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.dbaccess.orm.IDBAccess;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.env.MockEnvironment;
 
 import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * 验证启动 DDL 的连接生命周期、日志状态以及失败后的重试。
+ */
 class OrmInternalTest {
 
+    /**
+     * 验证多份内置脚本共用连接，建表完成后重复调用不会再获取连接。
+     *
+     * @throws Exception 测试连接或查询失败
+     */
     @Test
     void initializesBuiltInTablesUsingOneConnection() throws Exception {
         var dataSource = new TempDataSource("org.h2.Driver", "jdbc:h2:mem:orm-internal-startup", "sa", "");
@@ -62,6 +78,67 @@ class OrmInternalTest {
                     assertTrue(tables.next());
                     assertEquals(2, tables.getInt(1));
                 }
+            } finally {
+                OrmInternal.INIT_DB_FILE_PATH.clear();
+                OrmInternal.INIT_DB_FILE_PATH.addAll(originalScripts);
+                OrmInternal.INITED_FILE_PATH.clear();
+                OrmInternal.INITED_FILE_PATH.addAll(originalInitialized);
+            }
+        }
+    }
+
+    /**
+     * 模拟首次 SQL 执行遭遇权限错误，随后恢复连接能力。
+     * 同时检查缺失资源、真正失败和重启时已有表的日志与处理结果。
+     *
+     * @param output 捕获启动阶段输出的日志
+     * @throws Exception 测试连接或查询失败
+     */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void reportsMissingScriptsAndRetriesExecutionFailures(CapturedOutput output) throws Exception {
+        var dataSource = new TempDataSource("org.h2.Driver", "jdbc:h2:mem:orm-internal-retry", "sa", "");
+        IDBAccess dbAccess = mock(IDBAccess.class);
+        Connection rejectedConnection = mock(Connection.class);
+        Statement rejectedStatement = mock(Statement.class);
+
+        synchronized (OrmInternal.INIT_DB_FILE_PATH) {
+            var originalScripts = Set.copyOf(OrmInternal.INIT_DB_FILE_PATH);
+            var originalInitialized = Set.copyOf(OrmInternal.INITED_FILE_PATH);
+            try (var scope = Easy4j.useEnvironment(new MockEnvironment());
+                 var keeper = dataSource.getConnection();
+                 var statement = keeper.createStatement()) {
+                when(rejectedConnection.getMetaData()).thenReturn(keeper.getMetaData());
+                when(rejectedConnection.createStatement()).thenReturn(rejectedStatement);
+                when(rejectedStatement.execute(anyString())).thenThrow(new SQLException("模拟建表权限不足", "42501"));
+                when(dbAccess.getConnection()).thenReturn(rejectedConnection).thenAnswer(invocation -> dataSource.getConnection());
+                OrmInternal.INIT_DB_FILE_PATH.clear();
+                OrmInternal.INIT_DB_FILE_PATH.add(SqlFileEnums.DB_SIMPLE_LOCK);
+                OrmInternal.INITED_FILE_PATH.clear();
+
+                OrmInternal.init(dbAccess);
+
+                assertFalse(OrmInternal.INITED_FILE_PATH.contains(SqlFileEnums.DB_SIMPLE_LOCK));
+                assertTrue(output.getAll().contains("database initialization failed for script db/simplelock/h2.sql"));
+                assertTrue(output.getAll().contains("模拟建表权限不足"));
+                verify(rejectedConnection).close();
+
+                OrmInternal.INIT_DB_FILE_PATH.add(SqlFileEnums.DB_FENCE);
+                OrmInternal.init(dbAccess);
+
+                assertTrue(OrmInternal.INITED_FILE_PATH.contains(SqlFileEnums.DB_SIMPLE_LOCK));
+                assertTrue(output.getAll().contains("skipped database initialization, SQL script not found: db/fence/h2.sql"));
+                assertFalse(output.getAll().contains("the db/fence/h2.sql db initialization succeeded"));
+                try (var rows = statement.executeQuery("SELECT COUNT(*) FROM SYS_LOCK")) {
+                    assertTrue(rows.next());
+                    assertEquals(0, rows.getInt(1));
+                }
+
+                OrmInternal.INITED_FILE_PATH.remove(SqlFileEnums.DB_SIMPLE_LOCK);
+                OrmInternal.init(dbAccess);
+
+                assertTrue(OrmInternal.INITED_FILE_PATH.contains(SqlFileEnums.DB_SIMPLE_LOCK));
+                assertTrue(output.getAll().contains("database object already exists for script db/simplelock/h2.sql"));
             } finally {
                 OrmInternal.INIT_DB_FILE_PATH.clear();
                 OrmInternal.INIT_DB_FILE_PATH.addAll(originalScripts);

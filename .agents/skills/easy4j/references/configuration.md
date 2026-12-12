@@ -8,6 +8,10 @@
 
 参考源码的 Quartz 默认工作池使用 `Easy4jThreads` 创建平台线程，每个调度器默认 25 个。调整工作线程数继续使用 `spring.quartz.properties.org.quartz.threadPool.threadCount`。线程名称前缀、优先级和守护属性沿用 Quartz 配置。
 
+## 控制台文案
+
+参考源码的 `ej-console` 从 `easy4j.console.appearance` 读取顶部品牌、首页标题区和页脚文案。应用可仅覆盖需要修改的字段，例如 `easy4j.console.appearance.home-title=订单运维中心`。设为 `""` 可隐藏对应文字。首页页脚默认隐藏。完整键名和 YAML 示例见 [ej-console 模块说明](../../../../ej-modules/ej-console/README.md#控制台文案)。
+
 ## 应用自有的订单配置
 
 下面在现有 Spring Boot 配置中注册应用属性。已有 `@ConfigurationPropertiesScan` 时，确认该类型包含在扫描范围内即可。

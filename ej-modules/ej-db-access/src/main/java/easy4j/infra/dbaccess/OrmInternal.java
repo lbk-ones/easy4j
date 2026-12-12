@@ -30,10 +30,14 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.datasource.init.ScriptStatementFailedException;
 
 import javax.sql.DataSource;
 
+import java.io.File;
 import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -111,9 +115,10 @@ public class OrmInternal extends StandAbstractEasy4jResolve {
     }
 
     /**
-     * 全局sql文件初始化的地方，已执行的sql不会再次执行
+     * 初始化已登记的内置 SQL 脚本。同批次复用 JDBC 会话，已完成或没有对应方言脚本的项在本进程内跳过。
+     * 真实执行失败时记录原始异常，释放当前会话，继续其他脚本，并允许之后的调用重试失败项。
      *
-     * @param jdbcDbAccess orm实例
+     * @param jdbcDbAccess 负责获取初始化连接的 ORM 实例，为空时跳过初始化
      */
     public static void init(IDBAccess jdbcDbAccess) {
 
@@ -141,21 +146,34 @@ public class OrmInternal extends StandAbstractEasy4jResolve {
                         continue;
                     }
                     try {
-                        // 同批内置脚本使用同一数据库会话，避免为每个脚本重新连接和读取数据库类型。
+                        /*
+                         * 同批内置脚本使用同一数据库会话，避免为每个脚本重新连接和读取数据库类型。
+                         */
                         if (connection == null) {
                             connection = jdbcDbAccess.getConnection();
                             databaseType = JdbcHelper.getDatabaseType(connection);
                         }
                         path += "/" + databaseType + ".sql";
+                        if (!new File(path).isFile() && !new ClassPathResource(path).exists()) {
+                            log.warn(LogUtil.prefix() + "skipped database initialization, SQL script not found: {}", path);
+                            INITED_FILE_PATH.add(script);
+                            continue;
+                        }
                         DDlHelper.execDDL(connection, null, List.of(path), false);
+                        INITED_FILE_PATH.add(script);
                         log.info(LogUtil.compact("the " + path + " db initialization succeeded"));
                     } catch (Exception e) {
-                        // 脚本失败后释放会话，后续脚本从新连接继续。
+                        /*
+                         * 内置脚本可能在应用重启时遇到已有对象。仅将明确的对象重复错误视为已存在。
+                         */
                         JdbcHelper.close(connection);
                         connection = null;
-                        log.info(LogUtil.compact("the " + path + " db has been initialized"));
-                    } finally {
-                        INITED_FILE_PATH.add(script);
+                        if (isExistingObject(databaseType, e)) {
+                            INITED_FILE_PATH.add(script);
+                            log.info(LogUtil.prefix() + "database object already exists for script {}", path);
+                        } else {
+                            log.error(LogUtil.prefix() + "database initialization failed for script {}", path, e);
+                        }
                     }
                 }
             } finally {
@@ -163,6 +181,28 @@ public class OrmInternal extends StandAbstractEasy4jResolve {
             }
         }
 
+    }
+
+    /**
+     * 判断初始化 SQL 是否因数据库对象已经存在而中止，避免将语法、权限或连接错误误判为成功。
+     *
+     * @param databaseType JDBC 元数据识别出的框架方言名，未识别时为空
+     * @param failure 当前初始化项抛出的异常
+     * @return 仅当方言报告明确的重复对象错误时返回 {@code true}
+     */
+    private static boolean isExistingObject(String databaseType, Exception failure) {
+        if (databaseType == null || !(failure instanceof ScriptStatementFailedException)
+                || !(failure.getCause() instanceof SQLException sqlFailure)) {
+            return false;
+        }
+        return switch (databaseType) {
+            case "db2" -> sqlFailure.getErrorCode() == -601;
+            case "h2", "mysql" -> "42S01".equals(sqlFailure.getSQLState());
+            case "oracle" -> sqlFailure.getErrorCode() == 955;
+            case "postgresql" -> "42P07".equals(sqlFailure.getSQLState());
+            case "sqlserver" -> sqlFailure.getErrorCode() == 2714;
+            default -> false;
+        };
     }
 
     public static TempDataSource getTempDataSource() {

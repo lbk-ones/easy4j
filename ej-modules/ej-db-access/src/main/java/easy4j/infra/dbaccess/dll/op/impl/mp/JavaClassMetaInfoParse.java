@@ -35,6 +35,7 @@ import easy4j.infra.dbaccess.dll.DDLTable;
 import easy4j.infra.dbaccess.dll.DDLTableInfo;
 import easy4j.infra.dbaccess.dll.idx.DDLIndex;
 import easy4j.infra.dbaccess.dll.idx.DDLIndexInfo;
+import easy4j.infra.dbaccess.dll.idx.IndexType;
 import easy4j.infra.dbaccess.dll.op.OpConfig;
 import easy4j.infra.dbaccess.dll.op.OpContext;
 import easy4j.infra.dbaccess.dll.op.DdlMetadata;
@@ -53,6 +54,7 @@ import jakarta.persistence.Lob;
 
 import java.lang.reflect.Field;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -154,12 +156,38 @@ public class JavaClassMetaInfoParse implements MetaInfoParse {
          */
         handlerIndexInfo(ddlIndexInfos, ddlTableInfo, columnVsIndexMap);
 
-        ddlTableInfo.setDdlIndexInfoList(ddlIndexInfos);
         List<DDLFieldInfo> ddlFieldInfos = getDdlFieldInfoList(ddlTableInfo, aclass, columnVsIndexMap);
         ddlTableInfo.setFieldInfoList(ddlFieldInfos);
+        addFieldIndexes(ddlTableInfo, ddlIndexInfos);
+        ddlTableInfo.setDdlIndexInfoList(ddlIndexInfos);
 
         DdlMetadata.updateContext(opContext, DdlMetadata.read(opContext, ddlTableInfo.getTableName(), false));
         return ddlTableInfo;
+    }
+
+    /**
+     * 为标记 isIndex 的字段生成单列索引，复用表上已有的同名单列键定义。
+     * 在解析联合约束归属之后补充索引，保留显式联合索引及其键顺序。
+     *
+     * @param table 已解析字段和有效模式的实体表模型
+     * @param indexes 可追加隐式索引的表级索引列表
+     */
+    private void addFieldIndexes(DDLTableInfo table, List<DDLIndexInfo> indexes) {
+        Set<String> singleColumns = new HashSet<>();
+        for (DDLIndexInfo index : indexes) {
+            if (index.getKeys() != null && index.getKeys().length == 1) {
+                singleColumns.add(DdlMetadata.columnName(opContext, index.getKeys()[0]));
+            }
+        }
+        for (DDLFieldInfo field : table.getFieldInfoList()) {
+            if (field.isIndex() && singleColumns.add(DdlMetadata.columnName(opContext, field.getName()))) {
+                indexes.add(new DDLIndexInfo()
+                        .setTableName(table.getTableName())
+                        .setSchema(table.getSchema())
+                        .setKeys(new String[]{field.getName()})
+                        .setType(IndexType.BTREE));
+            }
+        }
     }
 
     /**

@@ -138,6 +138,9 @@ public final class SqlType {
         if (s.contains(datatype5)) {
             return VALIDATIONQUERY.get(datatype5);
         }
+        if (s.contains(datatype6)) {
+            return VALIDATIONQUERY.get(datatype6);
+        }
         return null;
     }
 
@@ -163,6 +166,9 @@ public final class SqlType {
         }
         if (s.contains(datatype5)) {
             return DATASOURCECLASS.get(datatype5);
+        }
+        if (s.contains(datatype6)) {
+            return DATASOURCECLASS.get(datatype6);
         }
         return null;
     }

@@ -3,16 +3,27 @@ easy4j:
     enabled: true
     username: example
     password: example-password
+#    appearance:
+#      brand-name: 订单平台
+#      brand-subtitle: 生产环境
+#      home-eyebrow: OPERATIONS
+#      home-title: 订单运维中心
+#      home-description: 查看订单服务状态和运维工具。
+#      footer-text: 平台运维团队
+
   operate-log-enable: true
   db-request-log-enable: true
   # 本地示例使用 Kiri 容器中的 MySQL 与单节点 Redis。
-  data-source-url: jdbc:mysql://127.0.0.1:13306/console_example?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai@console:console-password
+  data-source-url: jdbc:db2://127.0.0.1:50000/DEVDB:sslConnection=false;@db2inst1:DevDb2026
   redis-enable: true
   # 应用运行在宿主机上，直接连接 Kiri 映射到本机的端口。
   redis-server-url: 127.0.0.1:16379
   redis-connection-type: Single
   boot:
     debug: true
+  simple-auth-enable: true
+  simple-auth-user-impl-type: default
+  simple-auth-is-server: true
 spring:
   profiles:
     default: rpc

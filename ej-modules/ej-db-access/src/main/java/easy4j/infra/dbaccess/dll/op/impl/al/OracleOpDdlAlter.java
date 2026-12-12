@@ -18,12 +18,25 @@ import easy4j.infra.common.enums.DbType;
 import easy4j.infra.dbaccess.dll.op.OpContext;
 
 
+/**
+ * 为 Oracle 渲染表结构变更语句，由调用方选择预览或执行。
+ */
 public class OracleOpDdlAlter extends AbstractOpDdlAlter {
 
     @Override
     public boolean match(OpContext opContext) {
         String dbType = opContext.getDbType();
         return DbType.ORACLE.getDb().equals(dbType);
+    }
+
+    /**
+     * 使用 Oracle 的单列新增语法，在 ADD 后直接渲染列定义。
+     *
+     * @return 包含目标表和完整列定义占位符的加列模板
+     */
+    @Override
+    public String getAddColumnTemplate() {
+        return "alter table [" + TABLE_NAME + "] add [" + COLUMN_CONSTRAINT + "]";
     }
 
     @Override

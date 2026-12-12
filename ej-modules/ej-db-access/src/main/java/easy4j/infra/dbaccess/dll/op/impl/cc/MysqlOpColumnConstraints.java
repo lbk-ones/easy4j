@@ -156,14 +156,19 @@ public class MysqlOpColumnConstraints extends AbstractOpColumnConstraints {
         String[] dataTypeAttr = ddlFieldInfo.getDataTypeAttr();
         String dataTypeFormat;
         boolean isArray = MySQLFieldType.ENUM == mysqlFieldType || MySQLFieldType.SET == mysqlFieldType;
-        if (null != dataTypeAttr && dataTypeAttr.length > 0) {
-            if (isArray) {
-                String collect = Arrays.stream(dataTypeAttr).map(e -> StrUtil.wrap(e, "'", "'")).collect(Collectors.joining(SP.COMMA));
-                CheckUtils.checkTrue(StrUtil.isBlank(collect), "the type " + mysqlFieldType.getFieldType() + " need set dataTypeAttr，please check!");
-                dataTypeFormat = MessageFormat.format(fieldTypeTemplate, collect);
-            } else {
-                dataTypeFormat = MessageFormat.format(fieldTypeTemplate, ListTs.objectToListObject(dataTypeAttr, Function.identity()).toArray(new Object[]{}));
-            }
+        if (isArray) {
+            /*
+             * ENUM 和 SET 必须有成员列表。成员与默认值使用相同的引号转义规则。
+             */
+            CheckUtils.checkTrue(dataTypeAttr == null || dataTypeAttr.length == 0,
+                    "the type " + mysqlFieldType.getFieldType() + " need set dataTypeAttr，please check!");
+            String members = Arrays.stream(dataTypeAttr)
+                    .map(opConfig::wrapSingleQuote)
+                    .collect(Collectors.joining(SP.COMMA));
+            dataTypeFormat = MessageFormat.format(fieldTypeTemplate, members);
+        } else if (dataTypeAttr != null && dataTypeAttr.length > 0) {
+            dataTypeFormat = MessageFormat.format(fieldTypeTemplate,
+                    ListTs.objectToListObject(dataTypeAttr, Function.identity()).toArray(new Object[]{}));
         } else if (dataLength == 0 && dataDecimal == 0
                 && (mysqlFieldType == MySQLFieldType.FLOAT || mysqlFieldType == MySQLFieldType.FLOAT_UNSIGNED
                 || mysqlFieldType == MySQLFieldType.DOUBLE || mysqlFieldType == MySQLFieldType.DOUBLE_UNSIGNED)) {

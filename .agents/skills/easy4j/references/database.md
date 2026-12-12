@@ -23,6 +23,14 @@ CREATE TABLE purchase_order (
 
 使用 `DynamicDDL` 从实体生成 MySQL 表时，`float` / `Float` 和 `double` / `Double` 字段可省略 `@DDLField` 的 `dataLength` 与 `dataDecimal`，分别生成 `FLOAT` 和 `DOUBLE`。已有实体显式声明总位数和小数位数时，仍按该声明生成列类型。
 
+调用 `DynamicDDL.autoDDLByJavaClass(false)` 获取自动建表或补列脚本，传入 `true` 执行脚本。表已存在时，自动执行只新增缺失的列，已有列、索引和主键的差异可通过 `preview()` 查看。Oracle 和 SQL Server 的补列由各自方言生成 `ALTER TABLE … ADD`。Db2 建表时由方言为普通主键列补齐 `NOT NULL`。PostgreSQL 驱动报告的定长字符类型 `BPCHAR` 在预览中按相同长度的 `CHAR` 比较。
+
+实体字段标注 `@DDLField(isIndex = true)` 会生成单列索引。表级 `@DDLIndex` 已定义同一单列时使用该定义，联合索引可以与字段的单列索引一同声明。对已有表补列后，可用 `preview()` 查看待添加的索引。
+
+Java 的 `byte` 和 `Byte` 在 MySQL 上映射为 `TINYINT`，在 Db2 上映射为 `SMALLINT`。MySQL 的 `ENUM` 和 `SET` 在 `dataTypeAttr` 中填写按声明顺序排列的成员，直接写成员内容即可，方言会转义其中的单引号。
+
+启用对应模块时，Db2 启动初始化会创建日志、数据库锁、幂等业务键、雪花节点和 Leaf 号段表。日志表使用以字节数声明的 `CLOB(1048576)`，可通过 Druid 的 SQL 解析和防火墙检查。排查启动问题时，初始化日志会标出缺少的方言脚本或执行失败的脚本路径。执行失败的脚本可在后续初始化时重试。
+
 ## 使用 ORM 实体
 
 `@JdbcTable` 指定表名，`@JdbcColumn` 指定列名。主键列上的 `isPrimaryKey` 供按主键查询、更新及删除使用，`autoIncrement` 声明主键由数据库生成。实体提供无参构造和可写属性，供 ORM 创建并填充查询结果。

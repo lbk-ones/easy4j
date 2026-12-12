@@ -65,7 +65,8 @@ public enum DB2FieldType {
     TIME("TIME", "", "", "时间类型，格式'HH:MM:SS'（对应 Java LocalTime）", LocalTime.class),
 
     // 布尔类型（DB2 无原生布尔，通常用 SMALLINT 模拟）
-    SMALLINT_BOOLEAN("SMALLINT", "", "", "模拟布尔类型，用 0=FALSE、1=TRUE 表示（对应 Java boolean/Boolean）", boolean.class,byte.class, Boolean.class),
+    SMALLINT_BOOLEAN("SMALLINT", "", "", "模拟布尔类型并存储 Java 字节整数",
+            boolean.class, Boolean.class, byte.class, Byte.class),
 
     // 特殊类型
     XML("XML", "", "9.1+", "XML 类型，存储 XML 数据，支持 XPath 查询（对应 Java String）", String.class),

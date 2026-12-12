@@ -17,7 +17,7 @@ package easy4j.infra.base.properties;
 import lombok.Data;
 
 /**
- * 内嵌控制台的访问配置。
+ * 内嵌控制台的访问和展示配置，由 Easy4j 按应用绑定。
  */
 @Data
 public class ConsoleProperties {
@@ -25,4 +25,18 @@ public class ConsoleProperties {
     private String username;
     private String password;
     private int maxPageSize = 200;
+    private Appearance appearance = new Appearance();
+
+    /**
+     * 控制台顶部和首页的纯文本文案。保留现有默认文案，空字符串用于隐藏对应文字。
+     */
+    @Data
+    public static class Appearance {
+        private String brandName = "Easy4j";
+        private String brandSubtitle = "运维工作台";
+        private String homeEyebrow = "EASY4J CONSOLE";
+        private String homeTitle = "运维工作台";
+        private String homeDescription = "应用运行状态与开发工具，一处掌握。";
+        private String footerText = "";
+    }
 }

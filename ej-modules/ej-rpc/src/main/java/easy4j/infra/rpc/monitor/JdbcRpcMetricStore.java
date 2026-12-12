@@ -22,6 +22,7 @@ import easy4j.infra.dbaccess.orm.OrmFactory;
 import easy4j.infra.dbaccess.orm.conditions.IWhereBuild;
 import easy4j.infra.dbaccess.orm.conditions.WhereBuild;
 import easy4j.infra.rpc.monitor.RpcMetricBatch.Instance;
+import io.github.lbkones.pure.math.NumberUtil;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy;
@@ -117,6 +118,7 @@ public final class JdbcRpcMetricStore implements RpcMetricStore {
      *
      * @param batch 完整的原始窗口和实例快照，包含当前环境及上报者身份
      * @throws SQLException 底层 JDBC 写入或建表失败
+     * @throws NumberFormatException 实例快照中的资源使用率为 NaN 或无穷大
      */
     @Override
     public void write(RpcMetricBatch batch) throws SQLException {
@@ -184,10 +186,12 @@ public final class JdbcRpcMetricStore implements RpcMetricStore {
     }
 
     /**
-     * 使用环境、服务和实例复合键替换本轮快照。协议和版本仍按现有表字段映射为显示文本。
+     * 使用环境、服务和实例复合键替换本轮快照。在写入边界按采样值的十进制表示转换资源使用率，
+     * 并将协议和版本映射为表中的显示文本。
      *
      * @param environment 监控环境
      * @param snapshots 本轮得到的快照，为空时无需写入
+     * @throws NumberFormatException 实例快照中的资源使用率为 NaN 或无穷大
      */
     private void writeInstances(String environment, Collection<Instance> snapshots) {
         if (snapshots.isEmpty()) {
@@ -210,11 +214,11 @@ public final class JdbcRpcMetricStore implements RpcMetricStore {
             row.nodeStatus = node.status().name();
             row.nodeWeight = node.weight();
             row.connectionCount = node.connections();
-            row.cpuPercent = node.cpu();
-            row.jvmCpuPercent = node.jvmCpu();
-            row.memoryPercent = node.memory();
-            row.jvmMemoryPercent = node.jvmMemory();
-            row.diskPercent = node.disk();
+            row.cpuPercent = NumberUtil.toBigDecimal(node.cpu());
+            row.jvmCpuPercent = NumberUtil.toBigDecimal(node.jvmCpu());
+            row.memoryPercent = NumberUtil.toBigDecimal(node.memory());
+            row.jvmMemoryPercent = NumberUtil.toBigDecimal(node.jvmMemory());
+            row.diskPercent = NumberUtil.toBigDecimal(node.disk());
             row.protocols = join(node.protocols(), 256);
             row.serviceVersions = join(node.versions(), 512);
             rows.add(row);

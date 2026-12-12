@@ -16,6 +16,26 @@ import './style.less';
 
 type Module = { id: string; label: string; installed: boolean; reason?: string };
 type Tool = { id: string; label: string; url: string; available: boolean };
+type ConsoleAppearance = {
+  brandName: string;
+  brandSubtitle: string;
+  homeEyebrow: string;
+  homeTitle: string;
+  homeDescription: string;
+  footerText: string;
+};
+
+/*
+ * 外观接口加载前或无法访问时，使用与 ConsoleProperties 一致的默认文案。
+ */
+const defaultAppearance: ConsoleAppearance = {
+  brandName: 'Easy4j',
+  brandSubtitle: '运维工作台',
+  homeEyebrow: 'EASY4J CONSOLE',
+  homeTitle: '运维工作台',
+  homeDescription: '应用运行状态与开发工具，一处掌握。',
+  footerText: '',
+};
 
 /*
  * 控制台负责页面内路由。静态文件使用相对地址，保留应用上下文路径和 Servlet 认证。
@@ -42,13 +62,20 @@ const info: Record<string, { icon: React.ReactNode; description: string }> = {
 /**
  * 展示运维模块和开发工具。内网工具集的卡片在新标签页打开独立工具文档。
  *
+ * @param props 包含当前应用的首页文案，空文字不占用对应位置
  * @returns 控制台首页
  */
-function Home() {
+function Home({ appearance }: { appearance: ConsoleAppearance }) {
   const [data, setData] = useState<{records: Module[]; tools: Tool[]} | null>(null);
   const [error, setError] = useState('');
   useEffect(() => { api('modules').then(setData).catch(e => setError(e.message)); }, []);
-  return <div className="home mx-auto"><div className="intro"><div className="eyebrow">EASY4J CONSOLE</div><h1>运维工作台</h1><p>应用运行状态与开发工具，一处掌握。</p></div>
+  const { homeEyebrow, homeTitle, homeDescription, footerText } = appearance;
+  return <div className="home mx-auto">
+    {(homeEyebrow || homeTitle || homeDescription) && <div className="intro">
+      {homeEyebrow && <div className="eyebrow">{homeEyebrow}</div>}
+      {homeTitle && <h1>{homeTitle}</h1>}
+      {homeDescription && <p>{homeDescription}</p>}
+    </div>}
     {error && <Alert type="error" showIcon message={error} />}
     {!data && !error && <Spin />}
     <h2>运维管理</h2>
@@ -69,6 +96,7 @@ function Home() {
       </a>
       {data?.tools?.map(item => <a className={'portal-card' + (!item.available ? ' unavailable' : '')} href={item.available ? item.url : undefined} target="_blank" rel="noopener noreferrer" key={item.id}><div className="icon">{info[item.id]?.icon}</div><div><strong>{item.label}</strong><p>{info[item.id]?.description}</p>{!item.available && <small>功能未启用</small>}</div><span className="arrow">↗</span></a>)}
     </div>
+    {footerText && <footer className="home-footer">{footerText}</footer>}
   </div>;
 }
 /**
@@ -88,18 +116,39 @@ function IntranetToolkit() {
 }
 
 /**
- * 按页面内路由装载首页、开发工具或运维模块。
+ * 加载当前应用的控制台文案，并按页面内路由装载首页、开发工具或运维模块。
  *
  * @returns 控制台应用根组件
  */
 function App() {
+  const [appearance, setAppearance] = useState(defaultAppearance);
+  useEffect(() => {
+    const controller = new AbortController();
+    api('appearance', controller.signal)
+      .then((data: ConsoleAppearance) => {
+        if (!controller.signal.aborted) setAppearance(data);
+      })
+      .catch(() => {
+        /*
+         * 外观接口失败时继续展示默认文案和模块入口。
+         */
+      });
+    return () => controller.abort();
+  }, []);
+  const { brandName, brandSubtitle } = appearance;
   return <ConfigProvider locale={zhCN} theme={{token: {colorPrimary:'#722ed1', borderRadius: 10, fontFamily:'Microsoft YaHei, sans-serif'}}}>
     <HashRouter>
-      <header className="header"><Link to="/" className="brand"><span><AppstoreOutlined /></span> Easy4j <small>运维工作台</small></Link></header>
+      <header className="header">
+        <Link to="/" className="brand" aria-label={!brandName && !brandSubtitle ? '返回控制台首页' : undefined}>
+          <span className="brand-icon" aria-hidden="true"><AppstoreOutlined /></span>
+          {brandName && <strong>{brandName}</strong>}
+          {brandSubtitle && <small>{brandSubtitle}</small>}
+        </Link>
+      </header>
       <main>
         <Suspense fallback={<Spin />}>
           <Routes>
-            <Route path="/" element={<Home />} />
+            <Route path="/" element={<Home appearance={appearance} />} />
             <Route path={toolkitRoute} element={<IntranetToolkit />} />
             <Route path="/logs/*" element={<div className="page"><Link className="back" to="/">← 返回工作台</Link><Logs /></div>} />
             <Route path="/redis" element={<div className="page"><Link className="back" to="/">← 返回工作台</Link><RedisMonitor /></div>} />

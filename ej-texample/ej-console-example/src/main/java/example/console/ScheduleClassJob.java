@@ -24,14 +24,15 @@ import org.quartz.JobExecutionException;
     name = "demoJob",
     group = "DEMO_GROUP",
     cron = "0/10 * * * * ?", // 每10秒执行一次（支持Spring EL：${demo.job.cron}）
-    description = "示例定时任务"
+    description = "示例定时任务",
+    printLog = false
 )
 public class ScheduleClassJob extends AbstractEasyQzJob {
 
 
     @Override
     public void executeJob(JobExecutionContext context) throws JobExecutionException {
-        System.out.println("DemoJob执行：" + System.currentTimeMillis());
+        //System.out.println("DemoJob执行：" + System.currentTimeMillis());
     }
 
 }

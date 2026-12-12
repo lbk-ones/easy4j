@@ -35,6 +35,20 @@ public final class ConsoleResponses {
     }
 
     /**
+     * 供浏览器渲染控制台顶部和首页的文案，空字符串表示隐藏对应文字。
+     *
+     * @param brandName 顶部品牌名
+     * @param brandSubtitle 顶部品牌右侧的副标题
+     * @param homeEyebrow 首页主标题上方的小字
+     * @param homeTitle 首页主标题
+     * @param homeDescription 首页主标题下方的说明
+     * @param footerText 首页卡片下方的页脚文字
+     */
+    public record Appearance(String brandName, String brandSubtitle, String homeEyebrow, String homeTitle,
+                             String homeDescription, String footerText) {
+    }
+
+    /**
      * 模块查询的通用响应状态；查询失败时携带供页面展示的原因。
      */
     @Getter

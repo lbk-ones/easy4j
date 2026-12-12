@@ -73,3 +73,5 @@ class OrderStatusClient {
 ## RPC 监控
 
 参考源码的 JDBC 写入连接配置使用 `easy4j.rpc.monitor.storage.url`、`storage.username` 和 `storage.password`。从平铺连接配置迁移时，将 `easy4j.rpc.monitor.jdbc-url` 改为 `easy4j.rpc.monitor.storage.url`，并将平铺的用户名和密码移到同一个 `storage` 配置组。独立查询使用 `easy4j.rpc-monitor.query.enabled` 和 `easy4j.rpc-monitor.query.datasource` 配置。读写端应指向同一监控库，并使用相同的环境标识。
+
+新建 `rpc_monitor_instance` 表的资源使用率列使用 `DECIMAL(24,18)`。在应用预先建表时按该精度定义 CPU、内存和磁盘使用率列。已有浮点列可继续读写，列类型转换由应用数据库迁移处理。

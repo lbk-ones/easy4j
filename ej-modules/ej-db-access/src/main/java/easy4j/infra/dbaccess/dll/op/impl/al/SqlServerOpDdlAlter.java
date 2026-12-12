@@ -17,12 +17,25 @@ package easy4j.infra.dbaccess.dll.op.impl.al;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.dbaccess.dll.op.OpContext;
 
+/**
+ * 为 SQL Server 渲染表结构变更语句，由调用方选择预览或执行。
+ */
 public class SqlServerOpDdlAlter extends AbstractOpDdlAlter {
 
     @Override
     public boolean match(OpContext opContext) {
         String dbType = opContext.getDbType();
         return DbType.SQL_SERVER.getDb().equals(dbType);
+    }
+
+    /**
+     * 使用 SQL Server 的加列语法，在 ADD 后直接渲染列定义。
+     *
+     * @return 包含目标表和完整列定义占位符的加列模板
+     */
+    @Override
+    public String getAddColumnTemplate() {
+        return "alter table [" + TABLE_NAME + "] add [" + COLUMN_CONSTRAINT + "]";
     }
 
     @Override

@@ -48,6 +48,8 @@ import javax.sql.DataSource;
 import java.io.IOException;
 import java.sql.*;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 提供各数据库共用的 DDL 执行、自动建表补列、跨数据源结构复制和列存在性检查。
@@ -56,6 +58,13 @@ import java.util.*;
 @Slf4j
 public abstract class AbstractOpSqlCommands implements OpSqlCommands {
 
+    /**
+     * 匹配 DDL 渲染器使用的字面量、标识符和 SQL 注释。引号成对转义时会匹配为相邻片段。
+     * 最后一项捕获这些片段以外的连续空白。
+     */
+    private static final Pattern DDL_LOG_TOKENS = Pattern.compile(
+            "'[^']*+'|\"[^\"]*+\"|`[^`]*+`|\\[[^\\]]*+\\]"
+                    + "|/\\*[\\s\\S]*?\\*/|--[^\\r\\n]*+\\R?|(\\s++)");
 
     /**
      * 记录当前命令所使用的数据库连接和表模型。批量复制会创建独立上下文。
@@ -200,7 +209,7 @@ public abstract class AbstractOpSqlCommands implements OpSqlCommands {
     }
 
     /**
-     * 根据上下文中的实体或表模型生成自动建表、补列脚本。实际执行前记录库类型、表名和 SQL。
+     * 根据上下文中的实体或表模型生成自动建表、补列脚本。实际执行前记录库类型、表名和单行 SQL。
      *
      * @param isExe 为 {@code true} 时执行生成的脚本
      * @return 生成的脚本，字段为空时返回空字符串，没有结构变化时为 {@code null}
@@ -213,10 +222,28 @@ public abstract class AbstractOpSqlCommands implements OpSqlCommands {
         if (ListTs.isEmpty(table.getFieldInfoList())) return "";
         String sql = DdlPlanner.automaticSql(context);
         if (isExe && StrUtil.isNotBlank(sql)) {
-            log.info(LogUtil.prefix() + "execute dynamic DDL，db type is {}，table name is {}", context.getDbType(), table.getTableName());
+            if (log.isInfoEnabled()) {
+                log.info(LogUtil.prefix() + "execute dynamic DDL，db type is {}，table name is {}，DDL is {}",
+                        context.getDbType(), table.getTableName(), compactDdlForLog(sql));
+            }
             exeDDLStr(sql);
         }
         return sql;
+    }
+
+    /**
+     * 将 DDL 的排版空白压缩为单个空格，保留字面量和标识符中的内容，并转义片段内的换行。
+     *
+     * @param sql 自动 DDL 生成的非空脚本
+     * @return 保留语句分隔符的单行日志文本
+     */
+    private static String compactDdlForLog(String sql) {
+        return DDL_LOG_TOKENS.matcher(sql).replaceAll(token -> {
+            if (token.group(1) != null) {
+                return SP.SPACE;
+            }
+            return Matcher.quoteReplacement(token.group().replace("\r", "\\r").replace("\n", "\\n"));
+        }).trim();
     }
 
     /**

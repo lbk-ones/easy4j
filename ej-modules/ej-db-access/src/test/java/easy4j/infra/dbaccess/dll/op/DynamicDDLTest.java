@@ -26,6 +26,9 @@ import easy4j.infra.dbaccess.dll.op.impl.sc.CopyDbConfig;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DataSourceUtils;
@@ -187,11 +190,24 @@ class DynamicDDLTest {
 
     /**
      * 通过插入只使用默认值的记录，验证数字默认值及带引号、连续空格和模板字样的文字原样生效。
+     * 同时检查实际执行的日志在一行内保留完整 DDL 和默认值内容。
+     *
+     * @param output 捕获当前用例的控制台日志
      */
     @Test
-    void preservesDefaultLiteralsAndExplicitNumericDefault() {
+    @ExtendWith(OutputCaptureExtension.class)
+    void preservesDefaultLiteralsAndExplicitNumericDefault(CapturedOutput output) {
         try (DynamicDDL ddl = new DynamicDDL(dataSource, null, Defaults.class)) {
-            ddl.autoDDLByJavaClass(true);
+            String preview = ddl.autoDDLByJavaClass(false);
+            assertFalse(output.getOut().contains("execute dynamic DDL"));
+            assertEquals(preview, ddl.autoDDLByJavaClass(true));
+            assertTrue(preview.contains("\n"));
+            String ddlLog = output.getOut().lines()
+                    .filter(line -> line.contains("execute dynamic DDL") && line.contains("DDL_DEFAULTS"))
+                    .findFirst().orElseThrow();
+            assertTrue(ddlLog.contains("DDL is create table PUBLIC.DDL_DEFAULTS"), ddlLog);
+            assertTrue(ddlLog.contains("default 'it''s  [DEFAULT]' );"), ddlLog);
+            assertTrue(ddlLog.endsWith("COMMENT ON TABLE PUBLIC.DDL_DEFAULTS IS 'Defaults';"), ddlLog);
             jdbc.update("INSERT INTO DDL_DEFAULTS DEFAULT VALUES");
             assertEquals(42, jdbc.queryForObject("SELECT AMOUNT FROM DDL_DEFAULTS", Integer.class));
             assertEquals("it's  [DEFAULT]", jdbc.queryForObject("SELECT LABEL FROM DDL_DEFAULTS", String.class));

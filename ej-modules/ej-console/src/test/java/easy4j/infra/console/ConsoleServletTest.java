@@ -19,6 +19,7 @@ import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.context.api.cache.RedisMonitorQuery;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.core.env.MapPropertySource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletConfig;
@@ -35,6 +36,75 @@ import static org.junit.jupiter.api.Assertions.*;
  * 验证控制台静态页面和查询接口沿用同一套访问认证。
  */
 class ConsoleServletTest {
+    /**
+     * 通过控制台 Servlet 验证文案接口沿用登录认证，读取所属应用绑定的配置并保留未配置的默认值。
+     *
+     * @throws Exception Servlet 处理或 JSON 读取失败
+     */
+    @Test
+    void exposesOnlyConfiguredAppearanceThroughAuthenticatedConsole() throws Exception {
+        try (var context = new GenericApplicationContext()) {
+            context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("console-access", Map.of(
+                    "easy4j.console.username", "reader",
+                    "easy4j.console.password", "test-password")));
+            context.refresh();
+            var registration = new ConsoleConfig().consoleServlet(context);
+            var servlet = registration.getServlet();
+            var config = new MockServletConfig();
+            registration.getInitParameters().forEach(config::addInitParameter);
+            servlet.init(config);
+            try {
+                String path = "/api/appearance";
+                var request = new MockHttpServletRequest("GET", "/app/e4j/console" + path);
+                request.setContextPath("/app");
+                request.setServletPath("/e4j/console");
+                request.setPathInfo(path);
+                var response = new MockHttpServletResponse();
+                servlet.service(request, response);
+                assertEquals(401, response.getStatus());
+
+                request.addHeader("Authorization", "Basic " + Base64.getEncoder().encodeToString(
+                        "reader:test-password".getBytes(StandardCharsets.UTF_8)));
+                var mapper = new ObjectMapper();
+                response = new MockHttpServletResponse();
+                servlet.service(request, response);
+                assertEquals(200, response.getStatus());
+                assertEquals("no-store", response.getHeader("Cache-Control"));
+                assertEquals(mapper.valueToTree(Map.of(
+                                "brandName", "Easy4j",
+                                "brandSubtitle", "运维工作台",
+                                "homeEyebrow", "EASY4J CONSOLE",
+                                "homeTitle", "运维工作台",
+                                "homeDescription", "应用运行状态与开发工具，一处掌握。",
+                                "footerText", "")),
+                        mapper.readTree(response.getContentAsString(StandardCharsets.UTF_8)));
+
+                /*
+                 * 保留一个缺省字段并显式清空副标题，区分未配置与主动隐藏。
+                 */
+                context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("console-appearance", Map.of(
+                        "easy4j.console.appearance.brand-name", "订单平台",
+                        "easy4j.console.appearance.brand-subtitle", "",
+                        "easy4j.console.appearance.home-title", "运维中心",
+                        "easy4j.console.appearance.home-description", "订单 <生产环境>",
+                        "easy4j.console.appearance.footer-text", "平台运维团队")));
+                response = new MockHttpServletResponse();
+                servlet.service(request, response);
+                assertEquals(200, response.getStatus());
+                assertEquals(mapper.valueToTree(Map.of(
+                                "brandName", "订单平台",
+                                "brandSubtitle", "",
+                                "homeEyebrow", "EASY4J CONSOLE",
+                                "homeTitle", "运维中心",
+                                "homeDescription", "订单 <生产环境>",
+                                "footerText", "平台运维团队")),
+                        mapper.readTree(response.getContentAsString(StandardCharsets.UTF_8)));
+            } finally {
+                servlet.destroy();
+            }
+        }
+    }
+
     /**
      * 验证 Redis 新接口仍受控制台认证保护，窗口和缓存标识会传给所属应用的采样服务。
      *

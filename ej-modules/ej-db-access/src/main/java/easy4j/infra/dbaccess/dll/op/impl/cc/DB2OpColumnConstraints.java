@@ -55,6 +55,12 @@ public class DB2OpColumnConstraints extends AbstractOpColumnConstraints {
         return "[" + DEFAULT + "] [" + NOT_NULL + "] [" + CHECK + "] [" + UNIQUE + "] [" + PRIMARY_KEY + "] [" + AUTO_INCREMENT + "] [" + REFERENCES + "] [" + COMMENTS + "] [" + BEFORE + "] [" + AFTER + "]";
     }
 
+    /**
+     * 补充 Db2 对日期默认值、自增列及表级主键列的定义要求。
+     *
+     * @param ddlFieldInfo 含 Java 类型和约束选项的非空字段模型
+     * @return 可用于填充 Db2 列约束模板的 SQL 片段映射
+     */
     @Override
     public Map<String, String> getTemplateParams(DDLFieldInfo ddlFieldInfo) {
         OpConfig opConfig = this.getOpContext().getOpConfig();
@@ -74,6 +80,12 @@ public class DB2OpColumnConstraints extends AbstractOpColumnConstraints {
             }
         }
 
+        /*
+         * Db2 要求表级主键的普通列显式声明 NOT NULL，自增列由 IDENTITY 隐式保证。
+         */
+        if (ddlFieldInfo.isPrimary()) {
+            templateParams.put(NOT_NULL, "not null");
+        }
         db2AutoIncrement(ddlFieldInfo, templateParams, opConfig);
 
         // 主键不能为 CLOB 或 BLOB

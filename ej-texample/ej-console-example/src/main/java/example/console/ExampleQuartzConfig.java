@@ -23,12 +23,12 @@ import org.quartz.JobExecutionContext;
 @Slf4j
 public class ExampleQuartzConfig {
 
-    @Easy4jQzJob(name = "test",group = "test-group", cron = "0 0/1 * * * ?",description = "这是测试任务")
+    @Easy4jQzJob(name = "test",group = "test-group", cron = "0 0/1 * * * ?",description = "这是测试任务",printLog = false)
     public void exampleJob(JobExecutionContext context) {
       log.info("job ---> 0 0/1 * * * ?");
     }
 
-    @Easy4jQzJob(name = "test2",group = "test-group", cron = "0 0/2 * * * ?",description = "这是测试任务2")
+    @Easy4jQzJob(name = "test2",group = "test-group", cron = "0 0/2 * * * ?",description = "这是测试任务2",printLog = false)
     public void exampleJob2(JobExecutionContext context) {
         log.info("job2 ---> 0 0/2 * * * ?");
     }

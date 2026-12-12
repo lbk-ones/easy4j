@@ -27,8 +27,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
-import java.time.Duration;
 import java.sql.SQLException;
+import java.sql.Types;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
@@ -123,6 +124,42 @@ class RpcMonitorStoreTest {
         assertEquals(Map.of(1, 38L, 2, 38L), callsByTier(source));
         store.cleanup("test", System.currentTimeMillis() + Duration.ofHours(3).toMillis());
         assertTrue(callsByTier(source).isEmpty());
+    }
+
+    /**
+     * 从空库写入包含小数、负值和零的资源快照，校验自动建表的列类型和实际落库精度。
+     *
+     * @throws SQLException H2 建表、写入或查询失败
+     */
+    @Test
+    void createsDecimalColumnsAndPreservesInstancePercentages() throws SQLException {
+        JdbcDataSource source = new JdbcDataSource();
+        source.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        long now = System.currentTimeMillis();
+        var snapshot = new RpcMetricBatch.Instance("orders", "provider", "localhost", 9080, now, now, now + 45_000,
+                RpcMetricBatch.InstanceStatus.NORMAL, 100, 0,
+                0.10000000000000002, -100, 38.27, 99.99999999999999, 0, List.of(), List.of());
+        new JdbcRpcMetricStore(source, new RpcMonitorProperties())
+                .write(new RpcMetricBatch("test", "test-writer", 15_000, Map.of(), List.of(snapshot)));
+
+        try (var connection = source.getConnection(); var statement = connection.createStatement();
+             var rows = statement.executeQuery("""
+                     select cpu_percent, jvm_cpu_percent, memory_percent, jvm_memory_percent, disk_percent
+                     from rpc_monitor_instance
+                     """)) {
+            var columns = rows.getMetaData();
+            for (int index = 1; index <= columns.getColumnCount(); index++) {
+                assertThat(columns.getColumnType(index)).isIn(Types.DECIMAL, Types.NUMERIC);
+                assertEquals(24, columns.getPrecision(index));
+                assertEquals(18, columns.getScale(index));
+            }
+            assertTrue(rows.next());
+            assertThat(rows.getBigDecimal("cpu_percent")).isEqualByComparingTo("0.10000000000000002");
+            assertThat(rows.getBigDecimal("jvm_cpu_percent")).isEqualByComparingTo("-100");
+            assertThat(rows.getBigDecimal("memory_percent")).isEqualByComparingTo("38.27");
+            assertThat(rows.getBigDecimal("jvm_memory_percent")).isEqualByComparingTo("99.99999999999999");
+            assertThat(rows.getBigDecimal("disk_percent")).isZero();
+        }
     }
 
     /**

@@ -150,6 +150,7 @@ easy4j:
 
 - 采集默认关闭。启用后，采集间隔为可整除 60 秒的正整数秒。同一环境的写入者应使用相同的粒度和保留配置。
 - JDBC 写入使用 `ej-db-access` ORM，由 ORM 根据实际连接选择数据库方言。Spring 启动时，内置写入端默认使用 `DynamicDDL` 从实体初始化窗口表和快照表，沿用已有表及复合键。启动时建表失败会在后续采集时重试。预先建表时可配置 `initialize-schema: false`，写入账号只需数据访问权限。
+- 新建 `rpc_monitor_instance` 表的 CPU、内存和磁盘使用率列采用 `DECIMAL(24,18)`。已有浮点列可继续读写，转换列类型由应用数据库迁移处理。
 - 写入连接配置使用 `storage.url`、`storage.username` 和 `storage.password`。省略 `storage.url` 时，采集器使用应用中可唯一选定的数据源。
 - 采集线程会有界重试失败批次。若由一个采集节点负责清理，其余节点可配置 `cleanup: false`。
 - Elasticsearch、MongoDB 等写入后端可提供自己的 `RpcMetricStore` Bean。默认采集器提交不可变的 `RpcMetricBatch`，后端根据窗口和实例身份幂等写入，自主管理文档结构、索引和保留策略。替换采集策略时可提供自己的 `RpcObserver` Bean。程序化使用时可构造 `RpcMonitorCollector`，通过 `E4jRpcConfig.setObserver` 装配，由调用方负责关闭。

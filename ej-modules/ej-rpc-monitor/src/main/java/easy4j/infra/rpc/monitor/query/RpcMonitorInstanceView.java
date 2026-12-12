@@ -18,9 +18,11 @@ import easy4j.infra.dbaccess.dll.DDLTable;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.math.BigDecimal;
+
 /**
  * 读取实例快照的 ORM 投影，包含页面展示字段和失联判断所需的时间。
- * 由监控查询数据源加载，供控制台响应组装使用。
+ * 由监控查询数据源加载，资源使用率按十进制值读取，供控制台响应组装使用。
  */
 @Getter
 @Setter
@@ -79,27 +81,27 @@ final class RpcMonitorInstanceView {
     /**
      * 宿主机 CPU 使用百分比。
      */
-    Double cpuPercent;
+    BigDecimal cpuPercent;
 
     /**
      * JVM CPU 使用百分比。
      */
-    Double jvmCpuPercent;
+    BigDecimal jvmCpuPercent;
 
     /**
      * 宿主机内存使用百分比。
      */
-    Double memoryPercent;
+    BigDecimal memoryPercent;
 
     /**
      * JVM 内存使用百分比。
      */
-    Double jvmMemoryPercent;
+    BigDecimal jvmMemoryPercent;
 
     /**
      * 磁盘使用百分比。
      */
-    Double diskPercent;
+    BigDecimal diskPercent;
 
     /**
      * 协议列表的显示文本。

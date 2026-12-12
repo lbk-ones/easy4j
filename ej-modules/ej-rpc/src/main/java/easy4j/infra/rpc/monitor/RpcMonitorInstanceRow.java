@@ -19,14 +19,22 @@ import easy4j.infra.dbaccess.dll.DDLTable;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.math.BigDecimal;
+
 /**
  * RPC 服务实例最新状态在关系库中的映射。每个环境的服务实例保存一条采样记录。
- * 由写入端创建和映射实体，字段名、长度和复合键沿用已部署监控表。
+ * 写入端按此实体建表，资源使用率使用统一的十进制定点精度。
  */
 @Getter
 @Setter
 @DDLTable(tableName = "rpc_monitor_instance", ifNotExists = true)
 final class RpcMonitorInstanceRow {
+    /*
+     * 为多核 CPU 百分比预留六位整数，并保留常规百分比输入的小数精度。
+     */
+    private static final int PERCENT_PRECISION = 24;
+    private static final int PERCENT_SCALE = 18;
+
     /**
      * 监控环境。
      */
@@ -96,32 +104,37 @@ final class RpcMonitorInstanceRow {
     /**
      * 宿主机 CPU 使用百分比。
      */
-    @DDLField(name = "cpu_percent", isNotNull = true)
-    Double cpuPercent;
+    @DDLField(name = "cpu_percent", dataType = "DECIMAL", dataLength = PERCENT_PRECISION,
+            dataDecimal = PERCENT_SCALE, isNotNull = true)
+    BigDecimal cpuPercent;
 
     /**
      * JVM CPU 使用百分比。
      */
-    @DDLField(name = "jvm_cpu_percent", isNotNull = true)
-    Double jvmCpuPercent;
+    @DDLField(name = "jvm_cpu_percent", dataType = "DECIMAL", dataLength = PERCENT_PRECISION,
+            dataDecimal = PERCENT_SCALE, isNotNull = true)
+    BigDecimal jvmCpuPercent;
 
     /**
      * 宿主机内存使用百分比。
      */
-    @DDLField(name = "memory_percent", isNotNull = true)
-    Double memoryPercent;
+    @DDLField(name = "memory_percent", dataType = "DECIMAL", dataLength = PERCENT_PRECISION,
+            dataDecimal = PERCENT_SCALE, isNotNull = true)
+    BigDecimal memoryPercent;
 
     /**
      * JVM 内存使用百分比。
      */
-    @DDLField(name = "jvm_memory_percent", isNotNull = true)
-    Double jvmMemoryPercent;
+    @DDLField(name = "jvm_memory_percent", dataType = "DECIMAL", dataLength = PERCENT_PRECISION,
+            dataDecimal = PERCENT_SCALE, isNotNull = true)
+    BigDecimal jvmMemoryPercent;
 
     /**
      * 磁盘使用百分比。
      */
-    @DDLField(name = "disk_percent", isNotNull = true)
-    Double diskPercent;
+    @DDLField(name = "disk_percent", dataType = "DECIMAL", dataLength = PERCENT_PRECISION,
+            dataDecimal = PERCENT_SCALE, isNotNull = true)
+    BigDecimal diskPercent;
 
     /**
      * 协议列表的显示文本。

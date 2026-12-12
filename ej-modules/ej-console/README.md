@@ -39,6 +39,33 @@ easy4j.console.max-page-size=200
 
 日志与操作日志依赖应用已有的数据源与表。控制台使用独立 Servlet，未自动接入应用现有的 Spring MVC 登录与角色权限。请求日志和操作日志的详情可能含业务数据，应只向受授权人员开放凭据。
 
+## 控制台文案
+
+在应用配置的 `easy4j.console.appearance` 下可以分别覆盖顶部和首页的文字。修改应用配置后重新启动应用并刷新控制台页面。
+
+```yaml
+easy4j:
+  console:
+    appearance:
+      brand-name: 订单平台
+      brand-subtitle: 生产环境
+      home-eyebrow: OPERATIONS
+      home-title: 订单运维中心
+      home-description: 查看订单服务状态和运维工具。
+      footer-text: 平台运维团队
+```
+
+| 配置键 | 展示位置 | 默认值 |
+| --- | --- | --- |
+| `brand-name` | 顶部图标右侧的品牌名 | `Easy4j` |
+| `brand-subtitle` | 顶部品牌名旁的小字 | `运维工作台` |
+| `home-eyebrow` | 首页主标题上方的小字 | `EASY4J CONSOLE` |
+| `home-title` | 首页主标题 | `运维工作台` |
+| `home-description` | 首页主标题下方的说明 | `应用运行状态与开发工具，一处掌握。` |
+| `footer-text` | 首页卡片下方的页脚 | 空字符串 |
+
+将字段设为 `""` 可隐藏对应文字。各字段均按纯文本显示。使用 `application.properties` 时，例如 `easy4j.console.appearance.home-title=订单运维中心`。
+
 ## QRTZ任务调度
 
 同一应用启用 `ej-console` 和 `ej-quartz` 后，可在首页进入 QRTZ任务调度。任务定义展示执行类、目标方法、同键串行和恢复设置。触发器定义展示 Cron 与时区、固定间隔、状态、上次和下次触发时间。选择触发器可查看按 Quartz 规则计算的后续 16 个计划点，暂停和错过触发会影响实际执行。

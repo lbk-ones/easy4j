@@ -84,19 +84,24 @@ final class JdbcRpcMonitorQuery implements RpcMonitorQuery {
     }
 
     /**
-     * 输出控制台已有的实例响应字段，并复原持久化时为空列表保留的占位空格。
+     * 在响应组装时将十进制资源使用率转换为控制台实例接口使用的浮点值，
+     * 并复原持久化时为空列表保留的占位空格。
      *
      * @param snapshot ORM 读取的实例快照，包含过期时间
      * @param now 当前时间，单位为纪元毫秒
      * @return 实例详情及根据当前时间计算的状态
      */
     private static Instance instanceResponse(RpcMonitorInstanceView snapshot, long now) {
-        return new Instance(snapshot.serviceName, snapshot.instanceId, snapshot.hostName, snapshot.rpcPort,
+        return new Instance(
+                snapshot.serviceName, snapshot.instanceId, snapshot.hostName, snapshot.rpcPort,
                 snapshot.startupAt, snapshot.sampledAt, snapshot.staleAt < now ? "STALE" : snapshot.nodeStatus,
-                snapshot.nodeWeight, snapshot.connectionCount, snapshot.cpuPercent, snapshot.jvmCpuPercent,
-                snapshot.memoryPercent, snapshot.jvmMemoryPercent, snapshot.diskPercent,
+                snapshot.nodeWeight, snapshot.connectionCount,
+                snapshot.cpuPercent.doubleValue(), snapshot.jvmCpuPercent.doubleValue(),
+                snapshot.memoryPercent.doubleValue(), snapshot.jvmMemoryPercent.doubleValue(),
+                snapshot.diskPercent.doubleValue(),
                 " ".equals(snapshot.protocols) ? "" : snapshot.protocols,
-                " ".equals(snapshot.serviceVersions) ? "" : snapshot.serviceVersions);
+                " ".equals(snapshot.serviceVersions) ? "" : snapshot.serviceVersions
+        );
     }
 
     /**
