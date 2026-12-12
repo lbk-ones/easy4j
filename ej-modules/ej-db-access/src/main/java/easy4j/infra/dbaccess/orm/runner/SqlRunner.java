@@ -26,13 +26,24 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.*;
 
+/**
+ * 在一次 SQL 调用内完成绑定、执行、结果转换和日志输出。
+ * 无论转换是否成功都关闭结果集和语句，连接仍由外层的访问上下文统一释放。
+ */
 public class SqlRunner {
 
-
-
+    /**
+     * 创建无状态执行器，执行时从上下文获得连接。
+     */
     public SqlRunner() {
     }
 
+    /**
+     * 按操作类型写回结果或受影响的行数，异常交给外层插件链和事务处理。
+     *
+     * @param context 已解析好 SQL 和参数的操作上下文
+     * @param <T> 查询实体或写入对象的类型
+     */
     public <T> void run(RuntimeContext<T> context) {
         Connection connection = context.getConnection();
         AccessUtils accessUtils = context.getAccessUtils();
@@ -44,7 +55,7 @@ public class SqlRunner {
         PsRes psRes = null;
         try{
             // query
-            if (OperateType.getOperateTypeByRunnerType(SqlRunnerTypeEnum.select).contains(operateType)) {
+            if (operateType.getRunnerType() == SqlRunnerTypeEnum.select) {
                 List<T> handle;
                 LogSql.exeBegin(context);
                 psRes = jdbcUtils.query(context);
@@ -80,7 +91,7 @@ public class SqlRunner {
                     throw AccessUtils.translate("select_run",context.getSql(),e,context.getConfig().getDataSource());
 
                 }
-            }else if(OperateType.getOperateTypeByRunnerType(SqlRunnerTypeEnum.count).contains(operateType)){
+            }else if(operateType.getRunnerType() == SqlRunnerTypeEnum.count){
                 Long count;
                 LogSql.exeBegin(context);
                 psRes = jdbcUtils.query(context);
@@ -93,8 +104,8 @@ public class SqlRunner {
 
                 }
                 context.setCount(count);
-                context.setEffectRows(Math.toIntExact(count));
-            }else if(OperateType.getOperateTypeByRunnerType(SqlRunnerTypeEnum.exist).contains(operateType)){
+                context.setEffectRows((int) Math.min(count, Integer.MAX_VALUE));
+            }else if(operateType.getRunnerType() == SqlRunnerTypeEnum.exist){
                 Long count;
                 LogSql.exeBegin(context);
                 psRes = jdbcUtils.query(context);
@@ -106,7 +117,7 @@ public class SqlRunner {
                     throw AccessUtils.translate("select_exist",context.getSql(),e,context.getConfig().getDataSource());
                 }
                 context.setExists(count>0);
-                context.setEffectRows(Math.toIntExact(count));
+                context.setEffectRows((int) Math.min(count, Integer.MAX_VALUE));
             } else {
                 LogSql.exeBegin(context);
                 psRes = jdbcUtils.update(context);

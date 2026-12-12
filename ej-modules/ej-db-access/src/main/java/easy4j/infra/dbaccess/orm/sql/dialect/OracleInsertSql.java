@@ -79,67 +79,48 @@ public class OracleInsertSql extends AbstractSqlDialect {
      * @param runtimeContext the function argument
      * @return
      */
+    /**
+     * Oracle 按行执行普通插入，明确申请需要回填的列，逐行关闭生成键结果集。
+     *
+     * @param context 本次写入的 SQL、实体和值
+     * @return 由运行器关闭的语句及累计写入行数
+     */
     @Override
-    public PsRes prepareStatementAndExe(RuntimeContext<?> runtimeContext) {
-        String sql = runtimeContext.getSql();
-        List<Object> args = runtimeContext.getArgs();
-        List<?> params = runtimeContext.getParams();
-        PsRes psRes = new PsRes();
-        Connection conn = runtimeContext.getConnection();
-        List<AccessField> autoIncrementList = runtimeContext.getAutoIncrementList();
+    public PsRes prepareStatementAndExe(RuntimeContext<?> context) {
+        String sql = context.getSql();
+        var args = context.getArgs();
+        var columns = context.getAutoIncrementList();
+        var names = columns.stream().map(AccessField::getColumnName).toArray(String[]::new);
+        var connection = context.getConnection();
+        int rows = context.getInsertRows(args);
+        int width = args.size() / rows;
+        var result = new PsRes();
         try {
-            String[] array = autoIncrementList.stream().map(AccessField::getEscapeColumnName).toList().toArray(new String[]{});
-            PreparedStatement cstmt = null;
-            if (array.length > 0) {
-                cstmt = conn.prepareStatement(sql, array);
-            } else {
-                // 这个时候回写的是 row_id
-                cstmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
-            }
-            psRes.setStatement(cstmt);
-            int i2 = runtimeContext.getInsertRows(args);
-            List<ResultSet> resultSets = new ArrayList<>();
-            List<List<Object>> partitionGroup = ListTs.splitCollection(args, i2);
-            List<Map<String, Object>> handle = new ArrayList<>();
-            int effectRows = 0;
-            for (int rowIndex = 0; rowIndex < i2; rowIndex++) {
-                LogSql.exeBegin(runtimeContext);
-                LogResult logResult = runtimeContext.getLogResult();
-                // 这里重新计算开始时间
-                logResult.setBeginTime(System.currentTimeMillis());
-                // 一行的参数集合
-                List<Object> objects = partitionGroup.get(rowIndex);
-                StatementUtils.fillParams(runtimeContext, cstmt, objects.toArray(new Object[]{}));
-                int i = cstmt.executeUpdate();
-                effectRows += i;
-                runtimeContext.setTempEffectRows(i);
-
-                ResultSet generatedKeys = cstmt.getGeneratedKeys();
-                resultSets.add(generatedKeys);
-                List<Map<String, Object>> handle_ = JdbcResultUtil.readMaps(generatedKeys);
-                if (!handle_.isEmpty()) {
-                    handle.addAll(handle_);
-                } else {
-                    // 塞个null进去对齐
-                    handle.add(null);
+            PreparedStatement statement = names.length == 0
+                    ? connection.prepareStatement(sql) : connection.prepareStatement(sql, names);
+            result.setStatement(statement);
+            List<Map<String, Object>> keys = new ArrayList<>();
+            int count = 0;
+            for (int row = 0; row < rows; row++) {
+                var values = args.subList(row * width, (row + 1) * width);
+                StatementUtils.fillParams(context, statement, values.toArray());
+                int affected = statement.executeUpdate();
+                count += affected;
+                if (names.length > 0) {
+                    try (var generated = statement.getGeneratedKeys()) {
+                        var records = JdbcResultUtil.readMaps(generated);
+                        keys.add(records.isEmpty() ? null : records.get(0));
+                    }
                 }
-                LogSql.exeEnd(runtimeContext);
-
-                runtimeContext.setTempPrintSqlArgs(objects);
-                LogSql.print(runtimeContext);
             }
-            runtimeContext.setTempPrintSqlArgs(null);
-            runtimeContext.setTempEffectRows(0);
-            if (i2 > 1) {
-                runtimeContext.setTempSkipPrintSql(true);
-            }
-            JdbcUtils.writeBack(params, handle, autoIncrementList);
-            psRes.setEffectRows(effectRows);
-            psRes.setResultSets(resultSets);
-
-        } catch (SQLException sqlException) {
-            throw AccessUtils.translate("oracle ps batch", sql, sqlException, runtimeContext.getConfig().getDataSource());
+            JdbcUtils.writeBack(context.getParams(), keys, columns);
+            return result.setEffectRows(count);
+        } catch (SQLException error) {
+            context.getAccessUtils().close(result);
+            throw AccessUtils.translate("oracle insert", sql, error, context.getConfig().getDataSource());
+        } catch (RuntimeException | Error error) {
+            context.getAccessUtils().close(result);
+            throw error;
         }
-        return psRes;
     }
 }

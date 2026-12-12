@@ -14,88 +14,105 @@
  */
 package easy4j.infra.dbaccess.orm.plugin;
 
+import easy4j.infra.dbaccess.orm.*;
+import easy4j.infra.dbaccess.orm.plugin.impl.*;
 import io.github.lbkones.pure.system.ServiceLoaderUtil;
 import io.github.lbkones.pure.text.StrUtil;
-import io.github.lbkones.pure.collection.ListTs;
-import easy4j.infra.dbaccess.orm.Access;
-import easy4j.infra.dbaccess.orm.AccessConfig;
-import easy4j.infra.dbaccess.orm.RuntimeContext;
-import easy4j.infra.dbaccess.orm.plugin.impl.LogicDeletePlugin;
-import easy4j.infra.dbaccess.orm.plugin.impl.TenantIdPlugin;
-import easy4j.infra.dbaccess.orm.plugin.impl.VersionLockPlugin;
 import lombok.extern.slf4j.Slf4j;
 
 import javax.sql.DataSource;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 
+/**
+ * 组装无状态内置插件和自动发现的 SPI。每次操作只选择一次插件，任何阶段均使用相同顺序。
+ * Spring 插件由应用自己的 AccessConfig 持有，避免不同容器之间共享实例。
+ */
 @Slf4j
 public class Plugins {
-
-    private final static List<IPlugin> iSqlDialectList = ServiceLoaderUtil.loadList(IPlugin.class);
-    public final static List<IPlugin> staticAll = ServiceLoaderUtil.loadList(IPlugin.class);
+    private static final List<IPlugin> SPI = List.copyOf(ServiceLoaderUtil.loadList(IPlugin.class));
+    public static final List<IPlugin> staticAll = new ArrayList<>(SPI);
 
     static {
         staticAll.add(new LogicDeletePlugin());
         staticAll.add(new TenantIdPlugin());
         staticAll.add(new VersionLockPlugin());
+        staticAll.add(new BlockAttackPlugin());
+        staticAll.add(new PageLimitPlugin());
+        staticAll.add(new QueryTimeoutPlugin());
     }
 
-    public static DataSource getDataSource(Access<?> access, AccessConfig accessConfig) {
-        ArrayList<IPlugin> objects = new ArrayList<>();
-        ListTs.addAll(objects,iSqlDialectList);
-        List<IPlugin> pluginList = accessConfig.getPluginList();
-        ListTs.addAll(objects,pluginList);
-        for (IPlugin iPlugin : objects) {
-            String name = iPlugin.getName();
-            if (StrUtil.isBlank(name)) {
-                continue;
+    /**
+     * 先取显式配置，再补入未重复的 SPI 插件。无插件的常用路径不创建临时集合。
+     *
+     * @param config 当前 ORM 配置
+     * @return 名称唯一、顺序稳定的本次插件快照
+     */
+    public static List<IPlugin> chain(AccessConfig config) {
+        var configured = config.getPluginList();
+        if (SPI.isEmpty() && (configured == null || configured.isEmpty())) return List.of();
+        var selected = new LinkedHashMap<String, IPlugin>();
+        if (configured != null) {
+            for (var plugin : configured) {
+                if (plugin != null && StrUtil.isNotBlank(plugin.getName())) selected.putIfAbsent(plugin.getName(), plugin);
             }
-            DataSource dataSource = iPlugin.getDataSource(access);
-            if (dataSource != null) return dataSource;
+        }
+        for (var plugin : SPI) {
+            if (StrUtil.isNotBlank(plugin.getName())) selected.putIfAbsent(plugin.getName(), plugin);
+        }
+        return List.copyOf(selected.values());
+    }
+
+    /**
+     * 兼容独立调用的插件路由入口。
+     *
+     * @param access 输入参数
+     * @param config 当前 ORM 配置
+     * @return 首个匹配的数据源，未匹配时返回空
+     */
+    public static DataSource getDataSource(Access<?> access, AccessConfig config) {
+        for (var plugin : chain(config)) {
+            DataSource selected = plugin.getDataSource(access);
+            if (selected != null) return selected;
         }
         return null;
     }
 
-    // 插件初始化 这个时候只有 access 可以往 access 里面放参数
-    public static void init(Access<?> access, AccessConfig accessConfig){
-        ArrayList<IPlugin> objects = new ArrayList<>();
-        ListTs.addAll(objects,iSqlDialectList);
-        List<IPlugin> pluginList = accessConfig.getPluginList();
-        ListTs.addAll(objects,pluginList);
-        for (IPlugin iPlugin : objects) {
-            String name = iPlugin.getName();
-            if (StrUtil.isBlank(name)) {
-                continue;
-            }
-            iPlugin.init(access);
-        }
+    /**
+     * 兼容独立执行的参数初始化入口。
+     *
+     * @param access 当前输入参数
+     * @param config 当前配置
+     */
+    public static void init(Access<?> access, AccessConfig config) {
+        for (var plugin : chain(config)) plugin.init(access);
     }
 
+    /**
+     * 读取本次调用的插件快照，手工创建的上下文使用所属配置。
+     *
+     * @param context 执行上下文
+     * @return 生效的插件
+     */
     public static List<IPlugin> list(RuntimeContext<?> context) {
-        List<IPlugin> pluginsRes = new ArrayList<>();
-        AccessConfig accessConfig = context.getAccessUtils().getAccessConfig();
-        List<IPlugin> pluginList = accessConfig.getPluginList();
-        ListTs.addAll(pluginsRes,pluginList);
-        for (IPlugin iSqlDialect : iSqlDialectList) {
-            String name = iSqlDialect.getName();
-            if (StrUtil.isBlank(name)) {
-                continue;
-            }
-            pluginsRes.add(iSqlDialect);
-        }
-        return pluginsRes;
+        return context.getPlugins() == null ? chain(context.getConfig()) : context.getPlugins();
     }
 
-
+    /**
+     * 按进入顺序的逆序释放插件资源，单个插件失败不会阻断其他清理。
+     *
+     * @param context 即将关闭的上下文
+     * @param <T> 本次实体类型
+     */
     public static <T> void finish(RuntimeContext<T> context) {
-        List<IPlugin> plugins = list(context);
-        for (IPlugin plugin : plugins) {
+        var plugins = list(context);
+        for (int index = plugins.size() - 1; index >= 0; index--) {
             try {
-                plugin.finish(context);
-            } catch (Exception e) {
-                log.error("finish error", e);
+                plugins.get(index).finish(context);
+            } catch (Exception failure) {
+                log.error("ORM 插件清理失败", failure);
             }
         }
-
     }
 }

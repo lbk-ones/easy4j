@@ -18,6 +18,9 @@ import io.github.lbkones.pure.collection.ListTs;
 import easy4j.infra.common.utils.EasyMap;
 import io.github.lbkones.pure.text.SP;
 import easy4j.infra.dbaccess.Page;
+import easy4j.infra.dbaccess.orm.plugin.IPlugin;
+import easy4j.infra.dbaccess.orm.conditions.IWhereBuild;
+import easy4j.infra.dbaccess.orm.conditions.WhereBuild;
 import easy4j.infra.dbaccess.dialect.Dialect;
 import easy4j.infra.dbaccess.orm.runner.LogResult;
 import easy4j.infra.dbaccess.orm.runner.PsRes;
@@ -40,6 +43,16 @@ public class RuntimeContext<T> {
 
     // 传进来的对象集合，如果是单个则数量为1
     private List<T> params;
+    @lombok.Getter(lombok.AccessLevel.NONE)
+    @lombok.Setter(lombok.AccessLevel.NONE)
+    ContextHolder.Route previousRoute;
+    private DataSource connectionSource;
+    private List<IPlugin> plugins;
+    private Integer queryTimeoutSeconds;
+    private WhereBuild restrictions;
+    private IWhereBuild predicateRoot;
+    private boolean userPredicate;
+
 
     // 连接对象
     private Connection connection;
@@ -163,81 +176,77 @@ public class RuntimeContext<T> {
     // 是否走batch模式
     private boolean batchIs = false;
 
+    /**
+     * 为本次语句添加不可被用户 OR 条件放宽的等值过滤，不修改调用方持有的构造器。
+     *
+     * @param column 已映射的数据库列名
+     * @param value 通过 JDBC 绑定的参数值
+     */
+    public void restrict(String column, Object value) {
+        if (restrictions == null) restrictions = WhereBuild.get();
+        restrictions.eq(column, value);
+    }
+
     public String getDotTableName() {
         return ListTs.join(SP.DOT, ListTs.asList(schema, tableName));
     }
 
+    /**
+     * 只提取行号最小的一组作为列模板，避免每次构造 SQL 时为所有行创建分组和有序映射。
+     *
+     * @param candidateList 插入或更新字段，空集合表示没有列
+     * @return 独立的列副本，顺序与参数绑定一致
+     */
     public List<AccessField> getColumnInfoList(List<AccessField> candidateList) {
-        List<AccessField> objects = ListTs.newArrayList();
-        Map<Integer, List<AccessField>> integerListMap = ListTs.groupBy(candidateList, AccessField::getGroup);
-        TreeMap<Integer, List<AccessField>> treeMap = new TreeMap<>(integerListMap);
-        Set<Map.Entry<Integer, List<AccessField>>> entries = treeMap.entrySet();
-        Map.Entry<Integer, List<AccessField>> integerListEntry = ListTs.get(entries, 0);
-        if (integerListEntry != null) {
-            List<AccessField> value = integerListEntry.getValue();
-            value.sort(Comparator.comparing(AccessField::getColumnName));
-            for (AccessField accessField : value) {
-                AccessField accessField1 = accessField.cloneNew();
-                objects.add(accessField1);
+        List<AccessField> fields = new ArrayList<>();
+        int first = Integer.MAX_VALUE;
+        if (candidateList != null) {
+            for (var field : candidateList) {
+                if (field.getGroup() < first) {
+                    first = field.getGroup();
+                    fields.clear();
+                }
+                if (field.getGroup() == first) fields.add(field.cloneNew());
             }
         }
-        return objects;
-
+        fields.sort(Comparator.comparing(AccessField::getColumnName));
+        return fields;
     }
 
+    /**
+     * 按赋值、过滤、附加参数的顺序准备 JDBC 参数。重复读取不会修改字段列表。
+     *
+     * @return 本条语句使用的参数副本
+     */
     public List<Object> getArgs() {
-        List<Object> args = new LinkedList<>();
-        if (OperateType.getSelectOperateTypes().contains(operateType)) {
-            if (ListTs.isNotEmpty(whereArgs)) {
-                args.addAll(whereArgs);
+        List<Object> args = new ArrayList<>();
+        if (operateType == OperateType.INSERT) {
+            groupSortAddArgs(args, insertFields);
+        } else {
+            if (operateType == OperateType.UPDATE) {
+                if (updateArgs != null) args.addAll(updateArgs);
+                groupSortAddArgs(args, updateFields);
             }
-        } else if (OperateType.getInsertOperateTypes().contains(operateType)) {
-            if (insertFields != null) {
-                insertFields = insertFields.stream().filter(e -> !e.isSkipPsSet()).toList();
-            }
-            groupSortAddArgs(args,insertFields);
-        } else if (OperateType.getUpdateOperateTypes().contains(operateType)) {
-            // UpdateBuild set 传入的参数值
-            if (ListTs.isNotEmpty(updateArgs)) {
-                args.addAll(updateArgs);
-            }
-            // 如果未使用UpdateBuild，传入的是对象集合则这个会有值
-            if(ListTs.isNotEmpty(updateFields)){
-                groupSortAddArgs(args,updateFields);
-            }
-            // where条件
-            if (ListTs.isNotEmpty(whereArgs)) {
-                args.addAll(whereArgs);
-            }
-        } else if (OperateType.getDeleteOperateTypes().contains(operateType)) {
-            if (ListTs.isNotEmpty(whereArgs)) {
-                args.addAll(whereArgs);
-            }
+            if (whereArgs != null) args.addAll(whereArgs);
         }
-        Access<T> access1 = getAccess();
-        if (access1 != null) {
-            List<Object> args1 = access1.getArgs();
-            if (ListTs.isNotEmpty(args1)) {
-                args.addAll(args1);
-            }
-        }
+        if (access != null && access.getArgs() != null) args.addAll(access.getArgs());
         return args;
     }
 
-    private void groupSortAddArgs(List<Object> args,List<AccessField> accessFields) {
-        if(ListTs.isEmpty(accessFields)) return;
-        Map<String, List<AccessField>> integerListMap = ListTs.groupBy(accessFields, e -> String.valueOf(e.getGroup()));
-        TreeMap<String, List<AccessField>> treeMap = new TreeMap<>(integerListMap);
-        Set<Map.Entry<String, List<AccessField>>> entries = treeMap.entrySet();
-        for (Map.Entry<String, List<AccessField>> entry : entries) {
-            List<AccessField> value = entry.getValue();
-            value.sort(Comparator.comparing(AccessField::getColumnName));
-            for (AccessField insertField : value) {
-                args.add(insertField.getColumnValue());
-            }
+    /**
+     * 行号按数值排序，避免第十行排到第二行之前。对副本稳定排序，保留插件可见的原字段顺序。
+     *
+     * @param args 顺序追加参数的目标列表
+     * @param fields 各行的待绑定字段，空时直接返回
+     */
+    private void groupSortAddArgs(List<Object> args, List<AccessField> fields) {
+        if (fields == null || fields.isEmpty()) return;
+        var ordered = new ArrayList<>(fields);
+        ordered.sort(Comparator.comparingInt(AccessField::getGroup).thenComparing(AccessField::getColumnName));
+        for (var field : ordered) {
+            if (!field.isSkipPsSet()) args.add(field.getColumnValue());
         }
     }
-
 
     public AccessConfig getConfig() {
         AccessConfig accessConfig = null;
@@ -255,12 +264,35 @@ public class RuntimeContext<T> {
         return getConfig().getDataSource();
     }
 
+    /**
+     * 保存插件在本次调用内共享的附加信息。
+     *
+     * @param key 插件自定义的键，建议包含插件名
+     * @param object 保存的值，允许为空
+     */
     public void putParam(String key, Object object) {
         extParams.put(key, object);
     }
 
+    /**
+     * 读取本次调用中其他插件写入的扩展值。
+     *
+     * @param key 插件自定义的键
+     * @return 未设置时为空
+     */
+    public Object param(String key) {
+        return extParams.get(key);
+    }
+
+    /**
+     * 保留旧版没有返回值的方法描述符，供已经编译的扩展调用。
+     *
+     * @param key 插件自定义的键
+     * @deprecated 读取扩展值使用 {@link #param(String)}
+     */
+    @Deprecated
     public void getParam(String key) {
-        extParams.get(key);
+        param(key);
     }
 
     /**
@@ -287,6 +319,10 @@ public class RuntimeContext<T> {
     public int getInsertRows(List<Object> args) {
         List<AccessField> columnInfoList = this.getColumnInfoList(this.getInsertFields());
         int oneRowArgSize = columnInfoList.size();
+        if (oneRowArgSize == 0 || args.isEmpty() || args.size() % oneRowArgSize != 0
+                || (params != null && !params.isEmpty() && args.size() / oneRowArgSize != params.size())) {
+            throw new AccessException("批量写入要求每行绑定相同数量的列");
+        }
         return args.size() / oneRowArgSize;
     }
 }

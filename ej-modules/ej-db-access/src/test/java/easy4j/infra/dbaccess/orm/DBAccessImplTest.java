@@ -61,7 +61,7 @@ class DBAccessImplTest {
     @BeforeEach
     synchronized void setUp() {
 
-        DataSource dataSource = getMysql8DataSource();
+        DataSource dataSource = getH2DataSource();
         accessConfig = new AccessConfig();
         accessConfig.addPlugin(new VersionLockPlugin());
         accessConfig.addPlugin(new LogicDeletePlugin());

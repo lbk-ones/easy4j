@@ -64,10 +64,10 @@ public class OracleBatchInsertSql extends AbstractSqlDialect {
          */
         sql.append(SP.SPACE);
         sql.append(SP.LEFT_BRACKET);
-        Map<String, List<AccessField>> integerListMap = ListTs.groupBy(insertFieldsList, e -> String.valueOf(e.getGroup()));
-        TreeMap<String, List<AccessField>> treeMap = new TreeMap<>(integerListMap);
+        Map<Integer, List<AccessField>> integerListMap = ListTs.groupBy(insertFieldsList, AccessField::getGroup);
+        TreeMap<Integer, List<AccessField>> treeMap = new TreeMap<>(integerListMap);
         List<String> subSqlList = new ArrayList<>();
-        for (Map.Entry<String, List<AccessField>> integerListEntry : treeMap.entrySet()) {
+        for (Map.Entry<Integer, List<AccessField>> integerListEntry : treeMap.entrySet()) {
             StringBuilder subSql = new StringBuilder("select");
             subSql.append(SP.SPACE);
             List<AccessField> value = integerListEntry.getValue();
@@ -112,7 +112,11 @@ public class OracleBatchInsertSql extends AbstractSqlDialect {
             effectRows += i;
             runtimeContext.setTempEffectRows(i);
             psRes.setEffectRows(effectRows);
+        } catch (RuntimeException | Error failure) {
+            runtimeContext.getAccessUtils().close(psRes);
+            throw failure;
         } catch (SQLException sqlException) {
+            runtimeContext.getAccessUtils().close(psRes);
             throw AccessUtils.translate("oracle ps batch", sql, sqlException, runtimeContext.getConfig().getDataSource());
         }
         return psRes;

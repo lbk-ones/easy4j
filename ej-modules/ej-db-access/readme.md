@@ -1,4 +1,143 @@
-- 该模块主要是用来操作数据库的jdbc-orm框架
-- 不要在这个模块去加操作数据库相关的功能
-- 可以把要操作的domain放这里来
-- 如果要加这种功能 则要单独开一个模块去 不然会污染依赖
+# ej-db-access
+
+Easy4j 的 JDBC ORM 模块。框架负责实体映射、SQL 构造、方言、事务连接和扩展点。应用的领域实体、业务查询及数据库维护功能放在各自模块中。
+
+## 最小接入
+
+使用包含 `easy4j.infra.dbaccess.orm.mapper` 包的 `io.github.lbk-ones:ej-db-access` 构建和应用的 JDBC 驱动。配置 Spring 数据源后，默认自动配置会提供 `IDBAccess`。已有的 `IDBAccess`、`DBAccess.of(...)` 可以继续使用。Mapper 扫描按需开启，无需 XML 和额外的 MyBatis 依赖。
+
+下面使用 [数据库接入指南](../../.agents/skills/easy4j/references/database.md) 的 `PurchaseOrder` 实体。将 Mapper 放在独立包，在 Spring 配置类上标记扫描范围。示例中的两个 Java 类型分别放在同一个包的两个文件中。
+
+```java
+import easy4j.infra.dbaccess.orm.mapper.OrmMapperScan;
+import org.springframework.context.annotation.Configuration;
+
+/**
+ * 以订单接口定位扫描包，同时扫描其子包。
+ */
+@Configuration(proxyBeanMethods = false)
+@OrmMapperScan(basePackageClasses = PurchaseOrderMapper.class)
+public class OrderDatabaseConfiguration {
+}
+```
+
+```java
+import easy4j.infra.dbaccess.orm.IDBAccessBase;
+import easy4j.infra.dbaccess.orm.conditions.WhereBuild;
+import easy4j.infra.dbaccess.orm.mapper.OrmQuery;
+import java.util.List;
+
+/**
+ * 订单表的类型化入口。单表约束由 ORM 构造，原生投影自行指定查询范围。
+ */
+public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
+    /**
+     * 沿用实体映射和已启用的单表插件查询指定客户的订单。
+     *
+     * @param customerId 客户编号
+     * @return 按主键排序的订单列表
+     */
+    default List<PurchaseOrder> byCustomer(long customerId) {
+        return query(WhereBuild.get().eq("customer_id", customerId).asc("id"));
+    }
+
+    /**
+     * 用固定 SQL 查询本例不分租户的订单表。
+     *
+     * @param customerId 客户编号
+     * @param status 订单状态
+     * @return 匹配的订单列表
+     */
+    @OrmQuery("select id, customer_id, order_status from purchase_order "
+            + "where customer_id = ? and order_status = ? order by id")
+    List<PurchaseOrder> byStatus(long customerId, String status);
+}
+```
+
+业务类直接通过构造器注入 `PurchaseOrderMapper`。可调用 `mapper.queryByPrimaryKey(12L)`、`mapper.byCustomer(7L)`、`mapper.byStatus(7L, "PAID")`、`mapper.save(order)`、`mapper.updateById(order, true)`。用 `@Transactional` 包围需要原子提交的业务操作，事务管理器和 Mapper 必须使用同一数据源。默认的 Spring ORM 会加入当前事务。
+
+### 扫描和方法扩展
+
+- `@OrmMapperScan` 默认扫描配置类当前包及子包。可用 `@OrmMapperScan("com.example.order.mapper")` 指定包名，或用 `basePackageClasses` 指定标记类型。按接口简单类名生成 Bean 名，如 `purchaseOrderMapper`。重名会报错。
+- 可以抽出 `interface BusinessMapper<T> extends IDBAccessBase<T>`。扫描器跳过带类型变量的父接口，在具体子接口解析实体。业务组合查询优先写成 `default` 方法。
+- 多数据源项目分别声明 `IDBAccess` Bean，例如用 `OrmFactory.getInternal(source, config -> config.setInTransaction(true))` 创建，按包使用 `@OrmMapperScan(value = "com.example.audit", dbAccessRef = "auditAccess")`。每组使用独立配置类。默认按类型和 `@Primary` 选择。手动创建的 `getInternal` 实例需要自行配置插件。
+- `@OrmQuery` 按参数顺序绑定 JDBC `?`，支持单个可映射 JavaBean 或 `List<JavaBean>`，缺少记录时单对象返回空。SQL 由开发者编写，避免拼接用户输入。多租户或逻辑删除表须在原生 SQL、联表中显式限定每个相关表。
+- 接口方法在创建代理时绑定一次。内置 CRUD 和 Java 默认方法优先，其余方法按 Spring 顺序尝试 `OrmMethodResolver`，最后使用 `@OrmQuery`。扩展无法处理时返回 `null`，没有任何处理器匹配时拒绝创建代理。处理器可被多个线程调用，连接、参数及用户状态只在执行时获取。
+
+下面的扩展示范为自定义父接口中的 `String entityName()` 提供实现。实际业务可以通过 `method.getAnnotation(...)` 识别自己的方法注解，使用传入的 `access` 执行对应库的操作。
+
+```java
+/**
+ * 注册方法解析器。示例方法只读取实体类型，不会访问数据库。
+ *
+ * @return 可供多个 Mapper 共用的无状态扩展
+ */
+@org.springframework.context.annotation.Bean
+public easy4j.infra.dbaccess.orm.mapper.OrmMethodResolver entityNameResolver() {
+    return (mapper, entity, method, access) -> {
+        if (!method.getName().equals("entityName") || method.getParameterCount() != 0
+                || method.getReturnType() != String.class) {
+            return null;
+        }
+        return (proxy, called, args) -> entity.getSimpleName();
+    };
+}
+```
+
+## 插件
+
+内置插件按配置开启。没有租户上下文的应用可先只启用写保护、分页限制和超时。
+
+```properties
+easy4j.orm.plugins=blockAttackPlugin,pageLimitPlugin,queryTimeoutPlugin
+easy4j.orm.max-page-size=1000
+easy4j.orm.query-timeout-seconds=30
+```
+
+需要租户、逻辑删除和版本检查时，可以替换为下面的配置。实体字段注解位于 `easy4j.infra.dbaccess.orm.plugin` 包。应用需提供 `IObtainTenantId` Bean，从当前请求或任务上下文获取真实租户，不能将一个固定租户保存在单例插件字段中。
+
+```properties
+easy4j.orm.plugins=tenantIdPlugin,logicDeletePlugin,versionLockPlugin,blockAttackPlugin,pageLimitPlugin,queryTimeoutPlugin
+easy4j.orm.global-tenant-id-name=tenant_id
+easy4j.orm.max-page-size=500
+easy4j.orm.query-timeout-seconds=15
+```
+
+| 插件名 | 行为与边界 |
+| --- | --- |
+| `tenantIdPlugin` | 识别 `@TenantId` 或配置的租户列，插入时填充、校验租户，单表读写附加租户条件。拒绝缺失租户、变更租户列、租户表上的 `setSql` 和清表操作。共享表可配置 `ignore-tenant-id-tables`、`ignore-tenant-id-table-prefix`。 |
+| `logicDeletePlugin` | `@LogicDelete(isNumber = true)` 默认使用数字 0 和 1。将实体删除转成更新，单表查询和更新排除已删除记录。不能代替物理清表保护。 |
+| `versionLockPlugin` | 实体更新带非空数字 `@Version` 时追加旧版本条件，并写入版本加一。检查更新行数，返回 0 表示未匹配，可重新读取再决定是否重试。构造器更新需要自己指定版本条件和赋值。 |
+| `blockAttackPlugin` | 阻止缺少显式业务条件的实体更新、删除和清表。自动附加的租户、逻辑删除条件不能代替业务条件。校验过的批量主键操作允许执行。不会分析任意 SQL 片段的含义。 |
+| `pageLimitPlugin` | 拒绝不在 1 到 `max-page-size` 范围内的分页请求，默认上限 1000。普通列表查询不受此限制。 |
+| `queryTimeoutPlugin` | 设置 JDBC 语句超时，默认 30 秒，使用事务剩余时间和配置值中的较小值。实际取消行为取决于 JDBC 驱动。 |
+
+### 自定义插件
+
+实现 `IPlugin`，注册为 Spring Bean，将 `getName()` 返回的名称写入 `easy4j.orm.plugins`。同名配置只生效一次，未知名称会报错。Spring Bean 优先于同名内置实现。也可通过 `AccessConfig.addPlugin` 为单个 ORM 配置插件。Java SPI 注册的 `IPlugin` 作为全局扩展自动参与，按名称去重。
+
+1. `init` 接收调用参数，`getDataSource` 首个非空结果决定路由。每次操作固定插件列表，嵌套调用结束后恢复外层路由。
+2. `contextPrepared` 在生成 SQL 前运行。实体过滤可调用 `context.restrict("department_id", departmentId)`，它会与原条件分组后以 AND 合并。只对能够生成 WHERE 的操作使用。扩展值通过 `putParam` 和 `param` 在本次上下文共享。
+3. `beforeExecute` 可检查 SQL，`beforeReturn` 可处理结果。分页统计、取数是两次语句执行。执行阶段异常逆序通知 `onError`，已创建的上下文结束时逆序调用 `finish` 并归还连接。初始化阶段尚未建立上下文，插件在该阶段自行管理临时资源。
+
+## 接口对照与升级注意事项
+
+`IDBAccessBase<T>` 覆盖 `IDBAccess` 的 40 个方法签名，省略已绑定的实体类型。保留原有 `update(IUpdateBuild)`，增加 `update(IWhere)` 以接受 `FUpdateBuild<T>`。原生 SQL 参数通过可变参数按原顺序传递。
+
+- `queryById(entity)` 按实体主键查询。复合主键请传完整实体。标量主键批量方法仅接受单列主键，重复值去重，空集合不执行，集合中出现空键则拒绝。
+- `batchUpdateByPrimaryKeys` 会保留调用方的过滤条件，再与主键及插件条件组合。`batchSave` 默认每批 200 条。批次应包含相同的写入列。外层事务负责统一提交和回滚，无外层事务且连接自动提交时由批处理管理事务。驱动返回 `SUCCESS_NO_INFO` 时按一条成功命令计数。
+- 需要生成键回填时在对应字段声明 `@JdbcColumn(autoIncrement = true)` 并使用 `save`。批处理接口返回影响行数。线程路由只对当前线程有效，异步任务应显式建立上下文。
+
+## 验证
+
+在仓库根目录运行。第一条默认使用 H2，第二条复用本地开发库测试夹具，第三条独立执行性能样本。
+
+```shell
+mvn -pl :ej-db-access -am test "-Dtest=Orm*Test,AccessUtilsTest,WhereBuilderTest" -Dsurefire.failIfNoSpecifiedTests=false
+mvn -pl :ej-db-access -am test -Pddl-docker -Dtest=OrmMapperDialectTest -Dsurefire.failIfNoSpecifiedTests=false
+mvn -pl :ej-db-access -am test -Dtest=OrmBatchPerformanceTest -Dorm.benchmark=true -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+[跨库测试](src/test/java/easy4j/infra/dbaccess/dll/op/OrmMapperDialectTest.java) 在 H2、MySQL、PostgreSQL、Oracle、SQL Server、DB2 上建独立测试表，验证 Mapper、生成键、分页、批处理和回滚。仅在开发测试库执行，需要创建和删除测试表的权限。
+
+[性能样本](src/test/java/easy4j/infra/dbaccess/orm/OrmBatchPerformanceTest.java) 在 H2 写入 3,000 行，每批 200，预热 4 轮，取 9 轮耗时和当前线程分配字节的中位数。需使用支持线程分配统计的 JDK。该样本适合在同一台机器上做改动前后对照。

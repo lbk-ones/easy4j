@@ -14,7 +14,6 @@
  */
 package easy4j.infra.dbaccess.orm.sql.dialect;
 
-import io.github.lbkones.pure.collection.ArrayUtil;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.text.SP;
@@ -83,14 +82,22 @@ public class JdbcBatchInsertSql extends AbstractSqlDialect {
         List<Object> args = runtimeContext.getArgs();
         PsRes psRes;
         int insertRows = runtimeContext.getInsertRows(args);
-        List<List<Object>> partitionGroup = ListTs.splitCollection(args, insertRows);
+        /*
+         * 行宽由列模板确定。直接按区间绑定，避免逐行扩容数组和复制所有分片。
+         */
+        int width = args.size() / insertRows;
         Connection conn = runtimeContext.getConnection();
         try {
-            Executor[] executors = {};
+            /*
+             * 同一预编译语句各批次共用参数元数据，避免每个空值都向驱动查询一次列类型。
+             */
+            Map<Integer, Integer> nullTypes = new HashMap<>();
+            Executor[] executors = new Executor[insertRows];
             LogSql.exeBegin(runtimeContext);
             for (int i = 0; i < insertRows; i++) {
-                List<Object> objects = partitionGroup.get(i);
-                executors = ArrayUtil.append(executors, pstmt -> StatementUtils.fillParams(runtimeContext, pstmt, objects.toArray(new Object[]{})));
+                int offset = i * width;
+                executors[i] = pstmt -> StatementUtils.fillParams(runtimeContext, pstmt,
+                        args.subList(offset, offset + width), nullTypes);
             }
             psRes = ExecutorUtil.executeBatchWithTransaction(conn, sql, executors, batchSize, (count, batchEffectRows) -> {
                 LogSql.exeEnd(runtimeContext);

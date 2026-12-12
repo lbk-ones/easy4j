@@ -100,4 +100,13 @@ public class OrmProperties {
      */
     private Boolean ignoreEscape;
 
+    /**
+     * 开启 pageLimitPlugin 后单次分页允许的最大行数，超限直接拒绝。
+     */
+    private int maxPageSize = 1000;
+
+    /**
+     * 开启 queryTimeoutPlugin 后使用的 JDBC 语句超时，单位秒。
+     */
+    private int queryTimeoutSeconds = 30;
 }

@@ -14,47 +14,68 @@
  */
 package easy4j.infra.dbaccess.orm;
 
-import io.github.lbkones.pure.core.LogUtil;
-import io.github.lbkones.pure.collection.ListTs;
-import io.github.lbkones.pure.text.StrUtil;
+import easy4j.infra.dbaccess.orm.plugin.IObtainTenantId;
 import easy4j.infra.dbaccess.orm.plugin.IPlugin;
 import easy4j.infra.dbaccess.orm.plugin.Plugins;
+import io.github.lbkones.pure.spring.SpringUtil;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.stream.Collectors;
 
+/**
+ * 每个 Spring 容器单独持有可选插件提供者。在构造 ORM 时按配置顺序解析，
+ * 避免全局静态列表导致的多应用串用及 Bean 初始化顺序问题。
+ */
 @Component
 public class PluginLoader {
-
-    static List<IPlugin> pluginsList = new ArrayList<>();
-
+    private ObjectProvider<IPlugin> providers;
     @Autowired
-    public void setPluginsList(ObjectProvider<IPlugin> pluginProvider) {
-        PluginLoader.pluginsList = pluginProvider.orderedStream().collect(Collectors.toList());
+    private ObjectProvider<IObtainTenantId> tenants;
+
+    /**
+     * 延迟发现 Spring 插件，不在创建加载器时提前实例化业务组件。
+     *
+     * @param provider 当前容器中的插件提供者
+     */
+    @Autowired
+    public void setPluginsList(ObjectProvider<IPlugin> provider) {
+        this.providers = provider;
     }
 
+    /**
+     * 为独立构造的访问对象加载插件，没有 Spring 容器时只解析内置名称。
+     *
+     * @param plugins 需要启用的插件列表，空时不加载
+     * @param config 待装配配置
+     */
+    public static void loader(List<String> plugins, AccessConfig config) {
+        var context = SpringUtil.getApplicationContext();
+        var loader = context == null ? null : context.getBeanProvider(PluginLoader.class).getIfAvailable();
+        (loader == null ? new PluginLoader() : loader).configure(plugins, config);
+    }
 
-    public static void loader(List<String> plugins, AccessConfig accessConfig) {
-        if (plugins != null) {
-            List<IPlugin> staticAll = Plugins.staticAll;
-            List<IPlugin> finalAll = new ArrayList<>();
-            ListTs.addAll(finalAll, staticAll);
-            if (ListTs.isNotEmpty(pluginsList)) {
-                ListTs.addAll(finalAll, pluginsList);
-            }
-            for (IPlugin iPlugin : finalAll) {
-                String name = iPlugin.getName();
-                if (StrUtil.isBlank(name)) continue;
-                if (plugins.stream().anyMatch(e -> StrUtil.equals(e, name))) {
-                    System.out.println(LogUtil.compact("load db access orm plugin " + name));
-                    accessConfig.addPlugin(iPlugin);
-                }
-            }
+    /**
+     * 显式配置的同名 Spring 实现优先于内置插件，重复名称在执行链中只出现一次。
+     *
+     * @param plugins 按期望顺序声明的插件名称
+     * @param config 只属于当前 ORM 实例的配置
+     * @throws IllegalArgumentException 找不到配置的插件，防止策略静默失效
+     */
+    public void configure(List<String> plugins, AccessConfig config) {
+        if (plugins == null || plugins.isEmpty()) return;
+        var available = new LinkedHashMap<String, IPlugin>();
+        if (providers != null) providers.orderedStream().forEach(p -> available.putIfAbsent(p.getName(), p));
+        for (var plugin : Plugins.staticAll) available.putIfAbsent(plugin.getName(), plugin);
+        for (String name : plugins) {
+            var plugin = available.get(name);
+            if (plugin == null) throw new IllegalArgumentException("没有名为 " + name + " 的 ORM 插件");
+            config.addPlugin(plugin);
+        }
+        if (plugins.contains("tenantIdPlugin") && config.getIObtainTenantId() == null && tenants != null) {
+            config.setIObtainTenantId(tenants.getIfAvailable());
         }
     }
-
 }

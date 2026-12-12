@@ -24,7 +24,6 @@ import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.utils.EasyMap;
 import io.github.lbkones.pure.text.SP;
-import easy4j.infra.context.DataSourceContextHolder;
 import easy4j.infra.context.api.seed.Easy4jSeed;
 import easy4j.infra.context.api.seed.MybatisPlusSnowSeed;
 import easy4j.infra.dbaccess.annotations.JdbcColumn;
@@ -50,7 +49,8 @@ import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.datasource.DataSourceUtils;
-import org.springframework.jdbc.datasource.lookup.AbstractRoutingDataSource;
+import org.springframework.jdbc.support.SQLExceptionTranslator;
+import org.springframework.jdbc.support.SQLExceptionSubclassTranslator;
 import org.springframework.jdbc.support.SQLErrorCodeSQLExceptionTranslator;
 
 import javax.sql.DataSource;
@@ -91,6 +91,17 @@ public class AccessUtils implements Serializable {
         }
     };
 
+    /*
+     * Spring 错误码表以 JDBC 产品名作为键。翻译器仅按有限的产品名缓存，避免持有业务数据源。
+     */
+    private static final Map<String, String> PRODUCTS = Map.of(
+            DbType.MYSQL.getDb(), "MySQL", DbType.MARIADB.getDb(), "MariaDB",
+            DbType.ORACLE.getDb(), "Oracle", DbType.ORACLE_12C.getDb(), "Oracle",
+            DbType.POSTGRE_SQL.getDb(), "PostgreSQL", DbType.SQL_SERVER.getDb(), "Microsoft SQL Server",
+            DbType.DB2.getDb(), "DB2", DbType.H2.getDb(), "H2");
+    private static final Map<String, SQLExceptionTranslator> TRANSLATORS = new ConcurrentHashMap<>();
+    private static final SQLExceptionTranslator STANDARD = new SQLExceptionSubclassTranslator();
+
     private static final EntityFields EMPTY_FIELDS = new EntityFields(new Field[0], List.of(), new ConcurrentHashMap<>());
 
     private static final Set<Class<?>> TEMPLATE_DIALECTS = Set.of(MysqlDialect.class, PostgresqlDialect.class,
@@ -103,26 +114,33 @@ public class AccessUtils implements Serializable {
     }
 
 
+    /**
+     * 以选定的数据源获取连接。路由数据源也交给 Spring 管理，防止手工开启自动提交破坏外部事务。
+     *
+     * @return 本次调用持有的连接
+     */
     public Connection getConnection() {
         DataSource dataSource = accessConfig.getDataSource();
         try {
             Assert.notNull(dataSource);
-            if (this.accessConfig.isInTransaction()) {
-                String dataSourceKey = DataSourceContextHolder.getDataSourceKey();
-                // 说明有指定的多数据库
-                if (!StrUtil.equals(DataSourceContextHolder.DEFAULT_KEY, dataSourceKey) && dataSource instanceof AbstractRoutingDataSource) {
-                    if (log.isDebugEnabled()) {
-                        log.debug("db-access 数据源切换到  {}", dataSourceKey);
-                    }
-                    Connection connection = dataSource.getConnection();
-                    connection.setAutoCommit(true);
-                    return connection;
-                }
+            if (accessConfig.isInTransaction()) {
                 return DataSourceUtils.getConnection(dataSource);
             } else {
                 Connection connection = dataSource.getConnection();
-                connection.setAutoCommit(true);
-                return connection;
+                try {
+                    if (!connection.getAutoCommit()) connection.setAutoCommit(true);
+                    return connection;
+                } catch (SQLException | RuntimeException failure) {
+                    /*
+                     * 连接尚未交给运行上下文，初始化失败必须由借用方归还。
+                     */
+                    try {
+                        connection.close();
+                    } catch (SQLException closeError) {
+                        failure.addSuppressed(closeError);
+                    }
+                    throw failure;
+                }
             }
         } catch (SQLException e) {
             throw JdbcHelper.translateSqlException("getConnection", null, e);
@@ -144,16 +162,16 @@ public class AccessUtils implements Serializable {
         // 这几种数据库会强制进行大小写转换 以此来优化使用体验
         String dbType = accessConfig.getDbType();
         if (accessConfig.isPgAutoLowerCase() && Objects.equals(dbType, DbType.POSTGRE_SQL.getDb())) {
-            name = name.toLowerCase();
+            name = name.toLowerCase(Locale.ROOT);
         }
         if (accessConfig.isOracleAutoUpperCase() && Objects.equals(dbType, DbType.ORACLE.getDb())) {
-            name = name.toUpperCase();
+            name = name.toUpperCase(Locale.ROOT);
         }
         if (accessConfig.isH2AutoUpperCase() && Objects.equals(dbType, DbType.H2.getDb())) {
-            name = name.toUpperCase();
+            name = name.toUpperCase(Locale.ROOT);
         }
         if (accessConfig.isDb2AutoUpperCase() && Objects.equals(dbType, DbType.DB2.getDb())) {
-            name = name.toUpperCase();
+            name = name.toUpperCase(Locale.ROOT);
         }
         return name;
     }
@@ -220,14 +238,70 @@ public class AccessUtils implements Serializable {
         if (object == null) throw new AccessException(name + " param is not null");
     }
 
+    /**
+     * 一次调用只解析一份插件快照和一次连接元数据。上下文尚未交给执行器前，
+     * 任意初始化异常都在这里归还连接并恢复外层路由。
+     *
+     * @param access 本次调用的实体、参数及操作类型
+     * @param <T> 实体类型
+     * @return 由调用方负责释放的操作上下文
+     */
     public <T> RuntimeContext<T> toContext(Access<T> access) {
-        long bt = System.currentTimeMillis();
+        var previous = ContextHolder.current();
+        List<IPlugin> plugins = Plugins.chain(accessConfig);
+        Connection connection = null;
+        DataSource source = null;
+        try {
+            /*
+             * 嵌套调用其他 ORM 时隔离上层插件选择的数据源，外部显式设置的路由仍然生效。
+             */
+            if (previous != null && previous.owner() != null && previous.owner() != accessConfig) {
+                ContextHolder.remove();
+            }
+            for (var plugin : plugins) plugin.init(access);
+            for (var plugin : plugins) {
+                DataSource selected = plugin.getDataSource(access);
+                if (selected != null) {
+                    ContextHolder.set(selected);
+                    break;
+                }
+            }
+            source = accessConfig.getDataSource();
+            long start = System.currentTimeMillis();
+            connection = getConnection();
+            long elapsed = System.currentTimeMillis() - start;
+            Dialect dialect = DialectFactory.get(connection);
+            ContextHolder.restore(new ContextHolder.Route(ContextHolder.getDataSource(), accessConfig, dialect.getDbType()));
+            var context = buildContext(access, connection, dialect, start, elapsed);
+            context.previousRoute = previous;
+            return context.setConnectionSource(source).setPlugins(plugins);
+        } catch (RuntimeException | Error failure) {
+            try {
+                DataSourceUtils.releaseConnection(connection, source);
+            } finally {
+                ContextHolder.restore(previous);
+            }
+            throw failure;
+        }
+    }
+
+    /**
+     * 使用实际连接方言构造本次请求的字段副本，不在实体缓存中保存参数值。
+     *
+     * @param access 请求输入
+     * @param connection 已获取的连接
+     * @param dialect 当前连接方言
+     * @param bt 开始获取连接的毫秒时间戳
+     * @param getConnectionTime 获取连接耗时，单位毫秒
+     * @param <T> 实体类型
+     * @return 已填充列信息和 SQL 构建参数的上下文
+     */
+    private <T> RuntimeContext<T> buildContext(Access<T> access, Connection connection, Dialect dialect,
+                                              long bt, long getConnectionTime) {
         Class<T> clazz = access.getClazz();
-        if (!access.isReturnMap()) {
+        if (!access.isReturnMap() && access.getMapParams() == null) {
             assertNotNull(clazz, "clazz");
         }
-        Plugins.init(access, this.getAccessConfig());
-        ContextHolder.set(Plugins.getDataSource(access, this.getAccessConfig()));
         T params = access.getParam();
         Iterable<T> params2 = access.getParams();
         OperateType operateType = access.getOperateType();
@@ -241,17 +315,13 @@ public class AccessUtils implements Serializable {
         }
         // obtain datasource connection
 
-        long l = System.currentTimeMillis();
-        Connection connection = getConnection();
-        long getConnectionTime = System.currentTimeMillis() - l;
-        Dialect dialect = DialectFactory.get(connection);
         String dbType = dialect.getDbType();
         List<AccessField> columnInfoList = new ArrayList<>();
-        List<AccessField> updateList = new LinkedList<>();
+        List<AccessField> updateList = new ArrayList<>();
         // 写入的字段，如果主键没有指定值，则不应该纳入写入字段里面
-        List<AccessField> insertList = new LinkedList<>();
-        List<AccessField> idlist = new LinkedList<>();
-        List<AccessField> autoIncrementsList = new LinkedList<>();
+        List<AccessField> insertList = new ArrayList<>();
+        List<AccessField> idlist = new ArrayList<>();
+        List<AccessField> autoIncrementsList = new ArrayList<>();
         long l2 = System.currentTimeMillis();
         EntityFields entityFields = clazz == null ? EMPTY_FIELDS : FIELD_CACHE.get(clazz);
         List<ContextField> contextFields = entityFields.contextFields();
@@ -267,6 +337,7 @@ public class AccessUtils implements Serializable {
                 Iterable<? extends Serializable> primaryKeys = access.getPrimaryKeys();
                 if (accessField.isPkIs() && primaryKeys != null) {
                     for (Serializable key : primaryKeys) {
+                        if (key == null) throw new AccessException("主键集合包含空值");
                         AccessField accessField1 = accessField.cloneNew();
                         if (key instanceof Wd<?> wd) {
                             Object value = wd.getValue();
@@ -274,15 +345,16 @@ public class AccessUtils implements Serializable {
                                 throw new AccessException("primaryKey value is empty!");
                             }
                         }
-                        // 如果指定了名称则这里替换name的名称
+                        /*
+                         * 标量键只允许绑定实体元数据中的主键列，不允许通过包装参数改写目标列。
+                         */
                         String name = Wd.name(key);
-                        if (StrUtil.isNotBlank(name)) {
-                            accessField1.setColumnName(name);
-                            accessField1.setEscapeColumnName(sqlNameEscape(name, dialect, false));
+                        if (StrUtil.isNotBlank(name) && !StrUtil.equalsIgnoreCase(fn(name), accessField.getColumnName())) {
+                            throw new AccessException("指定列不是实体主键 " + name);
                         }
                         accessField1.setPlaceHolder(Wd.place(key));
                         accessField1.setAlias(Wd.alias(key));
-                        Wd.setNewValue(accessField1, key);
+                        Wd.setNewValue(accessField1, Wd.value(key));
                         idlist.add(accessField1);
                     }
                 }
@@ -450,12 +522,13 @@ public class AccessUtils implements Serializable {
                     for (DatabaseColumnMetadata databaseColumnMetadata : columns) {
                         String columnName = databaseColumnMetadata.getColumnName();
                         PrimaryKeyMetadata primaryKeyMetadata = map.get(columnName);
-                        boolean isPk = primaryKeyMetadata == null;
+                        boolean isPk = primaryKeyMetadata != null;
                         boolean isAutoincrement = StrUtil.equals("YES", databaseColumnMetadata.getIsAutoincrement());
                         WdFieldInfo wdFieldInfo = new WdFieldInfo();
                         if (index == 0) {
                             patchItem(wdFieldInfo, dialect, columnInfoList, autoIncrementsList, index, null, isPk, isAutoincrement, columnName);
                         }
+                        if (operateType == OperateType.UPDATE) continue;
                         Object ignoreCame = mapParam.getIgnoreCame(columnName, true);
                         refreshParam(
                                 new Consumer<Object>() {
@@ -479,6 +552,7 @@ public class AccessUtils implements Serializable {
                                 insertList
                         );
                     }
+                    if (operateType == OperateType.UPDATE) break;
                     index++;
                 }
             } catch (SQLException e) {
@@ -487,58 +561,32 @@ public class AccessUtils implements Serializable {
         }
     }
 
+    /**
+     * 在动态表更新中复用同一批次的字段元数据，不保留上一行的参数。
+     *
+     * @param context 已识别表结构的上下文
+     * @param param 当前行的字段映射
+     * @param <T> 结果行类型
+     */
     public <T> void refreshContextByMap(RuntimeContext<T> context, EasyMap<String, Object> param) {
         Dialect dialect = context.getDialect();
         if (param == null) return;
         OperateType operateType = context.getOperateType();
         Access<T> access = context.getAccess();
-        Connection connection = context.getConnection();
-        List<AccessField> idlist = new LinkedList<>();
-        List<AccessField> updateList = new LinkedList<>();
-        // 写入的字段，如果主键没有指定值，则不应该纳入写入字段里面
-        List<AccessField> insertList = new LinkedList<>();
-        List<AccessField> autoIncrementsList = new LinkedList<>();
-        String schema1 = access.getSchema();
-        String tableName = access.getTableName();
-        try {
-            String catalog = connection.getCatalog();
-            String schema = StrUtil.blankToDefault(schema1, connection.getSchema());
-            List<DatabaseColumnMetadata> columns = dialect.getColumns(catalog, schema, tableName);
-            List<PrimaryKeyMetadata> primaryKes = dialect.getPrimaryKes(catalog, schema, tableName);
-            Map<String, PrimaryKeyMetadata> map = ListTs.toMap(primaryKes, PrimaryKeyMetadata::getColumnName);
-            for (DatabaseColumnMetadata databaseColumnMetadata : columns) {
-                String columnName = databaseColumnMetadata.getColumnName();
-                PrimaryKeyMetadata primaryKeyMetadata = map.get(columnName);
-                boolean isPk = primaryKeyMetadata == null;
-                boolean isAutoincrement = StrUtil.equals("YES", databaseColumnMetadata.getIsAutoincrement());
-                WdFieldInfo wdFieldInfo = new WdFieldInfo();
-                Object ignoreCame = param.getIgnoreCame(columnName, true);
-                refreshParam(
-                        o -> {
-                        },
-                        ignoreCame,
-                        null,
-                        wdFieldInfo,
-                        columnName,
-                        dialect,
-                        0,
-                        isPk,
-                        isAutoincrement,
-                        idlist,
-                        operateType,
-                        access.isSkipNullIs(),
-                        updateList,
-                        insertList
-                );
-            }
-        } catch (SQLException e) {
-            throw AccessUtils.translate("dynamic parse error", "", e, accessConfig.getDataSource());
+        List<AccessField> idlist = new ArrayList<>();
+        List<AccessField> updateList = new ArrayList<>();
+        List<AccessField> insertList = new ArrayList<>();
+        /*
+         * dynamicParse 已在同一连接上取得本批的列和主键，只重新读取当前行的参数。
+         */
+        for (var column : context.getColumnInfoList()) {
+            String name = column.getColumnName();
+            refreshParam(value -> param.put(name, value), param.getIgnoreCame(name, true),
+                    null, new WdFieldInfo(), name, dialect, 0, column.isPkIs(), column.isAutoIncrementIs(),
+                    idlist, operateType, access.isSkipNullIs(), updateList, insertList);
         }
-
-
         context.setSql(null);
         context.setIdList(idlist);
-        context.setAutoIncrementList(autoIncrementsList);
         context.setUpdateFields(updateList);
         context.setInsertFields(insertList);
 
@@ -679,20 +727,22 @@ public class AccessUtils implements Serializable {
         Dialect dialect = context.getDialect();
         Class<T> clazz = context.getClazz();
         if (clazz == null || param == null) return;
-        Field[] fields = ReflectUtil.getFields(clazz);
-        OperateType operateType = context.getOperateType();
+        var fields = FIELD_CACHE.get(clazz).contextFields();
+        OperateType operateType = context.getAccess().getOperateType();
+        context.setOperateType(operateType);
         Access<T> access = context.getAccess();
-        List<AccessField> idlist = new LinkedList<>();
-        List<AccessField> updateList = new LinkedList<>();
+        List<AccessField> idlist = new ArrayList<>();
+        List<AccessField> updateList = new ArrayList<>();
         // 写入的字段，如果主键没有指定值，则不应该纳入写入字段里面
-        List<AccessField> insertList = new LinkedList<>();
-        List<AccessField> autoIncrementsList = new LinkedList<>();
-        for (Field field : fields) {
-            if (skipColumn(field)) continue;
-            boolean pk = isPk(field);
-            boolean isAutoIncrement = isAutoIncrement(field);
-            String columnField = getColumnNameFormField(field);
-            WdFieldInfo wdFieldInfo = resolveWdField(field);
+        List<AccessField> insertList = new ArrayList<>();
+        List<AccessField> autoIncrementsList = new ArrayList<>();
+        int columnIndex = 0;
+        for (ContextField definition : fields) {
+            Field field = definition.field();
+            boolean pk = definition.pk();
+            boolean isAutoIncrement = definition.autoIncrement();
+            String columnField = context.getColumnInfoList().get(columnIndex++).getColumnName();
+            WdFieldInfo wdFieldInfo = definition.wdFieldInfo();
             AccessField accessField = refreshParam(
                     new Consumer<Object>() {
                         @Override
@@ -739,6 +789,7 @@ public class AccessUtils implements Serializable {
         String whereSql = null;
         List<String> selectFieldName = new ArrayList<>();
         if (where != null) {
+            context.setPredicateRoot(where.getWhere().orElse(null));
             whereSql = where.buildQuery(whereArgs, context, context.isSkipTail());
             List<Condition> selectFields = where.getSelectFields();
             if (ListTs.isNotEmpty(selectFields)) {
@@ -785,7 +836,9 @@ public class AccessUtils implements Serializable {
         List<String> selectFieldName = new ArrayList<>();
         // 解析更新条件
         List<String> sqlSet = update.buildUpdate(updateArgs, context);
+        if (ListTs.isEmpty(sqlSet)) throw new AccessException("更新操作至少需要一个 SET 字段");
         // 解析where条件
+        context.setPredicateRoot(update.getUpdate().flatMap(IWhere::getWhere).orElse(null));
         String whereSql = update.buildQuery(whereArgs, context, context.isSkipTail());
         List<Condition> selectFields = update.getSelectFields();
         if (ListTs.isNotEmpty(selectFields)) {
@@ -806,36 +859,41 @@ public class AccessUtils implements Serializable {
         context.setWhereArgs(whereArgs);
     }
 
-    /**
-     * 解析sql并执行
+/**
+     * 单条语句按准备、构建、执行前校验、执行、结果回调的顺序运行。
+     * 分页和多条更新可复用连接，插件附加条件仅在当前语句生效。
      *
-     * @param context      上下文
-     * @param skipParseSql 是否跳过解析sql,因为有些sql是从外部传进来的 有必要做这个判断
-     * @param <T>          泛型
+     * @param context 当前访问上下文
+     * @param skipParseSql 直接执行调用方传入的 SQL 时为真
+     * @param <T> 实体类型
      */
     public <T> void resolveContext(RuntimeContext<T> context, boolean skipParseSql) {
         context.setSkipParseSql(skipParseSql);
+        context.setRestrictions(null);
+        context.setUserPredicate(false);
         List<IPlugin> plugins = Plugins.list(context);
-        for (IPlugin plugin : plugins) {
-            plugin.contextPrepared(context);
-        }
-        Access<T> access = context.getAccess();
-        if (access != null) {
-            IWhere where = access.getWhere();
-            if (where != null) this.parseWhere(where, context);
-            IWhere update = access.getUpdate();
-            if (update != null) this.parseUpdate(update, context);
-        }
-        if (!skipParseSql) SqlFactory.parse(context);
-        String sql = context.getSql();
-        if (StrUtil.isBlank(sql)) {
-            throw new AccessException("sql is not be empty!");
-        }
-
-        SqlRunner sqlRunner = new SqlRunner();
-        sqlRunner.run(context);
-        for (IPlugin plugin : plugins) {
-            plugin.beforeReturn(context);
+        try {
+            for (var plugin : plugins) plugin.contextPrepared(context);
+            Access<T> access = context.getAccess();
+            if (access != null) {
+                if (access.getWhere() != null) parseWhere(access.getWhere(), context);
+                if (access.getUpdate() != null) parseUpdate(access.getUpdate(), context);
+            }
+            if (context.getRestrictions() != null) throw new AccessException("条件构造器未应用插件过滤条件");
+            if (!skipParseSql) SqlFactory.parse(context);
+            if (StrUtil.isBlank(context.getSql())) throw new AccessException("SQL 不能为空");
+            for (var plugin : plugins) plugin.beforeExecute(context);
+            new SqlRunner().run(context);
+            for (var plugin : plugins) plugin.beforeReturn(context);
+        } catch (RuntimeException | Error failure) {
+            for (int index = plugins.size() - 1; index >= 0; index--) {
+                try {
+                    plugins.get(index).onError(context, failure);
+                } catch (RuntimeException other) {
+                    if (other != failure) failure.addSuppressed(other);
+                }
+            }
+            throw failure;
         }
     }
 
@@ -863,15 +921,23 @@ public class AccessUtils implements Serializable {
      * @param context
      * @param <T>
      */
+    /**
+     * 先清理插件，再按打开连接时的数据源交还 Spring，最后恢复嵌套调用之前的路由。
+     *
+     * @param context 已构造的上下文，空值直接跳过
+     * @param <T> 实体类型
+     */
     public <T> void releaseConnection(RuntimeContext<T> context) {
-        ContextHolder.remove();
-        Plugins.finish(context);
-        if (context != null) {
-            Connection connection = context.getConnection();
-            DataSourceUtils.releaseConnection(connection, context.getConfig().getDataSource());
+        if (context == null) return;
+        try {
+            Plugins.finish(context);
+        } finally {
+            try {
+                DataSourceUtils.releaseConnection(context.getConnection(), context.getConnectionSource());
+            } finally {
+                ContextHolder.restore(context.previousRoute);
+            }
         }
-
-
     }
 
     /**
@@ -927,20 +993,22 @@ public class AccessUtils implements Serializable {
 
     }
 
-    private static final SQLErrorCodeSQLExceptionTranslator sqlErrorCodeSQLExceptionTranslator = new SQLErrorCodeSQLExceptionTranslator();
-
-
+    /**
+     * 按当前连接的异常信息翻译数据库错误，避免在共享翻译器上并发切换数据源和借用第二条连接。
+     *
+     * @param task 操作名称
+     * @param sql 本次 SQL
+     * @param sqlException JDBC 原始异常
+     * @param dataSource 原调用的数据源，保留调用签名
+     * @return Spring 数据访问异常
+     */
     public static DataAccessException translate(String task, String sql, SQLException sqlException, DataSource dataSource) {
-        DataAccessException translate = null;
-        try {
-            sqlErrorCodeSQLExceptionTranslator.setDataSource(dataSource);
-            translate = sqlErrorCodeSQLExceptionTranslator.translate(task, sql, sqlException);
-        } catch (Exception ignored) {
-        }
-        if (translate == null) {
-            throw new AccessException(sqlException);
-        }
-        return translate;
+        var route = ContextHolder.current();
+        String product = route == null || route.dbType() == null ? null : PRODUCTS.get(route.dbType());
+        var translator = product == null ? STANDARD
+                : TRANSLATORS.computeIfAbsent(product, SQLErrorCodeSQLExceptionTranslator::new);
+        var translated = translator.translate(task, sql, sqlException);
+        return translated != null ? translated : new org.springframework.jdbc.UncategorizedSQLException(task, sql, sqlException);
     }
 
     /**

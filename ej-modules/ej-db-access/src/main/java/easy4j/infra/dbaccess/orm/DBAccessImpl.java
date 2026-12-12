@@ -34,7 +34,6 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Function;
 
 public class DBAccessImpl implements IDBAccess {
@@ -104,6 +103,7 @@ public class DBAccessImpl implements IDBAccess {
     public <T> int batchSave(Iterable<T> params, Class<T> clazz, int batchSize) {
         if (ListTs.isEmpty(params)) return 0;
         if (clazz == null) return 0;
+        if (batchSize < 1) throw new AccessException("batchSize 必须为正整数");
         Access<T> tAccess = new Access<T>()
                 .setParams(params)
                 .setBatchMode(true)
@@ -162,9 +162,11 @@ public class DBAccessImpl implements IDBAccess {
                 .setClazz(clazz)
                 .setOperateType(OperateType.DELETE);
         RuntimeContext<T> context = accessUtils.toContext(tAccess);
-        IWhere whereBuild = idEqOrIn(context);
-        if (whereBuild == null) return 0;
-        return deleteByIdWith(context, true);
+        return exeCallback(context, e -> {
+            if (idEqOrIn(e) == null) return 0;
+            accessUtils.resolveContext(e, false);
+            return e.getEffectRows();
+        });
 
     }
 
@@ -177,23 +179,13 @@ public class DBAccessImpl implements IDBAccess {
                 .setClazz(clazz)
                 .setOperateType(OperateType.DELETE);
         RuntimeContext<T> context = accessUtils.toContext(tAccess);
-        IWhere whereBuild = idEqOrIn(context);
-        if (whereBuild == null) return 0;
-        return deleteByIdWith(context, true);
+        return exeCallback(context, e -> {
+            if (idEqOrIn(e) == null) return 0;
+            accessUtils.resolveContext(e, false);
+            return e.getEffectRows();
+        });
     }
 
-    private <T> Integer deleteByIdWith(RuntimeContext<T> context, boolean callback) {
-        if (callback) {
-            return exeCallback(context, e -> {
-                accessUtils.resolveContext(e, false);
-                return e.getEffectRows();
-            });
-        } else {
-            accessUtils.resolveContext(context, false);
-            return context.getEffectRows();
-        }
-
-    }
 
     @Override
     public <T> int batchDeleteByPrimaryKeys(Iterable<? extends Serializable> primaryKeys, Class<T> clazz) {
@@ -204,6 +196,7 @@ public class DBAccessImpl implements IDBAccess {
     public <T> int batchDeleteByPrimaryKeys(Iterable<? extends Serializable> primaryKeys, Class<T> clazz, int batchSize) {
         if (primaryKeys == null) return 0;
         if (clazz == null) return 0;
+        if (batchSize < 1) throw new AccessException("batchSize 必须为正整数");
         Access<T> tAccess = new Access<T>()
                 .setPrimaryKeys(primaryKeys)
                 .setBatchSize(batchSize)
@@ -211,69 +204,62 @@ public class DBAccessImpl implements IDBAccess {
                 .setClazz(clazz)
                 .setOperateType(OperateType.DELETE);
         RuntimeContext<T> context = accessUtils.toContext(tAccess);
-        IWhere whereBuild = idEqOrIn(context);
-        if (whereBuild == null) return 0;
-        return deleteByIdWith(context, true);
+        return executeKeyBatch(context);
     }
 
     /**
-     * 添加主键条件,重置where条件
+     * 批量主键直接作为每次执行的独立参数。调用方附加的条件及插件约束保持原样，
+     * 不生成巨大的 IN 表达式，也不修改调用方的更新构造器。
      *
-     * @param context 上下文
-     * @param <T>     泛型约束
-     * @return 条件器
+     * @param context 已绑定一组主键的上下文
+     * @param <T> 实体类型
+     * @return 实际影响的记录数，空主键集合返回零
+     * @throws AccessException 标量主键接口用于复合主键或缺少主键
+     */
+    private <T> int executeKeyBatch(RuntimeContext<T> context) {
+        return exeCallback(context, current -> {
+            if (current.getColumnInfoList().stream().filter(AccessField::isPkIs).count() != 1) {
+                throw new AccessException("批量标量主键操作要求实体只有一个主键");
+            }
+            if (current.getIdList().isEmpty()) return 0;
+            var keys = new java.util.LinkedHashMap<Object, AccessField>();
+            for (var field : current.getIdList()) {
+                Object value = Wd.value(field.getColumnValue());
+                if (value == null) throw new AccessException("主键集合包含空值");
+                keys.putIfAbsent(value, field);
+            }
+            current.setIdList(new ArrayList<>(keys.values()));
+            if (current.getOperateType() == OperateType.DELETE) current.getAccess().setWhere(WhereBuild.get());
+            accessUtils.resolveContext(current, false);
+            return current.getEffectRows();
+        });
+    }
+
+    /**
+     * 为按实体或标量主键操作生成精确条件。缺少任意主键值时禁止退化为全表操作。
+     *
+     * @param context 已解析列定义及主键值的上下文
+     * @param <T> 实体类型
+     * @return 完整的主键条件，主键不完整时返回空
      */
     public <T> IWhere idEqOrIn(RuntimeContext<T> context) {
         List<AccessField> columnInfoList = context.getIdList();
-        Access<T> access = context.getAccess();
-        IWhere where = access.getWhere();
-        if (where == null) {
-            where = access.getUpdate();
+        if (ListTs.isEmpty(columnInfoList)) return null;
+        if (context.getAccess().getPrimaryKeys() != null && columnInfoList.size() != 1) {
+            throw new AccessException("标量主键操作不支持复合主键，请传入完整实体");
         }
-        if (where == null) {
-            where = WhereBuild.get();
+        for (var key : columnInfoList) {
+            if (Wd.value(key.getColumnValue()) == null) return null;
         }
-        boolean isUpdate = where instanceof IUpdateBuild || where instanceof IFUpdateBuild;
-        if (ListTs.isNotEmpty(columnInfoList)) {
-            Map<String, List<AccessField>> entryMap = ListTs.groupBy(columnInfoList, AccessField::getColumnName);
-            for (Map.Entry<String, List<AccessField>> entry : entryMap.entrySet()) {
-                String key = entry.getKey();
-                List<AccessField> value = entry.getValue();
-                List<AccessField> dValue = ListTs.distinct(value, e -> String.valueOf(e.getColumnValue()));
-                if (dValue.size() == 1) {
-                    AccessField accessField = ListTs.get(dValue, 0);
-                    if (accessField != null) {
-                        Object columnValue = accessField.getColumnValue();
-                        if (isUpdate) {
-                            where.getUpdate().ifPresent(e2 -> e2.eq(key, Wd.value(columnValue)));
-                        } else {
-                            where.getWhere().ifPresent(e2 -> e2.eq(key, Wd.value(columnValue)));
-                        }
-                    }
-
-                } else if (dValue.size() > 1) {
-                    if (isUpdate) {
-                        where.getUpdate().ifPresent(e2 -> e2.in(key, dValue.stream().map(e -> Wd.value(e.getColumnValue())).toList()));
-                    } else {
-                        where.getWhere().ifPresent(e2 -> e2.in(key, dValue.stream().map(e -> Wd.value(e.getColumnValue())).toList()));
-                    }
-                }
-            }
-
-            if (isUpdate) {
-                List<Condition> conditions = where.getUpdate().orElseThrow().getWhere().orElseThrow().getUpdateConditions();
-                if (conditions.isEmpty()) {
-                    return null;
-                }
-                access.setUpdate(where);
-            } else {
-                List<Condition> conditions = where.getWhere().orElseThrow().getConditions();
-                if (conditions.isEmpty()) {
-                    return null;
-                }
-                access.setWhere(where);
-            }
+        /*
+         * 每次只处理一个实体或一个标量键，复合主键的各列必须一起匹配。
+         * 批量标量入口独立使用 JDBC 批处理，避免在此生成笛卡尔组合的 IN 条件。
+         */
+        var where = WhereBuild.get();
+        for (var key : columnInfoList) {
+            where.eq(key.getColumnName(), Wd.value(key.getColumnValue()));
         }
+        context.getAccess().setWhere(where);
         return where;
     }
 
@@ -290,12 +276,13 @@ public class DBAccessImpl implements IDBAccess {
             int i = 0;
             while (iterator.hasNext()) {
                 T next = iterator.next();
+                if (next == null) continue;
                 context.setParams(ListTs.asList(next));
                 accessUtils.refreshContextByParam(context, next);
                 IWhere whereBuild = idEqOrIn(context);
                 if (whereBuild == null) continue;
-                i += deleteByIdWith(context, false);
-                whereBuild.clear();
+                accessUtils.resolveContext(context, false);
+                i += context.getEffectRows();
             }
             return i;
         } finally {
@@ -314,25 +301,14 @@ public class DBAccessImpl implements IDBAccess {
                 .setOperateType(OperateType.UPDATE);
 
         RuntimeContext<T> context = accessUtils.toContext(tAccess);
-        IWhere whereBuild = idEqOrIn(context);
-        if (whereBuild == null) return 0;
-        return updateByIdWith(context, true);
+        return exeCallback(context, e -> {
+            if (idEqOrIn(e) == null) return 0;
+            accessUtils.resolveContext(e, false);
+            return e.getEffectRows();
+        });
 
     }
 
-    private <T> Integer updateByIdWith(RuntimeContext<T> context, boolean callback) {
-
-        if (callback) {
-            return exeCallback(context, e -> {
-                accessUtils.resolveContext(e, false);
-                return e.getEffectRows();
-            });
-        } else {
-            accessUtils.resolveContext(context, false);
-            return context.getEffectRows();
-        }
-
-    }
 
     @Override
     public <T> int dynamicUpdate(List<EasyMap<String, Object>> value, String tableName, String schema, boolean isSkipNull) {
@@ -348,11 +324,12 @@ public class DBAccessImpl implements IDBAccess {
         try {
             int i = 0;
             for (EasyMap<String, Object> param : value) {
+                if (param == null) continue;
                 accessUtils.refreshContextByMap(context, param);
                 IWhere whereBuild = idEqOrIn(context);
-                if (whereBuild == null) return 0;
-                i += updateByIdWith(context, false);
-                whereBuild.clear();
+                if (whereBuild == null) continue;
+                accessUtils.resolveContext(context, false);
+                i += context.getEffectRows();
             }
             return i;
         } finally {
@@ -389,12 +366,13 @@ public class DBAccessImpl implements IDBAccess {
         try {
             int i = 0;
             for (T param : params) {
+                if (param == null) continue;
                 context.setParams(ListTs.asList(param));
                 accessUtils.refreshContextByParam(context, param);
                 IWhere whereBuild = idEqOrIn(context);
-                if (whereBuild == null) return 0;
-                i += updateByIdWith(context, false);
-                whereBuild.clear();
+                if (whereBuild == null) continue;
+                accessUtils.resolveContext(context, false);
+                i += context.getEffectRows();
             }
             return i;
         } finally {
@@ -448,6 +426,7 @@ public class DBAccessImpl implements IDBAccess {
         if (clazz == null) return 0;
         if (primaryKeys == null) return 0;
         // 清除掉where条件
+        if (batchSize < 1) throw new AccessException("batchSize 必须为正整数");
         Access<T> tAccess = new Access<T>()
                 .setUpdate(updateBuild)
                 .setPrimaryKeys(primaryKeys)
@@ -456,12 +435,7 @@ public class DBAccessImpl implements IDBAccess {
                 .setBatchMode(true)
                 .setOperateType(OperateType.UPDATE);
         RuntimeContext<T> context = accessUtils.toContext(tAccess);
-        IWhere whereBuild = idEqOrIn(context);
-        if (whereBuild == null) return 0;
-        return exeCallback(context, e -> {
-            accessUtils.resolveContext(e, false);
-            return e.getEffectRows();
-        });
+        return executeKeyBatch(context);
     }
 
     @Override
@@ -598,9 +572,9 @@ public class DBAccessImpl implements IDBAccess {
                 .setReturnMap(true)
                 .setOperateType(OperateType.SELECT);
         RuntimeContext<Object> context = accessUtils.toContext(tAccess);
-        List<Condition> selectFields = whereBuild.getSelectFields();
-        flushRealFields(schema, tableName, whereBuild, queryRealFields, selectFields, context);
         return exeCallback(context, e -> {
+            List<Condition> selectFields = whereBuild.getSelectFields();
+            flushRealFields(schema, tableName, whereBuild, queryRealFields, selectFields, context);
 
             accessUtils.resolveContext(e, false);
             return ListTs.get(e.getResultMapList(), 0);
@@ -610,7 +584,7 @@ public class DBAccessImpl implements IDBAccess {
 
     @Override
     public PageRes queryPageByTableName(String schema, String tableName, boolean resultFieldToCame, IWhere whereBuild, boolean queryRealFields, Page<Object> page) {
-        if (StrUtil.isBlank(tableName)) return new PageRes();
+        if (StrUtil.isBlank(tableName) || whereBuild == null) return new PageRes();
         Access<Object> tAccess = new Access<>()
                 .setSchema(schema)
                 .setPage(page)
@@ -622,9 +596,9 @@ public class DBAccessImpl implements IDBAccess {
         if (page != null) {
             tAccess.setOperateType(OperateType.SELECT_COUNT);
             RuntimeContext<Object> context = accessUtils.toContext(tAccess);
-            List<Condition> selectFields = whereBuild.getSelectFields();
-            flushRealFields(schema, tableName, whereBuild, queryRealFields, selectFields, context);
             return exeCallback(context, e -> {
+                List<Condition> selectFields = whereBuild.getSelectFields();
+                flushRealFields(schema, tableName, whereBuild, queryRealFields, selectFields, context);
                 e.setSkipTail(true);
                 accessUtils.resolveContext(e, false);
                 long count = e.getCount();
@@ -663,10 +637,9 @@ public class DBAccessImpl implements IDBAccess {
                 .setReturnMap(true)
                 .setOperateType(OperateType.SELECT);
         RuntimeContext<Object> context = accessUtils.toContext(tAccess);
-        List<Condition> selectFields = whereBuild.getSelectFields();
-        flushRealFields(schema, tableName, whereBuild, queryRealFields, selectFields, context);
-
         return exeCallback(context, e -> {
+            List<Condition> selectFields = whereBuild.getSelectFields();
+            flushRealFields(schema, tableName, whereBuild, queryRealFields, selectFields, context);
 
             accessUtils.resolveContext(e, false);
             return e.getResultMapList();
@@ -829,17 +802,25 @@ public class DBAccessImpl implements IDBAccess {
 
     }
 
+    /**
+     * 使用调用方提供的实体提取主键值，复合主键必须全部给出。
+     *
+     * @param param 携带主键的实体
+     * @param clazz 实体映射类型
+     * @param <T> 实体类型
+     * @return 对应记录，主键缺失或未匹配时为空
+     */
     @Override
     public <T> T queryById(T param, Class<T> clazz) {
         if (param == null) return null;
         if (clazz == null) return null;
         Access<T> tAccess = new Access<T>()
+                .setParam(param)
                 .setClazz(clazz)
                 .setOperateType(OperateType.SELECT);
         RuntimeContext<T> context = accessUtils.toContext(tAccess);
-        IWhere whereBuild = idEqOrIn(context);
-        if (whereBuild == null) return null;
         return exeCallback(context, e -> {
+            if (idEqOrIn(e) == null) return null;
             accessUtils.resolveContext(e, false);
             return ListTs.get(e.getResultList(), 0);
         });
@@ -854,9 +835,8 @@ public class DBAccessImpl implements IDBAccess {
                 .setClazz(clazz)
                 .setOperateType(OperateType.SELECT);
         RuntimeContext<T> context = accessUtils.toContext(tAccess);
-        IWhere whereBuild = idEqOrIn(context);
-        if (whereBuild == null) return null;
         return exeCallback(context, e -> {
+            if (idEqOrIn(e) == null) return null;
             accessUtils.resolveContext(e, false);
             return ListTs.get(e.getResultList(), 0);
         });

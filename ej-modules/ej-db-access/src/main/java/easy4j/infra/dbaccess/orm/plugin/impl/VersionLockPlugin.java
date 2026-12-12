@@ -19,7 +19,6 @@ import io.github.lbkones.pure.bean.Convert;
 import io.github.lbkones.pure.math.NumberUtil;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.dbaccess.orm.*;
-import easy4j.infra.dbaccess.orm.conditions.IWhere;
 import easy4j.infra.dbaccess.orm.conditions.wd.Wd;
 import easy4j.infra.dbaccess.orm.plugin.AbstractPlugin;
 import easy4j.infra.dbaccess.orm.plugin.Version;
@@ -40,6 +39,11 @@ public class VersionLockPlugin extends AbstractPlugin {
         return "versionLockPlugin";
     }
 
+    /**
+     * 对带版本值的实体更新追加旧版本条件，同时绑定递增后的新版本。
+     *
+     * @param context 当前实体更新上下文
+     */
     @Override
     public void contextPrepared(RuntimeContext<?> context) {
         List<AccessField> columnInfoList = context.getColumnInfoList();
@@ -51,7 +55,6 @@ public class VersionLockPlugin extends AbstractPlugin {
         if (!(operateType.isDelete() || operateType.isUpdate()) || operateType == OperateType.TRUNCATE) {
             return;
         }
-        IWhere where = access.getWhere();
         // 目前只有单条更新 所以这一个列表一定是一条记录的
         List<AccessField> updateFields = context.getUpdateFields();
         Set<String> columnName = new HashSet<>();
@@ -77,9 +80,7 @@ public class VersionLockPlugin extends AbstractPlugin {
                     Number convert = Convert.convert(Number.class, value);
                     BigDecimal add = NumberUtil.add(convert, 1);
                     Wd.setNewValue(updateField, add);
-                    if (where != null) {
-                        where.getWhere().orElseThrow().eq(columnName1, columnValue);
-                    }
+                    context.restrict(columnName1, columnValue);
                     break;
                 }
             }

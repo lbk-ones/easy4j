@@ -4,6 +4,7 @@
 
 | 使用场景 | `IDBAccess` 入口 | 映射方式 |
 | --- | --- | --- |
+| Spring 按实体注入 Mapper | `@OrmMapperScan`、`IDBAccessBase<T>` | 需确认目标依赖含 `orm.mapper` 包，业务组合查询优先使用默认方法 |
 | 单表查询及按主键读写 | `query(IWhere, Class<T>)`、`save`、`queryByPrimaryKey`、`updateById`、`deleteByPrimaryKey` | ORM 根据实体的表、列、主键元数据生成 SQL |
 | 自定义投影、联表或聚合查询 | `query(String, Class<T>, Object...)` | 应用编写 SQL，ORM 将结果列映射到投影 JavaBean |
 
@@ -309,3 +310,46 @@ class PurchaseOrderSqlQueries {
     }
 }
 ```
+
+## 可选的 Spring Mapper
+
+以下入口适用于仓库中包含 `easy4j.infra.dbaccess.orm.mapper` 的 2.1.7 源码构建。接入应用前检查实际解析的 JAR 是否含 `OrmMapperScan` 和 `OrmQuery`。应用已有同名 MyBatis 扫描器时，将两类接口放在不同的包并限定扫描范围。没有这些新入口的旧构建继续注入 `IDBAccess`。
+
+将下列接口与本页的 `PurchaseOrder` 放在相同包中。在 Spring 配置类上加 `@easy4j.infra.dbaccess.orm.mapper.OrmMapperScan(basePackageClasses = PurchaseOrderMapper.class)`，在业务类中按类型注入 `PurchaseOrderMapper`，即可调用 `queryByPrimaryKey`、`save`、`updateById` 和下列业务方法。多数据源应用可按包指定 `dbAccessRef`，确保所选 Bean 与业务事务使用同一数据源。
+
+```java
+import easy4j.infra.dbaccess.orm.IDBAccessBase;
+import easy4j.infra.dbaccess.orm.conditions.WhereBuild;
+import easy4j.infra.dbaccess.orm.mapper.OrmQuery;
+import java.util.List;
+
+/**
+ * 订单表的类型化入口。单表约束由 ORM 构造，原生投影自行指定查询范围。
+ */
+public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
+    /**
+     * 沿用实体映射和已启用的单表插件查询指定客户的订单。
+     *
+     * @param customerId 客户编号
+     * @return 按主键排序的订单列表
+     */
+    default List<PurchaseOrder> byCustomer(long customerId) {
+        return query(WhereBuild.get().eq("customer_id", customerId).asc("id"));
+    }
+
+    /**
+     * 用固定 SQL 查询本例不分租户的订单表。
+     *
+     * @param customerId 客户编号
+     * @param status 订单状态
+     * @return 匹配的订单列表
+     */
+    @OrmQuery("select id, customer_id, order_status from purchase_order "
+            + "where customer_id = ? and order_status = ? order by id")
+    List<PurchaseOrder> byStatus(long customerId, String status);
+}
+```
+
+- `@OrmQuery` 支持 JavaBean 或 `List<JavaBean>`，使用固定 SQL 和按顺序绑定的 `?`。原生 SQL 及联表查询自行添加租户、逻辑删除等过滤条件。自定义接口方法解析使用 `OrmMethodResolver` Bean。
+- `easy4j.orm.plugins` 可按需启用 `blockAttackPlugin,pageLimitPlugin,queryTimeoutPlugin`。分页上限 `easy4j.orm.max-page-size` 默认 1000，超时 `easy4j.orm.query-timeout-seconds` 默认 30 秒，仅在相应插件启用时生效。租户表另需 `tenantIdPlugin`、`IObtainTenantId` 和租户字段映射。
+- `batchUpdateByPrimaryKeys` 保留附加过滤条件并合并单列主键，复合主键应使用传入完整实体的操作。插件配置、使用范围及验证命令见 [ej-db-access 模块文档](../../../../ej-modules/ej-db-access/readme.md)。

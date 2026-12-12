@@ -14,25 +14,25 @@
  */
 package easy4j.infra.dbaccess;
 
-import easy4j.infra.common.utils.SysLog;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.context.AutoRegisterContext;
 import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.dbaccess.orm.*;
-import easy4j.infra.dbaccess.orm.plugin.IPlugin;
-import easy4j.infra.dbaccess.orm.plugin.Plugins;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.core.env.Environment;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import jakarta.annotation.Resource;
 
 import javax.sql.DataSource;
-import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * 为当前 Spring 容器创建并导出 ORM，插件和租户提供者与当前应用隔离。
+ * 数据源由容器或应用管理，注册到框架上下文时复用已存在的访问对象。
+ */
 @Configuration
 public class Config implements AutoRegisterContext {
 
@@ -41,6 +41,18 @@ public class Config implements AutoRegisterContext {
 
     private final SpringOrmProperties ormProperties;
 
+    @Autowired
+    private PluginLoader loader;
+
+    @Autowired
+    private ObjectProvider<IDBAccess> database;
+
+    /**
+     * 保存默认数据源和统一绑定的 ORM 属性。
+     *
+     * @param dataSource 应用默认数据源
+     * @param ormProperties 当前应用的 ORM 配置
+     */
     @Autowired
     public Config(DataSource dataSource, SpringOrmProperties ormProperties) {
         this.dataSource = dataSource;
@@ -59,16 +71,25 @@ public class Config implements AutoRegisterContext {
     }
 
 
+    /**
+     * 提前注册插件加载器，避免配置类创建期间发生循环引用。
+     *
+     * @return 可被应用自定义实现替代的加载器
+     */
     @Bean
     @ConditionalOnMissingBean
-    PluginLoader pluginLoader() {
+    static PluginLoader pluginLoader() {
         return new PluginLoader();
     }
 
+    /**
+     * 为当前应用创建默认 ORM，使用同一容器解析的插件与租户提供者。
+     *
+     * @return 与业务主库共享事务的访问入口
+     */
     @Bean
     @ConditionalOnMissingBean
     public IDBAccess idbAccess() {
-        // 默认加入当前事务，且打印全部sql
         AccessConfig accessConfig = new AccessConfig()
                 .setDataSource(dataSource)
                 .setInTransaction(true)
@@ -76,13 +97,18 @@ public class Config implements AutoRegisterContext {
                 .setOnlyPrintSlowSql(false);
 
         List<String> plugins = ormProperties.getPlugins();
-        PluginLoader.loader(plugins, accessConfig);
+        loader.configure(plugins, accessConfig);
         return OrmFactory.get(accessConfig, ormProperties, true);
     }
 
 
+    /**
+     * 同步容器实际选中的访问对象，包含应用自定义的主实现。
+     *
+     * @param easy4jContext 本应用的框架上下文
+     */
     @Override
     public void registerToContext(Easy4jContext easy4jContext) {
-        easy4jContext.register(idbAccess());
+        easy4jContext.register(database.getObject());
     }
 }

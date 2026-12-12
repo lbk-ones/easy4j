@@ -492,7 +492,14 @@ public class WhereBuild implements Serializable,IWhereBuild {
         withLogicOperator(LogicOperator.AND);
     }
 
-    // 构建最终 SQL 条件
+    /**
+     * 构造当前条件组，外层条件负责合并插件约束，子条件只能影响自己的布尔表达式。
+     *
+     * @param whereArgs 按占位符出现顺序追加的查询参数
+     * @param runtimeContext 当前 SQL 上下文，独立构建时可为空
+     * @param skipTail 统计查询等场景是否跳过排序等尾部片段
+     * @return 拼接后的条件，不包含 WHERE 关键字
+     */
     public String buildQuery(List<Object> whereArgs, RuntimeContext<?> runtimeContext, boolean skipTail) {
 
         List<String> parts = new ArrayList<>();
@@ -515,6 +522,20 @@ public class WhereBuild implements Serializable,IWhereBuild {
         // 使用逻辑运算符连接所有条件
         String operator = logicOperator == LogicOperator.AND ? " and " : " or ";
         String join = String.join(operator, parts);
+
+        /*
+         * 仅在外层合并附加过滤，先包裹用户的 OR 表达式，再拼接租户、版本等约束。
+         * 额外参数必须位于 HAVING 参数之前，分页统计和数据查询各自独立生成。
+         */
+        if (runtimeContext != null && runtimeContext.getPredicateRoot() == this) {
+            runtimeContext.setUserPredicate(StrUtil.isNotBlank(join));
+            var restrictions = runtimeContext.getRestrictions();
+            if (restrictions != null) {
+                runtimeContext.setRestrictions(null);
+                String filter = restrictions.buildQuery(whereArgs, runtimeContext, true);
+                join = StrUtil.isBlank(join) ? filter : "(" + join + ") and " + filter;
+            }
+        }
 
         // 跳过尾部sql解析
         if (skipTail) {

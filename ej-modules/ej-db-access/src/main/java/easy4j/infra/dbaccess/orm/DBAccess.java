@@ -61,16 +61,32 @@ public class DBAccess<T> implements IDBAccessBase<T> {
         return new DBAccess<>(clazz, accessConfig);
     }
 
+    /**
+     * 使用指定的访问对象绑定实体，Mapper 代理不依赖全局 Spring 容器。
+     *
+     * @param access 当前应用选定的 ORM 入口，事务和插件由该入口管理
+     * @param entityType 已解析的具体实体类型
+     */
+    public DBAccess(IDBAccess access, Class<T> entityType) {
+        Assert.notNull(access, "access");
+        Assert.notNull(entityType, "entityType");
+        this.clazz = entityType;
+        this.idbAccess = access;
+    }
+
+    /**
+     * 从显式配置创建绑定对象，空配置时复用应用的默认 ORM。
+     *
+     * @param clazz 具体实体类型
+     * @param accessConfig 可选的独立访问配置
+     */
     public DBAccess(Class<T> clazz, AccessConfig accessConfig) {
         Assert.notNull(clazz, "clazz");
         if (accessConfig != null) {
-            try {
-                SpringOrmProperties bean = SpringUtil.getBean(SpringOrmProperties.class);
-                PluginLoader.loader(bean.getPlugins(), accessConfig);
-            } catch (Exception ex) {
-                if (log.isWarnEnabled()) {
-                    log.warn("dbaccess plugins load error", ex);
-                }
+            var context = SpringUtil.getApplicationContext();
+            if (context != null) {
+                var properties = context.getBeanProvider(SpringOrmProperties.class).getIfAvailable();
+                if (properties != null) PluginLoader.loader(properties.getPlugins(), accessConfig);
             }
             idbAccess = new DBAccessImpl(accessConfig);
         } else {
@@ -141,6 +157,17 @@ public class DBAccess<T> implements IDBAccessBase<T> {
         return idbAccess.update(params, isSkipNull, whereBuild, clazz);
     }
 
+    /**
+     * 直接传递 Lambda 或字符串更新构造器，保留其自定义 SQL 生成逻辑。
+     *
+     * @param updateBuild 提供 SET 及过滤条件的构造器
+     * @return 受影响行数，空构造器返回零
+     */
+    @Override
+    public int update(IWhere updateBuild) {
+        return idbAccess.update(updateBuild, clazz);
+    }
+
     @Override
     public int update(IUpdateBuild updateBuild) {
         return idbAccess.update(updateBuild, clazz);
@@ -198,9 +225,17 @@ public class DBAccess<T> implements IDBAccessBase<T> {
 
     }
 
+    /**
+     * Map 查询不需要实体参数，按原顺序传递调用方的占位符参数。
+     *
+     * @param sql 带 JDBC 占位符的查询语句
+     * @param resultFieldToCame 是否将字段名转为小驼峰
+     * @param args 与占位符一一对应的参数
+     * @return 查询得到的行映射
+     */
     @Override
     public List<EasyMap<String, Object>> queryMapListBySql(String sql, boolean resultFieldToCame, Object... args) {
-        return idbAccess.queryMapListBySql(sql, resultFieldToCame, clazz, args);
+        return idbAccess.queryMapListBySql(sql, resultFieldToCame, args);
 
     }
 

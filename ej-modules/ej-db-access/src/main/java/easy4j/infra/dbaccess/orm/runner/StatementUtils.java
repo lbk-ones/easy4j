@@ -15,12 +15,14 @@
 package easy4j.infra.dbaccess.orm.runner;
 
 import java.util.Arrays;
-import io.github.lbkones.pure.collection.ArrayUtil;
+import org.springframework.jdbc.datasource.ConnectionHolder;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import java.sql.JDBCType;
 import io.github.lbkones.pure.bean.Convert;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
 import easy4j.infra.dbaccess.orm.conditions.wd.Wd;
 import easy4j.infra.dbaccess.orm.handler.TypeHandler;
+import easy4j.infra.dbaccess.orm.handler.DefaultTypeHandler;
 
 import java.io.InputStream;
 import java.math.BigDecimal;
@@ -28,20 +30,40 @@ import java.math.BigInteger;
 import java.sql.*;
 import java.util.Map;
 
+/**
+ * 按占位符依次绑定 JDBC 参数，保留类型处理器的优先级。参数类型缓存只允许在同一条语句内共享。
+ */
 public class StatementUtils {
 
     public static PreparedStatement fillParams(RuntimeContext<?> runtimeContext, PreparedStatement ps, Object... params) throws SQLException {
-        if (ArrayUtil.isEmpty(params)) {
-            return ps;
-        }
-        return fillParams(runtimeContext, ps, Arrays.asList(params));
+        return fillParams(runtimeContext, ps, params == null ? null : Arrays.asList(params), null);
     }
 
     public static PreparedStatement fillParams(RuntimeContext<?> runtimeContext, PreparedStatement ps, Iterable<?> params) throws SQLException {
         return fillParams(runtimeContext, ps, params, null);
     }
 
-    public static PreparedStatement fillParams(RuntimeContext<?> runtimeContext, PreparedStatement ps, Iterable<?> params, Map<Integer, Integer> nullTypeCache) throws SQLException {
+    /**
+     * 按驱动支持的方式绑定参数，配置了超时时不能超过当前事务剩余时间。
+     *
+     * @param runtimeContext 当前语句上下文，可为空
+     * @param ps 待绑定的语句
+     * @param params 有序参数列表，可为空
+     * @param nullTypeCache 单条语句的空值类型缓存，非批处理允许为空
+     * @return 原语句
+     * @throws SQLException 驱动不接受绑定值或超时配置
+     */
+    public static PreparedStatement fillParams(RuntimeContext<?> runtimeContext, PreparedStatement ps,
+                                               Iterable<?> params, Map<Integer, Integer> nullTypeCache) throws SQLException {
+        if (runtimeContext != null && runtimeContext.getQueryTimeoutSeconds() != null) {
+            int seconds = runtimeContext.getQueryTimeoutSeconds();
+            var source = runtimeContext.getConnectionSource();
+            if (source != null && TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder
+                    && holder.hasTimeout()) {
+                seconds = Math.min(seconds, holder.getTimeToLiveInSeconds());
+            }
+            ps.setQueryTimeout(seconds);
+        }
         if (null == params) {
             return ps;// 无参数
         }
@@ -51,11 +73,17 @@ public class StatementUtils {
             TypeHandler typeHandler = Wd.getTypeHandler(param);
             JDBCType jdbcType = Wd.getJdbcType(param);
             Object value = Wd.value(param);
-            if (typeHandler != null) {
-                if (value == null) {
+            /*
+             * 普通参数的默认处理器会重新读取空值元数据。这里保留当前语句的缓存，
+             * 自定义处理器仍完整接收空值和显式声明的 JDBC 类型。
+             */
+            if (typeHandler != null && (value != null || typeHandler != DefaultTypeHandler.INSTANCE)) {
+                if (value == null && jdbcType == null) {
                     jdbcType = JDBCType.NULL;
                 }
                 typeHandler.setParameter(ps, paramIndex++, value, jdbcType);
+            } else if (value == null && jdbcType != null && jdbcType != JDBCType.NULL) {
+                ps.setNull(paramIndex++, jdbcType.getVendorTypeNumber());
             } else {
                 setParam(ps, paramIndex++, value, nullTypeCache);
             }
@@ -63,6 +91,15 @@ public class StatementUtils {
         return ps;
     }
 
+    /**
+     * 绑定单个值。已通过专用方法写入的流、日期、空值等不再调用通用的 setObject。
+     *
+     * @param ps 当前语句
+     * @param paramIndex 从一开始的参数位置
+     * @param param 解包后的参数，允许为空
+     * @param nullTypeCache 本语句内复用的空值类型，可为空
+     * @throws SQLException JDBC 绑定错误
+     */
     public static void setParam(PreparedStatement ps, int paramIndex, Object param, Map<Integer, Integer> nullTypeCache) throws SQLException {
         if (null == param) {
             Integer type = (null == nullTypeCache) ? null : nullTypeCache.get(paramIndex);
@@ -73,6 +110,7 @@ public class StatementUtils {
                 }
             }
             ps.setNull(paramIndex, type);
+            return;
         }
 
         // 日期特殊处理，默认按照时间戳传入，避免毫秒丢失
@@ -111,6 +149,7 @@ public class StatementUtils {
         //java.sql.Blob
         if (param instanceof Blob) {
             ps.setBlob(paramIndex, (Blob) param);
+            return;
         }
 
 

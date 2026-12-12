@@ -16,25 +16,22 @@ package easy4j.infra.dbaccess.orm;
 
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.dbaccess.dialect.DialectFactory;
-import easy4j.infra.dbaccess.dialect.Dialect;
+
 import easy4j.infra.dbaccess.orm.plugin.IObtainTenantId;
 import easy4j.infra.dbaccess.orm.plugin.IPlugin;
 import lombok.Data;
 import lombok.experimental.Accessors;
 
 import javax.sql.DataSource;
-import java.sql.Connection;
-import java.sql.SQLException;
-import java.util.LinkedList;
+
+
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 @Data
 @Accessors(chain = true)
 public class AccessConfig {
 
-    private static final Map<DataSource, String> DB_MAP = new ConcurrentHashMap<>();
 
     // 数据源
     private DataSource dataSource;
@@ -72,7 +69,7 @@ public class AccessConfig {
     private int oracleWriteStrategy = 1;
 
     // 手动添加的plugin 这个不用启用 直接可用
-    private List<IPlugin> pluginList = new LinkedList<>();
+    private List<IPlugin> pluginList = new CopyOnWriteArrayList<>();
 
     // 租户ID获取方式
     private IObtainTenantId iObtainTenantId;
@@ -110,40 +107,37 @@ public class AccessConfig {
     }
 
     /**
-     * 设置 JDBC 驱动从数据库服务端「单次批量拉取多少条结果集数据」，用来控制游标批量读取行数，优化大结果集内存占用与网络 IO。
-     * <hr />
-     * Mysql:
-     * fetchSize = 0（默认）：一次性拉取全部结果集到客户端内存；
-     * <hr />
-     * fetchSize = Integer.MIN_VALUE：开启流式逐行读取（单行拉取），逐条从服务端拿数据，不缓存整表，适合超大表查询防 OOM；
-     * <hr />
-     * 设为普通正数（如 1000）不生效，驱动仍会一次性加载所有数
-     * <hr />
-     * Oracle / PostgreSQL:
-     * 原生完整支持 fetchSize
+     * 向驱动申请的每次结果集拉取行数，未指定时采用驱动默认值。
      */
     private Integer fetchSize;
 
-    public String getDbType() {
-        DataSource dataSource1 = getDataSource();
-        if (dataSource1 != null) {
-            String s = DB_MAP.get(dataSource1);
-            if (s == null) {
-                synchronized (DB_MAP) {
-                    if (DB_MAP.get(dataSource1) == null) {
-                        try (Connection connection = dataSource1.getConnection()) {
-                            Dialect dialect = DialectFactory.get(connection);
-                            String dbType = dialect.getDbType();
-                            DB_MAP.put(dataSource1, dbType);
-                            s = dbType;
-                        } catch (SQLException ignored) {
-                        }
-                    }
-                }
-            }
-            return s;
-        }
-        return "";
-    }
+    /**
+     * 开启 pageLimitPlugin 后单次分页允许的最大行数，超限直接拒绝。
+     */
+    private int maxPageSize = 1000;
 
+    /**
+     * 开启 queryTimeoutPlugin 后使用的 JDBC 语句超时，单位秒。
+     */
+    private int queryTimeoutSeconds = 30;
+
+    /**
+     * SQL 构建期间复用当前操作已经识别的方言。独立读取时才借用连接，
+     * 以免容量为一的连接池在持有事务连接时再次等待，或路由数据源沿用上一库的命名规则。
+     *
+     * @return 当前数据库类型，无数据源时返回空字符串
+     * @throws AccessException 无法读取 JDBC 元数据
+     */
+    public String getDbType() {
+        var route = ContextHolder.current();
+        if (route != null && route.owner() == this) return route.dbType();
+        var source = getDataSource();
+        if (source == null) return "";
+        var connection = org.springframework.jdbc.datasource.DataSourceUtils.getConnection(source);
+        try {
+            return DialectFactory.get(connection).getDbType();
+        } finally {
+            org.springframework.jdbc.datasource.DataSourceUtils.releaseConnection(connection, source);
+        }
+    }
 }

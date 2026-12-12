@@ -80,12 +80,35 @@ public class Access<T> {
 
     private Map<String, Object> extParams = new HashMap<>();
 
+    /**
+     * 保存插件在本次调用内共享的附加信息。
+     *
+     * @param key 插件自定义的键，建议包含插件名
+     * @param object 保存的值，允许为空
+     */
     public void putParam(String key, Object object) {
         extParams.put(key, object);
     }
 
+    /**
+     * 读取插件在准备阶段传入的附加信息。
+     *
+     * @param key 自定义键
+     * @return 未设置时为空
+     */
+    public Object param(String key) {
+        return extParams.get(key);
+    }
+
+    /**
+     * 保留旧版没有返回值的方法描述符，供已经编译的扩展调用。
+     *
+     * @param key 插件自定义的键
+     * @deprecated 读取扩展值使用 {@link #param(String)}
+     */
+    @Deprecated
     public void getParam(String key) {
-        extParams.get(key);
+        param(key);
     }
 
 }

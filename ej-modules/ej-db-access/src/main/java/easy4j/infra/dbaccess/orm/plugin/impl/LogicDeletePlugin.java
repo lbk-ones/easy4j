@@ -18,7 +18,6 @@ import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.bean.Convert;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.dbaccess.orm.*;
-import easy4j.infra.dbaccess.orm.conditions.IWhere;
 import easy4j.infra.dbaccess.orm.conditions.wd.Wd;
 import easy4j.infra.dbaccess.orm.plugin.AbstractPlugin;
 import easy4j.infra.dbaccess.orm.plugin.LogicDelete;
@@ -41,6 +40,11 @@ public class LogicDeletePlugin extends AbstractPlugin {
         return "logicDeletePlugin";
     }
 
+    /**
+     * 为插入补默认值，实体删除改成条件更新，读写均只作用于未删除记录。
+     *
+     * @param context 单次 SQL 上下文，不处理原生查询与联表投影
+     */
     @Override
     public void contextPrepared(RuntimeContext<?> context) {
         List<AccessField> columnInfoList = context.getColumnInfoList();
@@ -49,11 +53,10 @@ public class LogicDeletePlugin extends AbstractPlugin {
         if (ListTs.isEmpty(columnInfoList)) return;
         OperateType operateType = context.getOperateType();
         // 更新和truncate不走这个逻辑
-        if (operateType.isUpdate() || operateType == OperateType.TRUNCATE) {
+        if (context.isSkipParseSql() || context.getSqlWrapper() != null || operateType == OperateType.TRUNCATE) {
             return;
         }
         // save delete query
-        IWhere where = access.getWhere();
         List<AccessField> insertFields = context.getInsertFields();
         AccessUtils accessUtils = context.getAccessUtils();
 
@@ -116,8 +119,8 @@ public class LogicDeletePlugin extends AbstractPlugin {
                 }
             }
             // 查询
-            if (where != null && !isDelete) {
-                where.getWhere().orElseThrow().eq(s.name(), val);
+            if (operateType != OperateType.INSERT) {
+                context.restrict(s.name(), val);
             }
         }
     }

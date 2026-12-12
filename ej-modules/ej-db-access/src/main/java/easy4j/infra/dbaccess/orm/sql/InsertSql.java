@@ -71,11 +71,12 @@ public class InsertSql extends AbsISql {
         sql.append("values");
         sql.append(SP.SPACE);
 
-        Map<String, List<AccessField>> integerListMap = ListTs.groupBy(insertFieldsList, e -> String.valueOf(e.getGroup()));
-        TreeMap<String, List<AccessField>> treeMap = new TreeMap<>(integerListMap);
+        Map<Integer, List<AccessField>> integerListMap = ListTs.groupBy(insertFieldsList, AccessField::getGroup);
+        TreeMap<Integer, List<AccessField>> treeMap = new TreeMap<>(integerListMap);
         List<String> valueList = new ArrayList<>();
-        for (Map.Entry<String, List<AccessField>> integerListEntry : treeMap.entrySet()) {
+        for (Map.Entry<Integer, List<AccessField>> integerListEntry : treeMap.entrySet()) {
             List<AccessField> value = integerListEntry.getValue();
+            value.sort(java.util.Comparator.comparing(AccessField::getColumnName));
             String te = "(";
             te += value.stream().map(AccessField::getPlaceHolder).collect(Collectors.joining(SP.COMMA));
             te += ")";

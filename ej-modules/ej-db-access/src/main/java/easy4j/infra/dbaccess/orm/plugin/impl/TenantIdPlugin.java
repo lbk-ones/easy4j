@@ -14,19 +14,14 @@
  */
 package easy4j.infra.dbaccess.orm.plugin.impl;
 
-import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.dbaccess.orm.*;
 import easy4j.infra.dbaccess.orm.conditions.IWhere;
+import easy4j.infra.dbaccess.orm.conditions.CompareOperator;
 import easy4j.infra.dbaccess.orm.conditions.wd.Wd;
 import easy4j.infra.dbaccess.orm.plugin.AbstractPlugin;
-import easy4j.infra.dbaccess.orm.plugin.IObtainTenantId;
 import easy4j.infra.dbaccess.orm.plugin.TenantId;
 
-import java.lang.reflect.Field;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
 
 /**
  * 租户操作，影响 增 删  改 查
@@ -40,104 +35,63 @@ public class TenantIdPlugin extends AbstractPlugin {
         return "tenantIdPlugin";
     }
 
+    /**
+     * 仅处理 ORM 实体语句。原生 SQL 与联表投影没有唯一可推导的租户列，需由查询方显式约束。
+     * 租户条件在每次生成 SQL 时附加，不回写业务构造器，避免分页或复用时跨请求串值。
+     *
+     * @param context 当前实体操作
+     * @throws AccessException 租户表缺少当前租户或请求跨租户写入
+     */
     @Override
     public void contextPrepared(RuntimeContext<?> context) {
-        List<AccessField> columnInfoList = context.getColumnInfoList();
-        if (ListTs.isEmpty(columnInfoList)) return;
-        Access<?> access = context.getAccess();
-        if (access == null) return;
-        OperateType operateType = context.getOperateType();
-        // 更新和truncate不走这个逻辑
-        if (operateType == OperateType.TRUNCATE) {
-            return;
-        }
-        // save delete query
-        AccessConfig accessConfig = context.getAccessUtils().getAccessConfig();
-        String globalTenantIdName = accessConfig.getGlobalTenantIdName();
-        IObtainTenantId iObtainTenantId = accessConfig.getIObtainTenantId();
-        if (iObtainTenantId == null) return;
-        // 值的获取逻辑 一般tenantId在 请求头获取
-        Object tenantId = iObtainTenantId.getTenantId(context);
-        if (tenantId == null) return;
-        IWhere where = access.getWhere();
-        IWhere update = access.getUpdate();
-        List<AccessField> insertFields = context.getInsertFields();
-        List<AccessField> updateFields = context.getUpdateFields();
-        List<String> ignoreTenantIdTables = accessConfig.getIgnoreTenantIdTables();
-        String tableName = context.getTableName();
-        if (ListTs.isNotEmpty(ignoreTenantIdTables)) {
-            if (ignoreTenantIdTables
-                    .stream()
-                    .anyMatch(e -> StrUtil.equals(e, tableName))
-            ) {
-                return;
+        if (context.isSkipParseSql() || context.getSqlWrapper() != null) return;
+        var config = context.getConfig();
+        String table = context.getTableName();
+        var ignored = config.getIgnoreTenantIdTables();
+        var prefixes = config.getIgnoreTenantIdTablePrefix();
+        if (ignored != null && ignored.stream().anyMatch(name -> StrUtil.equalsIgnoreCase(name, table))) return;
+        if (prefixes != null && prefixes.stream().anyMatch(p -> StrUtil.startWithIgnoreCase(table, p))) return;
+        for (var column : context.getColumnInfoList()) {
+            String name = column.getColumnName();
+            if ((column.getField() == null || !column.getField().isAnnotationPresent(TenantId.class))
+                    && !StrUtil.equalsIgnoreCase(name, config.getGlobalTenantIdName())) continue;
+            var provider = config.getIObtainTenantId();
+            Object tenant = provider == null ? null : provider.getTenantId(context);
+            if (tenant == null || tenant instanceof CharSequence text && StrUtil.isBlank(text.toString())
+                    || context.getOperateType() == OperateType.TRUNCATE) {
+                throw new AccessException("租户表操作需要有效的租户条件 " + table);
             }
-        }
-        List<String> ignoreTenantIdTablePrefix = accessConfig.getIgnoreTenantIdTablePrefix();
-        if (ListTs.isNotEmpty(ignoreTenantIdTablePrefix)) {
-            if (ignoreTenantIdTablePrefix.stream().anyMatch(e -> StrUtil.startWithIgnoreCase(tableName, e))) {
-                return;
-            }
-        }
-        record Info(String name, Field field) {
-        }
-
-        Set<Info> tenantNameList = new HashSet<>();
-        for (AccessField accessField : columnInfoList) {
-            Field field = accessField.getField();
-            if (field == null) continue;
-            // 逻辑删除
-            boolean annotation2Present = field.isAnnotationPresent(TenantId.class);
-            if (annotation2Present) {
-                tenantNameList.add(new Info(accessField.getColumnName(), accessField.getField()));
-            } else {
-                String columnName = accessField.getColumnName();
-                if (StrUtil.equalsIgnoreCase(columnName, globalTenantIdName)) {
-                    tenantNameList.add(new Info(accessField.getColumnName(), accessField.getField()));
-                }
-            }
-        }
-        for (Info s : tenantNameList) {
-            // save
-            for (AccessField insertField : insertFields) {
-                String columnName1 = insertField.getColumnName();
-                String key = s.name();
-                if (StrUtil.equals(key, columnName1)) {
-                    Object columnValue = insertField.getColumnValue();
-                    // 说明手动赋值过了
-                    if (columnValue != null) {
-                        continue;
+            if (context.getOperateType() == OperateType.INSERT) {
+                for (var field : context.getInsertFields()) {
+                    if (!name.equals(field.getColumnName())) continue;
+                    Object input = Wd.value(field.getColumnValue());
+                    if (input != null && !input.toString().equals(tenant.toString())) {
+                        throw new AccessException("不允许写入其他租户");
                     }
-                    Wd.setNewValue(insertField, tenantId);
+                    if (field.getField() == null) field.setColumnValue(tenant);
+                    else Wd.setNewValue(field, tenant);
                 }
+                continue;
             }
-
-            // 更新的值
-            for (AccessField updateField : updateFields) {
-                String columnName1 = updateField.getColumnName();
-                String key = s.name();
-                if (StrUtil.equals(key, columnName1)) {
-                    Object columnValue = updateField.getColumnValue();
-                    // 说明手动赋值过了
-                    if (columnValue != null) {
-                        continue;
-                    }
-                    Wd.setNewValue(updateField, tenantId);
-                }
-            }
-
-            // 查询/删除 的条件
-            if (where != null) {
-                where.getWhere().orElseThrow().eq(s.name(), tenantId);
-            }
-
-            // 更新的条件 update不为空 说明 updateFields是空的
+            /*
+             * 租户只参与过滤，不随实体全量更新。普通 SET 构造器也不能修改归属。
+             */
+            context.getUpdateFields().removeIf(field -> name.equals(field.getColumnName()));
+            IWhere update = context.getAccess().getUpdate();
             if (update != null) {
-                if (updateFields.isEmpty()) {
-                    update.getUpdate().orElseThrow().set(true, s.name(), tenantId);
+                /*
+                 * 自由 SET 片段无法可靠判定目标列，租户表仅接受按列赋值。
+                 */
+                var changes = update.getUpdate().flatMap(IWhere::getWhere)
+                        .orElseThrow(() -> new AccessException("缺少更新字段")).getUpdateConditions();
+                for (var change : changes) {
+                    if (change.getOperator() == CompareOperator.UNKNOW
+                            || StrUtil.equalsIgnoreCase(context.getAccessUtils().fn(change.getColumn()), name)) {
+                        throw new AccessException("租户表不允许修改租户列或使用原始 SET 片段 " + name);
+                    }
                 }
-                update.getWhere().orElseThrow().eq(s.name(), tenantId);
             }
+            context.restrict(name, tenant);
         }
     }
 }

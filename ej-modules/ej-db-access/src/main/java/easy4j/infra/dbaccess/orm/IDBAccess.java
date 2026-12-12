@@ -209,32 +209,29 @@ public interface IDBAccess {
     <T> int update(IWhere updateBuild, Class<T> clazz);
 
     /**
-     * batch模式的批量更新
+     * 以单列主键分批执行相同的更新。保留调用方过滤条件，按 AND 合并主键及插件约束。
+     * 驱动未提供精确行数时，按每条成功命令影响一行计数。
      *
-     * <pre>
-     * int result = batchUpdate(new UpdateBuild().set(true,"name","joke"),ListTs.asList(216161761760,216161761761),XXXXClass.class)
-     * </pre>
-     *
-     * @param updateBuild 更新条件构造器，不能传入where条件，比如eq或者in之类的，他们会被清除掉，条件只能通过primaryKeys来表达
-     * @param primaryKeys 主键集合 可以使用Wd包装类
-     * @param clazz       要更新的对象类型
-     * @param <T>         泛型约束
-     * @return 更新条数
+     * @param updateBuild 包含赋值和可选过滤条件的更新构造器
+     * @param primaryKeys 主键集合，按值去重，元素不能为空
+     * @param clazz 实体映射类型
+     * @param <T> 实体类型
+     * @return 累计更新条数
+     * @throws AccessException 主键定义、键值或批次大小不合法
      */
     <T> int batchUpdateByPrimaryKeys(IWhere updateBuild, Iterable<? extends Serializable> primaryKeys, Class<T> clazz);
 
     /**
-     * batch模式的批量更新(可指定batchSize)
+     * 以单列主键分批执行相同的更新。保留调用方过滤条件，按 AND 合并主键及插件约束。
+     * 驱动未提供精确行数时，按每条成功命令影响一行计数。
      *
-     * <pre>
-     * int result = batchUpdate(new UpdateBuild().set(true,"name","joke"),ListTs.asList(216161761760,216161761761),XXXXClass.class)
-     * </pre>
-     *
-     * @param updateBuild 更新条件构造器，不能传入where条件，比如eq或者in之类的，他们会被清除掉，条件只能通过primaryKeys来表达
-     * @param primaryKeys 主键集合 可以使用Wd包装类
-     * @param clazz       要更新的对象类型
-     * @param <T>         泛型约束
-     * @return 更新条数
+     * @param updateBuild 包含赋值和可选过滤条件的更新构造器
+     * @param primaryKeys 主键集合，按值去重，元素不能为空
+     * @param clazz 实体映射类型
+     * @param <T> 实体类型
+     * @param batchSize 每批最大命令数，必须大于零
+     * @return 累计更新条数
+     * @throws AccessException 主键定义、键值或批次大小不合法
      */
     <T> int batchUpdateByPrimaryKeys(IWhere updateBuild, Iterable<? extends Serializable> primaryKeys, Class<T> clazz, int batchSize);
 

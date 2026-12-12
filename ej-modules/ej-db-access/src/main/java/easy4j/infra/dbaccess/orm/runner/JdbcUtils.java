@@ -16,18 +16,19 @@ package easy4j.infra.dbaccess.orm.runner;
 
 import io.github.lbkones.pure.bean.Convert;
 import io.github.lbkones.pure.bean.ReflectUtil;
-import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.collection.ListTs;
 import easy4j.infra.dbaccess.orm.*;
 import lombok.Getter;
-import lombok.extern.slf4j.Slf4j;
 import io.github.lbkones.pure.jdbc.JdbcResultUtil;
 import java.lang.reflect.Field;
 import java.sql.*;
 import java.util.*;
 import java.util.function.Function;
 
-@Slf4j
+/**
+ * 以外层提供的连接执行预编译语句。优先使用方言执行器，普通路径仅按实体声明回填生成键。
+ * 连接生命周期由访问上下文管理，成功的语句交给运行器在消费结果后关闭。
+ */
 @Getter
 public class JdbcUtils {
 
@@ -35,10 +36,21 @@ public class JdbcUtils {
 
     private final Connection connection;
 
+    /**
+     * 绑定本次操作复用的连接。
+     *
+     * @param connection 已由外层借出的连接
+     */
     public JdbcUtils(Connection connection) {
         this.connection = connection;
     }
 
+    /**
+     * 尝试委托方言专用的执行逻辑。
+     *
+     * @param context 当前语句上下文
+     * @return 方言执行结果，未匹配时为空
+     */
     PsRes psOperateFunc(RuntimeContext<?> context) {
         Function<RuntimeContext<?>, PsRes> psOperateFunction = context.getPsOperateFunction();
         if (psOperateFunction != null) {
@@ -48,138 +60,86 @@ public class JdbcUtils {
     }
 
     /**
-     * 增删改
+     * 执行普通写操作。仅实体声明了自增列时申请生成键，避免驱动返回无用的整行或 ROWID。
      *
-     * @return 影响行数
+     * @param context 当前写操作，方言执行器优先处理
+     * @return 成功时由调用方回收的语句和影响行数
      */
-    public PsRes update(RuntimeContext<?> runtimeContext) {
-        PsRes psRes = psOperateFunc(runtimeContext);
-        if (psRes != null) return psRes;
-        String sql = runtimeContext.getSql();
-        List<Object> args = runtimeContext.getArgs();
-        Connection connection1 = getConnection();
-        OperateType operateType = runtimeContext.getOperateType();
-        List<?> params = runtimeContext.getParams();
-        boolean isInsert = operateType == OperateType.INSERT;
-        AccessUtils accessUtils = runtimeContext.getAccessUtils();
-        ResultSet generatedKeys = null;
-        PsRes psRes2 = null;
-        k:
-        {
-            if (isInsert) {
-                try {
-                    List<AccessField> autoIncrementColumns = runtimeContext.getAutoIncrementList();
-                    psRes2 = ExecutorUtil.executeUpdate(connection1, sql, new Executor() {
-                        @Override
-                        public void setParameters(PreparedStatement pstmt) throws SQLException {
-                            StatementUtils.fillParams(runtimeContext, pstmt, args.toArray(new Object[]{}));
-                        }
-                    }, Statement.RETURN_GENERATED_KEYS);
-                    int effectRows = psRes2.getEffectRows();
-                    // 回写
-                    generatedKeys = psRes2.getStatement().getGeneratedKeys();
-                    if (generatedKeys == null) break k;
-                    List<Map<String, Object>> handle = JdbcResultUtil.readMaps(generatedKeys);
-                    writeBack(params, handle, autoIncrementColumns);
-                    // fix 有些数据库 比如 sqlserver 设置了 RETURN_GENERATED_KEYS  insert into values (),() 返回的行数为-1
-                    if (effectRows == -1) {
-                        psRes2.setEffectRows(handle.size());
-                    }
-                } catch (SQLException e) {
-                    throw AccessUtils.translate("update", sql, e, runtimeContext.getConfig().getDataSource());
-                } finally {
-                    accessUtils.close(generatedKeys);
+    public PsRes update(RuntimeContext<?> context) {
+        PsRes result = psOperateFunc(context);
+        if (result != null) return result;
+        String sql = context.getSql();
+        var columns = context.getAutoIncrementList();
+        boolean keys = context.getOperateType() == OperateType.INSERT
+                && !ListTs.isEmpty(columns) && !ListTs.isEmpty(context.getParams());
+        try {
+            result = ExecutorUtil.executeUpdate(connection, sql, new Executor() {
+                /**
+                 * 按 SQL 占位符顺序绑定当前操作的参数。
+                 *
+                 * @param statement 当前写语句
+                 * @throws SQLException 驱动绑定失败
+                 */
+                @Override
+                public void setParameters(PreparedStatement statement) throws SQLException {
+                    StatementUtils.fillParams(context, statement, context.getArgs().toArray());
                 }
-            } else {
-                try {
-                    psRes2 = ExecutorUtil.executeUpdate(connection1, sql, new Executor() {
-                        @Override
-                        public void setParameters(PreparedStatement pstmt) throws SQLException {
-                            StatementUtils.fillParams(runtimeContext, pstmt, args.toArray(new Object[]{}));
-                        }
-                    },null);
-                } catch (SQLException e) {
-                    throw AccessUtils.translate("update", sql, e, runtimeContext.getConfig().getDataSource());
+            }, keys ? Statement.RETURN_GENERATED_KEYS : null);
+            if (keys) {
+                try (ResultSet generated = result.getStatement().getGeneratedKeys()) {
+                    if (generated != null) {
+                        var rows = JdbcResultUtil.readMaps(generated);
+                        writeBack(context.getParams(), rows, columns);
+                        if (result.getEffectRows() == -1) result.setEffectRows(rows.size());
+                    }
                 }
             }
+            return result;
+        } catch (SQLException error) {
+            if (result != null) context.getAccessUtils().close(result);
+            throw AccessUtils.translate("update", sql, error, context.getConfig().getDataSource());
+        } catch (RuntimeException | Error failure) {
+            if (result != null) context.getAccessUtils().close(result);
+            throw failure;
         }
-        return psRes2;
-
-
     }
 
     /**
-     * 将部分结果写回参数传参
+     * 按实体声明的自增列回填空值。驱动可能返回通用键名、真实列名或整行数据。
      *
-     * @param params               传进来的对象
-     * @param handle               回写的结果
-     * @param autoIncrementColumns 自增的字段
+     * @param params 按写入顺序排列的实体
+     * @param handle 按行返回的生成键，驱动可能只返回部分结果
+     * @param autoIncrementColumns 实体映射中的自增列
      */
-    public static void writeBack(List<?> params, List<Map<String, Object>> handle, List<AccessField> autoIncrementColumns) {
-        for (int i1 = 0; i1 < params.size(); i1++) {
-            Object param = params.get(i1);
-            // 讲道理这里不会为null 但是严谨一点 还是判断一下
-            if (param == null) continue;
-            Class<?> aClass = param.getClass();
-            Map<String, Object> stringObjectMap = ListTs.get(handle, i1);
-            if (stringObjectMap == null) continue;
-            int lastIndex = 0;
-            for (Map.Entry<String, Object> stringObjectEntry : stringObjectMap.entrySet()) {
-                String fieldName = stringObjectEntry.getKey();
-                Object value = stringObjectEntry.getValue();
-                // 标准名称
-                if (KEY_NAME.stream().anyMatch(e -> StrUtil.equals(fieldName, e))) {
-                    if (autoIncrementColumns.size() == 1) {
-                        AccessField accessField = autoIncrementColumns.get(lastIndex);
-                        Field field = accessField.getField();
-                        Object fieldValue = ReflectUtil.getFieldValue(param, field);
-                        if (fieldValue == null) {
-                            Object convert = Convert.convert(field.getType(), value);
-                            ReflectUtil.setFieldValue(param, field, convert);
-                        }
-                    } else if (autoIncrementColumns.size() > 1) {
-                        AccessField accessField = ListTs.get(autoIncrementColumns, lastIndex);
-                        if (accessField != null) {
-                            Field field = accessField.getField();
-                            Object fieldValue = ReflectUtil.getFieldValue(param, field);
-                            if (fieldValue == null) {
-                                Object convert = Convert.convert(field.getType(), value);
-                                ReflectUtil.setFieldValue(param, field, convert);
-                            }
-
-                        }
-                        if (lastIndex == autoIncrementColumns.size() - 1) {
-                            lastIndex = 0;
-                        } else {
-                            lastIndex++;
-                        }
-                    }
-                    continue;
-                }
-                // 非标准名称处理
-                String camelCase = StrUtil.toCamelCase(fieldName.toLowerCase());
-                Field field = ReflectUtil.getField(aClass, camelCase);
-                Object fieldValue = ReflectUtil.getFieldValue(param, field);
-                if (fieldValue != null) {
-                    continue;
-                }
-                if (field != null) {
-                    Object convert = Convert.convert(field.getType(), value);
-                    ReflectUtil.setFieldValue(param, camelCase, convert);
-                } else {
-                    field = ReflectUtil.getField(aClass, fieldName);
-                    if (field != null) {
-                        Object convert = Convert.convert(field.getType(), value);
-                        ReflectUtil.setFieldValue(param, fieldName, convert);
-                    } else {
-                        log.info("not found auto increment keys {}", fieldName);
+    public static void writeBack(List<?> params, List<Map<String, Object>> handle,
+                                 List<AccessField> autoIncrementColumns) {
+        if (ListTs.isEmpty(params) || ListTs.isEmpty(autoIncrementColumns)) return;
+        var entities = params.iterator();
+        for (var keys : handle) {
+            if (!entities.hasNext()) break;
+            Object target = entities.next();
+            if (target == null || keys == null) continue;
+            for (var column : autoIncrementColumns) {
+                Field field = column.getField();
+                if (field == null || ReflectUtil.getFieldValue(target, field) != null) continue;
+                for (var key : keys.entrySet()) {
+                    boolean anonymous = autoIncrementColumns.size() == 1
+                            && KEY_NAME.stream().anyMatch(name -> name.equalsIgnoreCase(key.getKey()));
+                    if (key.getValue() != null && (anonymous || column.getColumnName().equalsIgnoreCase(key.getKey()))) {
+                        ReflectUtil.setFieldValue(target, field, Convert.convert(field.getType(), key.getValue()));
+                        break;
                     }
                 }
             }
         }
     }
 
-
+    /**
+     * 执行预编译查询并将结果集交给调用方消费。
+     *
+     * @param runtimeContext 当前查询、参数及拉取行数
+     * @return 待转换的查询结果及持有的语句
+     */
     public PsRes query(
             RuntimeContext<?> runtimeContext
     ) {
