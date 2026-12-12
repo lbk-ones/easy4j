@@ -15,6 +15,7 @@
         <module>ej-example-sca</module>
         <module>ej-console-example</module>
         <module>ej-rpc-example</module>
+        <module>ej-ltl-example</module>
     </modules>
 
     <properties>

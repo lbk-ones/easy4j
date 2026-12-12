@@ -14,41 +14,59 @@
  */
 package easy4j.modules.ltl.transactional;
 
-
-import easy4j.infra.common.module.ModuleBoolean;
-import io.github.lbkones.pure.text.SP;
-import io.github.lbkones.pure.system.SysConstant;
-import easy4j.modules.ltl.transactional.component.LtTransactionalAspect;
+import easy4j.infra.base.properties.EjSysProperties;
+import easy4j.modules.ltl.transactional.component.LocalMessageDispatcher;
 import easy4j.modules.ltl.transactional.component.LtlTransactionService;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import io.github.lbkones.pure.system.SysConstant;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 
 import javax.sql.DataSource;
+import java.util.List;
 
 /**
- * Config
- *
- * @author bokun.li
- * @date 2025-05
+ * 在业务数据源装配后启用本地消息模块。业务和发件共用应用选择的主数据源。
  */
-@Configuration
-@ConditionalOnBean(DataSource.class)
+@AutoConfiguration(after = DataSourceAutoConfiguration.class)
+@ConditionalOnProperty(name = Config.EASY4J_LTL_ENABLE, havingValue = "true")
+@EnableConfigurationProperties(EjSysProperties.class)
 public class Config {
-    public static final String EASY4J_LTL_ENABLE = SysConstant.PARAM_PREFIX + SP.DOT + "ltl.enable";
+    /**
+     * 本地消息模块启用键。
+     */
+    public static final String EASY4J_LTL_ENABLE = "easy4j.ltl.enable";
 
+    /**
+     * 创建事务内发件服务，并兼容全局禁止自动 DDL 的开关。
+     *
+     * @param dataSource 应用选定的业务数据源
+     * @param configuration Easy4j 统一配置
+     * @param environment 提供已有的全局 DDL 禁用项
+     * @return 事务内发件及消息查询服务
+     */
     @Bean
-    @ModuleBoolean(EASY4J_LTL_ENABLE)
-    public LtTransactionalAspect ltTransactionalAspect() {
-
-        return new LtTransactionalAspect();
+    public LtlTransactionService ltlTransactionService(DataSource dataSource, EjSysProperties configuration,
+                                                       Environment environment) {
+        boolean globalDdlDisabled = environment.getProperty(SysConstant.DISABLED_DB_AUTO_DDL, Boolean.class, false);
+        var settings = configuration.getLtl();
+        return new LtlTransactionService(dataSource, settings, settings.isInitializeSchema() && !globalDdlDisabled);
     }
 
+    /**
+     * 装配本地投递器及应用显式提供的主题处理器。
+     *
+     * @param service 已初始化的消息服务
+     * @param configuration Easy4j 统一配置
+     * @param handlers 当前应用的处理器列表，可以为空
+     * @return 由容器管理生命周期的投递器
+     */
     @Bean
-    @ModuleBoolean(EASY4J_LTL_ENABLE)
-    public LtlTransactionService ltlTransactionService() {
-
-        return new LtlTransactionService();
+    public LocalMessageDispatcher localMessageDispatcher(LtlTransactionService service, EjSysProperties configuration,
+                                                         List<LocalMessageHandler> handlers) {
+        return new LocalMessageDispatcher(service, configuration.getLtl(), handlers);
     }
-
 }

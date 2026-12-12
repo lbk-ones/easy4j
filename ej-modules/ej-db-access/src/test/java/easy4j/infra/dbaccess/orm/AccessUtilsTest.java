@@ -14,6 +14,9 @@
  */
 package easy4j.infra.dbaccess.orm;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableId;
 import io.github.lbkones.pure.bean.ReflectUtil;
 import java.lang.reflect.Field;
 import java.sql.JDBCType;
@@ -64,6 +67,62 @@ class AccessUtilsTest {
     @AfterEach
     void tearDown() {
         ContextHolder.remove();
+    }
+
+    /**
+     * 验证订单与投影拥有同名同类型字段时，各自保留主键、自增、列名和忽略配置。
+     * 使用框架的 SPI 入口覆盖 JDBC 和 MyBatis-Plus 两种字段声明。
+     */
+    @Test
+    void keepsFieldMappingsSeparateAcrossEntities() {
+        Field orderId = ReflectUtil.getField(OrderFieldMappings.class, "orderRef");
+        Field projectionId = ReflectUtil.getField(ProjectionFieldMappings.class, "orderRef");
+        assertTrue(Vendor.isPk(orderId));
+        assertFalse(Vendor.isPk(projectionId));
+        assertTrue(Vendor.isAutoIncrement(orderId));
+        assertFalse(Vendor.isAutoIncrement(projectionId));
+        assertEquals("order_id", Vendor.getColumnName(orderId));
+        assertEquals("order_ref", Vendor.getColumnName(projectionId));
+        assertTrue(Vendor.skipColumn(ReflectUtil.getField(OrderFieldMappings.class, "deliveryInfo")));
+        assertFalse(Vendor.skipColumn(ReflectUtil.getField(ProjectionFieldMappings.class, "deliveryInfo")));
+
+        Field generatedId = ReflectUtil.getField(OrderFieldMappings.class, "sequence");
+        Field assignedId = ReflectUtil.getField(ProjectionFieldMappings.class, "sequence");
+        assertTrue(Vendor.isAutoIncrement(generatedId));
+        assertFalse(Vendor.isAutoIncrement(assignedId));
+        Field orderState = ReflectUtil.getField(OrderFieldMappings.class, "deliveryState");
+        Field projectionState = ReflectUtil.getField(ProjectionFieldMappings.class, "deliveryState");
+        assertEquals("order_state", Vendor.getColumnName(orderState));
+        assertEquals("projection_state", Vendor.getColumnName(projectionState));
+        assertTrue(Vendor.skipColumn(orderState));
+        assertFalse(Vendor.skipColumn(projectionState));
+    }
+
+    /**
+     * 订单字段声明，包含由数据库生成的主键和无需映射的字段。
+     */
+    private static class OrderFieldMappings {
+        @JdbcColumn(name = "order_id", isPrimaryKey = true, autoIncrement = true)
+        private Long orderRef;
+        @JdbcIgnore
+        private String deliveryInfo;
+        @TableId(type = IdType.AUTO)
+        private Long sequence;
+        @TableField(value = "order_state", exist = false)
+        private String deliveryState;
+    }
+
+    /**
+     * 投影字段声明，使用相同的 Java 字段名和类型，以及独立的映射规则。
+     */
+    private static class ProjectionFieldMappings {
+        @JdbcColumn(name = "order_ref")
+        private Long orderRef;
+        private String deliveryInfo;
+        @TableId(type = IdType.INPUT)
+        private Long sequence;
+        @TableField("projection_state")
+        private String deliveryState;
     }
 
     @Test

@@ -1,0 +1,13 @@
+spring:
+  application:
+    name: easy4j-ltl-example
+  main:
+    web-application-type: none
+  datasource:
+    url: jdbc:h2:mem:ltl-example;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+easy4j:
+  ltl:
+    enable: true
+    poll-interval: 100ms

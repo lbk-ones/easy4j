@@ -802,6 +802,12 @@ public class EjSysProperties {
     private ConsoleProperties console = new ConsoleProperties();
 
     /**
+     * 本地消息表和后台投递配置。
+     */
+    @NestedConfigurationProperty
+    private LtlProperties ltl = new LtlProperties();
+
+    /**
      * Redis 实例采样和应用缓存统计设置。
      */
     @NestedConfigurationProperty

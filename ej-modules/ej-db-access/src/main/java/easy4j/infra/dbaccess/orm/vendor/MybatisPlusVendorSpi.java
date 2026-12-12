@@ -25,6 +25,9 @@ import java.lang.reflect.Field;
 import java.util.Map;
 import java.util.Objects;
 
+/**
+ * 读取 MyBatis-Plus 映射注解。每个字段的注解从其声明读取，由 ORM 统一缓存实体字段定义。
+ */
 public class MybatisPlusVendorSpi extends AbsVendorSpi {
     private static final String NA = "mp-";
 
@@ -40,27 +43,28 @@ public class MybatisPlusVendorSpi extends AbsVendorSpi {
         return field.isAnnotationPresent(TableId.class);
     }
 
+    /**
+     * 读取当前字段上显式指定的 MyBatis-Plus 列名。
+     *
+     * @param field 当前实体字段，不能为空
+     * @return 注解指定的列名，未声明注解时为空
+     */
     @Override
     public String getColumnName(Field field) {
-        String s = NA + field.getType().getName() + SP.HASH + field.getName() + SP.HASH + "getColumnName";
-        return (String) CACHE.computeIfAbsent(s, s1 -> {
-            String rn = null;
-            if (field.isAnnotationPresent(TableField.class)) {
-                rn = field.getAnnotation(TableField.class).value();
-            }
-            return rn;
-        });
-
+        TableField mapping = field.getAnnotation(TableField.class);
+        return mapping == null ? null : mapping.value();
     }
 
+    /**
+     * 判断当前字段是否启用了 MyBatis-Plus 的数据库自增主键。
+     *
+     * @param field 当前实体字段，不能为空
+     * @return 主键类型为 AUTO 时返回真
+     */
     @Override
     public boolean isAutoIncrement(Field field) {
-        String s = NA + field.getType().getName() + SP.HASH + field.getName() + SP.HASH + "isAutoIncrement";
-
-        return (boolean) CACHE.computeIfAbsent(s, s1 -> {
-            return field.isAnnotationPresent(TableId.class) && field.getAnnotation(TableId.class).type() == IdType.AUTO;
-        });
-
+        TableId mapping = field.getAnnotation(TableId.class);
+        return mapping != null && mapping.type() == IdType.AUTO;
     }
 
     @Override
@@ -90,19 +94,15 @@ public class MybatisPlusVendorSpi extends AbsVendorSpi {
 
     }
 
+    /**
+     * 判断当前字段是否明确声明为非表字段。
+     *
+     * @param field 当前实体字段，不能为空
+     * @return 字段注解标记为不存在于表中时返回真
+     */
     @Override
     public boolean skipColumn(Field field) {
-        String s = NA + field.getType().getName() + SP.HASH + field.getName() + SP.HASH + "skipColumn";
-        return (boolean) CACHE.computeIfAbsent(s, s1 -> {
-            boolean skip = false;
-            if (field.isAnnotationPresent(TableField.class)) {
-                TableField annotation = field.getAnnotation(TableField.class);
-                if (!annotation.exist()) {
-                    skip = true;
-                }
-            }
-            return skip;
-        });
-
+        TableField mapping = field.getAnnotation(TableField.class);
+        return mapping != null && !mapping.exist();
     }
 }

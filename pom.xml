@@ -161,6 +161,12 @@
                 <module>ej-texample/ej-rpc-example</module>
             </modules>
         </profile>
+        <profile>
+            <id>ltl-example</id>
+            <modules>
+                <module>ej-texample/ej-ltl-example</module>
+            </modules>
+        </profile>
         <!--暂时没用到-->
         <!--<profile>
             <id>dev-snapshots</id>

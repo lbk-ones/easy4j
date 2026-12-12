@@ -29,6 +29,9 @@ import java.lang.reflect.Modifier;
 import java.util.Map;
 import java.util.Objects;
 
+/**
+ * 读取 JDBC、JPA 和 DDL 注解。字段注解按实际声明解析，ORM 在实体类型级别缓存解析后的字段元数据。
+ */
 public class DefaultVendorSpi extends AbsVendorSpi {
     private static final String NA = "df-";
 
@@ -39,64 +42,59 @@ public class DefaultVendorSpi extends AbsVendorSpi {
         return Integer.MIN_VALUE;
     }
 
+    /**
+     * 判断当前声明是否标记为主键。不同实体的同名同类型字段可以拥有各自的主键定义。
+     *
+     * @param field 当前实体字段，不能为空
+     * @return 任一支持的注解将该字段标记为主键时返回真
+     */
     @Override
     public boolean isPk(Field field) {
-        String s = NA + field.getType().getName() + SP.HASH + field.getName() + SP.HASH + "isPk";
-        return (boolean) CACHE.computeIfAbsent(s, object -> {
-            boolean isPk = false;
-            if (field.isAnnotationPresent(JdbcColumn.class)) {
-                JdbcColumn annotation = field.getAnnotation(JdbcColumn.class);
-                isPk = annotation.isPrimaryKey();
-            }
-            if (!isPk && field.isAnnotationPresent(Id.class)) {
-                isPk = true;
-            }
-            if (!isPk && field.isAnnotationPresent(DDLField.class)) {
-                isPk = field.getAnnotation(DDLField.class).isPrimary();
-            }
-            return isPk;
-        });
-
+        JdbcColumn jdbc = field.getAnnotation(JdbcColumn.class);
+        if ((jdbc != null && jdbc.isPrimaryKey()) || field.isAnnotationPresent(Id.class)) {
+            return true;
+        }
+        DDLField ddl = field.getAnnotation(DDLField.class);
+        return ddl != null && ddl.isPrimary();
     }
 
+    /**
+     * 按 DDL、JDBC、JPA 的先后顺序读取当前字段的显式列名。
+     *
+     * @param field 当前实体字段，不能为空
+     * @return 配置的列名，未指定时返回空白或空值，由调用方决定默认列名
+     */
     @Override
     public String getColumnName(Field field) {
-        String s = NA + field.getType().getName() + SP.HASH + field.getName() + SP.HASH + "getColumnName";
-        return (String) CACHE.computeIfAbsent(s, object -> {
-            String rn = null;
-            if (field.isAnnotationPresent(DDLField.class)) {
-                rn = field.getAnnotation(DDLField.class).name();
-            }
-            if (StrUtil.isBlank(rn) && field.isAnnotationPresent(JdbcColumn.class)) {
-                rn = field.getAnnotation(JdbcColumn.class).name();
-            }
-            if (StrUtil.isBlank(rn) && field.isAnnotationPresent(Column.class)) {
-                rn = field.getAnnotation(Column.class).name();
-            }
-            return rn;
-        });
-
+        DDLField ddl = field.getAnnotation(DDLField.class);
+        String name = ddl == null ? null : ddl.name();
+        if (StrUtil.isBlank(name) && field.isAnnotationPresent(JdbcColumn.class)) {
+            name = field.getAnnotation(JdbcColumn.class).name();
+        }
+        if (StrUtil.isBlank(name) && field.isAnnotationPresent(Column.class)) {
+            name = field.getAnnotation(Column.class).name();
+        }
+        return name;
     }
 
+    /**
+     * 判断当前字段是否使用注解定义的数据库生成主键。
+     *
+     * @param field 当前实体字段，不能为空
+     * @return 注解启用自增或指定 JPA AUTO 主键时返回真
+     */
     @Override
     public boolean isAutoIncrement(Field field) {
-        String s = NA + field.getType().getName() + SP.HASH + field.getName() + SP.HASH + "isAutoIncrement";
-        return (boolean) CACHE.computeIfAbsent(s, object -> {
-            boolean isAuto = false;
-            if (field.isAnnotationPresent(JdbcColumn.class)) {
-                JdbcColumn annotation = field.getAnnotation(JdbcColumn.class);
-                isAuto = annotation.isPrimaryKey() && annotation.autoIncrement();
-            }
-            if (!isAuto && field.isAnnotationPresent(Id.class) && field.isAnnotationPresent(GeneratedValue.class) && field.getAnnotation(GeneratedValue.class).strategy() == GenerationType.AUTO) {
-                isAuto = true;
-            }
-            if (!isAuto && field.isAnnotationPresent(DDLField.class)) {
-                DDLField annotation = field.getAnnotation(DDLField.class);
-                isAuto = annotation.isPrimary() && annotation.isAutoIncrement();
-            }
-            return isAuto;
-        });
-
+        JdbcColumn jdbc = field.getAnnotation(JdbcColumn.class);
+        if (jdbc != null && jdbc.isPrimaryKey() && jdbc.autoIncrement()) {
+            return true;
+        }
+        GeneratedValue generated = field.getAnnotation(GeneratedValue.class);
+        if (field.isAnnotationPresent(Id.class) && generated != null && generated.strategy() == GenerationType.AUTO) {
+            return true;
+        }
+        DDLField ddl = field.getAnnotation(DDLField.class);
+        return ddl != null && ddl.isPrimary() && ddl.isAutoIncrement();
     }
 
     @Override
@@ -137,21 +135,16 @@ public class DefaultVendorSpi extends AbsVendorSpi {
 
     }
 
+    /**
+     * 判断当前字段是否应排除在持久化映射之外。
+     *
+     * @param field 当前实体字段，不能为空
+     * @return 字段带有排除修饰符或显式忽略注解时返回真
+     */
     @Override
     public boolean skipColumn(Field field) {
-        String s = NA + field.getType().getName() + SP.HASH + field.getName() + SP.HASH + "skipColumn";
-        return (boolean) CACHE.computeIfAbsent(s, object -> {
-            int modifiers = field.getModifiers();
-
-            if (
-                    Modifier.isStatic(modifiers) ||
-                            Modifier.isFinal(modifiers) ||
-                            Modifier.isTransient(modifiers)
-            ) {
-                return true;
-            }
-            return field.isAnnotationPresent(JdbcIgnore.class) || field.isAnnotationPresent(Transient.class);
-        });
-
+        int modifiers = field.getModifiers();
+        return Modifier.isStatic(modifiers) || Modifier.isFinal(modifiers) || Modifier.isTransient(modifiers)
+                || field.isAnnotationPresent(JdbcIgnore.class) || field.isAnnotationPresent(Transient.class);
     }
 }

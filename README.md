@@ -62,7 +62,7 @@ Easy4J 框架包含以下核心模块：
 - **ej-jaeger**：jaeger分布式链路追踪整合
 - **ej-jpa**：jpa整合，封装了大量的jpa相关东西
 - **ej-logback**：整合logback（日志策略和配置参数）
-- **ej-ltl-transactional**：本地消息表封装
+- **ej-ltl-transactional**：[本地消息表](./ej-modules/ej-ltl-transactional/README.md)，支持事务内发布、后台投递和死信重投
 - **ej-mapstruct**：mapstruct的通用封装
 - **ej-mybatisplus**：整合mybatisplus
 - **ej-nacos-dubbo3**：将dubbo3的注册中心整合到nacos去，并实现nacos作为配置中心

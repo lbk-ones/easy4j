@@ -14,6 +14,7 @@
  */
 package easy4j.infra.dbaccess;
 
+import com.mysql.cj.log.Log;
 import io.github.lbkones.pure.system.ServiceLoaderUtil;
 import io.github.lbkones.pure.core.LogUtil;
 import io.github.lbkones.pure.collection.ListTs;
@@ -187,7 +188,7 @@ public class OrmInternal extends StandAbstractEasy4jResolve {
      * 判断初始化 SQL 是否因数据库对象已经存在而中止，避免将语法、权限或连接错误误判为成功。
      *
      * @param databaseType JDBC 元数据识别出的框架方言名，未识别时为空
-     * @param failure 当前初始化项抛出的异常
+     * @param failure      当前初始化项抛出的异常
      * @return 仅当方言报告明确的重复对象错误时返回 {@code true}
      */
     private static boolean isExistingObject(String databaseType, Exception failure) {
@@ -229,7 +230,7 @@ public class OrmInternal extends StandAbstractEasy4jResolve {
                 s = dynamicDDL.autoDDLByJavaClass(true);
             }
             long end = System.currentTimeMillis();
-            log.info("autoDDL {} total cost {} ms,segment is {}", aclass.getName(), (end - begin), ListTs.splitToStr(s, SP.NEWLINE, SP.SPACE));
+            log.info(LogUtil.prefix() + "autoDDL {} total cost {} ms,segment is {}", aclass.getName(), (end - begin), ListTs.splitToStr(s, SP.NEWLINE, SP.SPACE));
         } catch (Exception e) {
             log.error("autoDDL appear error" + e.getMessage());
         }
