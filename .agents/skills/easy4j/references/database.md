@@ -21,6 +21,8 @@ CREATE TABLE purchase_order (
 );
 ```
 
+模块需要在 Easy4j 主库 Flyway 迁移前建表时，通过 `META-INF/services/easy4j.infra.dbaccess.SqlFileSpi` 注册实现。`collect()` 按当前应用配置返回 `SqlFileEnums`，业务模块的实体组用 `models(item)` 提供，避免数据库模块依赖业务实现。迁移前不要实例化依赖这些表的业务 Bean。数据源就绪后需要提前建表的子服务可调用 `OrmInternal.initDb(SqlFileEnums.DB_AUTH_USER)`，指定数据源批量处理时用 `OrmInternal.initDb(source, List.of(SqlFileEnums.DB_AUTH_USER, SqlFileEnums.DB_AUTH_RBAC))`。这两个例子要求引入 `ej-sauth`。全局 `easy4j.disabled.db.autoddl=true` 时跳过，按数据源记录成功项，建表异常会中止当前迁移。
+
 使用 `DynamicDDL` 从实体生成 MySQL 表时，`float` / `Float` 和 `double` / `Double` 字段可省略 `@DDLField` 的 `dataLength` 与 `dataDecimal`，分别生成 `FLOAT` 和 `DOUBLE`。已有实体显式声明总位数和小数位数时，仍按该声明生成列类型。
 
 调用 `DynamicDDL.autoDDLByJavaClass(false)` 获取自动建表或补列脚本，传入 `true` 执行脚本。表已存在时，自动执行只新增缺失的列，已有列、索引和主键的差异可通过 `preview()` 查看。Oracle 和 SQL Server 的补列由各自方言生成 `ALTER TABLE … ADD`。Db2 建表时由方言为普通主键列补齐 `NOT NULL`。PostgreSQL 驱动报告的定长字符类型 `BPCHAR` 在预览中按相同长度的 `CHAR` 比较。
