@@ -18,7 +18,6 @@ import easy4j.infra.base.resolve.StandAbstractEasy4jResolve;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.header.CheckUtils;
-import easy4j.infra.common.utils.SqlType;
 import easy4j.infra.dbaccess.dll.op.DynamicDDL;
 import easy4j.infra.dbaccess.helper.DDlHelper;
 import easy4j.infra.dbaccess.helper.JdbcHelper;
@@ -288,12 +287,7 @@ public class OrmInternal extends StandAbstractEasy4jResolve {
      * @return 每次请求新建 JDBC 连接的数据源
      */
     public static TempDataSource getTempDataSource() {
-        String normalDbUrl = getNormalDbUrl();
-        String url = getUrl(normalDbUrl);
-        String username = getUsername(normalDbUrl);
-        String password = getPassword(normalDbUrl);
-        String driverClassNameByUrl = SqlType.getDriverClassNameByUrl(url);
-        return new TempDataSource(driverClassNameByUrl, url, username, password);
+        return new TempDataSource(getDbConnection());
     }
 
     /**

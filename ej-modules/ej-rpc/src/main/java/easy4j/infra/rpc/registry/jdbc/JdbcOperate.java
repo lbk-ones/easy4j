@@ -50,6 +50,15 @@ public class JdbcOperate {
         this.connectionManager = connectionManager;
     }
 
+    /**
+     * 使用独立注册库简写，连接的获取和释放由原有连接管理器负责。
+     *
+     * @param url JDBC 连接简写，允许显式空密码
+     */
+    public JdbcOperate(String url) {
+        this(url, null, null);
+    }
+
     public JdbcOperate(String url, String username, String password) {
         this(new DefaultConnectionManager(OrmFactory.getTempDataSource(url, username, password)));
     }

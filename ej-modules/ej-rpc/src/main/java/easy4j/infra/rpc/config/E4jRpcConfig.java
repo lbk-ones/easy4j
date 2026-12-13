@@ -14,6 +14,7 @@
  */
 package easy4j.infra.rpc.config;
 
+import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.properties.RpcProperties;
 import easy4j.infra.rpc.enums.LbType;
@@ -58,7 +59,7 @@ public class E4jRpcConfig {
         soRcvBuf = properties.getSoRcvBuf();
         writeBufferHighWaterMark = properties.getWriteBufferHighWaterMark();
         writeBufferLowWaterMark = properties.getWriteBufferLowWaterMark();
-        registryJdbcUrl = properties.getRegistryJdbcUrl();
+        setRegistryJdbcUrl(properties.getRegistryJdbcUrl());
         registryJdbcUsername = properties.getRegistryJdbcUsername();
         registryJdbcPassword = properties.getRegistryJdbcPassword();
         registryJdbcCheckPeriod = properties.getRegistryJdbcCheckPeriod();
@@ -156,9 +157,11 @@ public class E4jRpcConfig {
 
 
     /**
-     * 注册中心 jdbc url
+     * 设置地址时一次性解析简写。单独保留旧版分项，切换地址时不会沿用前一条简写的凭据。
      */
-    private String registryJdbcUrl;
+    @lombok.Getter(lombok.AccessLevel.NONE)
+    @lombok.Setter(lombok.AccessLevel.NONE)
+    private ConnectionString registryJdbcConnection;
 
     /**
      * 注册中心jdbc 用户名
@@ -219,29 +222,63 @@ public class E4jRpcConfig {
     private Map<String,ReferenceUrl> reference = new HashMap<>();
 
 
-    public boolean hasExplicitRegistryJdbcUrl() {
-        return StrUtil.isNotBlank(registryJdbcUrl);
+    /**
+     * 更新独立注册库连接，空白地址恢复为沿用应用数据源。
+     *
+     * @param registryJdbcUrl JDBC 地址或带凭据的简写，可为空
+     * @throws IllegalArgumentException 简写只有凭据而没有地址
+     */
+    public void setRegistryJdbcUrl(String registryJdbcUrl) {
+        this.registryJdbcConnection = ConnectionString.parse(registryJdbcUrl);
     }
 
+    /**
+     * 判断是否单独指定了注册库，供注册中心选择连接管理器。
+     *
+     * @return 已配置独立地址时为 true
+     */
+    public boolean hasExplicitRegistryJdbcUrl() {
+        return registryJdbcConnection.url() != null;
+    }
+
+    /**
+     * 读取注册库地址，未配置独立注册库时沿用应用数据源。
+     *
+     * @return 不包含简写凭据的 JDBC 地址
+     */
     public String getRegistryJdbcUrl() {
-        if(StrUtil.isBlank(registryJdbcUrl)){
+        if (!hasExplicitRegistryJdbcUrl()) {
             return IntegratedFactory.getRpcConfig().get("spring.datasource.url");
         }
-        return registryJdbcUrl;
+        return registryJdbcConnection.url();
     }
 
+    /**
+     * 根据当前配置读取用户名，兼容绑定后通过 setter 修改独立注册库的用法。
+     *
+     * @return 注册库用户名，独立地址缺少凭据时不会借用主库账号
+     */
     public String getRegistryJdbcUsername() {
-        if(registryJdbcUsername == null && !hasExplicitRegistryJdbcUrl()){
-            return IntegratedFactory.getRpcConfig().get("spring.datasource.username");
+        if (hasExplicitRegistryJdbcUrl()) {
+            return registryJdbcConnection.username() == null
+                    ? registryJdbcUsername : registryJdbcConnection.username();
         }
-        return registryJdbcUsername;
+        return registryJdbcUsername == null
+                ? IntegratedFactory.getRpcConfig().get("spring.datasource.username") : registryJdbcUsername;
     }
 
+    /**
+     * 读取简写中的注册库密码，显式空密码优先于分项和主库配置。
+     *
+     * @return 注册库密码，独立注册库未配置密码时返回 null
+     */
     public String getRegistryJdbcPassword() {
-        if(registryJdbcPassword == null && !hasExplicitRegistryJdbcUrl()){
-            return IntegratedFactory.getRpcConfig().get("spring.datasource.password");
+        if (hasExplicitRegistryJdbcUrl()) {
+            return registryJdbcConnection.password() == null
+                    ? registryJdbcPassword : registryJdbcConnection.password();
         }
-        return registryJdbcPassword;
+        return registryJdbcPassword == null
+                ? IntegratedFactory.getRpcConfig().get("spring.datasource.password") : registryJdbcPassword;
     }
 
     @Data

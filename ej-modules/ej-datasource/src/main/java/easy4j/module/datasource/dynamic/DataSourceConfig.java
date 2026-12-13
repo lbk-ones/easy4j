@@ -14,6 +14,7 @@
  */
 package easy4j.module.datasource.dynamic;
 
+import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.core.LogUtil;
 import io.github.lbkones.pure.core.ObjectUtil;
 import io.github.lbkones.pure.text.StrUtil;
@@ -22,7 +23,6 @@ import com.alibaba.druid.spring.boot3.autoconfigure.DruidDataSourceAutoConfigure
 import easy4j.infra.base.properties.DataSourceProperties;
 import easy4j.infra.base.properties.DynamicDataSourceProperties;
 import easy4j.infra.base.properties.EjSysProperties;
-import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.utils.SqlType;
 import io.github.lbkones.pure.system.SysConstant;
@@ -60,7 +60,9 @@ import java.util.Optional;
 public class DataSourceConfig {
 
     /**
-     * 动态创建所有数据源（根据配置的 Map 批量生成）
+     * 按动态库配置创建 Druid 数据源，跳过缺失必要参数的条目和保留的主库名称。
+     *
+     * @return 由路由数据源接管的连接池映射
      */
     private Map<Object, Object> createAllDataSources() {
         Map<String, DataSourceProperties> datasources = Optional.ofNullable(Easy4j.getEjSysProperties())
@@ -77,13 +79,12 @@ public class DataSourceConfig {
         for (Map.Entry<String, DataSourceProperties> entry : datasources.entrySet()) {
             String dsKey = entry.getKey(); // 数据源标识（如 db1、db2）
             DataSourceProperties dsProps = entry.getValue(); // 数据源参数
-            String url = dsProps.getUrl();
-            String username1 = AbstractEasy4jEnvironment.getUsername(url);
-            String password1 = AbstractEasy4jEnvironment.getPassword(url);
-            String username = StrUtil.blankToDefault(dsProps.getUsername(),username1);
-            String password = StrUtil.blankToDefault(dsProps.getPassword(),password1);
-            url = AbstractEasy4jEnvironment.getUrl(url);
-            if (StrUtil.hasEmpty(url, username, password, dsKey) || DataSourceContextHolder.DEFAULT_KEY.equals(dsKey)) {
+            ConnectionString connection = dsProps.resolveConnection();
+            String url = connection.url();
+            String username = connection.username();
+            String password = connection.password();
+            if (StrUtil.hasEmpty(url, username, dsKey) || password == null
+                    || DataSourceContextHolder.DEFAULT_KEY.equals(dsKey)) {
                 continue;
             }
             // 创建 Druid 数据源

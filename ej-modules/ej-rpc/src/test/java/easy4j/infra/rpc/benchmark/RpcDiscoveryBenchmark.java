@@ -390,9 +390,7 @@ public final class RpcDiscoveryBenchmark {
         config.setLbType(LbType.LEAST_CONNECTIONS);
         config.setRetryType(RetryType.BLOCK);
         config.setInvokeRetryMaxCount(1);
-        config.setRegistryJdbcUrl("jdbc:h2:mem:ej_rpc_perf;DB_CLOSE_DELAY=-1");
-        config.setRegistryJdbcUsername("sa");
-        config.setRegistryJdbcPassword("");
+        config.setRegistryJdbcUrl("jdbc:h2:mem:ej_rpc_perf;DB_CLOSE_DELAY=-1@sa:");
         config.setRegistryJdbcCheckPeriod(1000);
         config.getClient().setConnectTimeOutMillis(500L);
         config.getClient().setInvokeTimeOutMillis(1250L);

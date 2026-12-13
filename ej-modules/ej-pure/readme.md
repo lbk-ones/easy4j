@@ -15,7 +15,7 @@
 | `io` | `IoUtil`、`ConfigFormatDetector` |
 | `jdbc` | `JdbcResultUtil`、`JdbcUrlUtil`、`Wrapper` |
 | `math` | `NumberUtil`、`RandomUtil`、`Snowflake` |
-| `net` | `HttpUtil`、`NetUtil` |
+| `net` | `ConnectionString`、`HttpUtil`、`NetUtil` |
 | `spring` | `SpringUtil`、`EnableSpringUtil` |
 | `system` | `SystemUtil`、`ServiceLoaderUtil`、`PackageScanner` |
 | `text` | `StrUtil`、`NamingCase`、`PinyinUtil`、`SP` |
@@ -25,6 +25,17 @@
 使用 `TreeUtil.build` 构建森林，或用 `buildSingle` 获取带虚拟根的树。相同权重保持输入顺序，重复标识及环会报错，缺少父节点的分支不会进入森林。输出层级映射可调用 `Tree.toMap`。
 
 `ServiceLoaderUtil.loadList` 按服务类型和类加载器复用发现结果。每次调用返回独立列表，并按 JDK 提供者的实例化规则取得服务。插件更新后可用 `clearCache` 让下一次调用重新发现。
+
+## 连接字符串
+
+`io.github.lbkones.pure.net.ConnectionString` 可在没有 Spring 容器的代码中直接使用。解析结果包含 `url()`、`username()` 和 `password()`。服务地址可用 `host()` 和 `port(默认端口)` 读取首个节点。
+
+```java
+ConnectionString db = ConnectionString.parse("jdbc:h2:mem:demo@sa:");
+ConnectionString cache = ConnectionString.parse("cache:6379@:p@ss:word");
+```
+
+上例数据库密码是空串，缓存没有用户名，密码为 `p@ss:word`。省略密码时返回 `null`。可用 `withDefaults(username, password)` 补齐缺失的分项。详见[中间件连接简写指南](../../docs/connections.md)。
 
 ## 密码学工具
 

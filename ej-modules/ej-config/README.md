@@ -32,15 +32,17 @@
 
 **启动配置**
 
+可用 `easy4j.nacos-config-url` 指定独立的配置中心连接，未提供的字段继承公共 Nacos 设置。详见[连接简写指南](../../docs/connections.md)。
+
 ```shell
 easy4j.server-name=test-service
 # 地址 可以没有密码
-easy4j.nacos-url=NACOS地址@用户名:密码
+easy4j.nacos-url=nacos:8848@${NACOS_USERNAME}:${NACOS_PASSWORD}
 # namespace
-easy4j.nacos-name-space=develop
+easy4j.nacos-namespace=develop
 # group
 easy4j.nacos-group=dataspace-service
-# dataids: 如果组和easy4j.nacos-group不一致 则可以单独写 easy4j.data-ids=xxx.properties@group2,xxx.properties@group3
+# dataids: 如果组和easy4j.nacos-group不一致 则可以单独写 easy4j.data-ids=xxx.properties?group=group2,xxx.properties?group=group3
 easy4j.data-ids=common.properties,dataspace-auth.properties
 ```
 **注意**

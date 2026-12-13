@@ -38,7 +38,6 @@ public class BootStrapSpecialVsResolve extends MapStringObjectAbstractResolve {
         Set<String> setCopy = new HashSet<>(mapProperties.keySet());
         RedisPropertiesResolve redisPropertiesResolve = new RedisPropertiesResolve();
         redisPropertiesResolve.handler(mapProperties, mapProperties);
-        // transform
         for (String key : setCopy) {
             Object o = mapProperties.get(key);
             switch (key) {
@@ -57,10 +56,6 @@ public class BootStrapSpecialVsResolve extends MapStringObjectAbstractResolve {
                 case SysConstant.EASY4J_SERVER_NAME:
                     mapProperties.put(SysConstant.SPRING_SERVER_NAME, Convert.toStr(o));
                     break;
-//                case SysConstant.EASY4J_SCA_NACOS_URL:
-//                    NacosUrlResolve nacosUrlResolve = new NacosUrlResolve();
-//                    nacosUrlResolve.handlerMap(mapProperties, Convert.toStr(o));
-//                    break;
                 case SysConstant.DB_URL_STR_NEW:
                     DataSourceUrlResolve dataSourceUrlResolve = new DataSourceUrlResolve();
                     dataSourceUrlResolve.handler(mapProperties, Convert.toStr(o));

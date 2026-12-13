@@ -595,41 +595,33 @@ class DynamicDDLDialectTest {
      * H2 每次分配独立数据库，由测试的 DDL 连接维持存活。
      */
     enum Database {
-        H2(DbType.H2, "org.h2.Driver", "jdbc:h2:mem:ddl_", "sa", ""),
+        H2(DbType.H2, "org.h2.Driver", "jdbc:h2:mem:ddl_%s@sa:"),
         MYSQL(DbType.MYSQL, "com.mysql.cj.jdbc.Driver",
-                "jdbc:mysql://127.0.0.1:3306/devdb?sslMode=DISABLED&allowPublicKeyRetrieval=true",
-                "root", "DevDb2026"),
+                "jdbc:mysql://127.0.0.1:3306/devdb?sslMode=DISABLED&allowPublicKeyRetrieval=true@root:DevDb2026"),
         POSTGRESQL(DbType.POSTGRE_SQL, "org.postgresql.Driver",
-                "jdbc:postgresql://127.0.0.1:15432/devdb?sslmode=disable", "postgres", "DevDb2026"),
+                "jdbc:postgresql://127.0.0.1:15432/devdb?sslmode=disable@postgres:DevDb2026"),
         ORACLE(DbType.ORACLE, "oracle.jdbc.OracleDriver",
-                "jdbc:oracle:thin:@//127.0.0.1:11521/FREEPDB1", "pdbadmin", "DevDb2026"),
+                "jdbc:oracle:thin:@//127.0.0.1:11521/FREEPDB1@pdbadmin:DevDb2026"),
         DB2(DbType.DB2, "com.ibm.db2.jcc.DB2Driver",
-                "jdbc:db2://127.0.0.1:50000/DEVDB:sslConnection=false;", "db2inst1", "DevDb2026"),
+                "jdbc:db2://127.0.0.1:50000/DEVDB:sslConnection=false;@db2inst1:DevDb2026"),
         SQL_SERVER(DbType.SQL_SERVER, "com.microsoft.sqlserver.jdbc.SQLServerDriver",
-                "jdbc:sqlserver://127.0.0.1:1433;databaseName=devdb;encrypt=false;trustServerCertificate=true",
-                "sa", "DevDb2026");
+                "jdbc:sqlserver://127.0.0.1:1433;databaseName=devdb;encrypt=false;trustServerCertificate=true@sa:DevDb2026");
 
         private final DbType type;
         private final String driver;
         private final String url;
-        private final String user;
-        private final String password;
 
         /**
          * 配置测试使用的固定 JDBC 参数。
          *
          * @param type 框架应识别的数据库方言
          * @param driver 仓库解析到的 JDBC 驱动类
-         * @param url 本机开发数据库地址，H2 使用内存库前缀
-         * @param user 测试用户
-         * @param password 开发测试密码，H2 为空
+         * @param url 本机测试库连接简写，H2 的占位符由用例标识替换
          */
-        Database(DbType type, String driver, String url, String user, String password) {
+        Database(DbType type, String driver, String url) {
             this.type = type;
             this.driver = driver;
             this.url = url;
-            this.user = user;
-            this.password = password;
         }
 
         /**
@@ -638,8 +630,8 @@ class DynamicDDLDialectTest {
          * @return 指向当前用例数据库的临时数据源
          */
         TempDataSource dataSource() {
-            String jdbcUrl = this == H2 ? url + UUID.randomUUID() : url;
-            return new TempDataSource(driver, jdbcUrl, user, password);
+            String jdbcUrl = this == H2 ? url.formatted(UUID.randomUUID()) : url;
+            return new TempDataSource(driver, jdbcUrl);
         }
 
         /**

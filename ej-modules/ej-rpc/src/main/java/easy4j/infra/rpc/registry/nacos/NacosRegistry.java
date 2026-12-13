@@ -14,6 +14,7 @@
  */
 package easy4j.infra.rpc.registry.nacos;
 
+import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.concurrent.Easy4jThreads;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.concurrent.NamedThreadFactory;
@@ -129,14 +130,15 @@ public class NacosRegistry implements Registry {
     @Override
     public synchronized void start() {
         if (naming == null) {
-            if (StrUtil.isBlank(config.getServerAddr())) {
+            ConnectionString connection = config.resolveConnection();
+            if (StrUtil.isBlank(connection.url())) {
                 throw new RegistryException("Configure easy4j.rpc.registry-nacos.server-addr");
             }
             Properties properties = new Properties();
-            properties.setProperty(PropertyKeyConst.SERVER_ADDR, config.getServerAddr());
+            properties.setProperty(PropertyKeyConst.SERVER_ADDR, connection.url());
             setProperty(properties, PropertyKeyConst.NAMESPACE, config.getNamespace());
-            setProperty(properties, PropertyKeyConst.USERNAME, config.getUsername());
-            setProperty(properties, PropertyKeyConst.PASSWORD, config.getPassword());
+            setProperty(properties, PropertyKeyConst.USERNAME, connection.username());
+            setProperty(properties, PropertyKeyConst.PASSWORD, connection.password());
             try {
                 naming = NamingFactory.createNamingService(properties);
                 connectUntilTimeout(Duration.ofMillis(config.getConnectTimeout()));

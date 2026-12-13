@@ -14,6 +14,7 @@
  */
 package io.github.lbkones.config.httpnacos;
 
+import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.core.LogUtil;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.utils.json.JacksonUtil;
@@ -64,21 +65,47 @@ public class NacosAuthHelper {
     private String secretKey;
     private String signType;
 
+    /**
+     * 使用服务地址简写配置认证，省略凭据时不发起登录请求。
+     *
+     * @param serverAddr Nacos 服务地址或连接简写
+     * @param namespace 命名空间，可为空
+     */
     public NacosAuthHelper(String serverAddr, String namespace) {
-        this.serverAddr = serverAddr;
-        this.namespace = namespace;
+        this(serverAddr, namespace, null, null);
     }
 
+    /**
+     * 配置账户认证，连接简写优先于旧分项，实际登录时才访问服务器。
+     *
+     * @param serverAddr Nacos 服务地址或连接简写
+     * @param namespace 命名空间，可为空
+     * @param username 备用用户名，可为空
+     * @param password 备用密码，可为空
+     */
     public NacosAuthHelper(String serverAddr, String namespace, String username, String password) {
-        this(serverAddr, namespace);
-        this.username = username;
-        this.password = password;
+        ConnectionString connection = ConnectionString.parse(serverAddr).withDefaults(username, password);
+        this.serverAddr = connection.url();
+        this.namespace = namespace;
+        this.username = connection.username();
+        this.password = connection.password();
     }
 
+    /**
+     * 配置签名认证，简写的用户名和密码位置分别表示访问键和密钥。
+     *
+     * @param serverAddr Nacos 服务地址或连接简写
+     * @param namespace 命名空间，可为空
+     * @param accessKey 备用访问键，简写已提供时可为空
+     * @param secretKey 备用密钥，简写已提供时可为空
+     * @param signType 签名方式
+     */
     public NacosAuthHelper(String serverAddr, String namespace, String accessKey, String secretKey, String signType) {
-        this(serverAddr, namespace);
-        this.accessKey = accessKey;
-        this.secretKey = secretKey;
+        ConnectionString connection = ConnectionString.parse(serverAddr).withDefaults(accessKey, secretKey);
+        this.serverAddr = connection.url();
+        this.namespace = namespace;
+        this.accessKey = connection.username();
+        this.secretKey = connection.password();
         this.signType = signType;
     }
 
@@ -112,7 +139,7 @@ public class NacosAuthHelper {
                     this.accessToken = tokenResponse.getAccessToken();
                     this.tokenExpireTime = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(tokenResponse.getTokenTtl() > 0 ? tokenResponse.getTokenTtl() : 18000);
                     this.isAuthenticated = true;
-                    System.out.println(LogUtil.compact("Nacos login successful, token will expire in "+tokenResponse.getTokenTtl()+" seconds : " + this.accessToken));
+                    log.debug("Nacos 登录成功，令牌有效期 {} 秒", tokenResponse.getTokenTtl());
                     return true;
                 }
             }

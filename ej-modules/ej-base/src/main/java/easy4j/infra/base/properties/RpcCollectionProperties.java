@@ -115,7 +115,7 @@ public class RpcCollectionProperties {
         private String type;
 
         /**
-         * 写入监控库的 JDBC URL，默认未设置。配置非空白地址时使用同组的用户名和密码。
+         * 写入监控库的 JDBC URL，允许追加 @用户名:密码，缺省凭据使用同组分项。
          * 地址为空白或缺省时，使用应用中可唯一选定的数据源。
          */
         private String url;

@@ -4,6 +4,8 @@
 
 `REDIS_PASSWORD` 是应用连接 Redis 数据节点使用的密码。`SENTINEL_PASSWORD` 是应用连接 Sentinel 使用的密码，仅在两边密码不同时需要设置。示例中的 `${...}` 从环境变量或其他 Spring 配置源取值。
 
+单机和集群支持 ACL，写法为 `cache:6379@reader:${REDIS_PASSWORD}`。只配置密码且可能含冒号时，使用 `cache:6379@:${REDIS_PASSWORD}`。单机默认端口为 6379。更多写法见[连接简写指南](../../docs/connections.md)。
+
 ## 单节点
 
 将 `redis-1:6379` 换成应用可访问的 Redis 地址。单节点未启用密码认证时，将连接串写为 `redis-1:6379`。
@@ -14,7 +16,7 @@
 easy4j:
   redis-enable: true
   redis-connection-type: Single
-  redis-server-url: "redis-1:6379@${REDIS_PASSWORD}"
+  redis-server-url: "redis-1:6379@:${REDIS_PASSWORD}"
 ```
 
 ### `application.properties`
@@ -22,7 +24,7 @@ easy4j:
 ```properties
 easy4j.redis-enable=true
 easy4j.redis-connection-type=Single
-easy4j.redis-server-url=redis-1:6379@${REDIS_PASSWORD}
+easy4j.redis-server-url=redis-1:6379@:${REDIS_PASSWORD}
 ```
 
 ## Sentinel 模式，两边密码不同
@@ -79,7 +81,7 @@ easy4j.redis-server-url=sentinel-1:26379,sentinel-2:26379,sentinel-3:26379@mymas
 easy4j:
   redis-enable: true
   redis-connection-type: Cluster
-  redis-server-url: "redis-1:6379,redis-2:6379,redis-3:6379@${REDIS_PASSWORD}"
+  redis-server-url: "redis-1:6379,redis-2:6379,redis-3:6379@:${REDIS_PASSWORD}"
 ```
 
 ### `application.properties`
@@ -87,10 +89,10 @@ easy4j:
 ```properties
 easy4j.redis-enable=true
 easy4j.redis-connection-type=Cluster
-easy4j.redis-server-url=redis-1:6379,redis-2:6379,redis-3:6379@${REDIS_PASSWORD}
+easy4j.redis-server-url=redis-1:6379,redis-2:6379,redis-3:6379@:${REDIS_PASSWORD}
 ```
 
-单节点和集群的密码中间如果有 `:`，将连接串中的 `@${REDIS_PASSWORD}` 改为 `@:${REDIS_PASSWORD}`，显式留空用户名。当前连接串解析会丢弃密码末尾的 `:` 或 `@`，这些字符应避免出现在连接串密码的末尾。
+旧写法 `@${REDIS_PASSWORD}` 仍可使用。没有用户名时，建议统一写成 `@:${REDIS_PASSWORD}`，这样密码中的冒号不会被当作用户名分隔符。密码末尾的 `:` 和 `@` 都会保留。
 
 应用启动后，日志出现 `redis server return PONG` 表示 Redis 连通性检查通过。
 
@@ -116,7 +118,7 @@ docker --context kiri exec easy4j-fallback-test redis-cli ping
 docker --context kiri port easy4j-fallback-test 6379/tcp
 ```
 
-在仓库根目录运行测试。将示例中的 `16379` 换成命令输出的端口。省略 Redis 地址时，仅执行无需真实 Redis 的回归测试。
+在仓库根目录运行测试。将示例中的 `16379` 换成命令输出的端口。测试地址支持简写，例如 `redis://127.0.0.1:16379@reader:password`。省略 Redis 地址时，仅执行无需真实 Redis 的回归测试。
 
 ```powershell
 mvn -pl :ej-redis,:ej-console -am "-Dtest=RedisMonitorServiceTest,RedisCacheWithFallbackTest,RedisCacheWithFallbackIntegrationTest,ConsoleServletTest,ConsoleDatabaseTest" "-Dsurefire.failIfNoSpecifiedTests=false" "-Deasy4j.test.redis.address=redis://127.0.0.1:16379" test

@@ -14,6 +14,7 @@
  */
 package easy4j.infra.base.starter.env;
 
+import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.bean.BeanUtil;
 import io.github.lbkones.pure.bean.Convert;
 import io.github.lbkones.pure.bean.SFunction;
@@ -468,20 +469,18 @@ public class Easy4j implements ApplicationContextAware {
     }
 
 
+    /**
+     * 从本次运行环境读取原生 JDBC 地址。仅在缺少 Spring 地址时解析 Easy4j 简写。
+     *
+     * @return 不含简写凭据的 JDBC 地址，未配置时为 null
+     */
     private static String getDbUrlByEnvironment() {
-
-        String property = getProperty(SysConstant.DB_URL_STR);
-        if (StrUtil.isBlank(property)) {
-            String url2 = getProperty(SysConstant.DB_URL_STR_NEW);
-            if (StrUtil.isNotBlank(url2)) {
-                String[] split = url2.split(SP.AT);
-                property = split[0];
-            }
+        String url = getProperty(SysConstant.DB_URL_STR);
+        if (StrUtil.isNotBlank(url)) {
+            return url;
         }
-        return property;
-
+        return ConnectionString.parse(getProperty(SysConstant.DB_URL_STR_NEW)).url();
     }
-
 
     private static String getDbTypeByEnvironment() {
         String property = getDbUrlByEnvironment();
@@ -718,32 +717,14 @@ public class Easy4j implements ApplicationContextAware {
     }
 
 
-    // 程序运行时拿取
-    public static String getType() {
-        DbType dbType = getDbType1();
-        return dbType.getDb();
-    }
-
     /**
-     * 使用当前环境的数据源 URL 识别数据库类型。
+     * 运行期间沿用启动时的数据库类型识别，兼容仅提供 Easy4j 连接简写的环境。
      *
-     * @return 由数据源地址推断出的数据库类型
+     * @return 主库类型名称，无法识别时返回 other
      */
-    private static DbType getDbType1() {
-        String url = currentEnvironment().getRequiredProperty(SysConstant.DB_URL_STR);
-
-        if (StrUtil.isBlank(url)) {
-            String url2 = currentEnvironment().getProperty(SysConstant.DB_URL_STR_NEW);
-            if (StrUtil.isNotBlank(url2)) {
-                String[] split = url2.split("@");
-                url = split[0];
-            }
-        }
-
-        String dataTypeByUrl = SqlType.getDataTypeByUrl(url);
-        return DbType.getDbType(dataTypeByUrl);
+    public static String getType() {
+        return getDbTypeByEnvironment();
     }
-
 
     /**
      * 实时控制状态拦截

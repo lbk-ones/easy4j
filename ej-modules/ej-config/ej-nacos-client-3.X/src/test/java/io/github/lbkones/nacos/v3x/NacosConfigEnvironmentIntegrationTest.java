@@ -77,9 +77,7 @@ public class NacosConfigEnvironmentIntegrationTest {
                     "spring.main.banner-mode", "off"));
             application.setLogStartupInfo(false);
             try (var context = application.run(
-                    "--easy4j.nacos-url=" + address,
-                    "--easy4j.nacos-username=nacos",
-                    "--easy4j.nacos-password=${NACOS_PASSWORD}",
+                    "--easy4j.nacos-url=" + address + "@nacos:${NACOS_PASSWORD}",
                     "--easy4j.nacos-namespace=public",
                     "--easy4j.nacos-group=" + group,
                     "--easy4j.data-ids=" + dataId)) {
@@ -122,9 +120,7 @@ public class NacosConfigEnvironmentIntegrationTest {
         application.setLogStartupInfo(false);
         String group = "ENV_TEST_" + UUID.randomUUID().toString().replace("-", "");
         IllegalStateException error = assertThrows(IllegalStateException.class, () -> application.run(
-                "--easy4j.nacos-url=" + address,
-                "--easy4j.nacos-username=nacos",
-                "--easy4j.nacos-password=${NACOS_PASSWORD}",
+                "--easy4j.nacos-url=" + address + "@nacos:${NACOS_PASSWORD}",
                 "--easy4j.nacos-namespace=public",
                 "--easy4j.nacos-group=" + group,
                 "--easy4j.data-ids=missing.properties"));
@@ -166,8 +162,7 @@ public class NacosConfigEnvironmentIntegrationTest {
             Map<String, Object> defaults = Map.of(
                     "spring.config.location", files.newFolder().toURI().toString(),
                     "spring.main.banner-mode", "off");
-            String[] args = {"--easy4j.nacos-url=" + address, "--easy4j.nacos-username=nacos",
-                    "--easy4j.nacos-password=${NACOS_PASSWORD}", "--easy4j.nacos-namespace=public",
+            String[] args = {"--easy4j.nacos-url=" + address + "@nacos:${NACOS_PASSWORD}", "--easy4j.nacos-namespace=public",
                     "--easy4j.nacos-group=" + group, "--easy4j.data-ids=" + first + "," + second,
                     "--easy4j.server-port=18083", "--server.port=18082"};
             var firstApp = application(shared, defaults);

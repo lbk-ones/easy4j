@@ -76,6 +76,31 @@ public class EnvironmentChainTest {
     }
 
     /**
+     * 通过实际引导和 Config Data 重算验证连接简写中的占位符、空密码以及 Redis 默认模式。
+     *
+     * @throws Exception 写入临时配置或启动应用失败
+     */
+    @Test
+    public void expandsConnectionStringsAfterResolvingPlaceholders() throws Exception {
+        File config = files.newFolder();
+        Files.writeString(config.toPath().resolve("application.yaml"), """
+                easy4j:
+                  data-source-url: "jdbc:h2:mem:ltl-example;DB_CLOSE_DELAY=-1@sa:"
+                  redis-enable: true
+                  redis-server-url: "cache:6380@reader:${cache.password}"
+                """);
+        try (var context = start(config, "--cache.password=a:b@c")) {
+            var env = context.getEnvironment();
+            assertEquals("jdbc:h2:mem:ltl-example;DB_CLOSE_DELAY=-1", env.getProperty(SysConstant.DB_URL_STR));
+            assertEquals("sa", env.getProperty(SysConstant.DB_USER_NAME));
+            assertEquals("", env.getProperty(SysConstant.DB_USER_PASSWORD));
+            assertEquals("cache", env.getProperty(SysConstant.SPRING_REDIS_HOST));
+            assertEquals("reader", env.getProperty(SysConstant.SPRING_REDIS_USERNAME));
+            assertEquals("a:b@c", env.getProperty(SysConstant.SPRING_REDIS_PASSWORD));
+        }
+    }
+
+    /**
      * 验证本地 YAML、多 Profile、配置导入和占位符的结果与 Boot 一致。
      */
     @Test

@@ -14,6 +14,7 @@
  */
 package easy4j.infra.dbaccess.orm;
 
+import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.concurrent.Easy4jThreads;
 import io.github.lbkones.pure.bean.BeanUtil;
 import io.github.lbkones.pure.bean.BeanUtil.CopyOptions;
@@ -76,15 +77,17 @@ public class OrmFactory {
     }
 
     /**
-     * 获取临时数据源
+     * 按解析后的地址识别驱动，供 RPC 监控读写、独立注册库和 ORM 使用。
      *
-     * @param url      jdbcUrl
-     * @param username 用户名
-     * @param password 密码
-     * @return 数据源
+     * @param url JDBC 地址或连接简写
+     * @param username 未在简写中提供时使用的用户名，可为空
+     * @param password 未在简写中提供时使用的密码，可为空
+     * @return 不使用连接池的临时数据源，调用方负责关闭取得的连接
+     * @throws RuntimeException 无法识别或加载驱动
      */
     public static DataSource getTempDataSource(String url, String username, String password) {
-        return new TempDataSource(SqlType.getDriverClassNameByUrl(url), url, username, password);
+        ConnectionString connection = ConnectionString.parse(url).withDefaults(username, password);
+        return new TempDataSource(connection);
     }
 
     /**
@@ -193,7 +196,7 @@ public class OrmFactory {
     }
 
     /**
-     * 传入 连接信息，使用HikariDataSource 会缓存
+     * 根据 JDBC 简写或分项创建并缓存 Hikari 数据源，连接池名称只使用解析后的地址和用户名。
      *
      * @param url            jdbc连接
      * @param username       用户名
@@ -201,7 +204,12 @@ public class OrmFactory {
      * @param configConsumer 配置
      * @return IDBAccess
      */
-    public static IDBAccess getHikari(String url, String username, String password, BiConsumer<HikariConfig, AccessConfig> configConsumer) {
+    public static IDBAccess getHikari(String url, String username, String password,
+                                      BiConsumer<HikariConfig, AccessConfig> configConsumer) {
+        ConnectionString connection = ConnectionString.parse(url).withDefaults(username, password);
+        url = connection.url();
+        username = connection.username();
+        password = connection.password();
         String key = "hikari_" + url + "_" + username;
         IDBAccess idbAccess = CACHE_MAP.get(key);
         if (idbAccess != null) {

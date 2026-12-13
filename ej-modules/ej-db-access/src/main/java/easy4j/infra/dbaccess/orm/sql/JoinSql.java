@@ -18,7 +18,6 @@ import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.collection.ArrayUtil;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.text.SP;
-import easy4j.infra.common.utils.SqlType;
 import easy4j.infra.dbaccess.TempDataSource;
 import easy4j.infra.dbaccess.dialect.Dialect;
 import easy4j.infra.dbaccess.domain.OperationLogs;
@@ -314,9 +313,7 @@ public class JoinSql extends AbsISql {
      */
     public static void main(String[] args) {
 
-        String jdbcUrl = "jdbc:h2:mem:testdb";
-        String driverClassNameByUrl = SqlType.getDriverClassNameByUrl(jdbcUrl);
-        DataSource dataSource = new TempDataSource(driverClassNameByUrl, jdbcUrl, "sa", "");
+        DataSource dataSource = new TempDataSource("jdbc:h2:mem:testdb@sa:");
 
         JoinSql joinSql = new JoinSql();
         Access<SysLogRecord> tAccess = new Access<SysLogRecord>()

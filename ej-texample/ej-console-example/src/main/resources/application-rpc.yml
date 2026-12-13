@@ -1,9 +1,7 @@
 easy4j:
   rpc:
     register-type: JDBC
-    registry-jdbc-url: jdbc:db2://127.0.0.1:50000/DEVDB:sslConnection=false;
-    registry-jdbc-username: db2inst1
-    registry-jdbc-password: DevDb2026
+    registry-jdbc-url: "${easy4j.data-source-url}"
     server:
       port: 19088
     monitor:
@@ -12,8 +10,6 @@ easy4j:
       storage:
         type: jdbc
         url: ${easy4j.rpc.registry-jdbc-url}
-        username: ${easy4j.rpc.registry-jdbc-username}
-        password: ${easy4j.rpc.registry-jdbc-password}
   rpc-monitor:
     query:
       enabled: true
@@ -21,8 +17,6 @@ easy4j:
       datasource:
         type: jdbc
         url: ${easy4j.rpc.registry-jdbc-url}
-        username: ${easy4j.rpc.registry-jdbc-username}
-        password: ${easy4j.rpc.registry-jdbc-password}
       interval: 15s
       retention: 7d
       minute-retention: 30d

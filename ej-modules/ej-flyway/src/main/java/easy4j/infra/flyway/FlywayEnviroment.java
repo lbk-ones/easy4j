@@ -14,6 +14,7 @@
  */
 package easy4j.infra.flyway;
 
+import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.system.SystemUtil;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
 import easy4j.infra.base.starter.env.Easy4j;
@@ -36,6 +37,12 @@ public class FlywayEnviroment extends AbstractEasy4jEnvironment {
     }
 
     // 不用系统参数来简化 直接给默认值
+    /**
+     * 复用主库的有效连接参数初始化迁移配置，未设置凭据时交给驱动处理。
+     *
+     * @return 当前环境的 Flyway 配置
+     * @throws EasyException 主库类型不受支持
+     */
     @Override
     public Properties getProperties() {
         Properties properties = new Properties();
@@ -66,10 +73,8 @@ public class FlywayEnviroment extends AbstractEasy4jEnvironment {
             properties.setProperty(SysConstant.EASY4J_FLYWAY_ENABLE, "true");
             properties.setProperty(FlywayConstant.FLYWAY_ENABLED, "true");
         }
-        String normalDbUrl = getNormalDbUrl();
-        String url = getUrl(normalDbUrl);
-        String username = getUsername(normalDbUrl);
-        String password = getPassword(normalDbUrl);
+        ConnectionString connection = getDbConnection();
+        String url = connection.url();
         String dataTypeByUrl = SqlType.getDataTypeByUrl(url);
         DbType dbType = DbType.getDbType(dataTypeByUrl);
         String db = dbType.getDb();
@@ -79,8 +84,10 @@ public class FlywayEnviroment extends AbstractEasy4jEnvironment {
         String driverClassName = SqlType.getDriverClassName(db);
         properties.setProperty(FlywayConstant.FLYWAY_URL, url);
         properties.setProperty(FlywayConstant.FLYWAY_DRIVER_CLASS_NAME, driverClassName);
-        properties.setProperty(FlywayConstant.FLYWAY_USER, username);
-        properties.setProperty(FlywayConstant.FLYWAY_PASSWORD, password);
+        setProperties(properties, FlywayConstant.FLYWAY_USER, connection.username());
+        if (connection.password() != null) {
+            properties.setProperty(FlywayConstant.FLYWAY_PASSWORD, connection.password());
+        }
 
         return properties;
     }

@@ -138,15 +138,13 @@ java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.
 
 ## 1. 准备完整示例的数据库和 Redis
 
-当前 `application.yml` 与 `application-rpc.yml` 默认指向本机 Db2 的 `DEVDB`，Redis 使用 `127.0.0.1:16379`。已有这两个服务时可直接进入下一步。下列 MySQL 容器是可选环境，采用它时请同时调整应用和 RPC 的数据库连接。
+当前 `application.yml` 与 `application-rpc.yml` 默认指向本机 Db2 的 `DEVDB`，Redis 使用 `127.0.0.1:16379`。已有这两个服务时可直接进入下一步。下列 MySQL 容器是可选环境，采用它时只需调整主库地址。示例中的 RPC 注册库引用主库简写，监控读写库再引用注册库简写。
 
 ```yaml
 easy4j:
   data-source-url: jdbc:mysql://127.0.0.1:13306/console_example@console:console-password
   rpc:
-    registry-jdbc-url: jdbc:mysql://127.0.0.1:13306/console_example
-    registry-jdbc-username: console
-    registry-jdbc-password: console-password
+    registry-jdbc-url: "${easy4j.data-source-url}"
 ```
 
 先启动 Kiri，并确认 Docker 客户端可以访问 `kiri` 上下文：

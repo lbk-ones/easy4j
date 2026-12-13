@@ -266,9 +266,7 @@ public class AutoGen {
                                 "SpContent-FlowSpContentDto-审批内容配置-FlowSpContent"
                         ))
                 .fromDbGen(new DbGenSetting()
-                        .setUrl("jdbc:postgresql://10.0.32.19:30163/ds")
-                        .setUsername("drhi_user")
-                        .setPassword("drhi_password")
+                        .setUrl("jdbc:postgresql://10.0.32.19:30163/ds@drhi_user:drhi_password")
                         .setTablePrefix("ssc_flow_%")
                         .setRemoveTablePrefix("ssc_")
                         .setGenEntity(true)

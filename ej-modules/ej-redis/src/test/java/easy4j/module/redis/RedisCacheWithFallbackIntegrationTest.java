@@ -14,6 +14,7 @@
  */
 package easy4j.module.redis;
 
+import io.github.lbkones.pure.net.ConnectionString;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.base.properties.EjSysProperties;
 import io.github.lbkones.pure.system.SysConstant;
@@ -60,14 +61,21 @@ class RedisCacheWithFallbackIntegrationTest {
     private Easy4j.EnvironmentScope environment;
 
     /**
-     * 连接显式指定的测试 Redis，使用模块默认模板作为普通键测试入口。
+     * 从测试专用地址简写中提取 ACL 和密码，连接显式指定的 Redis。
+     * 客户端由整个测试类共用，测试完成后统一关闭。
      */
     @BeforeAll
     static void connect() {
         var config = new org.redisson.config.Config();
         config.setThreads(2).setNettyThreads(2);
-        config.useSingleServer().setAddress(System.getProperty("easy4j.test.redis.address"))
-                .setConnectionMinimumIdleSize(1).setConnectionPoolSize(4).setRetryAttempts(0);
+        ConnectionString connection = ConnectionString.parse(System.getProperty("easy4j.test.redis.address"));
+        config.useSingleServer()
+                .setAddress(connection.url())
+                .setUsername(connection.username())
+                .setPassword(connection.password())
+                .setConnectionMinimumIdleSize(1)
+                .setConnectionPoolSize(4)
+                .setRetryAttempts(0);
         client = Redisson.create(config);
         connectionFactory = new RedissonConnectionFactory(client);
         template = new Config().redisTemplate(connectionFactory);

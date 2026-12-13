@@ -14,6 +14,7 @@
  */
 package io.github.lbkones.nacos.pure;
 
+import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.text.StrUtil;
 import lombok.Data;
@@ -77,8 +78,15 @@ public class NacosStandProperties {
         return map;
     }
 
+    /**
+     * 读取独立 Nacos 模块的原生配置键，配置中心连接优先于通用连接。
+     * 上下文刷新时主类可能为空，此时直接使用环境中的配置。
+     *
+     * @param environment 当前应用环境
+     * @param application 本次启动或刷新使用的应用
+     * @return 配置中心参数，主类未启用该模块时返回 null
+     */
     public static NacosStandProperties parse(Environment environment, SpringApplication application) {
-        // fix: when context fresh, maybe the mainApplicationClass is null
         Class<?> mainApplicationClass = application.getMainApplicationClass();
         if (mainApplicationClass != null) {
             boolean annotationPresent = mainApplicationClass.isAnnotationPresent(EnableNacosConfigCenter.class);
@@ -192,11 +200,16 @@ public class NacosStandProperties {
         nacosStandProperties.setNacosConfigFileExtension(configFileExtension);
         nacosStandProperties.setApplicationName(applicationName);
         nacosStandProperties.setDataIds(dataIds_);
-        nacosStandProperties.setNacosConfigServerAddr(StrUtil.blankToDefault(nacosConfigServerAddr, addr));
+        ConnectionString common = ConnectionString.parse(addr).withDefaults(userName, nacosPassword);
+        ConnectionString config = ConnectionString.parse(nacosConfigServerAddr)
+                .withDefaults(
+                        StrUtil.blankToDefault(nacosConfigUsername, common.username()),
+                        StrUtil.blankToDefault(nacosConfigPassword, common.password()));
+        nacosStandProperties.setNacosConfigServerAddr(StrUtil.blankToDefault(config.url(), common.url()));
         nacosStandProperties.setNacosConfigNamespace(StrUtil.blankToDefault(configNamespace, "public"));
         nacosStandProperties.setNacosConfigGroup(nacosConfigGroup);
-        nacosStandProperties.setNacosConfigUsername(StrUtil.blankToDefault(nacosConfigUsername, userName));
-        nacosStandProperties.setNacosConfigPassword(StrUtil.blankToDefault(nacosConfigPassword, nacosPassword));
+        nacosStandProperties.setNacosConfigUsername(config.username());
+        nacosStandProperties.setNacosConfigPassword(config.password());
         return nacosStandProperties;
     }
 

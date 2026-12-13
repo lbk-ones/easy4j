@@ -14,6 +14,7 @@
  */
 package easy4j.module.mybatisplus.Gen;
 
+import io.github.lbkones.pure.net.ConnectionString;
 import com.baomidou.mybatisplus.generator.FastAutoGenerator;
 import com.baomidou.mybatisplus.generator.config.rules.NamingStrategy;
 import com.baomidou.mybatisplus.generator.engine.FreemarkerTemplateEngine;
@@ -23,12 +24,18 @@ import java.nio.file.Paths;
 
 @Desc("测试mybatis代码生成")
 public class ExampleTest {
+    /**
+     * 演示将简写拆分为 MyBatis-Plus 原生生成器所需的 JDBC 参数。
+     *
+     * @param args 命令行参数，示例未使用
+     */
     public static void main(String[] args) {
 
         String s = Paths.get(System.getProperty("user.dir")) + "/ej-modules/ej-mybatisplus/src/main/java";
         System.out.println(s);
 
-        FastAutoGenerator.create("jdbc:mysql://localhost:3306/vcc_portal_v1", "root", "123456")
+        ConnectionString db = ConnectionString.parse("jdbc:mysql://localhost:3306/vcc_portal_v1@root:123456");
+        FastAutoGenerator.create(db.url(), db.username(), db.password())
                 .globalConfig(builder -> builder
                         .author("bokun.li")
                         .outputDir(s)

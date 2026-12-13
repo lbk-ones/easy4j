@@ -25,9 +25,7 @@
 ```properties
 easy4j.server-name=order-service
 easy4j.enable-sca=true
-easy4j.nacos-url=nacos.example.com:8848
-easy4j.nacos-username=${NACOS_USERNAME}
-easy4j.nacos-password=${NACOS_PASSWORD}
+easy4j.nacos-url=nacos.example.com:8848@${NACOS_USERNAME}:${NACOS_PASSWORD}
 easy4j.nacos-namespace=public
 easy4j.nacos-group=APP_GROUP
 easy4j.data-ids=common.properties?group=COMMON_GROUP,order-service.properties
@@ -39,9 +37,7 @@ easy4j.data-ids=common.properties?group=COMMON_GROUP,order-service.properties
 easy4j:
   server-name: order-service
   enable-sca: true
-  nacos-url: "nacos.example.com:8848"
-  nacos-username: "${NACOS_USERNAME}"
-  nacos-password: "${NACOS_PASSWORD}"
+  nacos-url: "nacos.example.com:8848@${NACOS_USERNAME}:${NACOS_PASSWORD}"
   nacos-namespace: public
   nacos-group: APP_GROUP
   data-ids: "common.properties?group=COMMON_GROUP,order-service.properties"
@@ -88,15 +84,13 @@ easy4j:
 
 将 `${easy4j.version}` 替换为项目使用的 Easy4j 版本，或在 Maven 中定义同名属性。
 
-此模式读取标准 `spring.cloud.nacos.*` 配置。下面按应用名和后缀加载 `order-service.properties`，并通过 `shared-configs` 加载 `common.properties`。启动时先在 Nacos 创建这两个 Data ID。当前实现要求地址、用户名、密码、命名空间和分组非空。
+此模式读取标准 `spring.cloud.nacos.*` 配置。下面的地址简写由 `ej-spring-cloud-pure-nacos` 解析。其他客户端直接读取原生键时使用各自要求的格式。下面按应用名和后缀加载 `order-service.properties`，并通过 `shared-configs` 加载 `common.properties`。启动时先在 Nacos 创建这两个 Data ID。当前实现要求地址、用户名、密码、命名空间和分组非空。
 
 ### application.properties
 
 ```properties
 spring.application.name=order-service
-spring.cloud.nacos.server-addr=nacos.example.com:8848
-spring.cloud.nacos.username=${NACOS_USERNAME}
-spring.cloud.nacos.password=${NACOS_PASSWORD}
+spring.cloud.nacos.server-addr=nacos.example.com:8848@${NACOS_USERNAME}:${NACOS_PASSWORD}
 spring.cloud.nacos.config.enabled=true
 spring.cloud.nacos.config.namespace=public
 spring.cloud.nacos.config.group=APP_GROUP
@@ -115,9 +109,7 @@ spring:
     name: order-service
   cloud:
     nacos:
-      server-addr: "nacos.example.com:8848"
-      username: "${NACOS_USERNAME}"
-      password: "${NACOS_PASSWORD}"
+      server-addr: "nacos.example.com:8848@${NACOS_USERNAME}:${NACOS_PASSWORD}"
       config:
         enabled: true
         namespace: public
@@ -237,7 +229,7 @@ AT 模式需要 Seata 数据源代理，并在参与 AT 事务的业务数据库
 
 ### 通过 Nacos 发现 Seata Server
 
-将以下片段与前面的 Easy4j Nacos 基础配置合并。Seata 会复用 `easy4j.nacos-url`、`easy4j.nacos-username`、`easy4j.nacos-password`、`easy4j.nacos-namespace` 和 `easy4j.nacos-group`，查找注册名为 `seata-server`、集群为 `default` 的 TC。应用可用 `easy4j.seata-nacos-cluster` 指定 TC 集群，事务组映射的值须与之对应。
+将以下片段与前面的 Easy4j Nacos 基础配置合并。Seata 可通过 `easy4j.seata-nacos-url=tc:8848@seata:${TC_PASSWORD}` 指定独立连接。默认复用 `easy4j.nacos-url` 中的地址和凭据、`easy4j.nacos-namespace` 和 `easy4j.nacos-group`，查找注册名为 `seata-server`、集群为 `default` 的 TC。应用可用 `easy4j.seata-nacos-cluster` 指定 TC 集群，事务组映射的值须与之对应。
 
 #### application.properties
 
@@ -324,8 +316,6 @@ easy4j.nacos-group=order-service
 easy4j.data-ids=common.properties?group=COMMON_GROUP,order-service-${ENV}.properties
 easy4j.nacos-discovery-group=DEFAULT_GROUP
 #可选 easy4j.enable-sca=true
-#可选 easy4j.nacos-username=${NACOS_USERNAME}
-#可选 easy4j.nacos-password=${NACOS_PASSWORD}
 #可选 easy4j.force-register-to-registry=true
 
 #----------------下面的可以直接放到nacos  order-service-${ENV}.properties 的配置中心去 

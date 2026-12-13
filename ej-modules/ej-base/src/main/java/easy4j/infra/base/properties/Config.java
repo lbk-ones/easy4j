@@ -15,6 +15,7 @@
 package easy4j.infra.base.properties;
 
 
+import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.starter.env.Easy4j;
 import io.github.lbkones.pure.system.SysConstant;
@@ -54,13 +55,14 @@ public class Config implements InitializingBean {
      */
     @Bean
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-    public EasyMinio easyMinio(Environment environment){
-        // 从注入的环境读取连接信息，确保多应用并存时使用当前应用的 MinIO 设置。
-        String property = Easy4j.getEnvProperty(SysConstant.EASY4J_MINIO_URL, String.class, environment);
-        String accessKey = Easy4j.getEnvProperty(SysConstant.EASY4J_MINIO_ACCESS_KEY, String.class, environment);
-        String secretKey = Easy4j.getEnvProperty(SysConstant.EASY4J_MINIO_SECRET_KEY, String.class, environment);
-        if(StrUtil.isNotBlank(property) && StrUtil.isNotBlank(accessKey) && StrUtil.isNotBlank(secretKey)){
-            return new EasyMinio(property,accessKey,secretKey);
+    public EasyMinio easyMinio(Environment environment) {
+        String value = Easy4j.getEnvProperty(SysConstant.EASY4J_MINIO_URL, String.class, environment);
+        ConnectionString connection = ConnectionString.parse(value).withDefaults(
+                Easy4j.getEnvProperty(SysConstant.EASY4J_MINIO_ACCESS_KEY, String.class, environment),
+                Easy4j.getEnvProperty(SysConstant.EASY4J_MINIO_SECRET_KEY, String.class, environment));
+        if (StrUtil.isNotBlank(connection.url()) && StrUtil.isNotBlank(connection.username())
+                && StrUtil.isNotBlank(connection.password())) {
+            return new EasyMinio(connection.url(), connection.username(), connection.password());
         }
         return null;
     }

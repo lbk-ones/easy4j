@@ -14,6 +14,7 @@
  */
 package easy4j.infra.rpc.utils;
 
+import io.github.lbkones.pure.net.ConnectionString;
 import easy4j.infra.rpc.exception.SqlRuntimeException;
 import lombok.Getter;
 
@@ -49,37 +50,35 @@ public class RpcJdbcTempDataSource implements DataSource {
     private int loginTimeout;
 
     /**
-     * 构造函数
+     * 初始化独立 RPC JDBC 数据源。创建时加载驱动，实际获取连接时使用解析后的地址和凭据。
      *
-     * @param driverClass JDBC驱动类名
-     * @param url         数据库连接URL
-     * @param username    数据库用户名
-     * @param password    数据库密码
-     * @throws ClassNotFoundException 如果驱动类未找到
+     * @param driverClass JDBC 驱动类名
+     * @param url JDBC 地址或连接简写
+     * @param username 备用用户名，可为空
+     * @param password 备用密码，可为空
+     * @throws RuntimeException 无法加载驱动
      */
     public RpcJdbcTempDataSource(String driverClass, String url, String username, String password) {
+        ConnectionString connection = ConnectionString.parse(url).withDefaults(username, password);
         this.driverClass = driverClass;
-        this.url = url;
-        this.username = username;
-        this.password = password;
+        this.url = connection.url();
+        this.username = connection.username();
+        this.password = connection.password();
 
-        // 加载JDBC驱动
         try {
             Class.forName(driverClass);
         } catch (ClassNotFoundException e) {
             throw new RuntimeException(e);
         }
 
-        // 初始化连接属性
         this.connectionProperties = new Properties();
-        if (username != null) {
-            this.connectionProperties.setProperty("user", username);
+        if (this.username != null) {
+            this.connectionProperties.setProperty("user", this.username);
         }
-        if (password != null) {
-            this.connectionProperties.setProperty("password", password);
+        if (this.password != null) {
+            this.connectionProperties.setProperty("password", this.password);
         }
 
-        // 初始化默认值
         this.logWriter = null;
         this.loginTimeout = 0;
     }

@@ -1,413 +1,400 @@
-# Easy4J 后端框架底座
+<h1 align="center">Easy4j</h1>
 
-Easy4J 是一个轻量级、高性能的 Java 基础框架，旨在为企业级应用开发提供稳固的基础架构支持。框架遵循“约定优于配置”的原则，通过简单易用的
-API 和丰富的扩展点，帮助开发者快速搭建高质量、易维护的应用系统。
+<p align="center"><strong>内置代码生成、租户权限和运维控制台的 Spring Boot 3 开发框架</strong></p>
 
-## 支持
-master分支默认为springboot3版本
-如果需要springboot2版本请切换分支
-- **java 17及其以上**
-- **springboot 3.0 ~ springboot 3.5.x**
-- springboot 3.X 版本
+<p align="center">
+  <a href="pom.xml">源码 2.1.7</a> · Java 17 · Spring Boot 3.5.16 ·
+  <a href="ej-modules/pom.xml">43 个一级模块</a> · <a href="ej-starter/pom.xml">8 个 Starter</a> ·
+  <a href="LICENSE">Apache 2.0</a>
+</p>
 
-## 特性
+<p align="center">
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#验证订单权限">验证订单权限</a> ·
+  <a href="#接入自己的应用">接入自己的应用</a> ·
+  <a href="#连接配置">连接配置</a> ·
+  <a href="#开发与运维实景">开发与运维实景</a> ·
+  <a href="#模块导航">模块导航</a>
+</p>
 
-- **简单**：配置简化且文档丰富，易于扩展易于维护易于使用
-- **自带ORM框架**：摆脱对于mybatis，jpa,hiberate等orm框架的依赖（方便整合异构数据源和底层模块开发）支持MySql、Oracle、H2、SqlServer、DB2、PostgreSql
-- **内置jpa和mybatis-plus等多种ORM框架**：上游服务可以有选择性的使用
-- **rpc的整合**：同时整合dubbo3和SpringCloudAlibaba体系，可以有选择性的使用
-- **多样性参数注入**：默认参数，系统参数，注解参数，远程参数多维度注入
-- **集成化权限认证，授权**：有两种方式：1、基于Easy4j的权限认证授权，2、基于spring-security
-- **模块化设计**：采用模块化架构，各组件可独立使用或按需组合，实现高内聚低耦合
-- **简化开发**：提供常用工具类和基础服务，减少重复开发，极大极大减少配置量，可以0配置启动
-- **任务调度**：封装xxl-job和quartz进行中心化调度或无中心化调度
-- **统一异常处理**：标准化的异常处理机制，提升系统稳定性
-- **统一国际化**：标准化国际i18n
-- **统一api文档规范**：使用openapi3为规范，规范系统文档
-- **统一上下文**：统一全局上下文和线程级上下文
-- **统一拦截器整合**：日志拦截、幂等拦截、数据脱敏、流控、权限、本地消息表
-- **集成常用组件**：数据库锁,redis,druid数据源,flyway,MapStruct,分布式主键生成,Json工具Xml工具各种工具类等基础功能
-- **简单链路追踪**：可整合或切换成第三方分布式链路
-- **单元测试**：使用单元测试来大大提升了底座迭代的容错性，规范化代码开发，同时整合H2，Mockito,Junit5为上游服务提供基础
+用 JDK 17 和 Maven 就能[启动双租户订单示例](#快速开始)。用同一账号登录两家公司的工作台，在云杉科技能查到两条订单，在星河零售会收到无权访问的提示。你可以在控制台核对角色、调试接口、追查请求，再用同一份 JAR 观察缓存和 RPC 调用。
 
-## 代码生成界面
-![代码生成](img/codegen.png "代码生成")
-
-## 模块结构
-
-Easy4J 框架包含以下核心模块：
-
-- **ej-base**：核心模块，提供基础功能和框架核心组件（启动类，代码生成基础组件，knife4j文档整合等）
-- **ej-common**：通用模块工具等 （异常处理，i18n，返回体等）
-- **ej-context**：全局上下文、全局接口
-- **ej-config**：配置中心
-- **ej-rpc**：轻量 RPC，支持 Easy4j 二进制协议和 HTTP/JSON、版本化调用、服务发现及故障转移。[模块文档](./ej-modules/ej-rpc/readme.md)
-- **ej-db-access**：自实现数据库访问模块（支持多种主流数据库），包含单表orm框架，动态表查询实现，从模型或java实体中进行动态ddl语句生成
-- **ej-log**：日志模块，包括数据库日志和接口日志
-- **ej-lock**：分布式锁，各种分布式锁实现
-- **ej-webmvc**：整合springmvc相关通用功能
-- **ej-knife4j**：整合api文档相关
-- **ej-knife4j-nacos-aggregation**：api文档通过nacos进行聚合
-- **ej-spring-cloud**：Spring Cloud 集成，提供 Nacos 配置与注册、OpenFeign、Sentinel、Gateway 和 Seata。详见 [Spring Cloud 模块说明](ej-modules/ej-spring-cloud/readme.md)。
-- **ej-quartz**：封装quartz,可以使用使用工具类手动调度，也可以以类的形式加上注解自动调度
-- **ej-xxl-job**：xxljob整合
-- **ej-datasource**：数据源模块 目前整合了Druid 和 Druid的监控页面
-- **ej-dnspom**：dubbo dns 相关依赖整合
-- **ej-dubbo3**：dubbo3整合（默认配置，异常，jaeger链路整合）
-- **ej-elasticsearch**：es整合
-- **ej-encryption**：请求响应加解密、部分参数脱敏
-- **ej-flyway**：flyway整合
-- **ej-h2**：H2数据库整合
-- **ej-idempotent**：幂等操作模块
-- **ej-jaeger**：jaeger分布式链路追踪整合
-- **ej-jpa**：jpa整合，封装了大量的jpa相关东西
-- **ej-logback**：整合logback（日志策略和配置参数）
-- **ej-ltl-transactional**：[本地消息表](./ej-modules/ej-ltl-transactional/README.md)，支持事务内发布、后台投递和死信重投
-- **ej-mapstruct**：mapstruct的通用封装
-- **ej-mybatisplus**：整合mybatisplus
-- **ej-nacos-dubbo3**：将dubbo3的注册中心整合到nacos去，并实现nacos作为配置中心
-- **ej-redis**：redis整合模块
-- [ej-sauth](ej-modules/ej-sauth/README.md) 提供登录、会话、OAuth2 令牌内省和可选的租户 RBAC。
-- [ej-sauth-admin](ej-modules/ej-sauth-admin/README.md) 提供内嵌身份与访问管理界面，可运行[控制台示例](ej-texample/ej-console-example/README.md)体验双租户授权。
-- **ej-security**：整合spring-security
-- **ej-sadmin**：springboot-admin 客户端的依赖整合
-- **ej-sactuator**：actuator整合
-- **ej-seed**：key的生成相关
-- **ej-sentinel**：将sentinel和springboot整合起来
-- **ej-sentinel-dubbo3**：sentinel和dubbos3的依赖整合模块
-- **ej-starter**：starter模块整合
-- **ej-starter/ej-dubbo3-mp-starter**：dubbo3体系starter
-- **ej-starter/ej-jpa-boot-starter**：jpa体系starter
-- **ej-starter/ej-spring-boot-starter**：springboot体系starter
-- **ej-starter/ej-spring-nd-boot-starter**：springboot体系无数据源整合starter
-- **ej-starter/sca-spring-boot-starter**：sca启动
-- **ej-starter/sca-gateway-spring-boot-starter**：spring-cloud-reactive网关
-- **ej-starter/knife4j-nacos-aggregation-starter**：api文档聚合相关jar包
-- **ej-test**：starter的测试模块
-- **ej-texample**：例子
+![云杉科技的成员管理全页，展示组织、岗位、所属角色和可执行操作](img/readme/members.png)
 
 ## 快速开始
 
-### 引入依赖
+| 环境 | 最低要求与用途 |
+| --- | --- |
+| JDK | 17，需包含 `javac`。仓库使用 UTF-8，控制台示例已在 JDK 17 和 21 下构建 |
+| Maven | 编译和打包插件要求 3.6.3 及以上，实测 3.9.9。运行 `mvn -v` 确认 Maven 实际使用的 JDK |
+| 本机 | 浏览器、空闲的 `9091` 端口。首次构建需要下载 Maven 依赖 |
+| 中间件 | 首个示例仅使用进程内 H2。无需外部数据库、Redis、Nacos、Docker 或 Node.js，前端已随 JAR 打包 |
 
-在您的 Maven 项目中根据自己的需求选择依赖添加：
+本文对应 `master` 分支及其 [Spring Boot 依赖版本](ej-modules/ej-bom/pom.xml)。使用 Spring Boot 2 的存量应用请参考 [2.x 分支](https://github.com/lbk-ones/easy4j/tree/springboot2-github)的接入方式。
+
+### 1. 构建并启动
+
+已有源码时从仓库根目录执行最后两条命令。`-Pconsole-example` 将示例加入 Maven 构建，`-am` 同时编译依赖的框架模块。
+
+```bash
+git clone https://github.com/lbk-ones/easy4j.git
+cd easy4j
+mvn -Pconsole-example -pl :ej-console-example -am -DskipTests package
+java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.profiles.active=sauth-demo
+```
+
+> 请保留 `sauth-demo`。它会创建 H2 表、两个租户和演示账号，只监听本机，重启后重置。省略这个参数会进入默认的 `rpc` 配置，需要外部数据库和 Redis。使用 `Ctrl+C` 停止服务。
+
+### 2. 打开控制台
+
+| 入口 | 账号 | 密码 | 用途 |
+| --- | --- | --- | --- |
+| [运维工作台](http://127.0.0.1:9091/e4j/console/index.html) | `example` | `example-password` | 浏览器弹出的 HTTP Basic 登录框 |
+| [身份与访问管理 → 接入调试](http://127.0.0.1:9091/e4j/console/tools/sauth/index.html#api) | `lin`（林晓雨） | `Easy4j-demo-2026` | 在页面内登录业务账号，验证当前租户的权限 |
+
+进入[身份与访问管理](http://127.0.0.1:9091/e4j/console/tools/sauth/index.html)，选中「云杉科技 · 1001」。看到 **8 名成员、4 个角色、6 项资源权限**，说明建表、数据初始化和管理界面都已就绪。
+
+<details>
+<summary>查看完整运维工作台，了解各模块的入口</summary>
+
+工作台读取当前应用的模块和配置。灰色卡片会显示未启用的原因。需要实时数据的 Redis、Quartz 和 RPC 示例见[开发与运维实景](#开发与运维实景)。
+
+![Easy4j 运维工作台全页，包含运维管理与开发工具](img/readme/home.png)
+
+</details>
+
+## 验证订单权限
+
+[示例控制器](ej-texample/ej-console-example/src/main/java/example/console/SauthDemo.java)用 `@HasPermission("order:read")` 保护 `GET /example/sauth/orders`。登录后由服务端按当前租户计算权限。
+
+1. 打开[接入调试](http://127.0.0.1:9091/e4j/console/tools/sauth/index.html#api)，选择「密码登录」和「林晓雨 · lin」，输入上表中的业务密码，点击「发送请求」。
+2. 选择「权限检查」，应用选「订单工作台」，权限选「查询订单」，再次发送请求。
+3. 在右上角切换到「星河零售 · 1002」。页面会清空凭据，重新登录同一账号，再做一次权限检查。
+
+| 云杉科技 · 1001 | 星河零售 · 1002 |
+| --- | --- |
+| 租户管理员，`data` 为 `true` | 只读访客，`data` 为 `false` |
+| [![云杉科技的权限检查返回 true](img/readme/access-1001.png)](img/readme/access-1001.png) | [![星河零售的权限检查返回 false](img/readme/access-1002.png)](img/readme/access-1002.png) |
+
+**再用业务接口验证。** 在另一个 PowerShell 窗口运行下面的脚本。它分别登录两个租户，查询订单，退出登录，再用原令牌重试。脚本不会输出登录令牌。
+
+```powershell
+$base = 'http://127.0.0.1:9091'
+foreach ($tenant in 1001, 1002) {
+    $body = @{ username = 'lin'; password = 'Easy4j-demo-2026'; tenantId = $tenant } | ConvertTo-Json
+    $login = Invoke-RestMethod "$base/sauth/login" -Method Post -ContentType 'application/json' -Body $body
+    if (-not $login.data.token) { throw $login.message }
+    $headers = @{ 'X-Access-Token' = $login.data.token }
+    Invoke-RestMethod "$base/example/sauth/orders" -Headers $headers | ConvertTo-Json -Depth 4
+    Invoke-RestMethod "$base/sauth/logout" -Method Post -Headers $headers | Out-Null
+    Invoke-RestMethod "$base/example/sauth/orders" -Headers $headers | ConvertTo-Json -Depth 4
+}
+```
+
+| 请求 | 预期结果 |
+| --- | --- |
+| 在 1001 查询订单 | 返回 `SO-2026-001`、`SO-2026-002` |
+| 在 1002 查询订单 | 返回 `A00051`，当前成员无查询权限 |
+| 退出后重用任一令牌 | 返回 `A00035`，用户未登录或会话已过期 |
+
+### 不重新登录，验证角色变更
+
+1. 在「接入调试」重新登录租户 1001，发送一次「查询订单」权限检查，保留这个标签页。
+2. 在另一个标签页打开[成员管理](http://127.0.0.1:9091/e4j/console/tools/sauth/index.html)，找到林晓雨，点击「分配角色」。取消「租户管理员」，只选「只读访客」并保存。
+3. 回到第一个标签页再次发送请求，`data` 变为 `false`。此时使用同一令牌访问订单接口会返回 `A00051`。
+4. 在「安全与审计 → 操作审计」核对操作人 `example`、动作「分配角色」和操作对象 `lin`。将角色恢复为「租户管理员」，原会话即可重新查询订单。
+
+| 变更成员角色 | 查看变更记录 |
+| --- | --- |
+| [![林晓雨仅保留只读访客角色](img/readme/revoke-order.png)](img/readme/revoke-order.png) | [![操作审计记录控制台账号为 lin 分配角色](img/readme/role-audit.png)](img/readme/role-audit.png) |
+
+[业务接入 API](ej-modules/ej-sauth/API.md) · [双进程 RPC 鉴权](ej-texample/ej-console-example/README.md#双进程验证-ej-rpc-鉴权)
+
+<details>
+<summary>查看角色授权和组织任职的完整界面</summary>
+
+「订单运营」角色拥有查询和编辑订单两项权限。打开「配置权限」可按资源组调整授权。
+
+![订单运营角色的权限配置对话框与角色列表](img/readme/permissions.png)
+
+在「接入调试 → 组织与任职」查看当前租户下的工号、职位、机构和部门。
+
+![接入调试的组织与任职请求和返回数据](img/readme/profile.png)
+
+</details>
+
+## 接入自己的应用
+
+已有 Spring Boot 3 项目可以从一个 Starter 开始。下面的应用以 Spring Boot `3.5.16`、Java 17 和 Maven 为例。启动注解启用 H2，无需额外的数据库配置文件。
+
+### 引入 Starter
+
+在 Easy4j 仓库根目录执行 `mvn -pl :ej-spring-boot-starter -am -DskipTests install`，将当前源码及其依赖模块安装到本地 Maven 仓库。在业务项目的 `pom.xml` 中添加以下依赖。已能从制品库解析对应版本时可以跳过本地安装。
 
 ```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0"
-         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+<dependency>
+    <groupId>io.github.lbk-ones</groupId>
+    <artifactId>ej-spring-boot-starter</artifactId>
+    <version>2.1.7</version>
+</dependency>
+```
 
-    <modelVersion>4.0.0</modelVersion>
-    <parent>
+### 写一个可访问的接口
+
+新建 `src/main/java/demo/OrdersApplication.java`。`@Easy4JStarter` 已包含 Spring Boot 自动配置和组件扫描。已有启动类时在该类上替换启动注解，先核对原有的扫描范围和排除项。
+
+```java
+package demo;
+
+import easy4j.infra.base.starter.Easy4JStarter;
+import org.springframework.boot.SpringApplication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
+
+/**
+ * 使用内存 H2 启动本地示例，应用退出后数据自动清空。
+ */
+@Easy4JStarter(serverName = "orders", serverPort = 9090, enableH2 = true)
+@RestController
+public class OrdersApplication {
+
+    /**
+     * 启动示例服务。
+     *
+     * @param args 可选的 Spring Boot 启动参数
+     */
+    public static void main(String[] args) {
+        SpringApplication.run(OrdersApplication.class, args);
+    }
+
+    /**
+     * 验证控制器已注册。
+     *
+     * @return 服务名称
+     */
+    @GetMapping("/hello")
+    public Map<String, String> hello() {
+        return Map.of("service", "orders");
+    }
+}
+```
+
+配置了 `spring-boot-maven-plugin` 的应用可以运行 `mvn spring-boot:run`，也可以在 IDE 中启动 `main`。访问 [GET /hello](http://127.0.0.1:9090/hello) 应返回 `{"service":"orders"}`。
+
+<details>
+<summary>从空目录创建项目时，展开查看完整 pom.xml</summary>
+
+```xml
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>3.5.16</version>
+    <relativePath/>
+  </parent>
+  <groupId>demo</groupId>
+  <artifactId>orders</artifactId>
+  <version>1.0.0</version>
+  <properties>
+    <java.version>17</java.version>
+  </properties>
+  <dependencies>
+    <dependency>
+        <groupId>io.github.lbk-ones</groupId>
+        <artifactId>ej-spring-boot-starter</artifactId>
+        <version>2.1.7</version>
+    </dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <plugin>
         <groupId>org.springframework.boot</groupId>
-        <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.5.15</version>
-        <relativePath/>
-    </parent>
-    <groupId>${groupId}</groupId>
-    <artifactId>${artifactId}</artifactId>
-    <version>1.0-SNAPSHOT</version>
-    <packaging>jar</packaging>
-
-    <name>${name}</name>
-    <url>http://maven.apache.org</url>
-
-    <properties>
-        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <maven.compiler.source>17</maven.compiler.source>
-        <maven.compiler.target>17</maven.compiler.target>
-        <maven.compiler.compilerVersion>17</maven.compiler.compilerVersion>
-        <ej.version>2.1.7</ej.version>
-    </properties>
-
-
-    <dependencies>
-        <dependency>
-            <groupId>io.github.lbkones</groupId>
-            <artifactId>ej-spring-boot-starter</artifactId>
-            <version>${ej.version}</version>
-        </dependency>
-
-        <!--使用nacos3.x做配置中心-->
-        <dependency>
-            <groupId>io.github.lbkones</groupId>
-            <artifactId>ej-nacos-client-3.X</artifactId>
-            <version>${ej.version}</version>
-        </dependency>
-
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-test</artifactId>
-            <scope>test</scope>
-        </dependency>
-
-        <dependency>
-            <groupId>org.junit.platform</groupId>
-            <artifactId>junit-platform-launcher</artifactId>
-            <scope>test</scope>
-        </dependency>
-
-
-    </dependencies>
-    <build>
-
-        <plugins>
-            <plugin>
-                <groupId>org.springframework.boot</groupId>
-                <artifactId>spring-boot-maven-plugin</artifactId>
-            </plugin>
-
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.8.1</version>
-                <configuration>
-                    <source>17</source>
-                    <target>17</target>
-                    <annotationProcessorPaths>
-                        <path>
-                            <groupId>org.projectlombok</groupId>
-                            <artifactId>lombok</artifactId>
-                            <version>1.18.30</version>
-                        </path>
-                        <path>
-                            <groupId>org.mapstruct</groupId>
-                            <artifactId>mapstruct-processor</artifactId>
-                            <version>1.5.5.Final</version>
-                        </path>
-                    </annotationProcessorPaths>
-                </configuration>
-            </plugin>
-        </plugins>
-    </build>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
 </project>
 ```
 
-### 启动代码
+在业务项目根目录执行以下命令。
 
-```java
-
-package ej.spring.boot.starter.test;
-/**
- * 最简单的启动方式 可以使用配置文件去配置 也可以使用在启动注解里面写少量配置
- * @author bokun
- */
-
-import easy4j.module.base.starter.Easy4JStarter;
-import easy4j.module.sentinel.EnableFlowDegrade;
-import org.springframework.boot.SpringApplication;
-
-// @Easy4JNdStarterNd是无数据源注解
-@Easy4JStarter(
-        serverPort = 10001,// 服务端口
-        serverName = "test-server",// 服务名称
-        serviceDesc = "测试",// 服务解释
-        author = "bk.li",// 服务作者
-        enableH2 = false,// true 代表启动h2作为服务数据库 false h2Url不会生效 
-        h2Url = "jdbc:h2:file:~/h2/testdb;DB_CLOSE_ON_EXIT=false", // 使用h2当数据库
-        ejDataSourceUrl = "jdbc:postgresql://localhost:5432/postgres@root:123456" // 数据库地址简略写法，其他东西easy4j会自动解析
-)
-@EnableFlowDegrade // 流控启动注解
-public class App {
-    public static void main(String[] args) {
-        SpringApplication.run(App.class, args);
-    }
-}
+```bash
+mvn -DskipTests package
+java -jar target/orders-1.0.0.jar --server.address=127.0.0.1
 ```
 
-### 测试模块代码
+</details>
 
-```java
-import io.github.lbkones.pure.time.DateUtil;
-import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONWriter;
-import easy4j.module.base.plugin.dbaccess.DBAccess;
-import easy4j.module.base.plugin.dbaccess.DBAccessFactory;
-import easy4j.module.base.plugin.dbaccess.domain.SysLogRecord;
-import io.github.lbkones.pure.collection.ListTs;
-import easy4j.module.seed.CommonKey;
-import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
+## 连接配置
 
-import javax.sql.DataSource;
-import java.sql.SQLException;
-import java.util.Date;
-import java.util.List;
-import java.util.UUID;
+从内存库切换到业务库时，去掉启动注解的 `enableH2 = true`，准备好数据库和对应 JDBC 驱动，在 `application.yml` 中配置地址。单独使用数据库只需要第一项。
 
-@Easy4JStarter(
-        serverPort = 10002,
-        serverName = "build-server",
-        serviceDesc = "测试服务",
-        author = "bokun.li",
-        enableH2 = true,
-        h2Url = "jdbc:h2:file:~/h2/testdb;DB_CLOSE_ON_EXIT=false"
-        // 使用h2当数据库
-)
-@EnableFlowDegrade
-// 需要标识启动类
-@SpringBootTest(classes = AppTest.class)
-public class AppTest {
-
-    @Autowired
-    DataSource dataSource;
-
-    // saveRecord
-    @Test
-    public void test1() throws SQLException {
-        DBAccess dbAccess = DBAccessFactory.getDBAccess(dataSource);
-        SysLogRecord sysLogRecord = new SysLogRecord();
-        sysLogRecord.setId(CommonKey.gennerString());
-        sysLogRecord.setRemark("this is the remark");
-        sysLogRecord.setParams("this is the params");
-        sysLogRecord.setTag("测试新增");
-        sysLogRecord.setTagDesc("这是" + DateUtil.formatDate(new Date()) + "的测试用例");
-        sysLogRecord.setStatus("1");
-        sysLogRecord.setErrorInfo("cause by this is a error info list.....");
-        sysLogRecord.setCreateDate(new Date());
-        String s = UUID.randomUUID().toString().replaceAll("-", "");
-        System.out.println("uuid---" + s);
-        sysLogRecord.setTraceId(s);
-        int i = dbAccess.saveOne(sysLogRecord, SysLogRecord.class);
-        System.out.println("更新条数---" + i);
-    }
-}
-
+```yaml
+easy4j:
+  data-source-url: "jdbc:postgresql://db:5432/orders@orders:${DB_PASSWORD}"
+  redis-enable: true
+  redis-server-url: "cache:6379@:${REDIS_PASSWORD}"
+  console:
+    enabled: true
+    username: "${CONSOLE_USERNAME}"
+    password: "${CONSOLE_PASSWORD}"
 ```
 
-> 启动服务可以不用application.properties
+| 连接场景 | 写法 |
+| --- | --- |
+| 账号和密码 | `地址@用户名:密码`，凭据放在路径和查询参数之后 |
+| 只有密码 | `地址@密码`。若密码可能含冒号，使用 `地址@:密码` |
+| 显式空密码 | `"jdbc:h2:mem:orders@sa:"`，YAML 中保留引号 |
+| 多节点共享凭据 | `easy4j.nacos-url=n1:8848,n2:8848@nacos:${NACOS_PASSWORD}` |
 
-## AI 辅助开发
+[连接简写指南](docs/connections.md)覆盖动态数据源、Redis 集群与哨兵、Nacos、MinIO、Elasticsearch、XXL-JOB、RPC 等入口，列出了原有分项配置的优先级。配置中心、注册中心等可选能力需引入相应模块。[配置项索引](var.md) · [统一配置源码](ej-modules/ej-base/src/main/java/easy4j/infra/base/properties/EjSysProperties.java)
 
-将 Easy4j Skill 和应用级 `AGENTS.md` 放入使用 Easy4j 的应用仓库。Skill 提供依赖版本核对流程，以及通用工具、数据库、缓存、RPC 和配置示例。[应用接入说明](./docs/ai/README.md)
+> 示例账号仅用于本机体验。业务应用默认关闭控制台，启用后使用独立的 HTTP Basic 凭据。请限制管理页面和代码生成器的访问范围，通过环境变量或密钥配置源提供凭据，避免记录完整连接串。
 
-# git提交规则
+## 开发与运维实景
 
-使用 Conventional Commits 规则
+下面的截图均来自仓库示例的实际运行页面。点击并排的截图可查看原图。先用 `sauth-demo` 完成开发和接口验证，再用同一份 JAR 启动监控演示。
 
-```text
-<类型>[可选作用域]: <描述>
+### 从表结构到代码预览
 
-[可选正文]
+打开[代码生成器](http://127.0.0.1:9091/e4j/cg/index.html)，用 H2 中的 `SYS_SEC_ROLE` 表试一次。选择 `Controller` 和 `Service.Impl`，表前缀填 `SYS_SEC_ROLE`，去除表格前缀填 `SYS_SEC_`。点击「预览代码」后可逐个检查 `Role.java`、DTO 和服务代码。预览不会写入项目，实际生成前请核对输出目录和覆盖选项。
 
-[可选脚注]
-类型：
-feat：新功能（会触发语义化版本的 MINOR 升级）
-fix：修复 bug（会触发语义化版本的 PATCH 升级）
-docs：仅修改文档（如 README、注释）
-style：不影响代码逻辑的格式调整（如空格、缩进、标点）
-refactor：既非新功能也非修复 bug 的代码重构
-perf：性能优化（如算法改进、减少资源消耗）
-test：添加或修改测试代码（如单元测试、集成测试）
-build：构建流程或依赖管理的修改（如 pom.xml、package.json）
-ci：CI 配置文件或脚本的修改（如 GitHub Actions、Jenkinsfile）
-chore：其他不修改 src 或 test 目录的变更（如配置文件）
+| 选择表、包名与生成类型 | 预览实体和字段映射 |
+| --- | --- |
+| [![代码生成器的数据库配置、生成类型和输出路径](img/readme/generator.png)](img/readme/generator.png) | [![角色表对应的 Role.java 源码预览](img/readme/preview.png)](img/readme/preview.png) |
+
+<details>
+<summary>查看 Knife4j 接口文档与内网工具集</summary>
+
+在[接口文档](http://127.0.0.1:9091/doc.html)中展开 `identity-controller → login`，查看登录参数和响应结构。当前本地示例的 Knife4j 独立账号为 `easy4j`，密码为 `easy123`。
+
+![Knife4j 展示登录接口的请求示例、请求体和响应模型](img/readme/openapi.png)
+
+将 `GET /sauth/menus` 的响应粘贴到[内网工具集](http://127.0.0.1:9091/e4j/console/tools/intranet-toolkit.html)的 JSON 页，按 `Ctrl+Enter` 检查菜单层级。工具集还提供 SQL 还原、XML 格式化、日志扫描和 PDF 处理。
+
+![内网工具集格式化业务接口返回的三项导航菜单](img/readme/toolkit-json.png)
+
+</details>
+
+### 从请求追到操作人
+
+`sauth-demo` 默认关闭两类数据库日志。停止首个示例，在仓库根目录加上日志开关重新启动。
+
+```bash
+java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.profiles.active=sauth-demo --easy4j.db-request-log-enable=true --easy4j.operate-log-enable=true
 ```
 
-# 系统参数
+另开 PowerShell 窗口，发起两次探活和一次模拟下单。[/example/order](ej-texample/ej-console-example/src/main/java/example/console/ExampleController.java) 特意等待约 3 秒，方便观察幂等记录。它返回模拟结果，不会新增真实订单。
 
-- **easy4j.dev**: 是否是开发环境，如果是开发环境那么有些参数会降低提升应用启动速度 (true|false)
-- **easy4j.author**: 业务模块负责人
-- **easy4j.server-port**: 服务端口 默认8080 等同于server.port
-- **easy4j.server-name**: 服务名称 等同于 spring.application.name
-- **easy4j.server-desc**: 服务描述
-- **easy4j.data-source-url**: 数据源简写，例如：“jdbc:postgresql://localhost:5432/postgres@root:123456”
-- **easy4j.seed-ip-segment**: seed模块的雪花算法 ip前缀，用于多网卡确定ip的 例如 10.“设置了ip前缀之后会按照ip来分配工作ID 分布式系统则不会主键重复”
-- **easy4j.cors-reject-enable**: 是否开启全局允许跨域 默认true 但是可以关闭
-- **easy4j.cors-allow-domains**: 跨域允许的domain,多个用逗号隔开
-- **easy4j.h2-enable**: 是否启用h2数据库 (true|false)
-- **easy4j.h2-url**: h2 数据库地址
-- **easy4j.h2-console-username**: h2控制台用户名 默认 easy4j
-- **easy4j.h2-console-password**: H2 控制台密码 默认 easy4j
-- **easy4j.enable-sca**: 是否启用sca 如果引用了 sca模块的starter那么这个默认是开启的 (true|false)
-- **easy4j.env**: env 类似于 spring.profiles.active 用于在nacos远程配置文件名称加后缀
-- **easy4j.virtual-threads.enable**：默认关闭。应用配置设为 `true` 时会为当前 Spring 上下文启用虚拟线程。独立的 `ej-pure` 线程工厂通过 JVM 参数 `-Deasy4j.virtual-threads.enable=true` 启用。Easy4j 的最低运行版本为 JDK 17，该版本使用平台线程。JDK 21 及以上可按开关启用虚拟线程。线程池继续按原有容量和拒绝策略运行。要让读取 Spring 配置文件之前启动的线程也使用虚拟线程，可通过 `-Deasy4j.virtual-threads.enable=true` 启用。
-- **easy4j.nacos-url**: nacos 地址 如果有密码 可以 地址@username:password简写
-- **easy4j.nacos-username**: nacos用户名
-- **easy4j.nacos-password**: nacos用户密码
-- **easy4j.nacos-config-url**: nacos配置中心地址
-- **easy4j.nacos-config-username**: nacos配置中心用户名
-- **easy4j.nacos-config-password**: nacos配置中心密码
-- **easy4j.nacos-config-group**: nacos配置中心group
-- **easy4j.nacos-config-namespace**: nacos配置中心命名空间
-- **easy4j.nacos-config-strict**: nacos配置中心严格模式 (true|false)
-- **easy4j.nacos-config-file-extension**: nacos 远程配置文件后缀默认为：properties
-- **easy4j.nacos-discovery-url**: nacos 注册中心地址
-- **easy4j.nacos-discovery-username**: nacos 注册中心用户名
-- **easy4j.nacos-discovery-password**: nacos 注册中心密码
-- **easy4j.nacos-discovery-group**: nacos 注册中心group
-- **easy4j.nacos-discovery-namespace**: nacos 注册中心命名空间
-- **easy4j.data-ids**: nacos配置中心data-ids 多个,逗号分割如果属于不同组那么就 data-id?group=XXX_GROUP
-- **easy4j.nacos-group**: nacos配置中心group，如果设置了这个 则配置中心和注册中心可以不用填group
-- **easy4j.nacos-name-space**: nacos配置中心namespace，如果设置了这个 则配置中心和注册中心可以不用填namespace
-- **easy4j.sauth.jwt-secret**: jwt签名密钥串
-- **easy4j.sauth.session-expire-time-seconds**: 会话有效期，默认 10800 秒
-- **easy4j.sauth.session-refresh-time-remaining**: 会话续期窗口，默认 600 秒
-- **easy4j.simple-link-tracking**: 单服务简单链路追踪，默认未开启，true为开启 (true|false)
-- **easy4j.print-request-log**: 是否打印简单的请求日志，默认不打印，true为打印 (true|false)
-- **easy4j.sauth.enabled**: 简单权限认证 默认没开启 true为开启 (true|false)
-- **easy4j.sauth.server**: 简单权限认证服务端，默认不是，如果是服务端那么会自动建表，自动注册服务暴露 (true|false)
-- **easy4j.sauth.session-storage-type**: 权限session存储类型：db代表数据库，redis代表redis
-- **easy4j.sauth.username**: 简单权限认证的用户名
-- **easy4j.sauth.username-cn**: 简单权限认证的用户名中文
-- **easy4j.sauth.password**: 简单权限认证的密码，以$开头代表从环境变量中获取
-- **easy4j.sauth.user-impl-type** 默认使用 `default` 内置用户表，选择 `extra` 时通过业务提供的 `LoadUserByDb` 加载账号。
-- **easy4j.sauth.rbac-enabled** 默认关闭。启用后本地服务端使用租户、成员、角色和资源关系解析权限。
-- **easy4j.sauth.oauth2.introspection-uri** 指定 HTTPS 令牌内省地址，客户端凭据、受众和可选作用域见[认证模块文档](ej-modules/ej-sauth/README.md)。
-- **easy4j.sauth.cache-authority**: 简单权限是否缓存权限列表 (true|false)
-- **easy4j.sauth.register-to-nacos**: 服务端是否将权限注册到nacos去远程调用 (true|false)
-- **easy4j.sauth.scan-package-prefix**: 权限扫描包名，比如org.springframework这种前缀,只有处于这个包前缀的类才会被权限验证，默认是启动类所在包路径
-- **easy4j.sauth.session-repeat-strategy**: 认证时会话重复策略,默认default也就是共用会话,new新建会话,reject不允许重复，public共用会话，kick把已存在的会话踢下线 (default|new|reject|public|kick)
-- **easy4j.sauth.access-tokens**: 认证时会话口令集合，可以以环境变量的形式配在服务器上，以$开头代表从环境变量中获取
-- **easy4j.sauth.token-use-cookie**: 不使用header的方式来携带token,启用cookie来进行token携带
-- **easy4j.sauth.token-use-cookie-httponly**: cookie是否使用httponly模式
-- **easy4j.sauth.token-use-cookie-secure**: cookie是否使用secure模式,如果是则强制要求https
-- **easy4j.sauth.token-use-cookie-domain**: cookie是否设置domain
-- **easy4j.sauth.token-use-cookie-path**: cookie是否设置path默认为/
-- **easy4j.sauth.token-use-cookie-same-site**: cookie的samesite策略默认为Lax
-- **easy4j.db-request-log-enable**: 是否启用RequestLog注解进行请求日志收集 默认启用false关闭 (true|false)
-- **easy4j.enable-print-sys-db-sql**: 是否开启系统sql日志记录 true 代表开启，默认开启 (true|false)
-- **easy4j.cache-http-content-length**: 请求体缓存字节流最大大小，默认5M
-- **easy4j.admin-server-url**: BootAdmin监控地址,配置了代表自动开启admin-client
-- **easy4j.redis-server-url**: redis server 地址 127.0.0.1:6379@user:123456 用户名如果省略第一位就是密码
-- **easy4j.redis-connection-type**: Redis连接方式: Single、Sentinel、Cluster 默认单点
-- **easy4j.redis-enable**: 是否启用redis 如果配置了 redis-server-url 那么这个自动变成true (true|false)
-- **easy4j.redis-min-ide-size**: redis最小空闲连接数 默认30
-- **easy4j.redis-connection-pool-size**: redis连接池最大连接数量 默认500
-- **easy4j.flyway-enable**: 是否启用flyway默认没启动，但是如果在linux服务器上默认是启用了的，开发环境需要置为true才会生效 (true|false)
-- **easy4j.flyway-checksum-disabled**: 是否启用flyway启动时的内容检查，默认禁用，如果不禁用，已执行脚本更改过之后则启动失败 (true|false)
-- **easy4j.sca-gateway-flow-qps**: spring-cloud-gateway 流控规则
-- **easy4j.seata-enable**: 是否启用seata (true|false)
-- **seata.registry.nacos.server-addr**: Seata 使用的 Nacos 地址，默认复用 Easy4j 的 Nacos 地址
-- **easy4j.seata-nacos-cluster**: seata注册中心集群名称，通常和vgroup-mapping对应起来
-- **seata.tx-service-group**: Seata 事务组
-- **seata.registry.nacos.group**: Seata 使用的 Nacos 分组
-- **seata.registry.type**: Seata 注册中心类型，使用 Nacos 时设置为 `nacos`
-- **easy4j.seata-tx-log**: seata事务日志是否整合到logback（true代表整合false代表不整合），默认不整合 (true|false)
-- **easy4j.xxl-job-enable**: 是否使用xxlJob (true|false)
-- **easy4j.xxl-job-admin-url**: xxlJobAdmin的地址
-- **easy4j.xxl-job-access-token**: xxlJob的accessToken默认值为default_token
-- **easy4j.sentinel-dashboard-enable**: 是否开启sentinel的控制台，默认不开启 (true|false)
-- **easy4j.sentinel-dashboard-url**: sentinel控制台地址，示例（localhost:8080）
-- **easy4j.sentinel-flow-count**: (非SCA架构生效)每秒允许通过的请求数
-- **easy4j.sentinel-flow-grade-type**: (非SCA架构生效)限流模式为 1、QPS 0、THREAD
-- **easy4j.sentinel-degrade-count**: (非SCA架构生效)降级规则 熔断阈值比例，这里表示异常比例阈值
-- **easy4j.sentinel-degrade-grade-type**: (非SCA架构生效)降级模式 0：平均响应时间，1：异常比例，2：异常次数
-- **easy4j.sentinel-degrade-time**: (非SCA架构生效)熔断时长，单位为秒
-- **easy4j.sentinel-runtime-port**: (非SCA架构生效)本地服务要起哪一个端口和控制台通讯
-- **easy4j.metrics-enable**: 是否开启指标采集 默认开启 (true|false)
-- **easy4j.default-i18n**: 默认i18n，默认中文
-- **easy4j.db-access-not-cache-schema**: 是否不缓存动态表查询的schema信息，默认false也就是要缓存 (true|false)
-- **easy4j.log-path**: 日志所在目录,默认程序运行当前目录logs文件夹下面
-- **easy4j.minio-url**: minio地址
-- **easy4j.minio-access-key**: minio访问key
-- **easy4j.minio-secret-key**: minio访问密钥
-- **easy4j.global-quartz-job-print-log**: quartz全局日志打印 (true|false)
-- **easy4j.force-register-to-registry**: 强制将本机服务注册到注册中心,本机启动的服务默认不会注册到中心了 (true|false)
-- **easy4j.quartz-job-restart-check-delete**: 针对quartz任务，如果任务被从代码层面删除，那么重启服务之后是否删除所有触发器和任务明细，默认true会删除 (true|false)
-- **easy4j.knife4j-nacos-aggregation**: knife4j通过nacos进行聚合，默认不聚合 (true|false)
-- **easy4j.knife4j-nacos-routers**: knife4j要聚合的路由信息，和nacos整合
-- **easy4j.dynamic-data-source**: 动态数据源
-- **easy4j.code-gen**: 代码生成相关配置
+```powershell
+$base = 'http://127.0.0.1:9091'
+$body = @{ username = 'lin'; password = 'Easy4j-demo-2026'; tenantId = 1001 } | ConvertTo-Json
+$login = Invoke-RestMethod "$base/sauth/login" -Method Post -ContentType 'application/json' -Body $body
+if (-not $login.data.token) { throw $login.message }
+$headers = @{ 'X-Access-Token' = $login.data.token }
+Invoke-RestMethod "$base/example/ping" -Headers $headers
+Invoke-RestMethod "$base/example/order" -Method Post -Headers $headers | ConvertTo-Json
+Invoke-RestMethod "$base/example/ping" -Headers $headers
+Invoke-RestMethod "$base/sauth/logout" -Method Post -Headers $headers | Out-Null
+```
+
+进入[日志中心](http://127.0.0.1:9091/e4j/console/index.html#/logs)，在「请求日志」按标签 `example-order` 查找 Trace ID 和耗时，再在「操作日志」按模块 `example`、动作 `create` 核对操作人和响应状态。日志异步写入，暂未出现时稍后重新查询。
+
+| 请求日志 · 路由、参数和耗时 | 操作日志 · 动作、操作人和结果 |
+| --- | --- |
+| [![请求日志记录 POST example/order 和 HTTP 状态](img/readme/request-log.png)](img/readme/request-log.png) | [![创建示例订单的操作人、请求地址与响应码](img/readme/order-log.png)](img/readme/order-log.png) |
+
+### 让监控页面产生真实流量
+
+继续使用 `ej-console-example.jar`。准备一个独立测试 Redis，推荐使用本机 `16379` 端口。已有 Redis 时可直接跳过 Docker 命令。示例会写入临时键并主动模拟缓存读取错误，请勿连接业务实例。
+
+```bash
+docker run --rm -d --name easy4j-readme-redis -p 127.0.0.1:16379:6379 redis:7.4
+java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.profiles.active=redis-demo,rpc --easy4j.rpc.server.bind-address=127.0.0.1
+```
+
+`redis-demo` 提供 H2 和每 2 秒一次的 Redis 采样。`rpc` 补齐演示任务所需的 RPC 端口 `19088`，将注册信息和监控数据写入同一 H2。两项需要一起启用。使用其他 Redis 地址时，在启动命令后追加 `--easy4j.redis-server-url=127.0.0.1:实际端口`。
+
+用 `example` 和 `example-password` 登录 [9089 运维工作台](http://127.0.0.1:9089/e4j/console/index.html)。等待首个 15 秒的 RPC 统计窗口结束，再打开监控。体验结束后按 `Ctrl+C` 停止应用。若使用了上面的容器，运行 `docker stop easy4j-readme-redis`。
+
+> 为了让图上同时出现正常和异常数据，示例会周期性触发 `Wait response in 220/ms timeout` 和 Redis `WRONGTYPE`。前者对应库存 RPC 超时，后者来自专用的缓存测试键。若服务没有启动，请先检查 `9089`、`19088` 是否被占用，以及测试 Redis 是否可达。
+
+#### RPC 调用与超时定位
+
+在 [RPC 监控](http://127.0.0.1:9089/e4j/console/tools/rpc-monitor.html)中进入「调用趋势」，目标服务选 `inventory-demo`，统计口径选「客户端调用」，指标选「平均耗时」。
+
+[演示客户端](ej-texample/ej-console-example/src/main/java/example/console/rpc/DemoTraffic.java)为库存查询设置了 220 毫秒超时。[库存服务](ej-texample/ej-console-example/src/main/java/example/console/rpc/InventoryDemo.java)每 12 次请求中有一次等待 450 毫秒。客户端会记录超时，服务端仍可能完成这次查询。切换统计口径即可对照两端结果。
+
+下图记录了连续 15 分钟的 60 个采样点。1,800 次库存调用中有 150 次超时，客户端成功率为 91.67%，与演示设置吻合。
+
+![库存查询的客户端调用趋势，包含平均耗时、成功率和响应超时分布](img/readme/rpc-latency.png)
+
+<details>
+<summary>查看 RPC 监控总览与 Quartz 任务调度</summary>
+
+监控总览展示服务实例状态、已完成的调用和近 15 分钟服务端 QPS。可从服务列表进入单个服务的趋势页。
+
+![RPC 总览中的实例状态、QPS 和订单、库存、支付服务](img/readme/rpc-overview.png)
+
+在 [QRTZ 任务调度](http://127.0.0.1:9089/e4j/console/index.html#/quartz)找到 `DemoTraffic`。它每 500 毫秒发起一轮订单、库存和支付调用。切换到「触发器定义」可核对固定间隔与 Cron，点击「查看计划」检查后续触发时间。
+
+| 任务定义和执行入口 | 触发器和下次执行时间 |
+| --- | --- |
+| [![Quartz 任务类、方法、并发策略和手动触发入口](img/readme/quartz-jobs.png)](img/readme/quartz-jobs.png) | [![Quartz 触发器类型、表达式、时区与计划](img/readme/quartz-triggers.png)](img/readme/quartz-triggers.png) |
+
+</details>
+
+#### Redis 命中、回源与熔断恢复
+
+打开 [Redis 监控](http://127.0.0.1:9089/e4j/console/index.html#/redis)，选择「最近 5 分钟」。在「业务缓存」中点开 `console-example:redis-demo:inventory`。[演示任务](ej-texample/ej-console-example/src/main/java/example/console/RedisMonitorDemo.java)每分钟制造一轮读取错误。观察熔断旁路数和探测成功次数，再回到总览核对 Redis 的 PING 延迟，就能区分单个业务缓存异常和实例失联。
+
+| 实例与业务趋势 | 库存缓存的降级与恢复 |
+| --- | --- |
+| [![Redis 监控总览，展示命中率、回源、吞吐、延迟、内存和键空间](img/readme/redis-overview.png)](img/readme/redis-overview.png) | [![库存缓存的读异常、熔断旁路、探测和回源趋势](img/readme/redis-inventory.png)](img/readme/redis-inventory.png) |
+
+### 验证订单提交与回滚
+
+若要验证订单真正落库以及事务失败时的行为，运行独立的[本地消息表示例](ej-texample/ej-ltl-example/README.md)。它只使用 H2，不依赖消息中间件。
+
+```bash
+mvn -Pltl-example -pl :ej-ltl-example -am -DskipTests package
+java -jar ej-texample/ej-ltl-example/target/ej-ltl-example.jar
+```
+
+[订单服务](ej-texample/ej-ltl-example/src/main/java/example/ltl/ExampleOrderService.java)在同一事务中写入订单和消息。[处理器](ej-texample/ej-ltl-example/src/main/java/example/ltl/OrderProjectionHandler.java)按消息 ID 幂等写入订单投影。示例会检查提交、重复消费和回滚三种结果，成功后打印「订单消息已投递」并自动退出。
+
+## 模块导航
+
+### 按应用选择 Starter
+
+| 应用场景 | Maven 构件 |
+| --- | --- |
+| Spring MVC、数据源、MyBatis-Plus 与常用业务组件 | [ej-spring-boot-starter](ej-starter/ej-spring-boot-starter/README.md) |
+| 无数据源的 Spring Boot 服务 | [ej-spring-nd-boot-starter](ej-starter/ej-spring-nd-boot-starter/README.md) |
+| Spring Data JPA | [jpa-spring-boot-starter](ej-starter/jpa-spring-boot-starter/pom.xml) |
+| Dubbo 3 服务 | [dubbo3-spring-boot-starter](ej-starter/dubbo3-spring-boot-starter/README.md) |
+| Spring Cloud Alibaba 服务与网关 | [sca-spring-boot-starter](ej-starter/sca-spring-boot-starter/pom.xml) · [sca-gateway-spring-boot-starter](ej-starter/sca-gateway-spring-boot-starter/pom.xml) |
+| Nacos 接口文档聚合 | [knife4j-nacos-aggregation-starter](ej-starter/knife4j-nacos-aggregation-starter/pom.xml) |
+| 独立部署 RPC 监控查询与页面 | [ej-rpc-monitor-spring-boot-starter](ej-starter/ej-rpc-monitor-spring-boot-starter/README.md) |
+
+### 按能力查文档
+
+| 需求 | 模块与指南 |
+| --- | --- |
+| 启动、配置与工具 | [基础环境](ej-modules/ej-base/readme.md) · [通用工具 ej-pure](ej-modules/ej-pure/readme.md) · [Nacos 配置中心](ej-modules/ej-config/README.md) |
+| 表结构、查询与迁移 | [JDBC ORM](ej-modules/ej-db-access/readme.md) · [动态 DDL](ej-modules/ej-db-access/src/main/java/easy4j/infra/dbaccess/dll/readme.md) · [Druid 与动态数据源](ej-modules/ej-datasource) · [MyBatis-Plus](ej-modules/ej-mybatisplus) · [JPA](ej-modules/ej-jpa/READNE.md) · [Flyway](ej-modules/ej-flyway) |
+| 登录、授权与数据保护 | [Sauth 与租户 RBAC](ej-modules/ej-sauth/README.md) · [管理界面](ej-modules/ej-sauth-admin/README.md) · [Spring Security](ej-modules/ej-security/README.md) · [加解密与脱敏](ej-modules/ej-encryption/README.md) |
+| 服务调用与治理 | [Easy4j RPC](ej-modules/ej-rpc/readme.md) · [服务发现](ej-modules/ej-rpc/service-discovery.md) · [Dubbo 3](ej-modules/ej-dubbo3) · [Spring Cloud、OpenFeign、Gateway、Sentinel 与 Seata](ej-modules/ej-spring-cloud/readme.md) |
+| 一致性与并发 | [本地消息表](ej-modules/ej-ltl-transactional/README.md) · [幂等](ej-modules/ej-idempotent/readme.md) · [分布式锁](ej-modules/ej-lock/readme.md) · [分布式 ID](ej-modules/ej-seed) |
+| 缓存、存储与检索 | [Redis 与降级缓存](ej-modules/ej-redis/README.md) · [MinIO](ej-modules/ej-common/src/main/java/easy4j/infra/common/utils/minio/EasyMinio.md) · [Elasticsearch](ej-modules/ej-elasticsearch) |
+| 任务与可观测性 | [Quartz](ej-modules/ej-quartz/src/main/resources/readme.md) · [XXL-JOB](ej-modules/ej-xxl-job) · [运维工作台](ej-modules/ej-console/README.md) · [RPC 监控](ej-modules/ej-rpc-monitor/README.md) · [请求和操作日志](ej-modules/ej-log/README.md) · [Jaeger](ej-modules/ej-jaeger) |
+
+## 开发与贡献
+
+- [框架模块](ej-modules) · [Starter](ej-starter) · [可运行示例](ej-texample) · [集成测试](ej-test) · [更新记录](CHANGELOG.md)
+- [AI 辅助开发](docs/ai/README.md)介绍如何在应用仓库中接入 [Easy4j Skill](.agents/skills/easy4j/SKILL.md)，按实际依赖版本选择 API。
+- 修改代码前请阅读[仓库编码规范](AGENTS.md)。提交信息遵循 Conventional Commits，例如 `docs(readme): 补充控制台示例`。
+- 本项目使用 [Apache License 2.0](LICENSE)。

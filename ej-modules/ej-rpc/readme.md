@@ -152,15 +152,13 @@ easy4j:
       five-minute-retention: 90d
       storage:
         type: jdbc
-        url: jdbc:postgresql://db-host:5432/rpc_monitor
-        username: rpc_writer
-        password: ${RPC_MONITOR_WRITE_PASSWORD}
+        url: "jdbc:postgresql://db-host:5432/rpc_monitor@rpc_writer:${RPC_MONITOR_WRITE_PASSWORD}"
 ```
 
 - 采集默认关闭。启用后，采集间隔为可整除 60 秒的正整数秒。同一环境的写入者应使用相同的粒度和保留配置。
 - JDBC 写入使用 `ej-db-access` ORM，由 ORM 根据实际连接选择数据库方言。Spring 启动时，内置写入端默认使用 `DynamicDDL` 从实体初始化窗口表和快照表，沿用已有表及复合键。启动时建表失败会在后续采集时重试。预先建表时可配置 `initialize-schema: false`，写入账号只需数据访问权限。
 - 新建 `rpc_monitor_instance` 表的 CPU、内存和磁盘使用率列采用 `DECIMAL(24,18)`。已有浮点列可继续读写，转换列类型由应用数据库迁移处理。
-- 写入连接配置使用 `storage.url`、`storage.username` 和 `storage.password`。省略 `storage.url` 时，采集器使用应用中可唯一选定的数据源。
+- 写入连接使用 `storage.url` 简写，原来的 `storage.username` 和 `storage.password` 可补齐缺少的凭据。省略 `storage.url` 时，采集器使用应用中可唯一选定的数据源。
 - 采集线程会有界重试失败批次。若由一个采集节点负责清理，其余节点可配置 `cleanup: false`。
 - Elasticsearch、MongoDB 等写入后端可提供自己的 `RpcMetricStore` Bean。默认采集器提交不可变的 `RpcMetricBatch`，后端根据窗口和实例身份幂等写入，自主管理文档结构、索引和保留策略。替换采集策略时可提供自己的 `RpcObserver` Bean。程序化使用时可构造 `RpcMonitorCollector`，通过 `E4jRpcConfig.setObserver` 装配，由调用方负责关闭。
 
@@ -390,7 +388,7 @@ RpcResponse response = RpcClientFactory.getClient()
 
 ### 注册中心
 
-- **JDBC** 是默认后端。配置 `registry-jdbc-url`、`registry-jdbc-username` 和 `registry-jdbc-password` 可使用独立数据库。也可以复用 Spring `DataSource`。注册表首次启动时自动创建，已有 `sys_e4j_jdbc_reg_data` 表可以继续使用。
+- **JDBC** 是默认后端。使用 `registry-jdbc-url` 指定独立数据库，原来的 `registry-jdbc-username` 和 `registry-jdbc-password` 仍可补齐缺失的凭据。也可以复用 Spring `DataSource`。注册表首次启动时自动创建，已有 `sys_e4j_jdbc_reg_data` 表可以继续使用。
 - **Nacos** 使用 Naming 服务。应用需引入 `com.alibaba.nacos:nacos-client`，本模块以 3.2.2 验证。节点注册为临时实例，治理配置写入独立的持久实例分组。Nacos 用原生订阅接收节点和策略变化，`check-period` 配置连接状态检查间隔，恢复连接后主动补拉。
 - **NONE** 用于直连。提供者仍可启用 Easy4j 或 HTTP 监听。
 
@@ -399,12 +397,10 @@ easy4j:
   rpc:
     register-type: nacos
     registry-nacos:
-      server-addr: 127.0.0.1:8848
+      server-addr: "127.0.0.1:8848@${NACOS_USERNAME}:${NACOS_PASSWORD}"
       namespace: "项目的命名空间 ID"
       group: EASY4J_RPC
       check-period: 5000
-      username: ${NACOS_USERNAME:}
-      password: ${NACOS_PASSWORD:}
     server:
       port: 9898
       protocols: [easy4j, http]
@@ -416,31 +412,27 @@ easy4j:
 
 ```properties
 easy4j.rpc.register-type=nacos
-easy4j.rpc.registry-nacos.server-addr=127.0.0.1:8848
+easy4j.rpc.registry-nacos.server-addr=127.0.0.1:8848@${NACOS_USERNAME}:${NACOS_PASSWORD}
 easy4j.rpc.registry-nacos.namespace=项目的命名空间 ID
 easy4j.rpc.registry-nacos.group=EASY4J_RPC
 easy4j.rpc.registry-nacos.check-period=5000
-easy4j.rpc.registry-nacos.username=${NACOS_USERNAME:}
-easy4j.rpc.registry-nacos.password=${NACOS_PASSWORD:}
 easy4j.rpc.server.port=9898
 easy4j.rpc.server.protocols[0]=easy4j
 easy4j.rpc.server.protocols[1]=http
 easy4j.rpc.client.protocol=http
 ```
 
-同一个 RPC 应用的提供者和消费者使用相同的 Nacos 命名空间 ID 和分组。治理配置使用 `<group>_POLICY`。
+同一个 RPC 应用的提供者和消费者使用相同的 Nacos 命名空间 ID 和分组。治理配置使用 `<group>_POLICY`。运行 `NacosRegistryTest` 时，环境变量 `EASY4J_TEST_NACOS` 也支持相同的连接简写。
 
 使用独立 JDBC 注册库的 `application.properties`：
 
 ```properties
 easy4j.rpc.register-type=jdbc
-easy4j.rpc.registry-jdbc-url=jdbc:mysql://127.0.0.1:3306/easy4j_rpc
-easy4j.rpc.registry-jdbc-username=${RPC_JDBC_USERNAME}
-easy4j.rpc.registry-jdbc-password=${RPC_JDBC_PASSWORD}
+easy4j.rpc.registry-jdbc-url=jdbc:mysql://127.0.0.1:3306/easy4j_rpc@${RPC_JDBC_USERNAME}:${RPC_JDBC_PASSWORD}
 easy4j.rpc.registry-jdbc-check-period=10000
 ```
 
-复用 Spring `DataSource` 时，保留 `register-type=jdbc`，通过 `spring.datasource.*` 配置应用数据源即可。轮询间隔使用毫秒，默认 `10000`。采用压测中的 1 秒间隔时，配置 `easy4j.rpc.registry-jdbc-check-period=1000`。
+复用 Spring `DataSource` 时，保留 `register-type=jdbc`，使用 `easy4j.data-source-url` 或保留 `spring.datasource.*` 配置应用数据源即可。轮询间隔使用毫秒，默认 `10000`。采用压测中的 1 秒间隔时，配置 `easy4j.rpc.registry-jdbc-check-period=1000`。
 
 ### 扩展协议
 

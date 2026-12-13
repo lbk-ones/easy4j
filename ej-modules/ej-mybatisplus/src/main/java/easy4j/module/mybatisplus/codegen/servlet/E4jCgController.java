@@ -14,6 +14,7 @@
  */
 package easy4j.module.mybatisplus.codegen.servlet;
 
+import io.github.lbkones.pure.net.ConnectionString;
 import java.io.File;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Field;
@@ -32,7 +33,6 @@ import io.github.lbkones.pure.spring.SpringUtil;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import io.github.lbkones.pure.collection.ListTs;
-import easy4j.infra.base.resolve.AbstractEasy4jResolve;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.utils.*;
 import easy4j.infra.common.utils.servletmvc.MethodType;
@@ -69,7 +69,13 @@ public class E4jCgController {
 
 
     /**
-     * 获取基础信息
+     * 读取指定连接或应用数据源的表清单，返回供生成表单使用的分项信息。
+     *
+     * @param dbUrlStr 外部 JDBC 简写，为空时使用应用数据源
+     * @param dbUrlUserName 可选的外部用户名
+     * @param dbUrlPassword 可选的外部密码
+     * @return 表清单与生成配置
+     * @throws RuntimeException 数据库元数据读取失败
      */
     @UMapping(url = "/init", method = MethodType.POST)
     public SRes init(@UParam String dbUrlStr, @UParam String dbUrlUserName,
@@ -81,9 +87,12 @@ public class E4jCgController {
         boolean externalUrl = false;
         if (StrUtil.isNotBlank(dbUrlStr)) {
             externalUrl = true;
-            dbUrl = AbstractEasy4jResolve.getUrl(dbUrlStr);
-            if (StrUtil.isNotBlank(dbUrlUserName)) userName = dbUrlUserName;
-            if (StrUtil.isNotBlank(dbUrlPassword)) password = dbUrlPassword;
+            ConnectionString external = ConnectionString.parse(dbUrlStr).withDefaults(
+                    StrUtil.blankToDefault(dbUrlUserName, userName),
+                    StrUtil.blankToDefault(dbUrlPassword, password));
+            dbUrl = external.url();
+            userName = external.username();
+            password = external.password();
         }
         standRes.setUrl(dbUrl);
         standRes.setUsername(userName);
@@ -98,7 +107,7 @@ public class E4jCgController {
         try {
             DataSource dataSource = null;
             if (externalUrl) {
-                dataSource = new TempDataSource(SqlType.getDriverClassNameByUrl(dbUrl), dbUrl, userName, password);
+                dataSource = new TempDataSource(new ConnectionString(dbUrl, userName, password));
             } else {
                 dataSource = SpringUtil.getBean(DataSource.class);
             }
@@ -127,17 +136,28 @@ public class E4jCgController {
         return genOrPreview(form, true);
     }
 
+    /**
+     * 先统一解析表单中的数据库简写，再执行预览和实际生成共用的参数校验。
+     *
+     * @param standRes 生成表单，可使用连接简写或分项
+     * @param isPreview 为 true 时只返回预览内容
+     * @return 校验失败信息或生成结果
+     */
     private SRes genOrPreview(StandRes standRes, boolean isPreview) {
+        ConnectionString connection = ConnectionString.parse(standRes.getUrl())
+                .withDefaults(standRes.getUsername(), standRes.getPassword());
+        String url = connection.url();
+        String username = connection.username();
+        String password = connection.password();
         SRes error = validateRequired(
-                new RequiredField("url", standRes.getUrl()),
-                new RequiredField("username", standRes.getUsername()),
-                new RequiredField("password", standRes.getPassword()));
+                new RequiredField("url", url),
+                new RequiredField("username", username));
         if (error != null) {
             return error;
         }
-        String url = standRes.getUrl();
-        String username = standRes.getUsername();
-        String password = standRes.getPassword();
+        if (password == null) {
+            return SRes.error("password is required");
+        }
         String tablePrefix = standRes.getTablePrefix();
         List<String> exclude = ListTs.asList(standRes.getExclude().split(SP.COMMA));
         String removeTablePrefix = standRes.getRemoveTablePrefix();
@@ -639,18 +659,18 @@ public class E4jCgController {
         private String isEnabledIsNumber;
     }
 
-    private static Map<String, DatabaseColumnMetadata> getDatabaseColumnMetadataMap(String dbUrl_, String tableName) throws SQLException {
-        List<String> split = StrUtil.splitFields(dbUrl_, "@");
-        String jdbcUrl = ListTs.get(split, 0);
-        String s = ListTs.get(split, 1);
-        List<String> split1 = StrUtil.splitFields(s, ":");
-        String username = ListTs.get(split1, 0);
-        String password = ListTs.get(split1, 1);
-        TempDataSource tempDataSource = new TempDataSource(
-                SqlType.getDriverClassNameByUrl(jdbcUrl),
-                jdbcUrl,
-                username,
-                password);
+    /**
+     * 使用临时连接读取目标表列信息，读取结束即关闭连接。
+     *
+     * @param dbUrl 数据库连接简写，密码允许包含分隔符
+     * @param tableName 目标表名
+     * @return 按驼峰字段名索引的列元数据
+     * @throws SQLException 无法读取或关闭数据库连接
+     */
+    private static Map<String, DatabaseColumnMetadata> getDatabaseColumnMetadataMap(
+            String dbUrl, String tableName) throws SQLException {
+        ConnectionString connection = ConnectionString.parse(dbUrl);
+        TempDataSource tempDataSource = new TempDataSource(connection);
         Map<String, DatabaseColumnMetadata> columnNameMap = new HashMap<>();
         try (Connection quietConnection = tempDataSource.getQuietConnection()) {
             Dialect dialect = DialectFactory.get(quietConnection);

@@ -14,6 +14,7 @@
  */
 package easy4j.infra.common.utils.config;
 
+import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.net.HttpUtil;
 import easy4j.infra.common.exception.EasyException;
@@ -46,19 +47,30 @@ public class NacosConfigClient {
     private final String password;
 
     /**
-     * 构造方法
+     * 创建使用服务地址简写的 Nacos HTTP 配置读取客户端。
      *
-     * @param nacosServerUrl Nacos服务器地址（不带/nacos后缀）
-     * @param username       认证用户名（null表示不开启认证）
-     * @param password       认证密码（null表示不开启认证）
+     * @param nacosServerUrl 服务地址，可在末尾追加用户名和密码
+     */
+    public NacosConfigClient(String nacosServerUrl) {
+        this(nacosServerUrl, null, null);
+    }
+
+    /**
+     * 合并 HTTP 服务地址与可选的认证信息，保留已有路径，去掉末尾斜杠。
+     *
+     * @param nacosServerUrl Nacos HTTP 地址或连接简写
+     * @param username 备用用户名，未设置时允许匿名访问
+     * @param password 备用密码，匿名访问时可为空
      */
     public NacosConfigClient(String nacosServerUrl, String username, String password) {
+        ConnectionString connection = ConnectionString.parse(nacosServerUrl).withDefaults(username, password);
+        nacosServerUrl = connection.url();
         if (nacosServerUrl != null && nacosServerUrl.endsWith("/")) {
             nacosServerUrl = StrUtil.replaceLast(nacosServerUrl, "/", "");
         }
         this.nacosServerUrl = nacosServerUrl;
-        this.username = username;
-        this.password = password;
+        this.username = connection.username();
+        this.password = connection.password();
     }
 
     /**
@@ -128,31 +140,6 @@ public class NacosConfigClient {
             }
         }
     }
-
-    // 示例用法
-//    public static void main(String[] args) {
-//        try {
-//            // 初始化客户端（替换为你的Nacos信息）
-//            Map<String, String> map = new NacosConfigClient(
-//                    "http://localhost:8848", // Nacos地址
-//                    "nacos", // 用户名
-//                    "nacos"  // 密码
-//            ).getConfigMap(
-//                    "dataspace-elements.properties", // dataId
-//                    "dataspace-service",       // group
-//                    "develop",              // namespaceId（根据实际情况填写）
-//                    null
-//            );
-//            for (Map.Entry<String, String> stringStringEntry : map.entrySet()) {
-//                String key = stringStringEntry.getKey();
-//                String value = stringStringEntry.getValue();
-//                System.out.println(key+"="+value);
-//            }
-//        } catch (Exception e) {
-//            e.printStackTrace();
-//        }
-//    }
-
 
     @Data
     public static class NacosResult{

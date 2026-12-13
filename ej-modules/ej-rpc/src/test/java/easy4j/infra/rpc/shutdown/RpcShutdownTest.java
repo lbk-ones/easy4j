@@ -67,7 +67,7 @@ class RpcShutdownTest {
             assertTrue(process.waitFor(30, TimeUnit.SECONDS), "RPC shutdown did not complete");
             assertEquals(0, process.exitValue(), () -> readLog(directory.resolve("provider.log")));
             String key = Files.readString(registeredKey);
-            try (JdbcRegistry registry = new JdbcRegistry(new JdbcOperate(jdbcUrl, "sa", ""), 100)) {
+            try (JdbcRegistry registry = new JdbcRegistry(new JdbcOperate(jdbcUrl + "@sa:"), 100)) {
                 assertFalse(registry.exists(key), "RPC shutdown left the JDBC node registered");
             }
         } finally {
@@ -103,16 +103,12 @@ class RpcShutdownTest {
                 context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("rpc-test", Map.of(
                         "easy4j.rpc.server.server-name", SERVICE,
                         "easy4j.rpc.server.port", "0",
-                        "easy4j.rpc.registry-jdbc-url", url,
-                        "easy4j.rpc.registry-jdbc-username", "sa",
-                        "easy4j.rpc.registry-jdbc-password", "")));
+                        "easy4j.rpc.registry-jdbc-url", url + "@sa:")));
                 context.register(ProviderConfig.class);
                 context.refresh();
             } else {
                 E4jRpcConfig config = new E4jRpcConfig();
-                config.setRegistryJdbcUrl(url);
-                config.setRegistryJdbcUsername("sa");
-                config.setRegistryJdbcPassword("");
+                config.setRegistryJdbcUrl(url + "@sa:");
                 config.getServer().setServerName(SERVICE);
                 config.getServer().setPort(0);
                 new RpcServer(config).bind();

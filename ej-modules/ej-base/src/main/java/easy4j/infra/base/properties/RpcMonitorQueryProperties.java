@@ -124,7 +124,7 @@ public final class RpcMonitorQueryProperties {
         private String type;
 
         /**
-         * 监控库的 JDBC URL，非空白地址须以 jdbc: 开头。
+         * 监控库的 JDBC URL，非空白地址须以 jdbc: 开头，可追加 @用户名:密码。
          * 地址为空白或缺省时，使用应用中可唯一选定的数据源。
          */
         private String url;

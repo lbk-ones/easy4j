@@ -1,3 +1,5 @@
+[中间件连接简写与迁移规则](docs/connections.md)
+
 - **easy4j.dev**: 是否是开发环境，如果是开发环境那么有些参数会降低提升应用启动速度 (true|false)
 - **easy4j.author**: 业务模块负责人
 - **easy4j.server-port**: 服务端口 默认8080 等同于server.port
@@ -16,14 +18,14 @@
 - **easy4j.nacos-url**: nacos 地址 如果有密码 可以 地址@username:password简写
 - **easy4j.nacos-username**: nacos用户名
 - **easy4j.nacos-password**: nacos用户密码
-- **easy4j.nacos-config-url**: nacos配置中心地址
+- **easy4j.nacos-config-url**: Nacos 配置中心地址，可追加 `@用户名:密码`
 - **easy4j.nacos-config-username**: nacos配置中心用户名
 - **easy4j.nacos-config-password**: nacos配置中心密码
 - **easy4j.nacos-config-group**: nacos配置中心group
 - **easy4j.nacos-config-namespace**: nacos配置中心命名空间
 - **easy4j.nacos-config-strict**: nacos配置中心严格模式 (true|false)
 - **easy4j.nacos-config-file-extension**: nacos 远程配置文件后缀默认为：properties
-- **easy4j.nacos-discovery-url**: nacos 注册中心地址
+- **easy4j.nacos-discovery-url**: Nacos 注册中心地址，可追加 `@用户名:密码`
 - **easy4j.nacos-discovery-username**: nacos 注册中心用户名
 - **easy4j.nacos-discovery-password**: nacos 注册中心密码
 - **easy4j.nacos-discovery-group**: nacos 注册中心group
@@ -60,7 +62,7 @@
 - **easy4j.admin-server-url**: BootAdmin监控地址,配置了代表自动开启admin-client
 - **easy4j.redis-server-url**: redis server 地址 127.0.0.1:6379@user:123456 用户名如果省略第一位就是密码
 - **easy4j.redis-connection-type**: Redis连接方式: Single、Sentinel、Cluster 默认单点
-- **easy4j.redis-enable**: 是否启用redis 如果配置了 redis-server-url 那么这个自动变成true (true|false)
+- **easy4j.redis-enable**: 是否启用 Redis 连接配置转换，默认关闭 (true|false)
 - **easy4j.redis-min-ide-size**: redis最小空闲连接数 默认30
 - **easy4j.redis-connection-pool-size**: redis连接池最大连接数量 默认500
 - **easy4j.flyway-enable**: 是否启用flyway默认没启动，但是如果在linux服务器上默认是启用了的，开发环境需要置为true才会生效 (true|false)
@@ -74,7 +76,7 @@
 - **seata.registry.type**: Seata 注册中心类型，使用 Nacos 时设置为 `nacos`
 - **easy4j.seata-tx-log**: seata事务日志是否整合到logback（true代表整合false代表不整合），默认不整合 (true|false)
 - **easy4j.xxl-job-enable**: 是否使用xxlJob (true|false)
-- **easy4j.xxl-job-admin-url**: xxlJobAdmin的地址
+- **easy4j.xxl-job-admin-url**: XXL-JOB 调度中心地址，可追加 `@令牌`
 - **easy4j.xxl-job-access-token**: xxlJob的accessToken默认值为default_token
 - **easy4j.sentinel-dashboard-enable**: 是否开启sentinel的控制台，默认不开启 (true|false)
 - **easy4j.sentinel-dashboard-url**: sentinel控制台地址，示例（localhost:8080）
@@ -88,7 +90,8 @@
 - **easy4j.default-i18n**: 默认i18n，默认中文
 - **easy4j.db-access-not-cache-schema**: 是否不缓存动态表查询的schema信息，默认false也就是要缓存 (true|false)
 - **easy4j.log-path**: 日志所在目录,默认程序运行当前目录logs文件夹下面
-- **easy4j.minio-url**: minio地址
+- **easy4j.elasticsearch-url**: Elasticsearch HTTP 节点列表，可追加 `@用户名:密码`
+- **easy4j.minio-url**: MinIO 端点，可追加 `@访问键:密钥`
 - **easy4j.minio-access-key**: minio访问key
 - **easy4j.minio-secret-key**: minio访问密钥
 - **easy4j.global-quartz-job-print-log**: quartz全局日志打印 (true|false)

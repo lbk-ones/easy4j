@@ -14,6 +14,7 @@
  */
 package easy4j.infra.flyway;
 
+import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.core.LogUtil;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.text.StrUtil;
@@ -21,7 +22,6 @@ import io.github.lbkones.pure.system.SystemUtil;
 import easy4j.infra.base.properties.DataSourceProperties;
 import easy4j.infra.base.properties.DynamicDataSourceProperties;
 import easy4j.infra.base.properties.EjSysProperties;
-import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.utils.SqlType;
@@ -99,7 +99,7 @@ public class Easy4jFlywayMigrationStrategy implements FlywayMigrationStrategy {
     }
 
     /**
-     * 多数据源flyway迁移方案
+     * 按路由数据源使用的连接信息逐库执行迁移，跳过缺少地址或无法识别的数据库。
      */
     private static void dynamicDataSourceMigrate() {
         EjSysProperties ejSysProperties = Easy4j.getEjSysProperties();
@@ -118,11 +118,9 @@ public class Easy4jFlywayMigrationStrategy implements FlywayMigrationStrategy {
                 }
                 DataSourceProperties value = entry.getValue();
                 if (value == null) continue;
-                String oldUrl = value.getUrl();
-                String url = AbstractEasy4jEnvironment.getUrl(oldUrl);
+                ConnectionString connection = value.resolveConnection();
+                String url = connection.url();
                 if (StrUtil.isBlank(url)) continue;
-                String username = StrUtil.blankToDefault(value.getUsername(), AbstractEasy4jEnvironment.getUsername(oldUrl));
-                String password1 = StrUtil.blankToDefault(value.getPassword(), AbstractEasy4jEnvironment.getPassword(oldUrl));
                 String dataTypeByUrl = SqlType.getDataTypeByUrl(url);
                 String driverClassNameByUrl = SqlType.getDriverClassNameByUrl(url);
                 DbType dbType = DbType.getDbType(dataTypeByUrl);
@@ -130,7 +128,8 @@ public class Easy4jFlywayMigrationStrategy implements FlywayMigrationStrategy {
                 String s = "classpath:db/" + dataSourceName + "/migration/" + dbType.getDb();
                 String historyTableName = "sys_flyway_" + dataSourceName + "_history";
                 log.info(LogUtil.compact("dynamic datasource 【" + s + "】 begin migrate history table is： " + historyTableName));
-                TempDataSource tempDataSource1 = new TempDataSource(driverClassNameByUrl, url, username, password1);
+                TempDataSource tempDataSource1 = new TempDataSource(
+                        driverClassNameByUrl, url, connection.username(), connection.password());
                 Flyway load = Flyway.configure()
                         .locations(s)
                         .dataSource(tempDataSource1)

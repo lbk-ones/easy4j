@@ -203,10 +203,10 @@ public class EjSysProperties {
     private String nacosPassword;
 
     /**
-     * nacos配置中心地址
+     * Nacos 配置中心地址，可追加 @用户名:密码
      */
     @SpringVs(
-            desc = "nacos配置中心地址",
+            desc = "Nacos 配置中心地址，可追加 @用户名:密码",
             vs = SysConstant.SPRING_CLOUD_NACOS_CONFIG_URL
     )
     private String nacosConfigUrl;
@@ -262,10 +262,10 @@ public class EjSysProperties {
     )
     private String nacosConfigFileExtension = "properties";
     /**
-     * nacos 注册中心地址
+     * Nacos 注册中心地址，可追加 @用户名:密码
      */
     @SpringVs(
-            desc = "nacos 注册中心地址",
+            desc = "Nacos 注册中心地址，可追加 @用户名:密码",
             vs = SysConstant.SPRING_CLOUD_NACOS_DISCOVERY_URL
     )
     private String nacosDiscoveryUrl;
@@ -382,11 +382,18 @@ public class EjSysProperties {
     })
     private String adminServerUrl;
 
+    /**
+     * Elasticsearch HTTP 节点列表，可在整个列表末尾追加共享的用户名和密码。
+     * 未设置时沿用 Spring Boot 的 Elasticsearch 客户端配置。
+     */
+    @SpringVs(desc = "Elasticsearch 节点列表，可追加 @用户名:密码")
+    private String elasticsearchUrl;
+
 
     /**
-     * redis server 地址 127.0.0.1:6379@user:123456 用户名如果省略第一位就是密码
+     * Redis 连接简写，单机和集群可省略用户名，哨兵模式的用户名位置填主节点名
      */
-    @SpringVs(desc = "redis server 地址 127.0.0.1:6379@user:123456 用户名如果省略第一位就是密码")
+    @SpringVs(desc = "Redis 连接简写，单机和集群可省略用户名，哨兵模式的用户名位置填主节点名")
     private String redisServerUrl = "";
 
     /**
@@ -410,9 +417,9 @@ public class EjSysProperties {
 //    private String redisPoolType = "LETTUCE";
 
     /**
-     * 是否启用redis 如果配置了 redis-server-url 那么这个自动变成true
+     * 是否启用 Redis 连接配置转换，默认关闭
      */
-    @SpringVs(desc = "是否启用redis 如果配置了 redis-server-url 那么这个自动变成true")
+    @SpringVs(desc = "是否启用 Redis 连接配置转换，默认关闭")
     private boolean redisEnable = false;
 
     /**
@@ -499,9 +506,9 @@ public class EjSysProperties {
     private boolean xxlJobEnable = false;
 
     /**
-     * xxlJobAdmin的地址
+     * XXL-JOB 调度中心地址列表，可追加 @令牌
      */
-    @SpringVs(desc = "xxlJobAdmin的地址")
+    @SpringVs(desc = "XXL-JOB 调度中心地址列表，可追加 @令牌")
     private String xxlJobAdminUrl;
 
     /**
@@ -578,9 +585,9 @@ public class EjSysProperties {
     private String logPath = "logs";
 
     /**
-     * minio地址
+     * MinIO 端点，可追加 @访问键:密钥
      */
-    @SpringVs(desc = "minio地址")
+    @SpringVs(desc = "MinIO 端点，可追加 @访问键:密钥")
     private String minioUrl = "minioUrl";
 
     /**

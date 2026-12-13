@@ -23,13 +23,11 @@ easy4j:
       environment: demo
       storage:
         type: jdbc
-        url: jdbc:h2:mem:rpc-monitor-example;DB_CLOSE_DELAY=-1
-        username: sa
+        url: "jdbc:h2:mem:rpc-monitor-example;DB_CLOSE_DELAY=-1@sa:"
   rpc-monitor:
     query:
       enabled: true
       environment: demo
       datasource:
         type: jdbc
-        url: jdbc:h2:mem:rpc-monitor-example;DB_CLOSE_DELAY=-1
-        username: sa
+        url: "jdbc:h2:mem:rpc-monitor-example;DB_CLOSE_DELAY=-1@sa:"

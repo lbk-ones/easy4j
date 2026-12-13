@@ -13,6 +13,7 @@
 | Spring 容器 | `spring.SpringUtil` | 应用 Bean 优先构造器注入，静态查找前确认容器已绑定 |
 | 线程、执行器和停机钩子 | `concurrent.Easy4jThreads` | 生命周期、线程属性、队列、拒绝策略及关闭 |
 | 树构建与查询 | `tree.TreeUtil` | 根标识、排序、孤立节点和重复标识 |
+| 连接简写 | `net.ConnectionString` | `parse` 后使用 `url()`、`username()`、`password()`，`withDefaults` 仅补齐缺失凭据 |
 | HTTP、流和 JDBC | `net.HttpUtil`、`io.IoUtil`、`jdbc.JdbcResultUtil` | 超时、编码、游标位置及资源关闭 |
 | 加解密 | `crypto.SecureUtil`、`DigestUtil`、`KeyUtil` | 应用已有算法和协议、密钥来源、可选 Provider |
 

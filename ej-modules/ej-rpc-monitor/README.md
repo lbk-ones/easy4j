@@ -21,9 +21,7 @@ easy4j:
       environment: production
       datasource:
         type: jdbc
-        url: jdbc:postgresql://db-host:5432/rpc_monitor
-        username: rpc_reader
-        password: ${RPC_MONITOR_READ_PASSWORD}
+        url: "jdbc:postgresql://db-host:5432/rpc_monitor@rpc_reader:${RPC_MONITOR_READ_PASSWORD}"
       interval: 15s
       retention: 7d
       minute-retention: 30d

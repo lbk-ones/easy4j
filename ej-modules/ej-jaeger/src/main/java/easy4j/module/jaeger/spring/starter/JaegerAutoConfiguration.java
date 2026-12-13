@@ -13,6 +13,7 @@
  */
 package easy4j.module.jaeger.spring.starter;
 
+import io.github.lbkones.pure.net.ConnectionString;
 import easy4j.module.jaeger.spring.autoconfig.TracerAutoConfiguration;
 import easy4j.module.jaeger.spring.starter.customizers.HigherBitTracerBuilderCustomizer;
 import easy4j.module.jaeger.spring.starter.customizers.TraceContextCodecTracerBuilderCustomizer;
@@ -116,15 +117,30 @@ public class JaegerAutoConfiguration {
         return createReporter(metrics, remoteReporter, udpSender);
     }
 
+    /**
+     * 为 HTTP 采集端解析地址与认证。简写可指定用户名密码或单段令牌，
+     * 没有简写凭据时仍先尝试旧的用户名密码，再使用旧令牌。
+     *
+     * @param metrics 追踪指标
+     * @param remoteReporter 上报队列和刷新设置
+     * @param httpSenderProperties HTTP 采集端配置
+     * @return 由追踪器管理的远端报告器
+     * @throws RuntimeException 无法构造 HTTP 发送器
+     */
     private Reporter getHttpReporter(Metrics metrics,
                                      JaegerConfigurationProperties.RemoteReporter remoteReporter,
                                      JaegerConfigurationProperties.HttpSender httpSenderProperties) {
+        ConnectionString endpoint = ConnectionString.parse(httpSenderProperties.getUrl());
         io.jaegertracing.thrift.internal.senders.HttpSender.Builder builder =
-                new io.jaegertracing.thrift.internal.senders.HttpSender.Builder(httpSenderProperties.getUrl());
+                new io.jaegertracing.thrift.internal.senders.HttpSender.Builder(endpoint.url());
         if (httpSenderProperties.getMaxPayload() != null) {
             builder = builder.withMaxPacketSize(httpSenderProperties.getMaxPayload());
         }
-        if (!StrUtil.isEmpty(httpSenderProperties.getUsername())
+        if (endpoint.username() != null) {
+            builder.withAuth(endpoint.username(), endpoint.password());
+        } else if (endpoint.password() != null) {
+            builder.withAuth(endpoint.password());
+        } else if (!StrUtil.isEmpty(httpSenderProperties.getUsername())
                 && !StrUtil.isEmpty(httpSenderProperties.getPassword())) {
             builder.withAuth(httpSenderProperties.getUsername(), httpSenderProperties.getPassword());
         } else if (!StrUtil.isEmpty(httpSenderProperties.getAuthToken())) {

@@ -41,6 +41,26 @@ const { Option } = Select;
 
 const { TabPane } = Tabs;
 
+/**
+ * 生成弹窗沿用已输入的连接简写，仅为仍使用分项的表单补上凭据。
+ * Oracle 定位符自带第一个 @，实际的凭据拆分交由后端统一处理。
+ *
+ * @param url 主表单中的 JDBC 地址或连接简写，可以为空
+ * @param username 独立填写的用户名，未填写时省略
+ * @param password 独立填写的密码，允许空密码
+ * @returns 可直接交给生成接口的连接字符串
+ */
+function generatorConnection(url, username, password) {
+  if (!url || (!username && !password)) {
+    return url;
+  }
+  const start = /^jdbc:oracle:/i.test(url.trimStart()) ? url.indexOf('@') + 1 : 0;
+  if (url.includes('@', start)) {
+    return url;
+  }
+  return url + '@' + (username ?? '') + ':' + (password ?? '');
+}
+
 function App() {
   let { primaryColor, setPrimaryColor } = useColor();
   // 表单实例
@@ -425,9 +445,10 @@ function App() {
                 onClick={() => {
                   scanPackageFunc();
                   setModalVisible(true);
-                  setTimeout(()=>{
-                    modalForm.setFieldValue("dbUrl",form.getFieldValue("url")+"@"+form.getFieldValue("username")+":"+form.getFieldValue("password"))
-                  },20)
+                  setTimeout(() => {
+                    const { url, username, password } = form.getFieldsValue();
+                    modalForm.setFieldValue('dbUrl', generatorConnection(url, username, password));
+                  }, 20);
                 }}
               >
                 生成前端界面
@@ -575,7 +596,7 @@ function App() {
               <Row gutter={[16, 8]}>
                 <Col xs={24} md={6}>
                   <Form.Item name='url' label='jdbc url'>
-                    <Input placeholder='jdbc:mysql://localhost:3306/test' autoComplete={'off'}/>
+                    <Input placeholder='jdbc:mysql://localhost:3306/test@用户名:密码' autoComplete={'off'}/>
                   </Form.Item>
                 </Col>
                 <Col xs={24} md={6}>

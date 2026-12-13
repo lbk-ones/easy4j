@@ -859,7 +859,7 @@ B10001=请求参数不能为空
 ### 6.1 Redis连接
 | 参数 | 说明 | 示例值 | 类型 |
 |------|------|--------|------|
-| `easy4j.redis-enable` | 是否启用Redis，配置了url则自动启用 | true/false | boolean |
+| `easy4j.redis-enable` | 是否启用 Redis 连接配置转换，默认关闭 | true/false | boolean |
 | `easy4j.redis-server-url` | Redis服务器地址，格式：host:port@[username:]password | 127.0.0.1:6379@user:123456 | string |
 | `easy4j.redis-connection-type` | Redis连接方式 | Single | Single/Sentinel/Cluster |
 
@@ -969,7 +969,7 @@ B10001=请求参数不能为空
 | 参数 | 说明 | 默认值 | 类型 |
 |------|------|--------|------|
 | `easy4j.xxl-job-enable` | 是否启用XXL-Job | false | boolean |
-| `easy4j.xxl-job-admin-url` | XXL-Job Admin地址 | - | string |
+| `easy4j.xxl-job-admin-url` | XXL-JOB 调度中心地址列表，可追加 `@令牌` | - | string |
 | `easy4j.xxl-job-access-token` | XXL-Job AccessToken | default_token | string |
 
 ### 11.2 Quartz本地任务调度
@@ -1005,7 +1005,8 @@ B10001=请求参数不能为空
 ### 13.1 MinIO对象存储
 | 参数 | 说明 | 类型 |
 |------|------|------|
-| `easy4j.minio-url` | MinIO服务地址 | string |
+| `easy4j.elasticsearch-url` | Elasticsearch 节点列表，可追加 `@用户名:密码` | string |
+| `easy4j.minio-url` | MinIO 端点，可追加 `@访问键:密钥` | string |
 | `easy4j.minio-access-key` | MinIO访问Key | string |
 | `easy4j.minio-secret-key` | MinIO访问密钥 | string |
 
@@ -1038,6 +1039,9 @@ true | false
 ```
 
 ### 数据库URL格式
+
+参见[中间件连接简写指南](../../docs/connections.md)，包括 Oracle 定位符、空密码、Redis ACL、RPC 监控读写库及旧分项配置的覆盖规则。
+
 ```
 jdbc:postgresql://host:port/database@username:password
 jdbc:mysql://host:port/database@username:password
@@ -1068,8 +1072,8 @@ host:port@username:password
     - 具体的 `nacos-config-url` 会覆盖 `nacos-url`
 
 3. **环境变量密钥**
-    - 密码以 `$` 开头代表从环境变量中获取
-    - 示例：`$DB_PASSWORD` 从环境变量 `DB_PASSWORD` 获取值
+    - 使用 Spring 的 `${变量名}` 占位符读取环境变量
+    - 示例：`${DB_PASSWORD}` 从环境变量 `DB_PASSWORD` 获取值
 
 ---
 
@@ -1089,9 +1093,10 @@ easy4j.redis-enable=false
 ```properties
 easy4j.dev=false
 easy4j.server-name=demo-service
-easy4j.nacos-url=nacos.prod.com:8848@admin:$NACOS_PASSWORD
+easy4j.nacos-url=nacos.prod.com:8848@admin:${NACOS_PASSWORD}
 easy4j.nacos-name-space=production
-easy4j.redis-server-url=redis.prod.com:6379@$REDIS_PASSWORD
+easy4j.redis-enable=true
+easy4j.redis-server-url=redis.prod.com:6379@:${REDIS_PASSWORD}
 easy4j.redis-connection-type=Cluster
 easy4j.enable-sca=true
 easy4j.seata-enable=true
@@ -1104,7 +1109,7 @@ easy4j.sauth.server=true
 easy4j.sauth.session-storage-type=redis
 easy4j.sauth.user-impl-type=default
 easy4j.sauth.username=admin
-easy4j.sauth.password=$AUTH_PASSWORD
+easy4j.sauth.password=${AUTH_PASSWORD}
 easy4j.sauth.register-to-nacos=true
 ```
 ### 请求日志配置

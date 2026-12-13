@@ -14,6 +14,7 @@
  */
 package io.github.lbkones.registry.nacos;
 
+import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.core.LogUtil;
 import io.github.lbkones.pure.bean.Convert;
 import io.github.lbkones.pure.text.StrUtil;
@@ -84,19 +85,38 @@ public class NamingServerInvoker extends StandAbstractEasy4jResolve implements A
     private static final Map<String, NamingService> namingServiceCache = new ConcurrentHashMap<>();
 
 
-    public NamingServerInvoker(String nameSpace2, String serverAddr, String username, String password, RestTemplate restTemplate) {
+    /**
+     * 使用指定的命名空间和服务连接访问命名服务，简写优先于传入的认证分项。
+     *
+     * @param nameSpace2 命名空间标识
+     * @param serverAddr 服务地址或连接简写
+     * @param username 备用用户名
+     * @param password 备用密码
+     * @param restTemplate 调用方提供并管理的 HTTP 客户端
+     */
+    public NamingServerInvoker(String nameSpace2, String serverAddr, String username,
+                               String password, RestTemplate restTemplate) {
+        ConnectionString connection = ConnectionString.parse(serverAddr).withDefaults(username, password);
         this.nameSpace = nameSpace2;
-        this.serverAddr = serverAddr;
-        this.username = username;
-        this.password = password;
+        this.serverAddr = connection.url();
+        this.username = connection.username();
+        this.password = connection.password();
         this.restTemplate = restTemplate;
     }
 
+    /**
+     * 使用默认命名空间和认证信息，连接简写可覆盖默认凭据。
+     *
+     * @param serverAddr 服务地址或连接简写
+     * @param restTemplate 调用方持有的 HTTP 客户端
+     */
     public NamingServerInvoker(String serverAddr, RestTemplate restTemplate) {
-        this.serverAddr = serverAddr;
+        ConnectionString connection = ConnectionString.parse(serverAddr).withDefaults(username, password);
+        this.serverAddr = connection.url();
+        this.username = connection.username();
+        this.password = connection.password();
         this.restTemplate = restTemplate;
     }
-
 
     /**
      * 获取 Nacos 命名服务

@@ -14,6 +14,7 @@
  */
 package easy4j.infra.base.properties;
 
+import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.resolve.StandAbstractEasy4jResolve;
@@ -62,64 +63,72 @@ public class NacosPropetiesParse extends StandAbstractEasy4jResolve {
         private String group;
     }
 
+    /**
+     * 从本次启动的环境读取 Nacos 连接和配置清单。配置中心与注册中心分别合并，
+     * 各自的简写优先于同级分项，最后再继承公共配置。
+     *
+     * @param env 当前应用环境
+     * @param checkConfigUrl 加载远端配置时为 true，仅注册服务时为 false
+     * @return 分别供 Nacos 客户端使用的地址、认证信息及数据标识
+     * @throws RuntimeException 需要加载配置但缺少配置中心地址或数据标识
+     */
     public static NacosPropetiesParse build(Environment env, boolean checkConfigUrl) {
         EjSysProperties ejSysProperties = Easy4j.getEjSysPropertiesFromEnv(env);
-        String nacosUrl1 = getUrl(ejSysProperties.getNacosUrl());
-        String nacosUsername1 = StrUtil.blankToDefault(getUsername(ejSysProperties.getNacosUrl()), ejSysProperties.getNacosUsername());
-        String nacosPassword1 = StrUtil.blankToDefault(getPassword(ejSysProperties.getNacosUrl()), ejSysProperties.getNacosPassword());
-        String nacosGroup1 = ejSysProperties.getNacosGroup();
+        ConnectionString common = ConnectionString.parse(ejSysProperties.getNacosUrl())
+                .withDefaults(ejSysProperties.getNacosUsername(), ejSysProperties.getNacosPassword());
+        ConnectionString config = ConnectionString.parse(ejSysProperties.getNacosConfigUrl())
+                .withDefaults(
+                        StrUtil.blankToDefault(ejSysProperties.getNacosConfigUsername(), common.username()),
+                        StrUtil.blankToDefault(ejSysProperties.getNacosConfigPassword(), common.password()));
+        ConnectionString discovery = ConnectionString.parse(ejSysProperties.getNacosDiscoveryUrl())
+                .withDefaults(
+                        StrUtil.blankToDefault(ejSysProperties.getNacosDiscoveryUsername(), common.username()),
+                        StrUtil.blankToDefault(ejSysProperties.getNacosDiscoveryPassword(), common.password()));
+
+        String commonGroup = ejSysProperties.getNacosGroup();
         String nacosNameSpace = ejSysProperties.getNacosNameSpace();
-        String nacosConfigUrl1 = getUrl(ejSysProperties.getNacosConfigUrl());
-        String nacosConfigNamespace = ejSysProperties.getNacosConfigNamespace();
-        String nacosConfigUsername1 = StrUtil.blankToDefault(getUsername(ejSysProperties.getNacosConfigUrl()), ejSysProperties.getNacosConfigUsername());
-        String nacosConfigPassword1 = StrUtil.blankToDefault(getPassword(ejSysProperties.getNacosConfigUrl()), ejSysProperties.getNacosConfigPassword());
-        ;
-        String nacosConfigGroup1 = ejSysProperties.getNacosConfigGroup();
-        String nacosDiscoveryUrl = getUrl(ejSysProperties.getNacosDiscoveryUrl());
-        String nacosDiscoveryUsername1 = StrUtil.blankToDefault(getUsername(ejSysProperties.getNacosDiscoveryUrl()), ejSysProperties.getNacosDiscoveryUsername());
-        ;
-        String nacosDiscoveryPassword1 = StrUtil.blankToDefault(getPassword(ejSysProperties.getNacosDiscoveryUrl()), ejSysProperties.getNacosDiscoveryPassword());
-        String nacosDiscoveryNamespace = ejSysProperties.getNacosDiscoveryNamespace();
-        String nacosDiscoveryGroup1 = ejSysProperties.getNacosDiscoveryGroup();
+        String configGroup = ejSysProperties.getNacosConfigGroup();
+        String discoveryGroup = ejSysProperties.getNacosDiscoveryGroup();
+        NacosPropetiesParse result = new NacosPropetiesParse();
+        result.setNacosUrl(common.url());
+        result.setNacosUsername(common.username());
+        result.setNacosPassword(common.password());
+        result.setNacosNamespace(nacosNameSpace);
+        result.setNacosGroup(commonGroup);
 
+        result.setNacosConfigUsername(config.username());
+        result.setNacosConfigPassword(config.password());
+        result.setNacosConfigUrl(StrUtil.blankToDefault(config.url(), common.url()));
+        result.setNacosConfigNameSpace(
+                StrUtil.blankToDefault(ejSysProperties.getNacosConfigNamespace(), nacosNameSpace));
+        result.setNacosConfigGroup(StrUtil.blankToDefault(configGroup, commonGroup));
 
-        NacosPropetiesParse nacosPropetiesParse = new NacosPropetiesParse();
-        nacosPropetiesParse.setNacosUrl(nacosUrl1);
-        nacosPropetiesParse.setNacosUsername(nacosUsername1);
-        nacosPropetiesParse.setNacosPassword(nacosPassword1);
-        nacosPropetiesParse.setNacosNamespace(nacosNameSpace);
-        nacosPropetiesParse.setNacosGroup(nacosGroup1);
-        nacosPropetiesParse.setNacosConfigUsername(StrUtil.blankToDefault(nacosConfigUsername1, nacosUsername1));
-        nacosPropetiesParse.setNacosConfigPassword(StrUtil.blankToDefault(nacosConfigPassword1, nacosPassword1));
-        nacosPropetiesParse.setNacosConfigUrl(StrUtil.blankToDefault(nacosConfigUrl1, nacosUrl1));
-        nacosPropetiesParse.setNacosConfigNameSpace(StrUtil.blankToDefault(nacosConfigNamespace, nacosNameSpace));
-        nacosPropetiesParse.setNacosConfigGroup(StrUtil.blankToDefault(nacosConfigGroup1, nacosGroup1));
-        nacosPropetiesParse.setNacosDiscoveryUsername(StrUtil.blankToDefault(nacosDiscoveryUsername1, nacosUsername1));
-        nacosPropetiesParse.setNacosDiscoveryPassword(StrUtil.blankToDefault(nacosDiscoveryPassword1, nacosPassword1));
-        nacosPropetiesParse.setNacosDiscoveryUrl(StrUtil.blankToDefault(nacosDiscoveryUrl, nacosUrl1));
-        nacosPropetiesParse.setNacosDiscoveryNameSpace(StrUtil.blankToDefault(nacosDiscoveryNamespace, nacosNameSpace));
-        nacosPropetiesParse.setNacosDiscoveryGroup(StrUtil.blankToDefault(nacosDiscoveryGroup1, nacosGroup1));
-        nacosPropetiesParse.setNacosConfigFileExtension(ejSysProperties.getNacosConfigFileExtension());
-        String dataIds1 = ejSysProperties.getDataIds();
-        List<String> strings = ListTs.splitToList(dataIds1, SP.COMMA);
+        result.setNacosDiscoveryUsername(discovery.username());
+        result.setNacosDiscoveryPassword(discovery.password());
+        result.setNacosDiscoveryUrl(StrUtil.blankToDefault(discovery.url(), common.url()));
+        result.setNacosDiscoveryNameSpace(
+                StrUtil.blankToDefault(ejSysProperties.getNacosDiscoveryNamespace(), nacosNameSpace));
+        result.setNacosDiscoveryGroup(StrUtil.blankToDefault(discoveryGroup, commonGroup));
+        result.setNacosConfigFileExtension(ejSysProperties.getNacosConfigFileExtension());
+        List<String> dataIds = ListTs.splitToList(ejSysProperties.getDataIds(), SP.COMMA);
         List<NacosDataId> dataIdsList = ListTs.mutableListOf();
-        for (String string : strings) {
-            String dataId = nacosPropetiesParse.getDataId(string);
-            String defaultGroup = StrUtil.firstNonBlank(nacosGroup1, nacosConfigGroup1, nacosDiscoveryGroup1);
-            String group = nacosPropetiesParse.getGroup(string, defaultGroup);
+        String defaultGroup = StrUtil.firstNonBlank(commonGroup, configGroup, discoveryGroup);
+        for (String entry : dataIds) {
+            String dataId = result.getDataId(entry);
+            String group = result.getGroup(entry, defaultGroup);
             NacosDataId nacosDataId = new NacosDataId();
             nacosDataId.setDataId(dataId);
             nacosDataId.setGroup(group);
             dataIdsList.add(nacosDataId);
         }
-        nacosPropetiesParse.setDataIds(dataIdsList);
+        result.setDataIds(dataIdsList);
         if (checkConfigUrl) {
-            String nacosConfigUrl2 = nacosPropetiesParse.getNacosConfigUrl();
-            if (StrUtil.isBlank(nacosConfigUrl2) || dataIdsList.isEmpty()) {
+            String configUrl = result.getNacosConfigUrl();
+            if (StrUtil.isBlank(configUrl) || dataIdsList.isEmpty()) {
                 throw new RuntimeException("please check nacos config!");
             }
         }
-        return nacosPropetiesParse;
+        return result;
     }
 
 }

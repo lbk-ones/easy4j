@@ -59,6 +59,13 @@
             <artifactId>spring-boot-configuration-processor</artifactId>
         </dependency>
 
+        <!-- MinIO 装配测试需要加载 Servlet 响应类型，生产环境仍由 Web 应用提供。 -->
+        <dependency>
+            <groupId>jakarta.servlet</groupId>
+            <artifactId>jakarta.servlet-api</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <!-- 环境链回归测试覆盖本地配置、应用上下文隔离和启动异常传播。 -->
         <dependency>
             <groupId>junit</groupId>

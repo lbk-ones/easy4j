@@ -18,7 +18,7 @@ import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.enums.DbType;
 import io.github.lbkones.pure.collection.ListTs;
-import easy4j.infra.common.utils.SqlType;
+import io.github.lbkones.pure.net.ConnectionString;
 import easy4j.infra.dbaccess.TempDataSource;
 import easy4j.infra.dbaccess.Page;
 import easy4j.infra.dbaccess.dialect.DialectFactory;
@@ -113,50 +113,78 @@ class DBAccessImplTest {
         }
     }
 
+    /**
+     * 从测试库连接简写构建临时数据源，调用方负责关闭取得的连接。
+     *
+     * @return 当前用例使用的数据源
+     */
     public static DataSource getDb2_v12_1_5DataSource() {
-        String jdbcUrl = "jdbc:db2://localhost:25000/SAMPLE";
-        String driverClassNameByUrl = SqlType.getDriverClassNameByUrl(jdbcUrl);
-        return new TempDataSource(driverClassNameByUrl, jdbcUrl, "bokun", "986099");
+        return new TempDataSource("jdbc:db2://localhost:25000/SAMPLE@bokun:986099");
     }
 
+    /**
+     * 优先使用测试环境提供的完整 JDBC 简写，旧的主机端口仍按原方言补全库名和参数。
+     * 两种地址均可追加凭据，未指定的字段继续读取原有环境变量。
+     *
+     * @param prefix 对应测试数据库的环境变量前缀
+     * @param urlPattern 旧地址使用的 JDBC 模板，唯一占位符为主机端口
+     * @return 仅在用例获取连接时才访问远程库的临时数据源
+     */
+    private static DataSource environmentDataSource(String prefix, String urlPattern) {
+        ConnectionString connection = ConnectionString.parse(System.getenv(prefix + "_DB_URL"))
+                .withDefaults(System.getenv(prefix + "_DB_USERNAME"), System.getenv(prefix + "_DB_PASSWORD"));
+        if (StrUtil.startWithIgnoreCase(connection.url(), "jdbc:")) {
+            return new TempDataSource(connection);
+        }
+        String url = urlPattern.formatted(connection.url());
+        return new TempDataSource(new ConnectionString(url, connection.username(), connection.password()));
+    }
+
+    /**
+     * 读取 MYSQL_DB_URL，旧地址继续使用 ts_schema 及原有的批处理参数。
+     *
+     * @return MySQL 测试数据源
+     */
     public static DataSource getMysql8DataSource() {
-        String mysqlDbUrl = System.getenv("MYSQL_DB_URL");
-        String userName = System.getenv("MYSQL_DB_USERNAME");
-        String password = System.getenv("MYSQL_DB_PASSWORD");
-        String jdbcUrl = "jdbc:mysql://" + mysqlDbUrl + "/ts_schema?serverTimezone=Asia/Shanghai&characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false&rewriteBatchedStatements=true";
-        String driverClassNameByUrl = SqlType.getDriverClassNameByUrl(jdbcUrl);
-        return new TempDataSource(driverClassNameByUrl, jdbcUrl, userName, password);
+        return environmentDataSource("MYSQL",
+                "jdbc:mysql://%s/ts_schema?serverTimezone=Asia/Shanghai&characterEncoding=UTF-8"
+                        + "&allowPublicKeyRetrieval=true&useSSL=false&rewriteBatchedStatements=true");
     }
 
+    /**
+     * 从测试库连接简写构建临时数据源，调用方负责关闭取得的连接。
+     *
+     * @return 当前用例使用的数据源
+     */
     public static DataSource getOracle19cDataSource() {
-        String jdbcUrl = "jdbc:oracle:thin:@//localhost:1521/orcl";
-        String driverClassNameByUrl = SqlType.getDriverClassNameByUrl(jdbcUrl);
-        return new TempDataSource(driverClassNameByUrl, jdbcUrl, "ts_schema", "ts_password");
+        return new TempDataSource("jdbc:oracle:thin:@//localhost:1521/orcl@ts_schema:ts_password");
     }
 
+    /**
+     * 读取 PG_DB_URL，旧地址继续连接 ts_schema。
+     *
+     * @return PostgreSQL 测试数据源
+     */
     public static DataSource getPg15DataSource() {
-        String pgDbUrl = System.getenv("PG_DB_URL");
-        String userName = System.getenv("PG_DB_USERNAME");
-        String password = System.getenv("PG_DB_PASSWORD");
-
-        String jdbcUrl = "jdbc:postgresql://" + pgDbUrl + "/ts_schema";
-        String driverClassNameByUrl = SqlType.getDriverClassNameByUrl(jdbcUrl);
-        return new TempDataSource(driverClassNameByUrl, jdbcUrl, userName, password);
+        return environmentDataSource("PG", "jdbc:postgresql://%s/ts_schema");
     }
 
+    /**
+     * 读取 MS_DB_URL，旧地址继续使用原有的数据库和加密选项。
+     *
+     * @return SQL Server 测试数据源
+     */
     public static DataSource getMs2025DataSource() {
-        String msUrl = System.getenv("MS_DB_URL");
-        String userName = System.getenv("MS_DB_USERNAME");
-        String password = System.getenv("MS_DB_PASSWORD");
-        String jdbcUrl = "jdbc:sqlserver://" + msUrl + ";database=ts_schema;encrypt=false";
-        String driverClassNameByUrl = SqlType.getDriverClassNameByUrl(jdbcUrl);
-        return new TempDataSource(driverClassNameByUrl, jdbcUrl, userName, password);
+        return environmentDataSource("MS", "jdbc:sqlserver://%s;database=ts_schema;encrypt=false");
     }
 
+    /**
+     * 从测试库连接简写构建临时数据源，调用方负责关闭取得的连接。
+     *
+     * @return 当前用例使用的数据源
+     */
     public static DataSource getH2DataSource() {
-        String jdbcUrl = "jdbc:h2:mem:testdb";
-        String driverClassNameByUrl = SqlType.getDriverClassNameByUrl(jdbcUrl);
-        return new TempDataSource(driverClassNameByUrl, jdbcUrl, "sa", "");
+        return new TempDataSource("jdbc:h2:mem:testdb@sa:");
     }
 
     @Test

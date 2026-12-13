@@ -14,6 +14,7 @@
  */
 package easy4j.infra.common.utils.minio;
 
+import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.io.IoUtil;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.text.SP;
@@ -36,41 +37,52 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
- * MinIO工具类
- * 单独运行这个类 程序可能会挂起 久久无法关闭 正常现象无需惊讶
- *
- * @author bokun.li
+ * 使用固定的端点和凭据访问 MinIO。每个实例按需创建并复用一个线程安全的客户端，
+ * 不同配置的实例相互隔离。SDK 管理底层连接池，调用方负责关闭取得的对象流。
  */
 @Slf4j
 public class EasyMinio {
 
-    // MinIO服务器地址
     private final String url;
-
-    // 访问密钥
     private final String accessKey;
-
-    // 密钥
     private final String secretKey;
-
-    public EasyMinio(String url, String accessKey, String secretKey) {
-        if (StrUtil.isNotBlank(url) && !(url.startsWith("http://") || url.startsWith("https://"))) {
-            url = "http://" + url;
-        }
-        this.url = url;
-        this.accessKey = accessKey;
-        this.secretKey = secretKey;
-    }
-
-    // 单例实例
-    private static volatile MinioClient minioClient;
+    private volatile MinioClient minioClient;
 
     /**
-     * 初始化MinIO客户端
+     * 从连接简写创建客户端包装，首次访问对象存储时才初始化 SDK。
+     *
+     * @param url 格式为端点@访问键:密钥的连接简写
+     */
+    public EasyMinio(String url) {
+        this(url, null, null);
+    }
+
+    /**
+     * 解析端点与凭据。未写协议时沿用 HTTP，简写中缺失的凭据从分项读取。
+     *
+     * @param url 端点地址或连接简写
+     * @param accessKey 备用访问键，简写已提供时可为空
+     * @param secretKey 备用密钥，简写已提供时可为空
+     */
+    public EasyMinio(String url, String accessKey, String secretKey) {
+        ConnectionString connection = ConnectionString.parse(url).withDefaults(accessKey, secretKey);
+        String endpoint = connection.url();
+        if (StrUtil.isNotBlank(endpoint) && !(endpoint.startsWith("http://") || endpoint.startsWith("https://"))) {
+            endpoint = "http://" + endpoint;
+        }
+        this.url = endpoint;
+        this.accessKey = connection.username();
+        this.secretKey = connection.password();
+    }
+
+    /**
+     * 在当前实例上串行初始化客户端，避免多个应用复用首个应用的地址和凭据。
+     *
+     * @return 当前端点的共享客户端
      */
     public MinioClient getMinioClient() {
         if (minioClient == null) {
-            synchronized (EasyMinio.class) {
+            synchronized (this) {
                 if (minioClient == null) {
                     minioClient = MinioClient.builder()
                             .endpoint(url)

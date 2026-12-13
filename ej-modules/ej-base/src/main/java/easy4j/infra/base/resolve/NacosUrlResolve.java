@@ -15,23 +15,32 @@
 package easy4j.infra.base.resolve;
 
 
+import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.system.SysConstant;
 
 /**
- * 处理连接加密码
+ * 将通用 Nacos 简写展开为 Spring Cloud 客户端配置。
  */
 public class NacosUrlResolve extends ObjectStringAbstractResolve {
 
+    /**
+     * 写入不含凭据的地址和分别提供的用户名、密码。
+     *
+     * @param properties 接收映射的配置载体
+     * @param p 必填的 Nacos 连接简写
+     * @return 原配置载体
+     * @throws IllegalArgumentException 地址为空
+     */
     @Override
     public Object handler(Object properties, String p) {
-        String url1 = getUrl(p);
-        if (StrUtil.isBlank(url1)) {
-            throw new RuntimeException("nacos url format is error !" + url1);
+        ConnectionString connection = ConnectionString.parse(p);
+        if (StrUtil.isBlank(connection.url())) {
+            throw new IllegalArgumentException("Nacos 连接地址不能为空");
         }
-        setSpringProperty(properties, SysConstant.EASY4J_SCA_NACOS_URL, url1);
-        setSpringProperty(properties, SysConstant.EASY4J_SCA_NACOS_USERNAME, getUsername(p));
-        setSpringProperty(properties, SysConstant.EASY4J_SCA_NACOS_PASSWORD, getPassword(p));
+        setSpringProperty(properties, SysConstant.EASY4J_SCA_NACOS_URL, connection.url());
+        setSpringProperty(properties, SysConstant.EASY4J_SCA_NACOS_USERNAME, connection.username());
+        setSpringProperty(properties, SysConstant.EASY4J_SCA_NACOS_PASSWORD, connection.password());
         return properties;
     }
 }

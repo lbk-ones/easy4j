@@ -14,6 +14,7 @@
  */
 package io.github.lbkones.config.httpnacos;
 
+import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.core.LogUtil;
 
 /**
@@ -78,43 +79,64 @@ public class CompatibleNacosHttpClient {
     }
 
     /**
-     * 构造函数（无认证）
+     * 从服务地址简写创建客户端，未提供凭据时匿名访问。使用完毕后调用 shutdown。
+     *
+     * @param serverAddr Nacos HTTP 地址或连接简写
+     * @param namespace 命名空间，允许为空
+     * @throws Exception 版本探测或监听策略初始化失败
      */
     public CompatibleNacosHttpClient(String serverAddr, String namespace) throws Exception {
         this(serverAddr, namespace, null, null);
     }
 
     /**
-     * 构造函数（用户名密码认证）
+     * 使用用户名密码认证，缺失的简写字段回退到分项。调用方负责调用 shutdown 释放监听资源。
+     *
+     * @param serverAddr Nacos HTTP 地址或连接简写
+     * @param namespace 命名空间，允许为空
+     * @param username 备用用户名，允许为空
+     * @param password 备用密码，允许为空
+     * @throws Exception 版本探测或监听策略初始化失败
      */
     public CompatibleNacosHttpClient(String serverAddr, String namespace, String username, String password) throws Exception {
-        this.serverAddr = serverAddr;
+        ConnectionString connection = ConnectionString.parse(serverAddr).withDefaults(username, password);
+        this.serverAddr = connection.url();
         this.namespace = namespace == null ? "" : namespace;
         this.executorService = Easy4jThreads.newCachedThreadPool("nacos-http-listener-");
         this.configCacheMap = new ConcurrentHashMap<>();
         this.listenerMap = new ConcurrentHashMap<>();
         this.lock = new ReentrantReadWriteLock();
 
-        if (username != null && password != null) {
-            this.authHelper = new NacosAuthHelper(serverAddr, namespace, username, password);
+        if (connection.username() != null && connection.password() != null) {
+            this.authHelper = new NacosAuthHelper(
+                    this.serverAddr, namespace, connection.username(), connection.password());
         }
 
         detectAndInitStrategy();
     }
 
     /**
-     * 构造函数（AccessKey/SecretKey认证）
+     * 使用访问键和密钥签名，调用方负责调用 shutdown 释放监听资源。
+     *
+     * @param serverAddr Nacos HTTP 地址或带访问键和密钥的简写
+     * @param namespace 命名空间，允许为空
+     * @param accessKey 备用访问键，允许为空
+     * @param secretKey 备用密钥，允许为空
+     * @param signType 签名方式
+     * @throws Exception 版本探测或监听策略初始化失败
      */
     public CompatibleNacosHttpClient(String serverAddr, String namespace, String accessKey, String secretKey, String signType) throws Exception {
-        this.serverAddr = serverAddr;
+        ConnectionString connection = ConnectionString.parse(serverAddr).withDefaults(accessKey, secretKey);
+        this.serverAddr = connection.url();
         this.namespace = namespace == null ? "" : namespace;
         this.executorService = Easy4jThreads.newCachedThreadPool("nacos-http-listener-");
         this.configCacheMap = new ConcurrentHashMap<>();
         this.listenerMap = new ConcurrentHashMap<>();
         this.lock = new ReentrantReadWriteLock();
 
-        if (accessKey != null && secretKey != null) {
-            this.authHelper = new NacosAuthHelper(serverAddr, namespace, accessKey, secretKey, signType);
+        if (connection.username() != null && connection.password() != null) {
+            this.authHelper = new NacosAuthHelper(
+                    this.serverAddr, namespace, connection.username(), connection.password(), signType);
         }
 
         detectAndInitStrategy();

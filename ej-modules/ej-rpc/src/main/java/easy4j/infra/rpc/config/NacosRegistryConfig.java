@@ -14,6 +14,7 @@
  */
 package easy4j.infra.rpc.config;
 
+import io.github.lbkones.pure.net.ConnectionString;
 import easy4j.infra.base.properties.RpcProperties;
 import lombok.Data;
 
@@ -45,9 +46,19 @@ public class NacosRegistryConfig {
         connectTimeout = properties.getConnectTimeout();
     }
     /**
-     * Nacos 服务地址，例如 127.0.0.1:8848。
+     * Nacos 服务地址，支持多个节点共用一组 @用户名:密码。
      */
     private String serverAddr;
+
+    /**
+     * 在连接创建时取得当前配置快照，使配置绑定和程序化设置具有一致的优先级。
+     *
+     * @return 去掉认证后缀的地址和合并旧分项后的凭据
+     */
+    public ConnectionString resolveConnection() {
+        return ConnectionString.parse(serverAddr).withDefaults(username, password);
+    }
+
     /**
      * Nacos 命名空间 ID。未配置时使用 SDK 的默认命名空间。
      */

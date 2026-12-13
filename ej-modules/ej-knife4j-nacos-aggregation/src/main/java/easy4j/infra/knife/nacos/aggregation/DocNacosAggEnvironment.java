@@ -14,6 +14,7 @@
  */
 package easy4j.infra.knife.nacos.aggregation;
 
+import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.core.LogUtil;
 import io.github.lbkones.pure.bean.ReflectUtil;
 import io.github.lbkones.pure.text.StrUtil;
@@ -98,11 +99,12 @@ public class DocNacosAggEnvironment extends AbstractEasy4jEnvironment {
         String configGroup = getEnvProperty(SysConstant.EASY4J_SCA_NACOS_CONFIG_GOURP);
         String dataIds = getEnvProperty(SysConstant.EASY4J_NACOS_DATA_IDS);
 
-        String username1 = StrUtil.blankToDefault(getUsername(envProperty), username);
-        String password1 = StrUtil.blankToDefault(getPassword(envProperty), password);
-        String url = getUrl(envProperty);
-        String nacosUrl = "http://" + url + "/nacos";
-
+        ConnectionString connection = ConnectionString.parse(envProperty).withDefaults(username, password);
+        String username1 = connection.username();
+        String password1 = connection.password();
+        String url = connection.url();
+        String endpoint = url.contains("://") ? url : "http://" + url;
+        String nacosUrl = endpoint.endsWith("/nacos") ? endpoint : endpoint + "/nacos";
 
         EjSysProperties envEjSysProperties = getEnvEjSysProperties();
         Map<String,Object> properties = MapUtil.newHashMap();

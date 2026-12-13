@@ -49,6 +49,24 @@ class RpcMonitorQueryTest {
             .withConfiguration(AutoConfigurations.of(RpcMonitorQueryAutoConfiguration.class));
 
     /**
+     * 验证未提供主数据源时，读写端均可从带特殊字符的简写连接同一个 H2 监控库。
+     * 读取采集端创建的表可同时验证 URL 与凭据没有被截断。
+     */
+    @Test
+    void connectsBothMonitorEndpointsWithShorthand() {
+        String connection = "jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1@writer:p@ss:word";
+        contextRunner.withConfiguration(AutoConfigurations.of(RpcMonitorCollectionAutoConfiguration.class))
+                .withPropertyValues("easy4j.rpc.monitor.enabled=true",
+                        "easy4j.rpc.monitor.storage.url=" + connection,
+                        "easy4j.rpc-monitor.query.enabled=true",
+                        "easy4j.rpc-monitor.query.datasource.url=" + connection)
+                .run(context -> {
+                    assertThat(context).hasSingleBean(RpcObserver.class).hasSingleBean(RpcMonitorQuery.class);
+                    assertThat(context.getBean(RpcMonitorQuery.class).instances().isAvailable()).isTrue();
+                });
+    }
+
+    /**
      * 同时启动采集端和查询端，验证启动线程会创建监控表，首个采集窗口前即可查询空结果。
      */
     @Test
@@ -76,8 +94,7 @@ class RpcMonitorQueryTest {
         contextRunner.withConfiguration(AutoConfigurations.of(RpcMonitorCollectionAutoConfiguration.class))
                 .withBean(DataSource.class, () -> writer)
                 .withPropertyValues("easy4j.rpc.monitor.enabled=true", "easy4j.rpc-monitor.query.enabled=true",
-                        "easy4j.rpc-monitor.query.datasource.url=" + url,
-                        "easy4j.rpc-monitor.query.datasource.username=sa")
+                        "easy4j.rpc-monitor.query.datasource.url=" + url + "@sa:")
                 .run(context -> {
                     assertThat(context).hasSingleBean(RpcObserver.class).hasSingleBean(RpcMonitorQuery.class);
                     assertThat(firstWriterConnection.get()).isSameAs(startupThread);
@@ -133,9 +150,7 @@ class RpcMonitorQueryTest {
                         "easy4j.rpc-monitor.query.enabled=true",
                         "easy4j.rpc-monitor.query.environment=demo",
                         "easy4j.rpc-monitor.query.datasource.type=jdbc",
-                        "easy4j.rpc-monitor.query.datasource.url=" + url,
-                        "easy4j.rpc-monitor.query.datasource.username=rpc_reader",
-                        "easy4j.rpc-monitor.query.datasource.password=test-reader-password",
+                        "easy4j.rpc-monitor.query.datasource.url=" + url + "@rpc_reader:test-reader-password",
                         "easy4j.rpc.monitor.storage.url=jdbc:invalid:writer")
                 .run(context -> {
                     assertThat(context).hasSingleBean(RpcMonitorQuery.class);

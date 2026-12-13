@@ -46,8 +46,7 @@ class RpcMonitorWebAutoConfigurationTest {
         new WebApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(RpcMonitorQueryAutoConfiguration.class, RpcMonitorWebAutoConfiguration.class))
                 .withPropertyValues("easy4j.rpc-monitor.query.enabled=true",
-                        "easy4j.rpc-monitor.query.datasource.url=jdbc:h2:mem:standalone-config",
-                        "easy4j.rpc-monitor.query.datasource.username=sa",
+                        "easy4j.rpc-monitor.query.datasource.url=jdbc:h2:mem:standalone-config@sa:",
                         "easy4j.console.username=reader", "easy4j.console.password=test-password")
                 .run(context -> assertThat(context).hasSingleBean(RpcMonitorQuery.class).hasBean("rpcMonitorServlet"));
     }

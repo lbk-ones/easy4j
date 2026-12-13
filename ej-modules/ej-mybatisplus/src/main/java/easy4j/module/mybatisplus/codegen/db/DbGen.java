@@ -14,6 +14,7 @@
  */
 package easy4j.module.mybatisplus.codegen.db;
 
+import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.bean.BeanUtil;
 import io.github.lbkones.pure.bean.BeanUtil.CopyOptions;
 import io.github.lbkones.pure.bean.Convert;
@@ -62,13 +63,22 @@ public class DbGen extends AbstractGen {
         return this.getProjectAbsolutePath();
     }
 
+    /**
+     * 按所选生成项读取数据库元数据，先合并简写和旧表单凭据再校验。
+     *
+     * @param isPreview 是否仅预览内容
+     * @param isServer 是否在服务端生成
+     * @param objectValue 生成过程中使用的模板上下文
+     * @return 生成结果，没有选中生成项时返回 null
+     */
     public String gen(boolean isPreview, boolean isServer, ObjectValue objectValue) {
-        String tablePrefix = this.dbGenSetting.getTablePrefix();
         notNull(this.dbGenSetting, "entityDto");
-        //notNull(tablePrefix, "tablePrefix");
-        notNull(this.dbGenSetting.getUrl(), "url");
-        notNull(this.dbGenSetting.getUsername(), "userName");
-        notNull(this.dbGenSetting.getPassword(), "passWord");
+        String tablePrefix = dbGenSetting.getTablePrefix();
+        ConnectionString connection = ConnectionString.parse(dbGenSetting.getUrl())
+                .withDefaults(dbGenSetting.getUsername(), dbGenSetting.getPassword());
+        notNull(connection.url(), "url");
+        notNull(connection.username(), "userName");
+        notNull(connection.password(), "passWord");
         if (
                 !dbGenSetting.isGenEntity()
                         && !dbGenSetting.isGenMapperXml()
@@ -83,11 +93,7 @@ public class DbGen extends AbstractGen {
             return null;
         }
         PreviewRes previewRes = new PreviewRes();
-        TempDataSource tempDataSource = new TempDataSource(
-                SqlType.getDriverClassNameByUrl(this.dbGenSetting.getUrl()),
-                this.dbGenSetting.getUrl(),
-                this.dbGenSetting.getUsername(),
-                this.dbGenSetting.getPassword());
+        TempDataSource tempDataSource = new TempDataSource(connection);
         Connection quietConnection = tempDataSource.getQuietConnection();
         List<String> finalList = ListTs.newList();
         try {

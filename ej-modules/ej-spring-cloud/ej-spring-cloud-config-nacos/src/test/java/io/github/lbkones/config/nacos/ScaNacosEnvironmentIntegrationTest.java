@@ -77,9 +77,7 @@ public class ScaNacosEnvironmentIntegrationTest {
                     "spring.main.banner-mode", "off"));
             application.setLogStartupInfo(false);
             try (var context = application.run(
-                    "--easy4j.nacos-url=" + address,
-                    "--easy4j.nacos-username=nacos",
-                    "--easy4j.nacos-password=${NACOS_PASSWORD}",
+                    "--easy4j.nacos-url=" + address + "@nacos:${NACOS_PASSWORD}",
                     "--easy4j.nacos-namespace=public",
                     "--easy4j.nacos-group=" + group,
                     "--easy4j.data-ids=" + first + "," + second,
@@ -102,8 +100,7 @@ public class ScaNacosEnvironmentIntegrationTest {
                         "spring.cloud.nacos.discovery.enabled", false,
                         "spring.main.banner-mode", "off"));
                 try (var secondContext = sibling.run(
-                        "--easy4j.nacos-url=" + address, "--easy4j.nacos-username=nacos",
-                        "--easy4j.nacos-password=${NACOS_PASSWORD}", "--easy4j.nacos-namespace=public",
+                        "--easy4j.nacos-url=" + address + "@nacos:${NACOS_PASSWORD}", "--easy4j.nacos-namespace=public",
                         "--easy4j.nacos-group=" + group, "--easy4j.data-ids=" + other)) {
                     assertEquals("other-context", ConfigCenterFactory.get(secondContext.getEnvironment()).get("review.first"));
                     assertEquals("first", ConfigCenterFactory.get(environment).get("review.first"));
@@ -157,8 +154,7 @@ public class ScaNacosEnvironmentIntegrationTest {
                     "spring.main.banner-mode", "off"));
             application.setLogStartupInfo(false);
             try (var context = application.run(
-                    "--easy4j.nacos-url=" + address, "--easy4j.nacos-username=nacos",
-                    "--easy4j.nacos-password=${NACOS_PASSWORD}", "--easy4j.nacos-namespace=public",
+                    "--easy4j.nacos-url=" + address + "@nacos:${NACOS_PASSWORD}", "--easy4j.nacos-namespace=public",
                     "--easy4j.nacos-group=" + group, "--easy4j.data-ids=" + document,
                     "--easy4j.server-port=18083", "--server.port=18082")) {
                 var environment = context.getEnvironment();

@@ -41,9 +41,7 @@ easy4j:
       environment: production
       datasource:
         type: jdbc
-        url: jdbc:postgresql://db-host:5432/rpc_monitor
-        username: rpc_reader
-        password: ${RPC_MONITOR_READ_PASSWORD}
+        url: "jdbc:postgresql://db-host:5432/rpc_monitor@rpc_reader:${RPC_MONITOR_READ_PASSWORD}"
 ```
 
 启动后访问 `/e4j/rpc-monitor/`。页面和接口共用 HTTP Basic 认证，凭据来自 `easy4j.console`。查询账号只需对写入端创建的 `rpc_monitor_instance` 和 `rpc_monitor_window` 具备 SELECT 权限。采集与写入由部署在业务应用中的 `ej-rpc` 提供。

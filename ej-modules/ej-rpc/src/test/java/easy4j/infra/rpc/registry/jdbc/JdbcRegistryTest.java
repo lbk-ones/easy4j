@@ -26,10 +26,15 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 
 class JdbcRegistryTest {
+    /**
+     * 用空密码简写初始化独立 H2 注册库，验证多个客户端可以订阅同一注册路径。
+     *
+     * @throws Exception 注册、订阅或关闭测试客户端失败
+     */
     @Test
     void initializesSchemaAndPublishesExactPathChanges() throws Exception {
-        String url = "jdbc:h2:mem:rpc_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1";
-        JdbcOperate jdbc = new JdbcOperate(url, "sa", "");
+        String url = "jdbc:h2:mem:rpc_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1@sa:";
+        JdbcOperate jdbc = new JdbcOperate(url);
         try (JdbcRegistry reader = new JdbcRegistry(jdbc, 20); JdbcRegistry writer = new JdbcRegistry(jdbc, 20)) {
             reader.start();
             writer.start();

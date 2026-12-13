@@ -60,9 +60,7 @@ class RpcProtocolTest {
         E4jRpcConfig config = config();
         config.setRegisterType(RegisterType.JDBC);
         config.setRetryType(RetryType.BLOCK);
-        config.setRegistryJdbcUrl("jdbc:h2:mem:failover_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
-        config.setRegistryJdbcUsername("sa");
-        config.setRegistryJdbcPassword("");
+        config.setRegistryJdbcUrl("jdbc:h2:mem:failover_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1@sa:");
         config.setRegistryJdbcCheckPeriod(1000);
         config.setSerializableType(SerializableType.JACKSON);
         config.getServer().setProtocols(List.of("easy4j"));
@@ -201,9 +199,7 @@ class RpcProtocolTest {
     void discoveredCallsSelectProvidersByProtocolAndRemoveClosedNodes() throws Exception {
         E4jRpcConfig config = config();
         config.setRegisterType(RegisterType.JDBC);
-        config.setRegistryJdbcUrl("jdbc:h2:mem:rpc_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
-        config.setRegistryJdbcUsername("sa");
-        config.setRegistryJdbcPassword("");
+        config.setRegistryJdbcUrl("jdbc:h2:mem:rpc_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1@sa:");
         config.setRegistryJdbcCheckPeriod(40);
         config.getServer().setHeartInfoReportFixRateMilli(200L);
         config.getServer().setHeartDeathFixRateMilli(6000L);

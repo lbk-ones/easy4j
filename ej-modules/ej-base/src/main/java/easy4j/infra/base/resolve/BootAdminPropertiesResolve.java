@@ -15,6 +15,7 @@
 package easy4j.infra.base.resolve;
 
 
+import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.system.SysConstant;
 
@@ -25,20 +26,30 @@ import io.github.lbkones.pure.system.SysConstant;
  */
 public class BootAdminPropertiesResolve extends ObjectStringAbstractResolve {
 
+    /**
+     * 创建不持有连接状态的配置转换器。
+     *
+     * @return 可供引导或模块初始化调用的转换器
+     */
     public static BootAdminPropertiesResolve get() {
         return new BootAdminPropertiesResolve();
     }
 
+    /**
+     * 配置管理客户端的地址和可选认证信息，保留原有超时和主机选择。
+     *
+     * @param t 待写入的 Spring 配置
+     * @param url 管理端连接简写，空白时跳过
+     * @return 原配置载体
+     */
     @Override
     public Object handler(Object t, String url) {
         if (StrUtil.isNotBlank(url)) {
-            String username = getUsername(url);
-            String url1 = getUrl(url);
-            String password = getPassword(url);
+            ConnectionString connection = ConnectionString.parse(url);
             setSpringProperty(t, SysConstant.SPRING_BOOT_ADMIN_ENABLE, "true");
-            setSpringProperty(t, SysConstant.SPRING_BOOT_ADMIN_URL, url1);
-            setSpringProperty(t, SysConstant.SPRING_BOOT_ADMIN_USERNAME, username);
-            setSpringProperty(t, SysConstant.SPRING_BOOT_ADMIN_PASSWORD, password);
+            setSpringProperty(t, SysConstant.SPRING_BOOT_ADMIN_URL, connection.url());
+            setSpringProperty(t, SysConstant.SPRING_BOOT_ADMIN_USERNAME, connection.username());
+            setSpringProperty(t, SysConstant.SPRING_BOOT_ADMIN_PASSWORD, connection.password());
             setSpringProperty(t, SysConstant.SPRING_BOOT_ADMIN_HOST_TYPE, "ip");
             setSpringProperty(t, SysConstant.SPRING_BOOT_ADMIN_CONNECTION_TIMEOUT, "5000");
             setSpringProperty(t, SysConstant.SPRING_BOOT_ADMIN_READ_TIMEOUT, "5000");

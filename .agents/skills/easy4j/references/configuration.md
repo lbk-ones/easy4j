@@ -8,6 +8,12 @@
 
 参考源码的 Quartz 默认工作池使用 `Easy4jThreads` 创建平台线程，每个调度器默认 25 个。调整工作线程数继续使用 `spring.quartz.properties.org.quartz.threadPool.threadCount`。线程名称前缀、优先级和守护属性沿用 Quartz 配置。
 
+## 中间件连接简写
+
+本仓 Easy4j 2.1.7 源码的连接语法由 `ej-pure` 的 `io.github.lbkones.pure.net.ConnectionString` 统一处理。配置优先写 `地址@用户名:密码`。例如 `easy4j.data-source-url=jdbc:h2:mem:demo@sa:` 表示空密码。只需要密码或令牌且值可能包含冒号时，用 `地址@:密码`。多个节点用逗号分隔，凭据只在末尾写一次。Spring 配置通过 `${变量名}` 引用凭据。直接调用 `ConnectionString.parse(value)` 时传入已解析的值，使用 `url()`、`username()`、`password()` 读取各字段。原始连接串含凭据，不要写入日志。
+
+Redis 要配置 `easy4j.redis-enable=true`。Nacos 配置中心和注册中心的独立连接优先于公共连接。动态库保留非空分项优先的旧规则。配置迁移时核对[中间件连接简写指南](../../../../docs/connections.md)中的模块、配置键和优先级，原生客户端只接收该客户端支持的地址格式。
+
 ## 控制台文案
 
 参考源码的 `ej-console` 从 `easy4j.console.appearance` 读取顶部品牌、首页标题区和页脚文案。应用可仅覆盖需要修改的字段，例如 `easy4j.console.appearance.home-title=订单运维中心`。设为 `""` 可隐藏对应文字。首页页脚默认隐藏。完整键名和 YAML 示例见 [ej-console 模块说明](../../../../ej-modules/ej-console/README.md#控制台文案)。

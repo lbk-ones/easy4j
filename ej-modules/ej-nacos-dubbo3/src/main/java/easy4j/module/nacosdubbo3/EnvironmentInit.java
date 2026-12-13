@@ -14,6 +14,7 @@
  */
 package easy4j.module.nacosdubbo3;
 
+import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.text.StrUtil;
 import com.alibaba.nacos.api.PropertyKeyConst;
 import com.alibaba.nacos.api.config.listener.Listener;
@@ -124,13 +125,21 @@ public class EnvironmentInit extends AbstractEasy4jEnvironment {
         }
     }
 
+    /**
+     * 为 Dubbo 的 Nacos 配置客户端组装属性，避免将认证信息混入节点地址。
+     *
+     * @param configFile 待读取的数据标识
+     * @return SDK 所需的地址、认证和超时参数
+     */
     public Properties getPropertiesFromEnv(String configFile) {
 
         String group = getProperty("config.group");
         String nameSpace = getProperty("config.namespace");
-        String url = getProperty("config.url");
+        ConnectionString connection = ConnectionString.parse(getProperty("config.url"));
         Properties properties = new Properties();
-        properties.put(PropertyKeyConst.SERVER_ADDR, url);
+        properties.put(PropertyKeyConst.SERVER_ADDR, connection.url());
+        setProperties(properties, PropertyKeyConst.USERNAME, connection.username());
+        setProperties(properties, PropertyKeyConst.PASSWORD, connection.password());
         properties.put(PropertyKeyConst.NAMESPACE, nameSpace);
         properties.put("dataId", configFile);
         properties.put("group", group);

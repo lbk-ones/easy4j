@@ -16,7 +16,6 @@ package easy4j.infra.dbaccess.orm.conditions;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import io.github.lbkones.pure.collection.ListTs;
-import easy4j.infra.common.utils.SqlType;
 import easy4j.infra.common.utils.json.JacksonUtil;
 
 import easy4j.infra.dbaccess.TempDataSource;
@@ -53,10 +52,13 @@ public class WhereBuilderTest {
     }
 
 
+    /**
+     * 通过显式空密码简写创建测试库，供条件构建器识别 H2 方言。
+     *
+     * @return 当前测试使用的内存数据源
+     */
     public DataSource getH2DataSource() {
-        String jdbcUrl = "jdbc:h2:mem:testdb";
-        String driverClassNameByUrl = SqlType.getDriverClassNameByUrl(jdbcUrl);
-        return new TempDataSource(driverClassNameByUrl, jdbcUrl, "sa", "");
+        return new TempDataSource("jdbc:h2:mem:testdb@sa:");
     }
 
     @Test

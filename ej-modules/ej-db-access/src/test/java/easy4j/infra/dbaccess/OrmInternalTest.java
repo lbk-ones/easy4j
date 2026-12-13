@@ -49,7 +49,7 @@ class OrmInternalTest {
      */
     @Test
     void initializesBuiltInTablesUsingOneConnection() throws Exception {
-        var dataSource = new TempDataSource("org.h2.Driver", "jdbc:h2:mem:orm-internal-startup", "sa", "");
+        var dataSource = new TempDataSource("jdbc:h2:mem:orm-internal-startup@sa:");
         IDBAccess dbAccess = mock(IDBAccess.class);
         List<Connection> opened = new ArrayList<>();
         when(dbAccess.getConnection()).thenAnswer(invocation -> {
@@ -97,7 +97,7 @@ class OrmInternalTest {
     @Test
     @ExtendWith(OutputCaptureExtension.class)
     void reportsMissingScriptsAndRetriesExecutionFailures(CapturedOutput output) throws Exception {
-        var dataSource = new TempDataSource("org.h2.Driver", "jdbc:h2:mem:orm-internal-retry", "sa", "");
+        var dataSource = new TempDataSource("jdbc:h2:mem:orm-internal-retry@sa:");
         IDBAccess dbAccess = mock(IDBAccess.class);
         Connection rejectedConnection = mock(Connection.class);
         Statement rejectedStatement = mock(Statement.class);

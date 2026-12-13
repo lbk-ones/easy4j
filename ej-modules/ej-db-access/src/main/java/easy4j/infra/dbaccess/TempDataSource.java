@@ -14,6 +14,8 @@
  */
 package easy4j.infra.dbaccess;
 
+import easy4j.infra.common.utils.SqlType;
+import io.github.lbkones.pure.net.ConnectionString;
 import easy4j.infra.dbaccess.helper.JdbcHelper;
 import lombok.Getter;
 
@@ -47,39 +49,73 @@ public class TempDataSource implements DataSource {
     private int loginTimeout;
 
     /**
-     * 构造函数
+     * 根据简写中的 JDBC 地址推断驱动，适合无需指定驱动类的独立调用。
      *
-     * @param driverClass JDBC驱动类名
-     * @param url         数据库连接URL
-     * @param username    数据库用户名
-     * @param password    数据库密码
-     * @throws ClassNotFoundException 如果驱动类未找到
+     * @param url JDBC 连接简写，不得为空
+     * @throws RuntimeException 驱动无法识别或加载
+     */
+    public TempDataSource(String url) {
+        this(ConnectionString.parse(url));
+    }
+
+    /**
+     * 复用已解析的连接信息，驱动识别只读取去掉凭据的 JDBC 地址。
+     *
+     * @param connection 已解析的连接参数，不得为空
+     * @throws RuntimeException 驱动无法识别或加载
+     */
+    public TempDataSource(ConnectionString connection) {
+        this(SqlType.getDriverClassNameByUrl(connection.url()), connection);
+    }
+
+    /**
+     * 使用连接简写初始化临时数据源，驱动加载后在每次获取连接时才访问数据库。
+     *
+     * @param driverClass JDBC 驱动全限定类名
+     * @param url JDBC 地址或带凭据的连接简写
+     * @throws RuntimeException 驱动无法加载
+     */
+    public TempDataSource(String driverClass, String url) {
+        this(driverClass, url, null, null);
+    }
+
+    /**
+     * 初始化连接属性，简写缺失的凭据沿用旧分项。调用方负责关闭取得的每个连接。
+     *
+     * @param driverClass JDBC 驱动全限定类名
+     * @param url JDBC 地址或带凭据的连接简写
+     * @param username 备用用户名，可为空
+     * @param password 备用密码，可为空，允许空密码
+     * @throws RuntimeException 驱动无法加载
      */
     public TempDataSource(String driverClass, String url, String username, String password) {
-        this.driverClass = driverClass;
-        this.url = url;
-        this.username = username;
-        this.password = password;
+        this(driverClass, ConnectionString.parse(url).withDefaults(username, password));
+    }
 
-        // 加载JDBC驱动
+    /**
+     * 装载指定驱动并创建该实例私有的连接属性，保留驱动对空密码与未设置密码的区别。
+     *
+     * @param driverClass JDBC 驱动全限定类名
+     * @param connection 解析后的连接参数
+     * @throws RuntimeException 驱动无法加载
+     */
+    private TempDataSource(String driverClass, ConnectionString connection) {
+        this.driverClass = driverClass;
+        this.url = connection.url();
+        this.username = connection.username();
+        this.password = connection.password();
         try {
             Class.forName(driverClass);
         } catch (ClassNotFoundException e) {
             throw new RuntimeException(e);
         }
-
-        // 初始化连接属性
         this.connectionProperties = new Properties();
-        if (username != null) {
-            this.connectionProperties.setProperty("user", username);
+        if (this.username != null) {
+            this.connectionProperties.setProperty("user", this.username);
         }
-        if (password != null) {
-            this.connectionProperties.setProperty("password", password);
+        if (this.password != null) {
+            this.connectionProperties.setProperty("password", this.password);
         }
-
-        // 初始化默认值
-        this.logWriter = null;
-        this.loginTimeout = 0;
     }
 
     /**

@@ -14,16 +14,30 @@
  */
 package easy4j.infra.base.properties;
 
+import io.github.lbkones.pure.net.ConnectionString;
+import io.github.lbkones.pure.text.StrUtil;
 import lombok.Data;
 
 /**
- * 单个数据源的配置参数
+ * 保存单个动态数据源的连接和池参数，供路由数据源和 Flyway 共用。
  */
 @Data
 public class DataSourceProperties {
     private String url;
     private String username;
     private String password;
+
+    /**
+     * 解析动态库连接。保留非空分项优先于简写的历史规则，允许简写显式指定空密码。
+     *
+     * @return 不修改绑定对象的连接快照
+     */
+    public ConnectionString resolveConnection() {
+        ConnectionString connection = ConnectionString.parse(url);
+        return new ConnectionString(connection.url(),
+                StrUtil.blankToDefault(username, connection.username()),
+                StrUtil.blankToDefault(password, connection.password()));
+    }
 
     /**
      * 为空会自动推断
