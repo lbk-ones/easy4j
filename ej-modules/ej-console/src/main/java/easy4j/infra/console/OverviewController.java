@@ -69,9 +69,13 @@ public class OverviewController {
                 availability("security", "权限管理", ManagementController.hasBean("easy4j.module.sauth.core.SecurityService"), "认证模块未启用"),
                 availability("flyway", "Flyway 脚本管理", Boolean.parseBoolean(Easy4j.getProperty("easy4j.flyway-enable")) && ManagementController.hasBean("org.flywaydb.core.Flyway"), "Flyway 未启用")
         );
-        // 根据实际 Servlet 映射判断工具入口，避免仅凭依赖存在就显示可用。
+        /*
+         * 工具可以独立引入。根据实际注册的 Servlet 和应用上下文构造入口。
+         */
         String contextPath = request.getContextPath();
         var registrations = request.getServletContext().getServletRegistrations();
+        boolean initializr = registrations.values().stream()
+                .anyMatch(registration -> registration.getMappings().contains("/e4j/initializr/*"));
         boolean codegen = registrations.values().stream().anyMatch(registration -> registration.getMappings().contains("/e4j/cg/*"));
         String druidPath = registrations.values().stream()
                 .filter(registration -> "com.alibaba.druid.support.jakarta.StatViewServlet".equals(registration.getClassName())
@@ -85,6 +89,7 @@ public class OverviewController {
         if (ManagementController.hasBean("easy4j.module.sauth.admin.AccessManagement")) {
             tools.add(tool("sauth", "身份与访问管理", "./tools/sauth/index.html", true));
         }
+        tools.add(tool("initializr", "初始化项目", contextPath + "/e4j/initializr/index.html", initializr));
         tools.add(tool("codegen", "代码生成", contextPath + "/e4j/cg/index.html", codegen));
         tools.add(tool("druid", "Druid 监控", contextPath + (druidPath == null ? "/druid/login.html" : druidPath), druidPath != null));
         tools.add(tool("knife4j", "Knife4j", contextPath + "/doc.html", knife4j));

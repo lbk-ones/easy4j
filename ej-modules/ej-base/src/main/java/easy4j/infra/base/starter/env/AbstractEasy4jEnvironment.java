@@ -291,10 +291,10 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
                 return;
             }
             Map<String, Object> values = bootProperties(local, local);
-            if (!configEnvironment.containsProperty("spring.cloud.nacos.config.enabled")) {
-                String enabled = local.getProperty("spring.cloud.nacos.config.enabled");
+            if (!configEnvironment.containsProperty(SysConstant.SPRING_CLOUD_NACOS_CONFIG_ENABLED)) {
+                String enabled = local.getProperty(SysConstant.SPRING_CLOUD_NACOS_CONFIG_ENABLED);
                 if (enabled != null) {
-                    values.put("spring.cloud.nacos.config.enabled", enabled);
+                    values.put(SysConstant.SPRING_CLOUD_NACOS_CONFIG_ENABLED, enabled);
                 }
             }
             values.remove(Easy4jThreads.ENABLE_PROPERTY);
@@ -388,6 +388,7 @@ public abstract class AbstractEasy4jEnvironment extends StandAbstractEasy4jResol
             }
         }
         for (String key : List.of(SysConstant.EASY4J_SERVER_PORT, SysConstant.EASY4J_SERVER_NAME,
+                SysConstant.EASY4J_NACOS_CONFIG_ENABLE, SysConstant.EASY4J_NACOS_DISCOVERY_ENABLE,
                 SysConstant.EASY4J_BOOT_ADMIN_SERVER_URL, SysConstant.DB_URL_STR_NEW,
                 SysConstant.EASY4J_REDIS_ENABLE, SysConstant.EASY4J_REDIS_URL,
                 SysConstant.EASY4J_REDIS_CONNECTION_TYPE, SysConstant.EASY4J_REDIS_SENTINEL_PASSWORD,

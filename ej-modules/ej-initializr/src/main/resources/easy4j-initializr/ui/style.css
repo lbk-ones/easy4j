@@ -1,0 +1,122 @@
+:root {
+    --ink: #162744;
+    --muted: #61718b;
+    --line: #dfe5ef;
+    --blue: #3056d8;
+    --pale: #f2f6ff;
+    color: var(--ink);
+    font: 14px/1.55 system-ui, "Microsoft YaHei", sans-serif;
+    background: #f5f7fb;
+}
+* { box-sizing: border-box }
+body, h2, h3, pre { margin: 0 }
+[hidden] { display: none !important }
+.wrap { width: min(1312px, 94%); margin: 0 auto }
+header { background: white; border-bottom: 1px solid var(--line) }
+.top, h2, .bar, .actions, button, .option, .formats label { display: flex; align-items: center }
+.top { gap: 11px; height: 72px; font-size: 17px; font-weight: 600 }
+.top strong { font-size: 21px; letter-spacing: -.7px }
+.divider { width: 1px; background: var(--line); height: 21px; margin: 0 5px }
+#version { margin-left: auto; color: var(--muted); font: 13px ui-monospace, Consolas, monospace; white-space: pre }
+form { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 24px; align-items: start }
+main.wrap { padding: 26px 0 60px }
+.steps { display: grid; gap: 20px; min-width: 0 }
+section, dialog {
+    background: white;
+    border: 1px solid #e1e7f0;
+    border-radius: 16px;
+    padding: 24px;
+    box-shadow: 0 3px 8px #23396804;
+}
+aside { position: sticky; top: 20px; min-width: 0 }
+h2 { gap: 10px; font-size: 18px; margin-bottom: 18px }
+h2 b { text-align: center; color: var(--blue); border-radius: 8px; font: 700 14px/27px system-ui; width: 27px; background: #eaf0ff }
+small, summary, #summary, #loading, #modules p { color: var(--muted); font-weight: 400; font-size: 13px }
+h2 small { margin-left: auto }
+h3 { font-size: 14px; margin: 21px 0 10px }
+.choices, .fields { display: grid; gap: 11px; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+#starters { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+#templates { grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)) }
+.option, button, .formats label { cursor: pointer; padding: 13px; border-radius: 10px; border: 1px solid var(--line); gap: 10px; transition: background .15s, border-color .15s }
+.option { align-items: flex-start; overflow-wrap: anywhere }
+.option:hover, button:hover { background: #fafbff; border-color: #abbcf3 }
+.option:has(input:checked), .formats label:has(input:checked) {
+    color: #1a46c4;
+    background: var(--pale);
+    border-color: #6687f2;
+    box-shadow: inset 0 0 0 .5px #6687f2;
+}
+.option:has(input:disabled) { cursor: default; border-color: var(--line); box-shadow: none }
+.option:has(input:disabled:not(:checked)) { opacity: .56; cursor: not-allowed }
+input { font: inherit; color: inherit; accent-color: var(--blue) }
+.option input { width: 16px; height: 16px; margin: 3px 0; flex: none }
+.option strong { font-size: 14px; font-weight: 600 }
+.option small { display: block; font-size: 12px; margin-top: 3px }
+#starters .option { position: relative; padding: 15px }
+#starters input { position: absolute; right: 12px; top: 13px }
+#starters strong { display: block; padding-right: 18px; font-size: 15px }
+#starters small { margin-top: 7px }
+.fields { gap: 15px 12px; font-size: 13px; font-weight: 500 }
+.wide, details { grid-column: 1/-1 }
+.fields input:not([type=radio]), #search {
+    display: block;
+    color: #1d2d48;
+    width: 100%;
+    border-radius: 8px;
+    padding: 10px 11px;
+    margin-top: 6px;
+    background: #fcfdff;
+    border: 1px solid #d7dfec;
+    font: 14px/20px ui-monospace, Consolas, monospace;
+}
+:focus-visible, .formats label:has(input:focus-visible) { outline: 2px solid #6384ec; outline-offset: 2px }
+.formats { display: flex; margin-top: 6px; gap: 8px }
+.formats label { padding: 9px; flex: 1; justify-content: center; position: relative }
+.formats input { position: absolute; opacity: 0 }
+.output { margin: 24px -24px -24px; padding: 20px 24px 24px; border-top: 1px solid var(--line) }
+#filename { font: 600 16px/1.6 ui-monospace, Consolas, monospace; overflow-wrap: anywhere }
+#summary { margin-top: 4px }
+#coordinate { margin-top: 6px; color: var(--blue); font: 13px/1.5 ui-monospace, Consolas, monospace; overflow-wrap: anywhere }
+#hint:not(:empty), #error:not(:empty) { color: #98510b; font-size: 13px; margin-top: 10px; overflow-wrap: anywhere }
+#error:not(:empty) { color: #b72137 }
+.actions { gap: 10px; margin-top: 18px }
+button { background: white; color: var(--ink); font: inherit; font-weight: 600; justify-content: center }
+.actions button { font-size: 14px; font-weight: 600; min-height: 46px }
+.primary { flex: 1; background: var(--blue); border-color: var(--blue); color: white; box-shadow: 0 3px 8px #3056d824 }
+.primary:hover { background: #1f40bc }
+button:disabled { opacity: .55; cursor: wait }
+details { margin-top: 18px }
+summary { cursor: pointer }
+#included { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 12px }
+code { background: #f3f5f9; padding: 3px 7px; color: var(--muted); border-radius: 5px }
+dialog { width: min(1120px, 94%); padding: 0; color: var(--ink); overflow: hidden }
+dialog::backdrop { background: #15234188 }
+.bar { justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid var(--line) }
+.bar strong { overflow-wrap: anywhere }
+.bar button { padding: 7px 12px; flex: none }
+.content { display: grid; grid-template-columns: minmax(240px, 28%) 1fr; height: 70vh }
+nav, pre { overflow: auto; padding: 14px; font: 13px/1.65 ui-monospace, Consolas, monospace }
+nav button { font: inherit; justify-content: start; text-align: left; word-break: break-all; border: none; padding: 9px; width: 100% }
+nav .active { background: #e9efff; color: #2045c2 }
+pre { background: #14223c; color: #dbeaff; padding: 20px }
+@media (max-width: 1180px) {
+    #starters { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}
+@media (max-width: 900px) {
+    form { grid-template-columns: 1fr }
+    aside { position: static }
+    #starters { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+}
+@media (max-width: 700px) {
+    #starters { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+    .choices { grid-template-columns: 1fr }
+    #version { display: none }
+    main.wrap { padding-top: 14px }
+    .top { height: 60px }
+    section { padding: 16px }
+    .output { margin: 18px -16px -16px; padding: 16px }
+    .content { grid-template-columns: 1fr; grid-template-rows: 26% 74% }
+    #starters .option { padding: 11px }
+    #starters input { top: 10px; right: 8px }
+    #starters strong { font-size: 14px }
+}

@@ -56,6 +56,16 @@ public class BootStrapSpecialVsResolve extends MapStringObjectAbstractResolve {
                 case SysConstant.EASY4J_SERVER_NAME:
                     mapProperties.put(SysConstant.SPRING_SERVER_NAME, Convert.toStr(o));
                     break;
+                /*
+                 * 配置订阅必须在 Config Data 导入前可见。只转换显式设置的开关，
+                 * 使未声明简写的应用继续使用原生配置及组件默认值。
+                 */
+                case SysConstant.EASY4J_NACOS_CONFIG_ENABLE:
+                    mapProperties.put(SysConstant.SPRING_CLOUD_NACOS_CONFIG_ENABLED, o);
+                    break;
+                case SysConstant.EASY4J_NACOS_DISCOVERY_ENABLE:
+                    mapProperties.put(SysConstant.SPRING_CLOUD_NACOS_DISCOVERY_ENABLED, o);
+                    break;
                 case SysConstant.DB_URL_STR_NEW:
                     DataSourceUrlResolve dataSourceUrlResolve = new DataSourceUrlResolve();
                     dataSourceUrlResolve.handler(mapProperties, Convert.toStr(o));

@@ -19,6 +19,7 @@ import io.github.lbkones.pure.core.LogUtil;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.system.SystemUtil;
 import easy4j.infra.base.properties.NacosPropetiesParse;
+import easy4j.infra.base.resolve.SeataServiceResolve;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
 import io.github.lbkones.pure.system.SysConstant;
 import org.springframework.boot.SpringApplication;
@@ -29,7 +30,7 @@ import java.io.InputStream;
 import java.util.Properties;
 
 /**
- * Config
+ * 将当前应用的事务组、TC 直连地址或 Nacos 连接转换为 Seata 启动参数。
  *
  * @author bokun.li
  * @date 2025/6/24
@@ -75,7 +76,12 @@ public class Easy4jSeataEnvironment extends AbstractEasy4jEnvironment {
             properties.setProperty("seata.log.exception-rate", "10");
         }
 
-        if (StrUtil.equalsIgnoreCase("nacos", getConfigEnvironment().getProperty("seata.registry.type"))) {
+        var environment = getConfigEnvironment();
+        var settings = getEnvEjSysProperties();
+        String registryType = StrUtil.firstNonBlank(environment.getProperty("seata.registry.type"),
+                settings.getSeataRegistryType(), "file");
+        properties.putAll(SeataServiceResolve.defaults(environment, settings, registryType));
+        if (StrUtil.equalsIgnoreCase("nacos", registryType)) {
             NacosPropetiesParse build = NacosPropetiesParse.build(this.getConfigEnvironment(), false);
             /*
              * 允许事务协调器使用独立的 Nacos。未指定的字段继续复用应用的公共配置。

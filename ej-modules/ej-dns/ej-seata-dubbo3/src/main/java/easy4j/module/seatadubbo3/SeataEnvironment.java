@@ -2,6 +2,7 @@ package easy4j.module.seatadubbo3;
 
 import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.base.properties.NacosPropetiesParse;
+import easy4j.infra.base.resolve.SeataServiceResolve;
 import easy4j.infra.base.starter.env.Easy4j;
 import io.github.lbkones.pure.collection.MapUtil;
 import io.github.lbkones.pure.net.ConnectionString;
@@ -46,20 +47,17 @@ public class SeataEnvironment implements EnvironmentPostProcessor {
         Map<String, Object> defaults = MapUtil.newLinkedHashMap();
         defaults.put("seata.enabled", enabled);
         if (enabled) {
-            String group = environment.getProperty("seata.tx-service-group", settings.getSeataTxGroup());
             String cluster = environment.getProperty("seata.registry.nacos.cluster", settings.getSeataNacosCluster());
             String registry = StrUtil.firstNonBlank(environment.getProperty("seata.registry.type"),
                     settings.getSeataRegistryType(), StrUtil.isNotBlank(settings.getSeataNacosUrl()) ? "nacos" : "file");
             defaults.put("seata.application-id", StrUtil.firstNonBlank(
                     environment.getProperty("dubbo.application.name"),
                     environment.getProperty(SysConstant.SPRING_SERVER_NAME), settings.getServerName()));
-            defaults.put("seata.tx-service-group", group);
-            defaults.put("seata.service.vgroup-mapping." + group, cluster);
+            defaults.putAll(SeataServiceResolve.defaults(environment, settings, registry));
             defaults.put("seata.enable-auto-data-source-proxy", false);
             defaults.put("seata.data-source-proxy-mode", "AT");
             defaults.put("seata.tcc.fence.log-table-name", "sys_tcc_fence_log");
             defaults.put("seata.client.rm.table-meta-check-enable", false);
-            defaults.put("seata.registry.type", registry);
             if ("nacos".equalsIgnoreCase(registry)) {
                 defaults.put("seata.registry.nacos.cluster", cluster);
                 nacos(environment, settings, defaults);

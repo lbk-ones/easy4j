@@ -50,6 +50,41 @@ public class EnvironmentChainTest {
     public TemporaryFolder files = new TemporaryFolder();
 
     /**
+     * 本地模板可以只关配置订阅，保留服务发现。没有简写时继续读取原生开关。
+     *
+     * @throws Exception 临时配置写入或应用启动失败
+     */
+    @Test
+    public void nacosSwitchesAreIndependentAndOptional() throws Exception {
+        File config = files.newFolder();
+        var file = config.toPath().resolve("application.yaml");
+        Files.writeString(file, """
+                easy4j:
+                  nacos-config-enable: false
+                  nacos-discovery-enable: true
+                """);
+        try (var context = start(config)) {
+            var env = context.getEnvironment();
+            assertEquals("false", env.getProperty("spring.cloud.nacos.config.enabled"));
+            assertEquals("true", env.getProperty("spring.cloud.nacos.discovery.enabled"));
+        }
+        Files.writeString(file, """
+                spring:
+                  cloud:
+                    nacos:
+                      config:
+                        enabled: true
+                      discovery:
+                        enabled: false
+                """);
+        try (var context = start(config)) {
+            var env = context.getEnvironment();
+            assertEquals("true", env.getProperty("spring.cloud.nacos.config.enabled"));
+            assertEquals("false", env.getProperty("spring.cloud.nacos.discovery.enabled"));
+        }
+    }
+
+    /**
      * 独立配置中心支持 YAML 清单；带分组的项覆盖专用组。
      * SCA 保持原来的分组规则，避免升级单体客户端改变 SCA 应用读取的文档。
      *

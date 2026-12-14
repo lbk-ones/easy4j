@@ -16,22 +16,22 @@ package easy4j.infra.knife4j;
 
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
-import io.swagger.v3.oas.models.media.Content;
-import io.swagger.v3.oas.models.media.MediaType;
-import io.swagger.v3.oas.models.media.Schema;
-import io.swagger.v3.oas.models.responses.ApiResponse;
-import org.springdoc.core.customizers.OperationCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 
 /**
- * 1、分组接口
- * 2、自定义接口文档
+ * 提供接口文档的默认元信息，并确保 Springdoc 已生成的 JSON 只编码一次。
  */
 @Configuration
+@Import(OpenApiResponseAdvice.class)
 public class OpenAPIConfig {
 
-
+    /**
+     * 为当前应用创建基础文档，具体接口和分组仍由 Springdoc 扫描。
+     *
+     * @return 包含默认标题、描述和版本的文档
+     */
     @Bean
     public OpenAPI customOpenAPI() {
         return new OpenAPI()

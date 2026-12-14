@@ -20,10 +20,12 @@ import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.dbaccess.orm.*;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.core.env.Environment;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.JdbcOperations;
 
 
 import javax.sql.DataSource;
@@ -32,8 +34,10 @@ import java.util.List;
 /**
  * 为当前 Spring 容器创建并导出 ORM，插件和租户提供者与当前应用隔离。
  * 数据源由容器或应用管理，注册到框架上下文时复用已存在的访问对象。
+ * 无数据源 Starter 只提供访问接口，缺少 Spring JDBC 时跳过 ORM 装配。
  */
 @Configuration
+@ConditionalOnClass(JdbcOperations.class)
 public class Config implements AutoRegisterContext {
 
 

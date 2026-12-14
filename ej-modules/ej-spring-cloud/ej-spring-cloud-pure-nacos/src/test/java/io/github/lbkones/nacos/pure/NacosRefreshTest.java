@@ -16,22 +16,46 @@ package io.github.lbkones.nacos.pure;
 
 import org.junit.Test;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.SpringApplication;
 import org.springframework.cloud.context.environment.EnvironmentChangeEvent;
 import org.springframework.cloud.context.scope.refresh.RefreshScope;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.ApplicationListener;
+import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
 
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.*;
 
 public class NacosRefreshTest {
+    /**
+     * 独立客户端可以从初始化器的专用地址取得连接参数。
+     * 旧应用已配置原生专用地址时继续使用原值，不在测试中连接远端服务。
+     */
+    @Test
+    public void usesEasy4jConfigAddressWhenNativeAddressIsAbsent() {
+        var environment = new StandardEnvironment();
+        var application = new SpringApplication();
+        application.setMainApplicationClass(null);
+        var sources = environment.getPropertySources();
+        sources.addFirst(new MapPropertySource("sample", Map.of(
+                "spring.application.name", "demo",
+                "easy4j.nacos-config-url", "localhost:8848@reader:test")));
+        var config = NacosStandProperties.parse(environment, application);
+        assertEquals("localhost:8848", config.getNacosConfigServerAddr());
+        assertEquals("reader", config.getNacosConfigUsername());
+        sources.addFirst(new MapPropertySource("native", Map.of(
+                "spring.cloud.nacos.config.server-addr", "localhost:8849")));
+        assertEquals("localhost:8849", NacosStandProperties.parse(environment, application).getNacosConfigServerAddr());
+    }
+
     @Test
     public void refreshesScopedBeanFromUpdatedEnvironment() {
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {

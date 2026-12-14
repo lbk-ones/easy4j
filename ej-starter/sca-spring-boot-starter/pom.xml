@@ -79,6 +79,12 @@
 
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-encryption</artifactId>
+            <version>${revision}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-logback</artifactId>
             <version>${revision}</version>
         </dependency>
@@ -92,6 +98,18 @@
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-seed</artifactId>
+            <version>${revision}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-sentinel</artifactId>
+            <version>${revision}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-ltl-transactional</artifactId>
             <version>${revision}</version>
         </dependency>
 
@@ -159,6 +177,12 @@
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-redis</artifactId>
+            <version>${revision}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-console</artifactId>
             <version>${revision}</version>
         </dependency>
 

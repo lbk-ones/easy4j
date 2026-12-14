@@ -76,7 +76,19 @@
 
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-encryption</artifactId>
+            <version>${revision}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-logback</artifactId>
+            <version>${revision}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-h2</artifactId>
             <version>${revision}</version>
         </dependency>
 
@@ -94,7 +106,25 @@
 
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-ltl-transactional</artifactId>
+            <version>${revision}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-idempotent</artifactId>
+            <version>${revision}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-redis</artifactId>
+            <version>${revision}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-console</artifactId>
             <version>${revision}</version>
         </dependency>
 
@@ -119,6 +149,30 @@
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-knife4j</artifactId>
+            <version>${revision}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-sactuator</artifactId>
+            <version>${revision}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-scache</artifactId>
+            <version>${revision}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-quartz</artifactId>
+            <version>${revision}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-sauth</artifactId>
             <version>${revision}</version>
         </dependency>
 

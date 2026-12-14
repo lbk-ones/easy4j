@@ -1,5 +1,7 @@
 # AppApplication 启动类
 
+本仓 `dubbo3-spring-boot-starter`、`jpa-spring-boot-starter` 和 `sca-spring-boot-starter` 已包含 `ej-spring-boot-starter` 的通用功能模块，各自保留 DNS、JPA 和 SCA 依赖。应用只选一个 Starter，按功能配置开关，Dubbo 3 接入 Seata 时仍要手动增加 `ej-seata-dubbo3`。无主库的服务用 `ej-spring-nd-boot-starter` 和 `easy4j.infra.base.starter.Easy4JStarterNd`。这个 Starter 省略 `ej-datasource` 并排除 Spring JDBC 与 H2 驱动。缺少 Spring JDBC 时不装配 Flyway、ORM、MyBatis-Plus 会话工厂和数据库日志。额外添加依赖后检查实际依赖树。
+
 ## 最小入口
 
 将 `AppApplication.java` 放在应用根包。下面的入口与[订单增删改查](application.md)共用 `com.example.orders`。启动前引入目标版本的 Easy4j 应用依赖、Servlet MVC、ORM、数据源及 JDBC 驱动，配置应用数据源并执行表迁移。完整订单示例还需要 `ej-idempotent`、`ej-log`、校验器、OpenAPI 3、Lombok、MapStruct 和 `ej-mapstruct`。启用限流时按下表接入 Sentinel。

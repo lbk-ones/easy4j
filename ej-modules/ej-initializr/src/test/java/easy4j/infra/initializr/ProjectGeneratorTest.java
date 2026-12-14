@@ -1,0 +1,289 @@
+package easy4j.infra.initializr;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.env.PropertiesPropertySourceLoader;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.core.io.ByteArrayResource;
+
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.List;
+import java.util.zip.ZipInputStream;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * 从交付给应用的类路径读取目录，验证全部预设能生成独立工程，不依赖源码目录。
+ */
+class ProjectGeneratorTest {
+    private final ObjectMapper mapper = new ObjectMapper();
+
+    /**
+     * 标准应用同时开启迁移、配置订阅和注册发现时，两种格式都只需要 Easy4j 参数。
+     *
+     * @throws Exception 目录读取或配置解析失败
+     */
+    @Test
+    void cloudAndFlywayUseEasy4jSettings() throws Exception {
+        var generator = new ProjectGenerator(mapper);
+        for (String format : List.of("yaml", "properties")) {
+            var request = new ProjectRequest("ej-spring-boot-starter", "api", "org.demo", "demo-03",
+                    "1.0", "org.demo", 8080, format, List.of(),
+                    List.of("crud", "flyway", "cloudConfig", "cloudDiscovery"));
+            var files = generator.render(request);
+            String config = files.get("src/main/resources/application." + format);
+            assertFalse(config.contains("spring:") || config.contains("spring.") || config.contains("server:"));
+            var source = new ByteArrayResource(config.getBytes(StandardCharsets.UTF_8));
+            var settings = "yaml".equals(format)
+                    ? new YamlPropertySourceLoader().load("test", source).get(0)
+                    : new PropertiesPropertySourceLoader().load("test", source).get(0);
+            for (String key : List.of("flyway-enable", "nacos-config-enable", "nacos-discovery-enable",
+                    "force-register-to-registry")) {
+                assertEquals("true", String.valueOf(settings.getProperty("easy4j." + key)), key);
+            }
+            assertEquals("demo-03.yaml", settings.getProperty("easy4j.data-ids"));
+            assertTrue(files.containsKey("src/main/resources/db/migration/h2/V1__init.sql"));
+            assertFalse(files.containsKey("src/main/resources/schema.sql"));
+        }
+    }
+
+    /**
+     * 覆盖每个模板的两种配置格式，逐项解压比较预览，验证 Spring 能读取实际配置。
+     *
+     * @throws Exception 读取模板、解压或配置解析失败
+     */
+    @Test
+    void templatesMatchArchiveInBothFormats() throws Exception {
+        var generator = new ProjectGenerator(mapper);
+        var catalog = generator.catalog;
+        assertEquals(8, catalog.starters.size());
+        assertFalse(catalog.starters.containsKey("ej-initializr-spring-boot-starter"));
+        for (var entry : catalog.starters.entrySet()) {
+            assertTrue(entry.getValue().templates.size() >= 2);
+            for (var template : entry.getValue().templates.entrySet()) {
+                for (String format : List.of("yaml", "properties")) {
+                    var request = new ProjectRequest(entry.getKey(), template.getKey(), "com.example", "demo-api",
+                            "1.0", "com.example.demo", 9090, format, List.of(), template.getValue().selected);
+                    var files = generator.render(request);
+                    String pom = files.get("pom.xml");
+                    assertEquals(1, catalog.starters.keySet().stream()
+                            .filter(id -> pom.contains("<artifactId>" + id + "</artifactId>")).count());
+                    assertFalse(pom.contains("ej-initializr"));
+                    assertTrue(pom.contains("<artifactId>spring-boot-starter-parent</artifactId>"));
+                    assertFalse(pom.contains("<dependencyManagement>"));
+                    assertTrue(pom.contains("<artifactId>lombok-mapstruct-binding</artifactId>"));
+                    assertTrue(pom.contains("<artifactId>mapstruct-processor</artifactId>"));
+                    assertTrue(files.containsKey("src/main/java/com/example/demo/AppApplication.java"));
+                    assertTrue(files.containsKey("src/main/java/com/example/demo/mapper/"));
+                    assertEquals(request.features().contains("crud"), files.containsKey("requests.http"));
+                    assertTrue(files.get("AGENTS.md").contains(".agents/skills/easy4j/SKILL.md"));
+                    assertTrue(files.containsKey(".agents/skills/easy4j/SKILL.md"));
+                    assertTrue(files.containsKey(".agents/skills/easy4j/references/startup.md"));
+                    assertTrue(files.containsKey(".agents/skills/job/SKILL.md"));
+                    assertFalse(files.containsKey("docs/ai/application-agents.md"));
+                    var source = new ByteArrayResource(files.get("src/main/resources/application." + format)
+                            .getBytes(StandardCharsets.UTF_8));
+                    var settings = "yaml".equals(format)
+                            ? new YamlPropertySourceLoader().load("test", source).get(0)
+                            : new PropertiesPropertySourceLoader().load("test", source).get(0);
+                    assertEquals("9090", settings.getProperty("easy4j.server-port").toString());
+                    assertEquals("demo-api", settings.getProperty("easy4j.server-name"));
+                    for (String key : List.of("server.port", "spring.application.name", "spring.flyway.enabled",
+                            "spring.cloud.nacos.config.enabled", "spring.cloud.nacos.config.import-check.enabled",
+                            "spring.cloud.nacos.discovery.enabled", "spring.cloud.nacos.discovery.register-enabled",
+                            "seata.enabled", "knife4j.enable", "springdoc.api-docs.enabled")) {
+                        assertNull(settings.getProperty(key), key);
+                    }
+                    byte[] bytes = generator.zip(request.artifact(), files);
+                    var paths = new HashSet<String>();
+                    try (var input = new ZipInputStream(new ByteArrayInputStream(bytes))) {
+                        for (var item = input.getNextEntry(); item != null; item = input.getNextEntry()) {
+                            assertTrue(item.getName().startsWith("demo-api/"));
+                            assertFalse(item.getName().contains(".."));
+                            String path = item.getName().substring("demo-api/".length());
+                            assertTrue(paths.add(path));
+                            assertEquals(files.get(path), new String(input.readAllBytes(), StandardCharsets.UTF_8));
+                        }
+                    }
+                    assertEquals(files.keySet(), paths);
+                }
+            }
+        }
+    }
+
+    /**
+     * 两种技术体系都使用相同的 TC 简写，环境变量交给生成的应用解析。
+     * 勾选文档只检查是否需要补充依赖，不能写入冗余的原生开关。
+     *
+     * @throws Exception 目录读取或配置解析失败
+     */
+    @Test
+    void directSeataUsesEasy4jAddressInBothFormats() throws Exception {
+        var generator = new ProjectGenerator(mapper);
+        for (String starter : List.of("dubbo3-spring-boot-starter", "ej-spring-boot-starter",
+                "sca-spring-boot-starter")) {
+            boolean dubbo = starter.startsWith("dubbo3");
+            String template = starter.equals("ej-spring-boot-starter") ? "api" : "local";
+            for (String format : List.of("yaml", "properties")) {
+                var files = generator.render(new ProjectRequest(starter, template, "org.demo", "demo",
+                        "1.0", "org.demo", 8080, format, List.of(), List.of(dubbo ? "tc" : "cloudTc", "docs")));
+                var config = files.get("src/main/resources/application." + format);
+                var source = new ByteArrayResource(config.getBytes(StandardCharsets.UTF_8));
+                var settings = "yaml".equals(format)
+                        ? new YamlPropertySourceLoader().load("test", source).get(0)
+                        : new PropertiesPropertySourceLoader().load("test", source).get(0);
+                assertEquals("${SEATA_TC:127.0.0.1:8091}", settings.getProperty("easy4j.seata-tc-url"));
+                assertNull(settings.getProperty("seata.service.grouplist.default"));
+                assertNull(settings.getProperty("knife4j.enable"));
+                assertNull(settings.getProperty("springdoc.api-docs.enabled"));
+            }
+        }
+    }
+
+    /**
+     * 功能和用户手选同时需要的依赖只写一次，且原有 Spring 占位符不被求值。
+     *
+     * @throws Exception 读取模板失败
+     */
+    @Test
+    void mergesFeaturesAndExplicitModules() throws Exception {
+        var generator = new ProjectGenerator(mapper);
+        var request = new ProjectRequest("dubbo3-spring-boot-starter", "provider", "com.example", "order-api",
+                "1.0", "com.example.orders", 8081, "properties", List.of("ej-seata-dubbo3"),
+                List.of("tc", "dnsConfig", "console", "mask", "crud"));
+        var files = generator.render(request);
+        var pom = files.get("pom.xml");
+        assertEquals(2, pom.split("<artifactId>ej-seata-dubbo3</artifactId>").length);
+        assertFalse(pom.contains("<artifactId>ej-console</artifactId>"));
+        assertFalse(pom.contains("ej-spring-cloud"));
+        String app = files.get("src/main/java/com/example/orders/AppApplication.java");
+        assertTrue(app.contains("import io.github.lbkones.encryption.annotation.EnableEasy4jEncryption;"));
+        assertTrue(app.contains("@EnableEasy4jEncryption"));
+        var config = files.get("src/main/resources/application.properties");
+        assertTrue(config.contains("easy4j.seata-enable=true"));
+        assertTrue(config.contains("easy4j.console.password=${CONSOLE_PASSWORD}"));
+        assertTrue(config.contains("easy4j.data-ids=order-api.yaml"));
+    }
+
+    /**
+     * 轻量模板保留幂等和日志 API，但内存示例没有数据库供写操作使用。
+     * 选择 Redis 后只恢复 Redis 可以支持的幂等注解。
+     *
+     * @throws Exception 模板目录读取失败
+     */
+    @Test
+    void lightweightCrudOnlyUsesAvailableStorage() throws Exception {
+        var generator = new ProjectGenerator(mapper);
+        for (var features : List.of(List.of("crud"), List.of("crud", "redis"))) {
+            var files = generator.render(new ProjectRequest("ej-spring-nd-boot-starter", "api",
+                    "org.demo", "demo", "1.0", "org.demo", 8080, "yaml", List.of(), features));
+            String controller = files.get("src/main/java/org/demo/controller/NoteController.java");
+            assertEquals(features.contains("redis"), controller.contains("@WebIdempotent"));
+            assertFalse(controller.contains("@RequestLog"));
+            assertFalse(files.containsKey("src/main/resources/schema.sql"));
+        }
+    }
+
+    /**
+     * 四个应用启动器都内置标准可选模块，选中功能仅增加配置或示例。
+     * 无数据源项目使用轻量启动注解，避免创建主库和基于主库的事务管理器。
+     *
+     * @throws Exception 模板目录读取失败
+     */
+    @Test
+    void applicationStartersIncludeStandardModules() throws Exception {
+        var generator = new ProjectGenerator(mapper);
+        var standard = generator.catalog.starters.get("ej-spring-boot-starter").includes;
+        for (String id : List.of("dubbo3-spring-boot-starter", "jpa-spring-boot-starter",
+                "sca-spring-boot-starter", "ej-spring-nd-boot-starter")) {
+            var starter = generator.catalog.starters.get(id);
+            assertTrue(starter.includes.containsAll(standard), id);
+            var files = generator.render(new ProjectRequest(id, starter.templates.keySet().iterator().next(),
+                    "org.demo", "demo", "1.0", "org.demo", 8080, "yaml", List.of(),
+                    List.of("console", "redis", "mask", "docs", "actuator")));
+            for (String module : standard) {
+                assertFalse(files.get("pom.xml").contains("<artifactId>" + module + "</artifactId>"), module);
+            }
+            String app = files.get("src/main/java/org/demo/AppApplication.java");
+            assertEquals(id.equals("ej-spring-nd-boot-starter"), app.contains("@Easy4JStarterNd"));
+        }
+    }
+
+    /**
+     * 逐个选择 Spring Cloud 模块，验证网关列表结构、ORM 示例分层及代码正文的短类名。
+     *
+     * @throws Exception 读取模板或绑定配置失败
+     */
+    @Test
+    void standardStarterAcceptsCloudModules() throws Exception {
+        var generator = new ProjectGenerator(mapper);
+        String starter = "ej-spring-boot-starter";
+        String java = "src/main/java/org/demo/";
+        for (String name : List.of("config-nacos", "registry-nacos", "openfeign", "seata",
+                "pure-nacos", "gateway", "sentinel")) {
+            String id = "ej-spring-cloud-" + name;
+            var files = generator.render(new ProjectRequest(starter, "api", "org.demo", "demo", "1",
+                    "org.demo", 8080, "yaml", List.of(id), List.of("crud", "noDdl")));
+            assertTrue(files.get("pom.xml").contains("<artifactId>" + id + "</artifactId>"));
+            for (String file : List.of("controller/req/NoteControllerReq", "dto/NoteDto", "domains/Note",
+                    "service/INoteService", "service/impl/NoteServiceImpl", "mapstruct/MapperStruct",
+                    "config/NoteOrmConfig", "mapper/NoteMapper")) {
+                assertTrue(files.containsKey(java + file + ".java"), file);
+            }
+            files.forEach((path, source) -> {
+                if (path.endsWith(".java")) {
+                    source.lines().filter(line -> !line.startsWith("import ") && !line.startsWith("package "))
+                            .forEach(line -> assertFalse(line.matches(".*(java|org|easy4j|io|com)\\.[a-z]+\\..*"), line));
+                }
+            });
+            String yaml = files.get("src/main/resources/application.yaml");
+            assertTrue(yaml.contains("easy4j:\n  server-name: demo\n  server-port: 8080"));
+            assertFalse(yaml.contains("spring:\n  cloud:\n    nacos:"));
+            assertTrue(yaml.contains("  disabled:\n    db:\n      autoddl: true"));
+            /*
+             * 标准 Starter 单独引入 Sentinel 时不含 Nacos 规则数据源。
+             * 声明 datasource 会使 Spring 尝试创建缺少实现类的工厂。
+             */
+            if ("sentinel".equals(name)) {
+                assertFalse(yaml.contains("datasource:"));
+                assertTrue(files.get(java + "controller/NoteController.java").contains("@SentinelResource("));
+            }
+            assertEquals("gateway".equals(name), files.containsKey(java + "config/ReactiveI18nConfig.java"));
+            if ("gateway".equals(name)) {
+                assertTrue(yaml.contains("- id: upstream"));
+                var source = new ByteArrayResource(yaml.getBytes(StandardCharsets.UTF_8));
+                var settings = new YamlPropertySourceLoader().load("test", source).get(0);
+                assertEquals("Path=/proxy/**", settings.getProperty(
+                        "spring.cloud.gateway.server.webflux.routes[0].predicates[0]"));
+            }
+        }
+        assertThrows(IllegalArgumentException.class, () -> generator.render(new ProjectRequest(starter, "api",
+                "org.demo", "demo", "1", "org.demo", 8080, "yaml",
+                List.of("ej-spring-cloud-config-nacos"), List.of("standaloneNacos"))));
+    }
+
+    /**
+     * 服务端必须独立阻止路径越界、混用不同技术体系和请求注入另一个 Starter。
+     *
+     * @throws Exception 目录读取失败
+     */
+    @Test
+    void rejectsUntrustedInputs() throws Exception {
+        var generator = new ProjectGenerator(mapper);
+        String starter = "ej-spring-nd-boot-starter";
+        for (String value : List.of("../bad", "a/b", "a\\b", "con", "bad\r\n", "a</artifactId>")) {
+            assertThrows(IllegalArgumentException.class, () -> generator.render(new ProjectRequest(starter, "api",
+                    "org.demo", value, "1.0", "org.demo", 9000, "yaml", List.of(), List.of())));
+        }
+        for (String module : List.of("ej-seata-dubbo3", "sca-spring-boot-starter", "ej-initializr-spring-boot-starter")) {
+            assertThrows(IllegalArgumentException.class, () -> generator.render(new ProjectRequest(starter, "api",
+                    "org.demo", "demo", "1.0", "org.demo", 9000, "yaml", List.of(module), List.of())));
+        }
+        assertThrows(IllegalArgumentException.class, () -> generator.render(new ProjectRequest(starter, "api",
+                "org.demo", "demo", "1.0", "org.class", 9000, "yaml", List.of(), List.of())));
+        assertThrows(IllegalArgumentException.class, () -> generator.render(new ProjectRequest(starter, "provider",
+                "org.demo", "demo", "1.0", "org.demo", 9000, "yaml", List.of(), List.of())));
+    }
+}

@@ -9,6 +9,13 @@
 
 参考源码的 Quartz 默认工作池使用 `Easy4jThreads` 创建平台线程，每个调度器默认 25 个。调整工作线程数继续使用 `spring.quartz.properties.org.quartz.threadPool.threadCount`。线程名称前缀、优先级和守护属性沿用 Quartz 配置。
 
+## 初始化项目的配置简写
+
+项目初始化器生成 YAML 和 Properties 时优先用 `easy4j.server-name`、`easy4j.server-port`、`easy4j.flyway-enable` 和 `easy4j.seata-enable`。保持同一含义只配置一次。路由列表、JPA 和自动装配排除项等没有对应简写时保留原生键。
+
+本仓 `EjSysProperties` 已包含 `nacosConfigEnable`、`nacosDiscoveryEnable`，在使用其他版本前先确认这两个字段和引导转换都存在。Spring Cloud Nacos 应用在本地引导配置中用 `easy4j.nacos-config-enable` 和 `easy4j.nacos-discovery-enable` 分别控制订阅与发现，未设置时沿用组件原生行为。需要在开发机注册时加 `easy4j.force-register-to-registry=true`。DNS 和独立配置客户端的订阅继续使用各自的开关。
+
+
 ## 关闭自动建表和后台轮询
 
 本仓单体与 DNS 应用默认查找 `bootstrap` 和 `application` 的 properties、YAML 文件，同目录同一层级下 `application` 的同名属性优先。显式指定 `spring.config.name` 或具体文件时按指定来源读取。配置中心的开关需要在启动时加载成功。检查所属应用的 `Easy4j.isDbAutoDdlDisabled(environment)` 和实际 Data ID、分组及属性优先级。开关变更后重启，已存在的表不会被删除。

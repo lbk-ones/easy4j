@@ -57,6 +57,7 @@ const info: Record<string, { icon: React.ReactNode; description: string }> = {
   security: { icon: <SafetyCertificateOutlined />, description: '查看用户和会话' },
   flyway: { icon: <CodeOutlined />, description: '查看数据库迁移脚本与状态' },
   codegen: { icon: <CodeOutlined />, description: '生成数据库业务代码' },
+  initializr: { icon: <AppstoreOutlined />, description: '选择 Starter 和模板，下载项目 ZIP' },
   druid: { icon: <DatabaseOutlined />, description: '查看数据源运行状态' },
   knife4j: { icon: <ToolOutlined />, description: '查看与调试接口文档' },
 };

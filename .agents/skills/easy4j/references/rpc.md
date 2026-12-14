@@ -2,7 +2,7 @@
 
 使用 Dubbo 3 时按 [DNS 模块](../../../../ej-modules/ej-dns/README.md) 和 [Starter 双进程示例](../../../../ej-starter/dubbo3-spring-boot-starter/README.md) 接入。共享接口使用 `@DubboService` 和 `@DubboReference`。下文的 `@RpcService` 与 `@RpcProxy` 属于独立的 Easy4j RPC。
 
-Dubbo 服务参与 Seata 时，在消费端和提供端分别手动引入 [ej-seata-dubbo3](../../../../ej-modules/ej-dns/ej-seata-dubbo3/README.md)，设置 `easy4j.seata-enable=true`。入口用 `org.apache.seata.spring.annotation.GlobalTransactional`，异常需传播至事务切面。`easy4j.seata-tx-group` 对应的集群映射默认由模块生成。直连 TC 使用 `seata.service.grouplist.default`，Nacos 可复用公共连接或指定 `easy4j.seata-nacos-url`。AT 模式还需启用数据源代理并预建 `undo_log`。实际接入前核对应用版本是否已有此可选模块。
+Dubbo 服务参与 Seata 时，在消费端和提供端分别手动引入 [ej-seata-dubbo3](../../../../ej-modules/ej-dns/ej-seata-dubbo3/README.md)，设置 `easy4j.seata-enable=true`。入口用 `org.apache.seata.spring.annotation.GlobalTransactional`，异常需传播至事务切面。`easy4j.seata-tx-group` 对应的集群映射默认由模块生成。当前仓库的 Dubbo 3 与 Spring Cloud Seata 模块均支持 `easy4j.seata-registry-type=file` 和 `easy4j.seata-tc-url=${SEATA_TC:127.0.0.1:8091}`。直连地址按实际事务组的集群映射生成 `seata.service.grouplist.<集群名>`，多个节点用逗号分隔。多集群可用 `easy4j.seata-grouplist.blue` 等具名配置，原生地址优先。旧版需核对 `EjSysProperties` 是否已有这些简写。使用 Nacos 注册时可复用公共连接或指定 `easy4j.seata-nacos-url`。AT 模式还需启用数据源代理并预建 `undo_log`。实际接入前核对应用版本是否已有此可选模块。
 
 - 先确认应用使用的 RPC 集成。在已有 Easy4j RPC 的 Spring 应用中，以下示例要求 `ej-rpc` 和对应的启动配置已启用，例如参考版本的 `@EnableEasy4jRpc`。Dubbo、OpenFeign 等应用沿用自己的客户端、契约和接入方式。
 - 提供者和消费者共享同一契约。确认服务名、接口签名、服务契约版本、实际协议和序列化配置。服务契约的版本独立于 Maven 构件版本。下面用的是参考版本支持的注解属性，旧版需按当前签名和配置替换。

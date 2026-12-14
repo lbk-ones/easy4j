@@ -176,6 +176,20 @@ public class EjSysProperties {
     private boolean enableSca;
 
     /**
+     * 在导入远端配置前选择是否订阅 Spring Cloud Nacos 配置中心。
+     * 未设置时沿用原生配置及组件默认值，不控制 Dubbo 的配置订阅。
+     */
+    @SpringVs(desc = "启用 Spring Cloud Nacos 配置订阅", vs = SysConstant.SPRING_CLOUD_NACOS_CONFIG_ENABLED)
+    private Boolean nacosConfigEnable;
+
+    /**
+     * 独立控制 Spring Cloud Nacos 服务发现。未设置时沿用原生配置，
+     * 开启后是否在本地注册仍由强制注册开关决定。
+     */
+    @SpringVs(desc = "启用 Spring Cloud Nacos 服务发现", vs = SysConstant.SPRING_CLOUD_NACOS_DISCOVERY_ENABLED)
+    private Boolean nacosDiscoveryEnable;
+
+    /**
      * env 类似于 spring.profiles.active 用于在nacos远程配置文件名称加后缀
      */
     @SpringVs(
@@ -467,6 +481,20 @@ public class EjSysProperties {
      */
     @SpringVs(desc = "是否启用seata", vs = "seata.enabled")
     private boolean seataEnable = false;
+
+    /**
+     * 直连当前事务组映射的 TC 集群，多个主机端口使用逗号分隔。
+     * 集群名称由事务组映射决定，不能绑定到固定的 default 键。
+     */
+    @SpringVs(desc = "当前集群的 Seata TC 直连地址，多个地址用逗号分隔")
+    private String seataTcUrl;
+
+    /**
+     * 按集群名分别指定 TC 地址列表。仅用于 file 注册方式，
+     * 同一集群优先使用这里的专用地址，再回退到当前事务组的直连地址。
+     */
+    @SpringVs(desc = "Seata 直连集群名与 TC 地址列表的映射")
+    private Map<String, String> seataGrouplist = MapUtil.newLinkedHashMap();
 
     /**
      * seata注册中心地址,地址(多个地址用逗号隔开)@用户:密码

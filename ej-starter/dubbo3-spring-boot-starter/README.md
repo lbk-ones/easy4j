@@ -1,6 +1,6 @@
 # dubbo3-spring-boot-starter
 
-为 Easy4j Servlet 应用接入 Dubbo 3、Nacos 注册发现、Nacos 应用配置和 Sentinel。Starter 同时引入数据源、MyBatis-Plus、Flyway、日志、Jaeger、Web MVC 等模块。已经有业务基础设施、只需要服务治理的项目可以单独使用 [ej-dnspom](../../ej-modules/ej-dns/README.md)。
+为 Easy4j Servlet 应用接入 Dubbo 3、Nacos 注册发现、Nacos 应用配置和 Sentinel。Starter 保留 DNS 和 Jaeger，并包含标准应用的功能模块，包括数据源、MyBatis-Plus、Flyway、控制台、加密、Redis、缓存、认证、Quartz 和本地消息事务。使用这些功能时按模块配置开关。已经有业务基础设施、只需要服务治理的项目可以单独使用 [ej-dnspom](../../ej-modules/ej-dns/README.md)。
 
 ## 1. 引入依赖
 

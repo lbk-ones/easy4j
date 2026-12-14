@@ -47,22 +47,25 @@ import org.apache.ibatis.session.SqlSessionFactory;
 import org.apache.ibatis.type.JdbcType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.AutoConfigureBefore;
-import org.springframework.core.env.Environment;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import org.springframework.jdbc.core.JdbcOperations;
 
 import javax.sql.DataSource;
 
 import java.util.List;
 
 /**
- * MYBATIS PLUS 配置
+ * 仅在 Spring JDBC 可用时配置 MyBatis-Plus，避免无数据源应用提前创建会话工厂。
  *
  * @author bokun.li
  * @date 2023/11/18
  */
 @Configuration
+@ConditionalOnClass(JdbcOperations.class)
 @AutoConfigureBefore(value = {MybatisPlusAutoConfiguration.class})
 @Slf4j
 public class Config {

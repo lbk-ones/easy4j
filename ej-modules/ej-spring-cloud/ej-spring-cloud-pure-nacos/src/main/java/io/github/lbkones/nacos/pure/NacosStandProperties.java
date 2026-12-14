@@ -16,6 +16,7 @@ package io.github.lbkones.nacos.pure;
 
 import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.system.SysConstant;
 import io.github.lbkones.pure.text.StrUtil;
 import lombok.Data;
 import org.springframework.boot.SpringApplication;
@@ -79,7 +80,7 @@ public class NacosStandProperties {
     }
 
     /**
-     * 读取独立 Nacos 模块的原生配置键，配置中心连接优先于通用连接。
+     * 读取独立 Nacos 模块的原生配置和 Easy4j 地址简写，配置中心连接优先于通用连接。
      * 上下文刷新时主类可能为空，此时直接使用环境中的配置。
      *
      * @param environment 当前应用环境
@@ -110,7 +111,14 @@ public class NacosStandProperties {
         boolean configEnabled = environment.getProperty(NacosConfigConstants.NACOS_CONFIG_ENABLED, Boolean.class, true);
         nacosConfigGroup = blankToDefault(nacosConfigGroup, "DEFAULT_GROUP");
         String springConfigImport = environment.getProperty(NacosConfigConstants.SPRING_CONFIG_IMPORT);
+        /*
+         * 独立适配器不依赖 SCA 的地址转换器。保留原生专用地址优先级，
+         * 缺省时使用 Easy4j 专用地址，凭据仍由下方连接串解析器拆分。
+         */
         String nacosConfigServerAddr = environment.getProperty(NacosConfigConstants.NACOS_CONFIG_SERVER_ADDR);
+        if (StrUtil.isBlank(nacosConfigServerAddr)) {
+            nacosConfigServerAddr = environment.getProperty(SysConstant.EASY4J_SCA_NACOS_CONFIG_URL);
+        }
         List<DataId> dataIds_ = new ArrayList<>();
         if (StrUtil.isNotBlank(springConfigImport)) {
             String[] split = springConfigImport.split(NacosConfigConstants.COMMA);

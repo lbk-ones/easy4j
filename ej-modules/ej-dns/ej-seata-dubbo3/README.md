@@ -52,7 +52,7 @@ easy4j.server-name=orders
 easy4j.seata-enable=true
 easy4j.seata-registry-type=file
 easy4j.seata-tx-group=order_tx
-seata.service.grouplist.default=127.0.0.1:8091
+easy4j.seata-tc-url=${SEATA_TC:127.0.0.1:8091}
 ```
 
 ```yaml
@@ -61,11 +61,10 @@ easy4j:
   seata-enable: true
   seata-registry-type: file
   seata-tx-group: order_tx
-seata:
-  service:
-    grouplist:
-      default: "127.0.0.1:8091"
+  seata-tc-url: "${SEATA_TC:127.0.0.1:8091}"
 ```
+
+`default` 是集群名。若 `seata.service.vgroup-mapping.order_tx=blue`，直连地址会写入 `seata.service.grouplist.blue`。多个 TC 以逗号分隔。需要同时定义多个集群时，可配置 `easy4j.seata-grouplist.blue=tc1:8091,tc2:8091` 和 `easy4j.seata-grouplist.green=tc3:8091`。同一集群的原生地址优先，其次为具名地址，最后使用当前事务组的 `easy4j.seata-tc-url`。Nacos 注册方式不派生直连地址。
 
 ## 参数优先级
 
@@ -77,6 +76,8 @@ seata:
 | Dubbo 应用名、Spring 应用名、`easy4j.server-name` | `seata.application-id` | 按左侧顺序选择 |
 | `easy4j.seata-registry-type` | `seata.registry.type` | 配了专用 `seata-nacos-url` 时推断 `nacos`，否则使用 `file` |
 | `easy4j.seata-tx-group` | `seata.tx-service-group` | `default_tx_group` |
+| `easy4j.seata-tc-url` | `seata.service.grouplist.<当前集群>` | 未设置时沿用 Seata 默认值 |
+| `easy4j.seata-grouplist.<集群>` | `seata.service.grouplist.<集群>` | 可分别配置多个集群 |
 | `easy4j.seata-nacos-cluster` | `seata.registry.nacos.cluster`、`seata.service.vgroup-mapping.<事务组>` | `default` |
 | `easy4j.seata-nacos-url` | `seata.registry.nacos.server-addr`、`username`、`password` | 缺少的分项继承公共 Nacos 地址和凭据。直接指定原生地址时，认证也使用原生分项 |
 | `easy4j.seata-nacos-group` | `seata.registry.nacos.group` | 复用 `easy4j.nacos-group`，默认 `DEFAULT_GROUP`。TC 使用 `SEATA_GROUP` 时显式填写 |

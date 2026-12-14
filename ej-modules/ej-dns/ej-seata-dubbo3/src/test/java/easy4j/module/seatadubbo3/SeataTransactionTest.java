@@ -59,7 +59,7 @@ public class SeataTransactionTest {
         String nacos = System.getProperty("dns.nacos");
         if (nacos == null) {
             args.add("--easy4j.seata-registry-type=file");
-            args.add("--seata.service.grouplist.default=" + address);
+            args.add("--easy4j.seata-tc-url=" + address);
             verifyTransactions(args.toArray(String[]::new));
             return;
         }

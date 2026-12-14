@@ -1,0 +1,613 @@
+{
+  "version": "2.1.7",
+  "boot": "3.5.16",
+  "starters": {
+    "ej-spring-boot-starter": {
+      "label": "标准应用",
+      "description": "Spring MVC · MyBatis-Plus",
+      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-logback", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-lock", "ej-log", "ej-knife4j", "ej-sactuator", "ej-scache", "ej-quartz", "ej-sauth"],
+      "config": {
+        "easy4j.data-source-url": "jdbc:h2:mem:demo@sa:",
+        "easy4j.flyway-enable": "false"
+      },
+      "dependencies": ["com.h2database:h2"],
+      "templates": {
+        "api": {
+          "label": "REST 服务",
+          "note": "ORM 笔记接口与 OpenAPI，使用 H2 启动。",
+          "selected": ["crud", "docs", "noDdl"]
+        },
+        "minimal": {
+          "label": "基础工程",
+          "note": "保留包结构和本地数据源，按需添加示例。",
+          "selected": ["noDdl"]
+        },
+        "dev": {
+          "label": "开发工作台",
+          "note": "启用控制台、文档与数据库代码生成。需配置控制台密码。",
+          "selected": ["console", "docs", "codegen"]
+        }
+      },
+      "features": ["crud", "noDdl", "console", "docs", "mask", "codegen", "redis", "flyway", "actuator", "standaloneNacos", "cloudConfig", "cloudDiscovery", "cloudTc"],
+      "modules": ["ej-spring-cloud-config-nacos", "ej-spring-cloud-registry-nacos", "ej-spring-cloud-openfeign", "ej-spring-cloud-sentinel", "ej-spring-cloud-seata", "ej-spring-cloud-gateway", "ej-spring-cloud-pure-nacos", "ej-initializr", "ej-xxl-job", "ej-jpa", "ej-elasticsearch", "ej-rpc", "ej-nacos-client-3.X"],
+      "variant": "jdbc"
+    },
+    "ej-spring-nd-boot-starter": {
+      "label": "轻量应用",
+      "description": "Spring MVC · 无数据源",
+      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-logback", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-lock", "ej-log", "ej-knife4j", "ej-sactuator", "ej-scache", "ej-quartz", "ej-sauth"],
+      "templates": {
+        "minimal": {
+          "label": "轻量骨架",
+          "note": "无需连接数据库，预留分层目录。"
+        },
+        "api": {
+          "label": "内存 API",
+          "note": "无需数据库即可测试笔记接口。",
+          "selected": ["crud", "docs"]
+        }
+      },
+      "features": ["crud", "console", "docs", "mask", "redis", "actuator", "standaloneNacos"],
+      "modules": ["ej-initializr", "ej-xxl-job", "ej-rpc", "ej-nacos-client-3.X"],
+      "applicationAnnotation": "easy4j.infra.base.starter.Easy4JStarterNd"
+    },
+    "jpa-spring-boot-starter": {
+      "label": "JPA 应用",
+      "description": "Spring Data JPA · H2",
+      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-logback", "ej-jpa", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-lock", "ej-log", "ej-knife4j", "ej-sactuator", "ej-scache", "ej-quartz", "ej-sauth"],
+      "config": {
+        "easy4j.data-source-url": "jdbc:h2:mem:demo@sa:",
+        "easy4j.flyway-enable": "false",
+        "spring.jpa.open-in-view": "false"
+      },
+      "dependencies": ["com.h2database:h2"],
+      "templates": {
+        "local": {
+          "label": "本地开发",
+          "note": "H2 与 JPA，附带Easy4j ORM CRUD 示例。",
+          "selected": ["crud", "noDdl"]
+        },
+        "migration": {
+          "label": "脚本迁移",
+          "note": "用 Flyway 创建示例表，Hibernate 仅校验。",
+          "selected": ["flyway", "noDdl"],
+          "config": {
+            "spring.jpa.hibernate.ddl-auto": "validate"
+          }
+        }
+      },
+      "features": ["crud", "noDdl", "console", "docs", "mask", "codegen", "redis", "flyway", "actuator", "standaloneNacos"],
+      "modules": ["ej-initializr", "ej-xxl-job", "ej-elasticsearch", "ej-rpc", "ej-nacos-client-3.X"],
+      "variant": "jdbc"
+    },
+    "dubbo3-spring-boot-starter": {
+      "label": "Dubbo 3",
+      "description": "DNS · Nacos · Sentinel",
+      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-logback", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-lock", "ej-log", "ej-knife4j", "ej-sactuator", "ej-scache", "ej-quartz", "ej-sauth"],
+      "config": {
+        "easy4j.data-source-url": "jdbc:h2:mem:demo@sa:",
+        "easy4j.flyway-enable": "false",
+        "dubbo.application.qos-enable": "false",
+        "dubbo.protocol.port": "-1"
+      },
+      "dependencies": ["com.h2database:h2"],
+      "templates": {
+        "local": {
+          "label": "本地提供者",
+          "note": "导出 EchoService，不连接注册中心。",
+          "selected": ["noDdl"],
+          "config": {
+            "dubbo.registry.address": "N/A"
+          },
+          "files": {
+            "{{java}}/api/EchoService.java": "EchoService.java",
+            "{{java}}/service/impl/EchoProvider.java": "EchoProvider.java"
+          }
+        },
+        "provider": {
+          "label": "Nacos 提供者",
+          "note": "使用 NACOS_ADDR 注册服务并订阅应用配置。",
+          "selected": ["noDdl", "dnsConfig"],
+          "config": {
+            "easy4j.nacos-discovery-url": "${NACOS_ADDR:127.0.0.1:8848}"
+          },
+          "files": {
+            "{{java}}/api/EchoService.java": "EchoService.java",
+            "{{java}}/service/impl/EchoProvider.java": "EchoProvider.java"
+          }
+        }
+      },
+      "annotation": "org.apache.dubbo.config.spring.context.annotation.EnableDubbo",
+      "features": ["crud", "noDdl", "console", "docs", "mask", "codegen", "redis", "flyway", "tc", "actuator", "dnsConfig"],
+      "modules": ["ej-initializr", "ej-xxl-job", "ej-jpa", "ej-elasticsearch", "ej-seata-dubbo3"],
+      "variant": "jdbc"
+    },
+    "sca-spring-boot-starter": {
+      "label": "微服务",
+      "description": "Spring Cloud Alibaba",
+      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-logback", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-spring-cloud-config-nacos", "ej-spring-cloud-registry-nacos", "ej-spring-cloud-openfeign", "ej-spring-cloud-sentinel", "ej-lock", "ej-log", "ej-sauth", "ej-knife4j", "ej-sactuator", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-scache", "ej-spring-cloud-seata", "ej-xxl-job", "ej-quartz", "ej-elasticsearch"],
+      "config": {
+        "easy4j.data-source-url": "jdbc:h2:mem:demo@sa:",
+        "easy4j.flyway-enable": "false",
+        "easy4j.nacos-config-enable": "false",
+        "easy4j.nacos-discovery-enable": "false",
+        "easy4j.seata-enable": "false",
+        "easy4j.nacos-url": "${NACOS_ADDR:127.0.0.1:8848}",
+        "easy4j.data-ids": "{{artifact}}.yaml"
+      },
+      "dependencies": ["com.h2database:h2"],
+      "templates": {
+        "local": {
+          "label": "本地调试",
+          "note": "关闭 Nacos，启用笔记接口。",
+          "selected": ["crud", "noDdl"],
+          "config": {
+            "spring.cloud.sentinel.enabled": "false"
+          }
+        },
+        "registry": {
+          "label": "注册发现",
+          "note": "通过 NACOS_ADDR 注册，订阅同名配置。",
+          "selected": ["nacos", "noDdl"],
+          "config": {
+            "easy4j.nacos-discovery-enable": "true",
+            "easy4j.nacos-url": "${NACOS_ADDR:127.0.0.1:8848}",
+            "easy4j.force-register-to-registry": "true"
+          }
+        }
+      },
+      "features": ["crud", "noDdl", "console", "docs", "mask", "codegen", "redis", "flyway", "nacos", "actuator", "cloudTc"],
+      "modules": ["ej-initializr", "ej-jpa"],
+      "variant": "jdbc"
+    },
+    "sca-gateway-spring-boot-starter": {
+      "label": "服务网关",
+      "description": "Gateway · WebFlux",
+      "includes": ["ej-spring-cloud-openfeign", "ej-sactuator"],
+      "config": {
+        "spring.autoconfigure.exclude": "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,com.alibaba.cloud.sentinel.gateway.scg.SentinelSCGAutoConfiguration",
+        "easy4j.nacos-config-enable": "false",
+        "easy4j.nacos-discovery-enable": "false",
+        "spring.main.web-application-type": "reactive",
+        "easy4j.nacos-url": "${NACOS_ADDR:127.0.0.1:8848}",
+        "easy4j.data-ids": "{{artifact}}.yaml"
+      },
+      "templates": {
+        "proxy": {
+          "label": "HTTP 转发",
+          "note": "将 /api/** 转发至 UPSTREAM。",
+          "config": {
+            "spring.cloud.gateway.server.webflux.routes[0].id": "backend",
+            "spring.cloud.gateway.server.webflux.routes[0].uri": "${UPSTREAM:http://localhost:9000}",
+            "spring.cloud.gateway.server.webflux.routes[0].predicates[0]": "Path=/api/**",
+            "spring.cloud.sentinel.enabled": "false"
+          }
+        },
+        "discovery": {
+          "label": "服务发现路由",
+          "note": "Nacos 注册发现及动态路由。",
+          "selected": ["nacos"],
+          "config": {
+            "easy4j.nacos-discovery-enable": "true",
+            "easy4j.nacos-url": "${NACOS_ADDR:127.0.0.1:8848}",
+            "spring.cloud.gateway.server.webflux.discovery.locator.enabled": "true"
+          }
+        }
+      },
+      "features": ["crud", "nacos", "actuator"],
+      "modules": ["ej-mapstruct", "ej-logback"],
+      "files": {
+        "{{java}}/config/ReactiveI18nConfig.java": "ReactiveI18nConfig.java"
+      }
+    },
+    "knife4j-nacos-aggregation-starter": {
+      "label": "文档聚合",
+      "description": "Knife4j · Nacos",
+      "includes": ["ej-sactuator"],
+      "config": {
+        "spring.autoconfigure.exclude": "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,easy4j.infra.dbaccess.Config",
+        "easy4j.nacos-url": "${NACOS_ADDR:127.0.0.1:8848}",
+        "easy4j.data-ids": "{{artifact}}.yaml",
+        "easy4j.knife4j-nacos-aggregation": "true"
+      },
+      "templates": {
+        "single": {
+          "label": "单服务文档",
+          "note": "从 Nacos 读取应用同名 YAML。"
+        },
+        "group": {
+          "label": "多服务文档",
+          "note": "按组加载 orders 和 users 的配置。",
+          "config": {
+            "easy4j.data-ids": "orders.yaml,users.yaml",
+            "easy4j.nacos-group": "${NACOS_GROUP:DEFAULT_GROUP}"
+          }
+        }
+      },
+      "features": ["crud", "console", "docs", "mask", "redis", "actuator"],
+      "modules": ["ej-initializr", "ej-console", "ej-mapstruct", "ej-logback", "ej-knife4j", "ej-encryption", "ej-sentinel", "ej-redis", "ej-scache", "ej-sauth", "ej-rpc-monitor", "ej-xxl-job"]
+    },
+    "ej-rpc-monitor-spring-boot-starter": {
+      "label": "RPC 监控",
+      "description": "独立监控查询",
+      "includes": ["ej-rpc-monitor", "ej-db-access"],
+      "config": {
+        "spring.autoconfigure.exclude": "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,easy4j.infra.dbaccess.Config",
+        "easy4j.console.username": "${CONSOLE_USER:admin}",
+        "easy4j.console.password": "${CONSOLE_PASSWORD}",
+        "easy4j.rpc-monitor.query.enabled": "true",
+        "easy4j.rpc-monitor.query.datasource.type": "jdbc",
+        "easy4j.rpc-monitor.query.datasource.url": "${MONITOR_DB_URL}"
+      },
+      "templates": {
+        "pg": {
+          "label": "PostgreSQL",
+          "note": "提供 MONITOR_DB_URL 和 CONSOLE_PASSWORD，需已有监控表。",
+          "dependencies": ["org.postgresql:postgresql"]
+        },
+        "mysql": {
+          "label": "MySQL",
+          "note": "提供 MONITOR_DB_URL 和 CONSOLE_PASSWORD，需已有监控表。",
+          "dependencies": ["com.mysql:mysql-connector-j"]
+        }
+      },
+      "features": ["crud", "console", "docs", "mask", "redis", "actuator"],
+      "modules": ["ej-initializr", "ej-console", "ej-sactuator", "ej-mapstruct", "ej-logback", "ej-knife4j", "ej-encryption", "ej-sentinel", "ej-redis", "ej-scache", "ej-sauth", "ej-xxl-job"]
+    }
+  },
+  "features": {
+    "crud": {
+      "label": "笔记 CRUD 示例",
+      "note": "分层笔记接口，包含 MapStruct 映射与 HTTP 请求示例",
+      "dependencies": ["ej-mapstruct", "org.springframework.boot:spring-boot-starter-validation"],
+      "files": {
+        "{{java}}/controller/NoteController.java": "NoteController.java",
+        "{{java}}/controller/req/NoteControllerReq.java": "NoteControllerReq.java",
+        "{{java}}/controller/req/NoteUpdateControllerReq.java": "NoteUpdateControllerReq.java",
+        "{{java}}/controller/req/NotePageControllerReq.java": "NotePageControllerReq.java",
+        "{{java}}/dto/NoteDto.java": "NoteDto.java",
+        "{{java}}/mapstruct/MapperStruct.java": "MapperStruct.java",
+        "{{java}}/service/INoteService.java": "INoteService.java",
+        "src/main/resources/i18n/messages_zh_CN.properties": "messages_zh_CN.properties",
+        "src/main/resources/i18n/messages_en_US.properties": "messages_en_US.properties",
+        "requests.http": "requests.http"
+      },
+      "variants": {
+        "jdbc": {
+          "label": "Easy4j ORM",
+          "note": "使用 H2 业务表 sample_note，启动时执行示例脚本。",
+          "files": {
+            "{{java}}/config/NoteOrmConfig.java": "NoteOrmConfig.java",
+            "{{java}}/domains/Note.java": "JdbcNote.java",
+            "{{java}}/mapper/NoteMapper.java": "NoteMapper.java",
+            "{{java}}/service/impl/NoteServiceImpl.java": "JdbcNoteServiceImpl.java",
+            "src/main/resources/schema.sql": "init.sql"
+          }
+        },
+        "memory": {
+          "label": "内存笔记",
+          "note": "数据仅保存在当前进程，重启后清空。",
+          "files": {
+            "{{java}}/domains/Note.java": "Note.java",
+            "{{java}}/service/impl/NoteServiceImpl.java": "NoteServiceImpl.java"
+          }
+        }
+      }
+    },
+    "noDdl": {
+      "label": "关闭内部建表",
+      "note": "跳过 Easy4j 系统表与后台轮询",
+      "config": {
+        "easy4j.disabled.db.autoddl": "true"
+      }
+    },
+    "console": {
+      "label": "运维控制台",
+      "note": "需设置 CONSOLE_PASSWORD，入口 /e4j/console/",
+      "dependencies": ["ej-console"],
+      "config": {
+        "easy4j.console.enabled": "true",
+        "easy4j.console.username": "${CONSOLE_USER:admin}",
+        "easy4j.console.password": "${CONSOLE_PASSWORD}"
+      }
+    },
+    "docs": {
+      "label": "接口文档",
+      "note": "使用 Knife4j 和 OpenAPI 模块默认配置",
+      "dependencies": ["ej-knife4j"]
+    },
+    "mask": {
+      "label": "接口脱敏",
+      "note": "生成启用注解，字段按需标注 @MaskField",
+      "dependencies": ["ej-encryption"],
+      "config": {
+        "easy4j.encryption.enabled": "true",
+        "easy4j.encryption.disabled-api-enc": "true"
+      },
+      "annotation": "io.github.lbkones.encryption.annotation.EnableEasy4jEncryption"
+    },
+    "codegen": {
+      "label": "代码生成器",
+      "note": "开发环境工具，入口 /e4j/cg/",
+      "dependencies": ["ej-mybatisplus"],
+      "annotation": "easy4j.module.mybatisplus.codegen.servlet.EnableCodeGen"
+    },
+    "redis": {
+      "label": "Redis 连接",
+      "note": "通过 REDIS_URL 提供连接地址",
+      "dependencies": ["ej-redis"],
+      "config": {
+        "easy4j.redis-enable": "true",
+        "easy4j.redis-server-url": "${REDIS_URL}"
+      }
+    },
+    "flyway": {
+      "label": "Flyway 迁移",
+      "note": "从 db/migration/h2 加载 H2 迁移脚本",
+      "dependencies": ["ej-flyway"],
+      "config": {
+        "easy4j.flyway-enable": "true"
+      },
+      "files": {
+        "src/main/resources/db/migration/h2/V1__init.sql": "init.sql"
+      }
+    },
+    "nacos": {
+      "label": "Nacos 配置中心",
+      "note": "通过 NACOS_ADDR 读取 {{artifact}}.yaml",
+      "config": {
+        "easy4j.nacos-url": "${NACOS_ADDR:127.0.0.1:8848}",
+        "easy4j.data-ids": "{{artifact}}.yaml",
+        "easy4j.nacos-config-enable": "true"
+      }
+    },
+    "tc": {
+      "label": "Seata 事务",
+      "note": "直连 TC，通过 SEATA_TC 指定地址",
+      "dependencies": ["ej-seata-dubbo3"],
+      "config": {
+        "easy4j.seata-enable": "true",
+        "easy4j.seata-registry-type": "file",
+        "easy4j.seata-tc-url": "${SEATA_TC:127.0.0.1:8091}"
+      }
+    },
+    "actuator": {
+      "label": "健康检查",
+      "note": "仅开放 health 和 info 端点",
+      "dependencies": ["ej-sactuator"],
+      "config": {
+        "management.endpoints.web.exposure.include": "health,info"
+      }
+    },
+    "dnsConfig": {
+      "label": "Nacos 配置中心",
+      "note": "通过 NACOS_ADDR 读取 {{artifact}}.yaml",
+      "config": {
+        "easy4j.nacos-url": "${NACOS_ADDR:127.0.0.1:8848}",
+        "easy4j.data-ids": "{{artifact}}.yaml"
+      }
+    },
+    "standaloneNacos": {
+      "label": "Nacos 配置中心",
+      "note": "订阅同名 YAML，需提供 NACOS_ADDR",
+      "dependencies": ["ej-nacos-client-3.X"],
+      "config": {
+        "easy4j.nacos-url": "${NACOS_ADDR}",
+        "easy4j.data-ids": "{{artifact}}.yaml"
+      }
+    },
+    "cloudConfig": {
+      "label": "Spring Cloud 配置订阅",
+      "note": "通过 NACOS_ADDR 读取应用同名 YAML",
+      "dependencies": ["ej-spring-cloud-config-nacos"],
+      "config": {
+        "easy4j.nacos-url": "${NACOS_ADDR:127.0.0.1:8848}",
+        "easy4j.data-ids": "{{artifact}}.yaml",
+        "easy4j.nacos-config-enable": "true"
+      }
+    },
+    "cloudDiscovery": {
+      "label": "Spring Cloud 注册发现",
+      "note": "启动时向 NACOS_ADDR 注册服务",
+      "dependencies": ["ej-spring-cloud-registry-nacos"],
+      "config": {
+        "easy4j.nacos-url": "${NACOS_ADDR:127.0.0.1:8848}",
+        "easy4j.data-ids": "{{artifact}}.yaml",
+        "easy4j.enable-sca": "true",
+        "easy4j.force-register-to-registry": "true",
+        "easy4j.nacos-discovery-enable": "true"
+      },
+      "annotation": "io.github.lbkones.registry.nacos.EnableEasy4jDiscoveryClient"
+    },
+    "cloudTc": {
+      "label": "Seata 事务",
+      "note": "直连 TC，通过 SEATA_TC 指定地址",
+      "dependencies": ["ej-spring-cloud-seata"],
+      "config": {
+        "easy4j.seata-enable": "true",
+        "easy4j.seata-registry-type": "file",
+        "easy4j.seata-tc-url": "${SEATA_TC:127.0.0.1:8091}"
+      }
+    }
+  },
+  "modules": {
+    "ej-console": {
+      "name": "运维控制台",
+      "group": "应用"
+    },
+    "ej-sactuator": {
+      "name": "指标采集",
+      "group": "应用"
+    },
+    "ej-mapstruct": {
+      "name": "对象映射",
+      "group": "应用"
+    },
+    "ej-logback": {
+      "name": "日志输出",
+      "group": "应用"
+    },
+    "ej-knife4j": {
+      "name": "接口文档",
+      "group": "应用"
+    },
+    "ej-encryption": {
+      "name": "接口加密与脱敏",
+      "group": "应用"
+    },
+    "ej-sentinel": {
+      "name": "接口限流",
+      "group": "应用"
+    },
+    "ej-redis": {
+      "name": "Redis 客户端",
+      "group": "应用"
+    },
+    "ej-scache": {
+      "name": "缓存",
+      "group": "应用"
+    },
+    "ej-sauth": {
+      "name": "认证服务",
+      "group": "应用"
+    },
+    "ej-rpc-monitor": {
+      "name": "RPC 监控查询",
+      "group": "应用"
+    },
+    "ej-xxl-job": {
+      "name": "分布式任务",
+      "group": "应用"
+    },
+    "ej-db-access": {
+      "name": "数据访问",
+      "group": "数据与任务"
+    },
+    "ej-mybatisplus": {
+      "name": "MyBatis-Plus",
+      "group": "数据与任务"
+    },
+    "ej-jpa": {
+      "name": "Spring Data JPA",
+      "group": "数据与任务"
+    },
+    "ej-h2": {
+      "name": "H2 支持",
+      "group": "数据与任务"
+    },
+    "ej-seed": {
+      "name": "分布式 ID",
+      "group": "数据与任务"
+    },
+    "ej-log": {
+      "name": "请求与操作日志",
+      "group": "数据与任务"
+    },
+    "ej-lock": {
+      "name": "数据库锁",
+      "group": "数据与任务"
+    },
+    "ej-idempotent": {
+      "name": "请求幂等",
+      "group": "数据与任务"
+    },
+    "ej-quartz": {
+      "name": "定时任务",
+      "group": "数据与任务"
+    },
+    "ej-flyway": {
+      "name": "数据库迁移",
+      "group": "数据与任务"
+    },
+    "ej-ltl-transactional": {
+      "name": "本地消息表",
+      "group": "数据与任务"
+    },
+    "ej-elasticsearch": {
+      "name": "Elasticsearch",
+      "group": "数据与任务"
+    },
+    "ej-seata-dubbo3": {
+      "name": "Dubbo 分布式事务",
+      "group": "服务治理"
+    },
+    "ej-spring-cloud-openfeign": {
+      "name": "OpenFeign 客户端",
+      "group": "Spring Cloud",
+      "annotation": "io.github.lbkones.cloud.openfeign.EnableEasy4jOpenFeign"
+    },
+    "ej-spring-cloud-seata": {
+      "name": "Seata 分布式事务",
+      "group": "Spring Cloud",
+      "config": {
+        "easy4j.seata-enable": "false"
+      }
+    },
+    "ej-rpc": {
+      "name": "Easy4j RPC",
+      "group": "服务治理"
+    },
+    "ej-nacos-client-3.X": {
+      "name": "独立 Nacos 3 客户端",
+      "group": "服务治理",
+      "conflicts": ["ej-spring-cloud-pure-nacos", "ej-spring-cloud-config-nacos", "ej-spring-cloud-registry-nacos", "ej-spring-cloud-sentinel", "ej-spring-cloud-seata", "ej-spring-cloud-gateway"]
+    },
+    "ej-initializr": {
+      "name": "项目初始化器",
+      "group": "应用"
+    },
+    "ej-spring-cloud-config-nacos": {
+      "name": "Nacos 配置中心",
+      "group": "Spring Cloud",
+      "config": {
+        "easy4j.nacos-url": "${NACOS_ADDR:127.0.0.1:8848}",
+        "easy4j.data-ids": "{{artifact}}.yaml",
+        "easy4j.nacos-config-enable": "false"
+      }
+    },
+    "ej-spring-cloud-registry-nacos": {
+      "name": "Nacos 注册发现",
+      "group": "Spring Cloud",
+      "config": {
+        "easy4j.nacos-url": "${NACOS_ADDR:127.0.0.1:8848}",
+        "easy4j.data-ids": "{{artifact}}.yaml",
+        "easy4j.enable-sca": "true",
+        "easy4j.nacos-discovery-enable": "false"
+      }
+    },
+    "ej-spring-cloud-sentinel": {
+      "name": "Sentinel 流控",
+      "group": "Spring Cloud"
+    },
+    "ej-spring-cloud-gateway": {
+      "name": "Gateway 网关",
+      "group": "Spring Cloud",
+      "label": "Gateway",
+      "note": "切换到 WebFlux，停用 MVC 装配。使用 UPSTREAM 指定转发地址。",
+      "config": {
+        "easy4j.nacos-url": "${NACOS_ADDR:127.0.0.1:8848}",
+        "easy4j.data-ids": "{{artifact}}.yaml",
+        "spring.autoconfigure.exclude": "com.alibaba.cloud.sentinel.gateway.scg.SentinelSCGAutoConfiguration,easy4j.infra.webmvc.Config",
+        "spring.main.web-application-type": "reactive",
+        "easy4j.nacos-config-enable": "false",
+        "easy4j.nacos-discovery-enable": "false",
+        "spring.cloud.gateway.server.webflux.routes[0].id": "upstream",
+        "spring.cloud.gateway.server.webflux.routes[0].uri": "${UPSTREAM:http://localhost:9000}",
+        "spring.cloud.gateway.server.webflux.routes[0].predicates[0]": "Path=/proxy/**"
+      },
+      "files": {
+        "{{java}}/config/ReactiveI18nConfig.java": "ReactiveI18nConfig.java"
+      }
+    },
+    "ej-spring-cloud-pure-nacos": {
+      "name": "独立 Nacos 配置适配",
+      "group": "Spring Cloud",
+      "annotation": "io.github.lbkones.nacos.pure.EnableNacosConfigCenter",
+      "config": {
+        "easy4j.nacos-config-enable": "false",
+        "easy4j.nacos-config-url": "${NACOS_ADDR:127.0.0.1:8848}"
+      },
+      "conflicts": ["ej-nacos-client-3.X", "ej-spring-cloud-config-nacos", "ej-spring-cloud-registry-nacos", "ej-spring-cloud-sentinel", "ej-spring-cloud-seata", "ej-spring-cloud-gateway"]
+    }
+  }
+}

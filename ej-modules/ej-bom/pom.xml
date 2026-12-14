@@ -380,6 +380,16 @@
             </dependency>
             <dependency>
                 <groupId>io.github.lbk-ones</groupId>
+                <artifactId>ej-initializr</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.lbk-ones</groupId>
+                <artifactId>ej-initializr-spring-boot-starter</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.lbk-ones</groupId>
                 <artifactId>ej-logback</artifactId>
                 <version>${revision}</version>
             </dependency>

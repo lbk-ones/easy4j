@@ -21,9 +21,11 @@ import easy4j.infra.context.AutoRegisterContext;
 import easy4j.infra.context.Easy4jContext;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.scheduling.support.CronTrigger;
@@ -35,12 +37,14 @@ import java.util.TimeZone;
 import java.util.concurrent.ThreadPoolExecutor;
 
 /**
- * Config
+ * 注册数据库请求日志及清理任务。无 Spring JDBC 的应用保留日志注解，
+ * 不创建写库切面和后台清理线程。
  *
  * @author bokun.li
  * @date 2025-06-08 18:45:45
  */
 @Configuration(proxyBeanMethods = false)
+@ConditionalOnClass(JdbcOperations.class)
 public class Config implements AutoRegisterContext {
 
     /**

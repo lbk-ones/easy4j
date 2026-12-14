@@ -76,12 +76,14 @@ public class SysConstant {
     // ------spring cloud alibaba begin
     public static final String SPRING_CLOUD_NACOS_URL = "spring.cloud.nacos.server-addr";
     public static final String SPRING_CLOUD_NACOS_DISCOVERY = "spring.cloud.nacos.discovery";
+    public static final String SPRING_CLOUD_NACOS_DISCOVERY_ENABLED = SPRING_CLOUD_NACOS_DISCOVERY + ".enabled";
     public static final String SPRING_CLOUD_NACOS_DISCOVERY_GROUP = "spring.cloud.nacos.discovery.group";
     public static final String SPRING_CLOUD_NACOS_DISCOVERY_NAMESPACE = "spring.cloud.nacos.discovery.namespace";
     public static final String SPRING_CLOUD_NACOS_DISCOVERY_URL = "spring.cloud.nacos.discovery.server-addr";
     public static final String SPRING_CLOUD_NACOS_DISCOVERY_USERNAME = "spring.cloud.nacos.discovery.username";
     public static final String SPRING_CLOUD_NACOS_DISCOVERY_PASSWORD = "spring.cloud.nacos.discovery.password";
     public static final String SPRING_CLOUD_NACOS_CONFIG = "spring.cloud.nacos.config";
+    public static final String SPRING_CLOUD_NACOS_CONFIG_ENABLED = SPRING_CLOUD_NACOS_CONFIG + ".enabled";
     public static final String SPRING_CLOUD_NACOS_CONFIG_GROUP = "spring.cloud.nacos.config.group";
     public static final String SPRING_CLOUD_NACOS_CONFIG_NAMESPACE = "spring.cloud.nacos.config.namespace";
     public static final String SPRING_CLOUD_NACOS_CONFIG_URL = "spring.cloud.nacos.config.server-addr";
@@ -123,6 +125,8 @@ public class SysConstant {
 
 
     public static final String EASY4J_SCA_NACOS_URL = PARAM_PREFIX + SP.DOT + "nacos-url";
+    public static final String EASY4J_NACOS_CONFIG_ENABLE = PARAM_PREFIX_DOT + "nacos-config-enable";
+    public static final String EASY4J_NACOS_DISCOVERY_ENABLE = PARAM_PREFIX_DOT + "nacos-discovery-enable";
     public static final String EASY4J_SCA_NACOS_USERNAME = PARAM_PREFIX + SP.DOT + "nacos-username";
     public static final String EASY4J_SCA_NACOS_PASSWORD = PARAM_PREFIX + SP.DOT + "nacos-password";
     public static final String EASY4J_SCA_NACOS_CONFIG_URL = PARAM_PREFIX + SP.DOT + "nacos-config-url";
@@ -183,6 +187,8 @@ public class SysConstant {
     public static final String EASY4J_FLYWAY_CHECKSUM_DISABLED = PARAM_PREFIX + SP.DOT + "flyway.checksum.disabled";
     public static final String EASY4J_SEATA_ENABLE = PARAM_PREFIX + SP.DOT + "seata-enable";
     public static final String EASY4J_SEATA_TX_GROUP = PARAM_PREFIX + SP.DOT + "seata-tx-group";
+    public static final String EASY4J_SEATA_TC_URL = PARAM_PREFIX_DOT + "seata-tc-url";
+    public static final String EASY4J_SEATA_GROUPLIST = PARAM_PREFIX_DOT + "seata-grouplist";
 
     public static final String EASY4J_SEATA_REGISTRY_TYPE = PARAM_PREFIX + SP.DOT + "seata-registry-type";
     public static final String EASY4J_SEATA_NACOS_URL = PARAM_PREFIX + SP.DOT + "seata-nacos-url";

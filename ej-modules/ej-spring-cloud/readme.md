@@ -18,6 +18,8 @@
 
 以下为 Easy4j 应用连接 Nacos 的基础配置。示例中的 `easy4j.nacos-*` 可供配置中心、注册中心及 Seata 复用。本仓库解析到的 Spring Cloud Alibaba Nacos 客户端是 `3.0.3`，此接法以 Nacos Server 3.x 为目标。启动应用前，在对应的 Nacos 命名空间和分组发布示例中的 Data ID。对接 Nacos 2.x 时参见 [ej-config](../ej-config/README.md)。
 
+本仓版本支持在本地引导配置中用 `easy4j.nacos-config-enable` 控制订阅、`easy4j.nacos-discovery-enable` 控制发现。两个开关相互独立，未配置时沿用 Spring Cloud 原生配置和默认行为。启动后调整开关需要重启。
+
 模块根据 `easy4j.data-ids` 生成 `spring.config.import` 条目。多个 Data ID 用逗号分隔，每项可以用 `?group=分组名` 指定分组。下面会从 `COMMON_GROUP` 读取 `common.properties`，从 `APP_GROUP` 读取 `order-service.properties`。Properties 中查询参数的 `=` 可以直接写在值内。 [Spring Cloud Alibaba 配置导入说明](https://sca.aliyun.com/en/docs/2025.x/user-guide/nacos/advanced-guide/)
 
 ### application.properties
@@ -68,7 +70,7 @@ easy4j:
 ```
 
 - 注册中心使用独立地址、凭据或命名空间时，设置对应的 `easy4j.nacos-discovery-url`、`easy4j.nacos-discovery-username`、`easy4j.nacos-discovery-password` 或 `easy4j.nacos-discovery-namespace`。未指定注册分组时沿用 `easy4j.nacos-group`。
-- `easy4j.force-register-to-registry` 默认关闭，SCA 配置转换时会跳过非 Linux 环境的自动注册。只消费服务时可用 `spring.cloud.nacos.discovery.register-enabled=false`。同时关闭注册与发现时使用 `spring.cloud.nacos.discovery.enabled=false`。这两个关闭开关使用原生配置。
+- `easy4j.force-register-to-registry` 默认关闭，SCA 配置转换时会跳过非 Linux 环境的自动注册。只消费服务时可用 `spring.cloud.nacos.discovery.register-enabled=false`。同时关闭注册与发现时使用 `easy4j.nacos-discovery-enable=false`。
 
 ## 独立 Nacos 配置客户端
 
@@ -84,7 +86,7 @@ easy4j:
 
 将 `${easy4j.version}` 替换为项目使用的 Easy4j 版本，或在 Maven 中定义同名属性。
 
-此模式读取标准 `spring.cloud.nacos.*` 配置。下面的地址简写由 `ej-spring-cloud-pure-nacos` 解析。其他客户端直接读取原生键时使用各自要求的格式。下面按应用名和后缀加载 `order-service.properties`，并通过 `shared-configs` 加载 `common.properties`。启动时先在 Nacos 创建这两个 Data ID。当前实现要求地址、用户名、密码、命名空间和分组非空。
+此模式读取标准 `spring.cloud.nacos.*` 配置。在使用 Easy4j 引导的项目中可以用 `easy4j.nacos-config-enable` 控制订阅。独立适配器优先读 `spring.cloud.nacos.config.server-addr`，缺省时支持 `easy4j.nacos-config-url`。下面的地址简写由 `ej-spring-cloud-pure-nacos` 解析。其他客户端直接读取原生键时使用各自要求的格式。下面按应用名和后缀加载 `order-service.properties`，并通过 `shared-configs` 加载 `common.properties`。启动时先在 Nacos 创建这两个 Data ID。当前实现要求地址、用户名、密码、命名空间和分组非空。
 
 ### application.properties
 
@@ -188,7 +190,7 @@ easy4j:
 
 使用 `easy4j.seata-enable=true` 启用分布式事务。事务入口可使用 `@GlobalTransactional`，TCC 实现可使用模块提供的 `BaseTccAction`。以下两种接法任选一种，合并到应用的现有配置中。
 
-显式设置 `seata.registry.type=nacos` 时，Easy4j 才会用自己的 Nacos 配置为 Seata 提供默认值。直连可配置 `seata.registry.type=file`。自定义事务组、事务组映射、直连地址和 AT 数据源代理设置使用 Seata 原生键。
+设置 `easy4j.seata-registry-type=nacos` 时，Easy4j 为 Seata 提供 Nacos 连接默认值。直连使用 `file`。原生 `seata.*` 配置优先，未指定事务组时使用 `default_tx_group`。
 
 ### 直连 Seata Server
 
@@ -198,11 +200,9 @@ easy4j:
 
 ```properties
 easy4j.seata-enable=true
-#可选 seata.tx-service-group=order_tx_group
-#可选 seata.service.vgroup-mapping.order_tx_group=default
-#以直练的方式
-seata.registry.type=file
-seata.service.grouplist.default=seata.example.com:8091
+easy4j.seata-tx-group=order_tx_group
+easy4j.seata-registry-type=file
+easy4j.seata-tc-url=${SEATA_TC:seata.example.com:8091}
 seata.enable-auto-data-source-proxy=true
 seata.data-source-proxy-mode=AT
 ```
@@ -212,18 +212,24 @@ seata.data-source-proxy-mode=AT
 ```yaml
 easy4j:
   seata-enable: true
+  seata-tx-group: order_tx_group
+  seata-registry-type: file
+  seata-tc-url: "${SEATA_TC:seata.example.com:8091}"
 seata:
-  registry:
-    type: file
-#  tx-service-group: order_tx_group
-#  service:
-#    vgroup-mapping:
-#      order_tx_group: default
-    grouplist:
-      default: "seata.example.com:8091"
   enable-auto-data-source-proxy: true
   data-source-proxy-mode: AT
 ```
+
+`easy4j.seata-tc-url` 对应 `seata.service.grouplist.<当前集群>`。例如 `seata.service.vgroup-mapping.order_tx_group=blue` 时，地址属于 `blue`，多个节点用逗号分隔。也可以按集群分别设置地址。下面的 YAML 与 `easy4j.seata-grouplist.blue=tc1:8091,tc2:8091`、`easy4j.seata-grouplist.green=tc3:8091` 等价。
+
+```yaml
+easy4j:
+  seata-grouplist:
+    blue: "tc1:8091,tc2:8091"
+    green: "tc3:8091"
+```
+
+同一集群依次优先使用原生地址、具名简写和当前事务组的直连简写。启用 Nacos 注册时不派生这些直连地址。更换事务组、集群或已连接的 TC 时重启应用，以便 Seata 重建连接。
 
 AT 模式需要 Seata 数据源代理，并在参与 AT 事务的业务数据库中准备 `undo_log` 表。模块默认关闭自动代理，仅使用 TCC 时可以保持关闭。使用 TCC Fence 时，本模块配置的表名是 `sys_tcc_fence_log`，脚本随模块放在 `fence/` 下。 [Apache Seata 参数说明](https://seata.apache.org/docs/v2.4/user/configurations/)
 

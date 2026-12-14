@@ -15,189 +15,274 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     </properties>
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>io.github.lbk-ones</groupId>
+                <artifactId>ej-bom-springboot</artifactId>
+                <version>${revision}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+    <!--
+        无数据源应用与标准 Starter 使用同一组功能模块，省略 ej-datasource。
+        Maven 排除项只沿当前依赖路径生效，各入口都必须阻断 JDBC 和 H2 驱动。
+    -->
     <dependencies>
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-base</artifactId>
             <version>${revision}</version>
             <exclusions>
-                <exclusion>
-                    <groupId>org.springframework</groupId>
-                    <artifactId>spring-jdbc</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.springframework.data</groupId>
-                    <artifactId>spring-data-jdbc</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>com.h2database</groupId>
-                    <artifactId>h2</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.springframework.boot</groupId>
-                    <artifactId>spring-boot-starter-jdbc</artifactId>
-                </exclusion>
+                <!-- ej-base 通过 ej-common 引入的数据库驱动在无数据源应用中无需打包。 -->
+                <exclusion><groupId>com.mysql</groupId><artifactId>mysql-connector-j</artifactId></exclusion>
+                <exclusion><groupId>com.oracle.database.jdbc</groupId><artifactId>ojdbc8</artifactId></exclusion>
+                <exclusion><groupId>com.microsoft.sqlserver</groupId><artifactId>mssql-jdbc</artifactId></exclusion>
+                <exclusion><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId></exclusion>
+                <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
+                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
-        <!--mapstruct-->
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-mapstruct</artifactId>
             <version>${revision}</version>
             <exclusions>
-                <exclusion>
-                    <groupId>org.springframework</groupId>
-                    <artifactId>spring-jdbc</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.springframework.data</groupId>
-                    <artifactId>spring-data-jdbc</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>com.h2database</groupId>
-                    <artifactId>h2</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.springframework.boot</groupId>
-                    <artifactId>spring-boot-starter-jdbc</artifactId>
-                </exclusion>
+                <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
+                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
-
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-flyway</artifactId>
+            <version>${revision}</version>
+            <exclusions>
+                <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
+                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
+            </exclusions>
+        </dependency>
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-sadmin</artifactId>
             <version>${revision}</version>
             <exclusions>
-                <exclusion>
-                    <groupId>org.springframework</groupId>
-                    <artifactId>spring-jdbc</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.springframework.data</groupId>
-                    <artifactId>spring-data-jdbc</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>com.h2database</groupId>
-                    <artifactId>h2</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.springframework.boot</groupId>
-                    <artifactId>spring-boot-starter-jdbc</artifactId>
-                </exclusion>
+                <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
+                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
-
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-mybatisplus</artifactId>
+            <version>${revision}</version>
+            <exclusions>
+                <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
+                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-encryption</artifactId>
+            <version>${revision}</version>
+            <exclusions>
+                <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
+                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
+            </exclusions>
+        </dependency>
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-logback</artifactId>
             <version>${revision}</version>
             <exclusions>
-                <exclusion>
-                    <groupId>org.springframework</groupId>
-                    <artifactId>spring-jdbc</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.springframework.data</groupId>
-                    <artifactId>spring-data-jdbc</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>com.h2database</groupId>
-                    <artifactId>h2</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.springframework.boot</groupId>
-                    <artifactId>spring-boot-starter-jdbc</artifactId>
-                </exclusion>
+                <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
+                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
-
-        <!--        <dependency>-->
-        <!--            <groupId>easy4j.module.h2</groupId>-->
-        <!--            <artifactId>ej-h2</artifactId>-->
-        <!--            <version>${revision}</version>-->
-        <!--        </dependency>-->
-
-<!--        <dependency>-->
-<!--            <groupId>io.github.lbkones</groupId>-->
-<!--            <artifactId>ej-seed</artifactId>-->
-<!--            <version>${revision}</version>-->
-<!--        </dependency>-->
-
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-h2</artifactId>
+            <version>${revision}</version>
+            <exclusions>
+                <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
+                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-seed</artifactId>
+            <version>${revision}</version>
+            <exclusions>
+                <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
+                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
+            </exclusions>
+        </dependency>
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-sentinel</artifactId>
             <version>${revision}</version>
             <exclusions>
-                <exclusion>
-                    <groupId>org.springframework</groupId>
-                    <artifactId>spring-jdbc</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.springframework.data</groupId>
-                    <artifactId>spring-data-jdbc</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>com.h2database</groupId>
-                    <artifactId>h2</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.springframework.boot</groupId>
-                    <artifactId>spring-boot-starter-jdbc</artifactId>
-                </exclusion>
+                <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
+                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
-
-<!--        <dependency>-->
-<!--            <groupId>io.github.lbkones</groupId>-->
-<!--            <artifactId>ej-idempotent</artifactId>-->
-<!--            <version>${revision}</version>-->
-<!--        </dependency>-->
-
-<!--        <dependency>-->
-<!--            <groupId>io.github.lbkones</groupId>-->
-<!--            <artifactId>ej-lock</artifactId>-->
-<!--            <version>${revision}</version>-->
-<!--        </dependency>-->
-
-<!--        <dependency>-->
-<!--            <groupId>io.github.lbkones</groupId>-->
-<!--            <artifactId>ej-log</artifactId>-->
-<!--            <version>${revision}</version>-->
-<!--        </dependency>-->
-
-
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-ltl-transactional</artifactId>
+            <version>${revision}</version>
+            <exclusions>
+                <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
+                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-idempotent</artifactId>
+            <version>${revision}</version>
+            <exclusions>
+                <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
+                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-redis</artifactId>
+            <version>${revision}</version>
+            <exclusions>
+                <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
+                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-console</artifactId>
+            <version>${revision}</version>
+            <exclusions>
+                <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
+                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-lock</artifactId>
+            <version>${revision}</version>
+            <exclusions>
+                <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
+                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-log</artifactId>
+            <version>${revision}</version>
+            <exclusions>
+                <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
+                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
+            </exclusions>
+        </dependency>
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-webmvc</artifactId>
             <version>${revision}</version>
             <exclusions>
-                <exclusion>
-                    <groupId>org.springframework</groupId>
-                    <artifactId>spring-jdbc</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.springframework.data</groupId>
-                    <artifactId>spring-data-jdbc</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>com.h2database</groupId>
-                    <artifactId>h2</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.springframework.boot</groupId>
-                    <artifactId>spring-boot-starter-jdbc</artifactId>
-                </exclusion>
+                <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
+                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-knife4j</artifactId>
+            <version>${revision}</version>
+            <exclusions>
+                <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
+                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-sactuator</artifactId>
+            <version>${revision}</version>
+            <exclusions>
+                <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
+                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-scache</artifactId>
+            <version>${revision}</version>
+            <exclusions>
+                <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
+                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-quartz</artifactId>
+            <version>${revision}</version>
+            <exclusions>
+                <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
+                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-sauth</artifactId>
+            <version>${revision}</version>
+            <exclusions>
+                <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
+                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
+                <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
 
-<!--        <dependency>-->
-<!--            <groupId>io.github.lbkones</groupId>-->
-<!--            <artifactId>ej-knife4j</artifactId>-->
-<!--            <version>${revision}</version>-->
-<!--        </dependency>-->
-
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
-
-
 </project>

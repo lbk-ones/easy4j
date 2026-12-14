@@ -24,6 +24,7 @@ import easy4j.infra.common.utils.SqlType;
 import io.github.lbkones.pure.system.SysConstant;
 import org.springframework.boot.SpringApplication;
 import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.util.ClassUtils;
 
 import java.util.Properties;
 
@@ -36,7 +37,17 @@ public class FlywayEnviroment extends AbstractEasy4jEnvironment {
         return FLYWAY_ENV_NAME;
     }
 
-    // 不用系统参数来简化 直接给默认值
+    /**
+     * 无数据源 Starter 保留迁移模块的 API，但运行环境没有 Spring JDBC。
+     * 在读取主库地址和推断驱动之前跳过处理，避免 Linux 默认启用迁移。
+     *
+     * @return 当前类路径缺少 Spring JDBC 时返回真
+     */
+    @Override
+    public boolean isSkip() {
+        return !ClassUtils.isPresent("org.springframework.jdbc.core.JdbcOperations", getClass().getClassLoader());
+    }
+
     /**
      * 复用主库的有效连接参数初始化迁移配置，未设置凭据时交给驱动处理。
      *

@@ -6,8 +6,10 @@ import org.apache.dubbo.rpc.RpcException;
 import org.apache.dubbo.rpc.RpcInvocation;
 import org.apache.seata.core.context.RootContext;
 import org.apache.seata.core.model.BranchType;
+import org.apache.seata.spring.boot.autoconfigure.properties.client.ServiceProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.mock.env.MockEnvironment;
@@ -22,6 +24,36 @@ import static org.mockito.Mockito.*;
  * 不连接协调器，分别验证启用条件、连接和事务组优先级、同步异常后的上下文恢复。
  */
 class SeataEnvironmentTest {
+
+    /**
+     * 直连地址必须使用事务组实际映射的集群。更换分组并重新准备环境时不能残留旧键。
+     * 验证地址占位符和 Spring 对 Seata 原生配置模型的绑定。
+     */
+    @Test
+    void directAddressFollowsMappedCluster() {
+        var env = new MockEnvironment()
+                .withProperty("easy4j.seata-enable", "true")
+                .withProperty("easy4j.seata-tc-url", "${SEATA_TC:127.0.0.1:8091}")
+                .withProperty("easy4j.seata-tx-group", "orders_tx")
+                .withProperty("seata.service.vgroup-mapping.orders_tx", "blue");
+        var processor = new SeataEnvironment();
+        processor.postProcessEnvironment(env, new SpringApplication());
+        assertNull(env.getProperty("seata.service.grouplist.default"));
+        assertEquals("127.0.0.1:8091", env.getProperty("seata.service.grouplist.blue"));
+        env.setProperty("SEATA_TC", "tc1:8091,tc2:8091");
+        var service = Binder.get(env).bind("seata.service", ServiceProperties.class).get();
+        assertEquals("blue", service.getVgroupMapping().get("orders_tx"));
+        assertEquals("tc1:8091,tc2:8091", service.getGrouplist().get("blue"));
+
+        env.setProperty("seata.tx-service-group", "other_tx");
+        env.setProperty("easy4j.seata-nacos-cluster", "green");
+        processor.postProcessEnvironment(env, new SpringApplication());
+        assertNull(env.getProperty("seata.service.grouplist.blue"));
+        assertEquals("tc1:8091,tc2:8091", env.getProperty("seata.service.grouplist.green"));
+        env.setProperty("seata.registry.type", "nacos");
+        processor.postProcessEnvironment(env, new SpringApplication());
+        assertNull(env.getProperty("seata.service.grouplist.green"));
+    }
 
     /**
      * 手动引入但未启用时不能使用 Seata Starter 的默认开启行为。

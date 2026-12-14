@@ -41,6 +41,7 @@ description: 按项目实际依赖的 Easy4j 版本编写或维护 Java 应用�
 
 | 任务 | 阅读 |
 | --- | --- |
+| 从控制台新建工程、选择 Starter 和模板、独立启动项目初始化器 | [项目初始化器](../../../ej-modules/ej-initializr/README.md) |
 | 编写 AppApplication、选择启动注解、启用可选组件 | [应用启动](references/startup.md) |
 | 新建业务包、编写增删改查接口、使用 ControllerReq、幂等和请求日志、MapStruct 或 i18n | [应用包结构和接口模板](references/application.md) |
 | 接入 ej-webmvc 全局异常处理、定位业务码丢失、处理参数校验或排查语言回退 | [全局异常处理与校验](references/webmvc.md) |
