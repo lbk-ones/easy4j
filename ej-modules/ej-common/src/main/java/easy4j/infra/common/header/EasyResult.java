@@ -22,14 +22,12 @@ import easy4j.infra.common.i18n.I18nUtils;
 import easy4j.infra.common.utils.BusCode;
 import easy4j.infra.common.utils.EasyMap;
 import easy4j.infra.common.utils.json.JacksonUtil;
-import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.text.SP;
 import io.github.lbkones.pure.system.SysConstant;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.io.Serial;
 import java.io.Serializable;
-import java.util.List;
 import java.util.Locale;
 
 /**
@@ -434,67 +432,45 @@ public class EasyResult<T> extends EasyMap<String, Object> implements Serializab
     }
 
     /**
-     * <p>转 i18n</p>
-     * <p>可以直接抛出类似这种异常 throw EasyException("A0001,参数1,参数2") 然后参数自动填充到占位符里面去</p>
+     * 使用当前线程语言解析业务异常，消息格式为错误码后接逗号分隔的参数。
      *
-     * @param e   异常信息
-     * @param <T>
-     * @return 返回异常结果
-     * @author bokun.li
+     * @param e 要转换的异常
+     * @param <T> 结果中的业务数据类型
+     * @return 解析后的失败结果，非业务异常会附带堆栈，仅供内部使用
      */
     public static <T> EasyResult<T> toI18n(Throwable e) {
         return toI18n(e, null);
     }
 
     /**
-     * 根据传入的local转i18n
+     * 用指定语言解析业务异常。已注册的消息保留业务码，历史纯文本异常保留原文并使用系统错误码。
      *
-     * @param e
-     * @param local
-     * @param <T>
-     * @return
-     * @author bokun.li
+     * @param e 要转换的异常，业务异常可使用 EasyException.wrap 传递参数
+     * @param locale 目标语言，传 null 时使用当前线程语言
+     * @param <T> 结果中的业务数据类型
+     * @return 解析后的失败结果，非业务异常附带内部堆栈，不能直接作为公开接口响应
      */
-    public static <T> EasyResult<T> toI18n(Throwable e, Locale local) {
-        String msg = "";
-        boolean isEasy4j = false;
-        String msgKey = null;
-        if (e instanceof EasyException) {
-            String message1 = e.getMessage();
-            if (StrUtil.isNotEmpty(message1)) {
-                isEasy4j = true;
-                int i = message1.indexOf(",");
-                msgKey = message1.substring(0, i > 0 ? i : message1.length());
-                if (i > 0) {
-                    String argStr = message1.substring(i + 1);
-                    if (StrUtil.isNotEmpty(argStr)) {
-                        List<String> list = ListTs.asList(argStr.split(SP.COMMA));
-                        msg = I18nUtils.getMessage(msgKey, local, list.toArray(new String[]{}));
-                    } else {
-                        // fix like this A00003,
-                        String msg2 = StrUtil.replaceLast(message1, ",", "");
-                        msg = I18nUtils.getMessage(msg2, local);
-                    }
-                } else {
-                    msg = I18nUtils.getMessage(msgKey);
-                }
-            }
+    public static <T> EasyResult<T> toI18n(Throwable e, Locale locale) {
+        if (e instanceof EasyException && StrUtil.isNotEmpty(e.getMessage())) {
+            String message = e.getMessage();
+            int separator = message.indexOf(SP.COMMA);
+            String key = separator > 0 ? message.substring(0, separator) : message;
+            /*
+             * 旧调用允许仅传错误码或在错误码末尾保留逗号。
+             * 无参数也要使用显式语言，避免异步调用误用执行线程的语言。
+             */
+            String[] args = separator > 0
+                    ? StrUtil.splitLiteral(message.substring(separator + 1), SP.COMMA)
+                    : SP.EMPTY_ARRAY;
+            String translated = I18nUtils.getMessage(key, locale, args);
+            return StrUtil.isEmpty(translated) ? error(message) : error(key, translated);
         }
-        String code = BusCode.A00003;
-        // 不允许使用自己定义的内容发布异常
-        if (msg.isEmpty()) {
-            msg = isEasy4j ? e.getMessage() : I18nUtils.getMessage(code, local);
-        } else {
-            code = msgKey;
-        }
-        EasyResult<T> easyResult = new EasyResult<T>();
-        easyResult.setMessage(msg);
-        easyResult.setCode(code);
-        if (!(e instanceof EasyException)) {
-            easyResult.setErrorInfo(ExceptionUtil.getStackTraceInfo(e));
-        }
-        return easyResult;
 
+        EasyResult<T> result = error(I18nUtils.getMessage(BusCode.A00003, locale));
+        if (!(e instanceof EasyException)) {
+            result.setErrorInfo(ExceptionUtil.getStackTraceInfo(e));
+        }
+        return result;
     }
 
 

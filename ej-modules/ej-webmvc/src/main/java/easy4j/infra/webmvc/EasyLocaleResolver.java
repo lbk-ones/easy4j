@@ -14,92 +14,111 @@
  */
 package easy4j.infra.webmvc;
 
-import io.github.lbkones.pure.core.LogUtil;
-import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.starter.env.Easy4j;
 import io.github.lbkones.pure.system.SysConstant;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import io.github.lbkones.pure.text.SP;
+import io.github.lbkones.pure.text.StrUtil;
+import jakarta.annotation.Resource;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.web.servlet.LocaleResolver;
 
-import jakarta.annotation.Resource;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
- * 只有这样才能覆盖 WebMvcAutoConfiguration里面的一个Bean
+ * 在 Servlet 请求进入时选择消息和校验使用的语言。
+ * 单例只持有请求代理，不保存各请求的语言；线程上下文由 DispatcherServlet 在请求结束时恢复。
  *
  * @author bokun.li
  * @date 2023/11/23
  */
-//@Component("localeResolver")
+@Slf4j
 public class EasyLocaleResolver implements LocaleResolver, InitializingBean {
 
-    private Logger log = LoggerFactory.getLogger(EasyLocaleResolver.class);
-
-    @Override
-    public void afterPropertiesSet() throws Exception {
-        log.info(LogUtil.compact("自定义local初始化"));
-    }
+    private static final String LANG = "lang";
+    private static final Pattern LANGUAGE_TAG = Pattern.compile("[a-zA-Z]{2}([_-][a-zA-Z]{2})?");
 
     @Resource
     private HttpServletRequest request;
 
+    /**
+     * 注册完成后记录解析器启用状态，默认语言仍按请求所属的环境读取。
+     */
+    @Override
+    public void afterPropertiesSet() throws Exception {
+        log.debug("已启用 Easy4j 请求语言解析器");
+    }
+
+    /**
+     * 在活跃的 Servlet 请求中按与 MVC 相同的规则读取语言。
+     *
+     * @return 当前请求的语言，始终非空
+     */
     public Locale getLocal() {
         return resolveLocale(request);
     }
 
-
     /**
-     * 从HttpServletRequest中获取Locale
+     * 优先使用有效的 lang 参数，其次是同名请求头，最后读取当前环境的默认语言。
      *
-     * @param httpServletRequest httpServletRequest
-     * @return 语言Local
+     * @param request 正在处理的非空请求，JSON 正文不参与语言协商
+     * @return 选定的语言，配置无效时使用框架默认语言
      */
     @Override
-    public Locale resolveLocale(HttpServletRequest httpServletRequest) {
-        //获取请求中的语言参数
-        String lang1 = httpServletRequest.getParameter("lang");
-        String lang2 = httpServletRequest.getHeader("lang");
-        String language = StrUtil.blankToDefault(lang1, lang2);
-        //如果没有就使用默认的（根据主机的语言环境生成一个 Locale
-        if (StrUtil.isBlank(language)) {
-            language = Easy4j.getProperty(SysConstant.EASY4J_DEFAULT_I18N);
+    public Locale resolveLocale(HttpServletRequest request) {
+        Locale locale = parseLocale(request.getParameter(LANG));
+        if (locale == null) {
+            locale = parseLocale(request.getHeader(LANG));
         }
-        Locale locale = null;
-        try {
-            //如果请求的链接中携带了 国际化的参数
-            if (!StrUtil.isEmpty(language)) {
-                //zh_CN
-                String[] s = language.split("_");
-                //国家，地区
-                locale = new Locale(s[0], s[1]);
-            }
-        } catch (Exception e) {
-            locale = Locale.getDefault();
+        if (locale == null) {
+            locale = parseLocale(Easy4j.getProperty(SysConstant.EASY4J_DEFAULT_I18N));
         }
-
-        return locale;
+        return locale != null ? locale : Locale.SIMPLIFIED_CHINESE;
     }
 
     /**
-     * 用于实现Locale的切换。比如SessionLocaleResolver获取Locale的方式是从session中读取，但如果
-     * 用户想要切换其展示的样式(由英文切换为中文)，那么这里的setLocale()方法就提供了这样一种可能
+     * 兼容下划线和连字符分隔的语言地区标识，并将中英文短名映射到内置资源。
      *
-     * @param request             HttpServletRequest
-     * @param httpServletResponse HttpServletResponse
-     * @param locale              locale
+     * @param value 可空的语言参数、请求头或配置值
+     * @return 规范化的语言，空白或格式错误时返回 null，以便尝试下一来源
      */
-    @Override
-    public void setLocale(HttpServletRequest request, HttpServletResponse httpServletResponse, Locale locale) {
-        Locale locale1 = LocaleContextHolder.getLocale();
-        if (!locale1.equals(locale)) {
-            LocaleContextHolder.setLocale(locale);
+    private Locale parseLocale(String value) {
+        if (StrUtil.isBlank(value)) {
+            return null;
         }
+        String tag = value.trim();
+        if (!LANGUAGE_TAG.matcher(tag).matches()) {
+            return null;
+        }
+        if ("zh".equalsIgnoreCase(tag)) {
+            return Locale.SIMPLIFIED_CHINESE;
+        }
+        if ("en".equalsIgnoreCase(tag)) {
+            return Locale.US;
+        }
+        return Locale.forLanguageTag(tag.replace(SP.UNDERSCORE, SP.DASH));
     }
 
+    /**
+     * 兼容公共语言拦截器和应用主动切换语言的调用，变更只作用于当前请求线程。
+     *
+     * @param request 当前请求，用于识别拦截器触发的二次解析
+     * @param response 可空的响应，不写入 Cookie
+     * @param locale 无 lang 参数时显式指定的语言，传 null 时清除线程语言
+     */
+    @Override
+    public void setLocale(HttpServletRequest request, HttpServletResponse response, Locale locale) {
+        /*
+         * 公共拦截器会把 en 解析成无地区的语言，还可能把空串解析成 null。
+         * 沿用请求入口的优先级，保证路由匹配前后的错误消息使用同一套资源。
+         */
+        Locale selected = request.getParameter(LANG) == null ? locale : resolveLocale(request);
+        if (!LocaleContextHolder.getLocale().equals(selected)) {
+            LocaleContextHolder.setLocale(selected);
+        }
+    }
 }

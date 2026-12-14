@@ -51,7 +51,7 @@ src/main/java/<应用根包>/
 
 ## 新增修改和分页请求
 
-新增只接收客户编号，状态由服务初始化。修改的主键来自路径，避免请求体覆盖主键或更换客户。分页条件单独校验。本仓的全局校验异常处理器会把字段的 `@Schema.description` 原样拼入错误提示。请求字段用 `@Schema(title = ...)` 提供文档标题，避免英文校验消息混入固定中文说明。
+新增只接收客户编号，状态由服务初始化。修改的主键来自路径，避免请求体覆盖主键或更换客户。分页条件单独校验。请求字段用 `@Schema(title = ...)` 提供文档标题。需要在错误提示中展示双语字段名时，参见[字段与校验提示](webmvc.md#字段与校验提示)。
 
 ```java
 package com.example.orders.controller.req;
@@ -514,7 +514,7 @@ public class PurchaseOrderServiceImpl
 
 ## 中英文国际化
 
-新应用默认只提供简体中文 `zh_CN` 和美式英文 `en_US`。本仓 `ej-webmvc` 的 `EasyLocaleResolver` 依次读取请求参数 `lang`、同名请求头、`easy4j.default-i18n`（默认 `zh_CN`）。例如 `POST /orders/page?lang=en_US`。客户端使用下划线形式，JSON 请求体中的同名字段不会切换语言。
+新应用默认只提供简体中文 `zh_CN` 和美式英文 `en_US`。本仓 `ej-webmvc` 的 `EasyLocaleResolver` 依次读取请求参数 `lang`、同名请求头、`easy4j.default-i18n`（默认 `zh_CN`）。例如 `POST /orders/page?lang=en_US`。当前实现也接受 `en-US`、`en`、`zh-CN` 和 `zh`。JSON 请求体中的同名字段不会切换语言。旧版兼容和缺失翻译见[全局异常处理与校验](webmvc.md)。
 
 应用在 `src/main/resources/i18n/` 下使用 UTF-8 维护以下资源。若使用 `messages.properties` 作为基础资源，内容与中文版同步。框架的 `sys` 资源优先加载，业务键避免与系统码重名。
 

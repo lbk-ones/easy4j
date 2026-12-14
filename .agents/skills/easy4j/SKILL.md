@@ -1,6 +1,6 @@
 ---
 name: easy4j
-description: 按项目实际依赖的 Easy4j 版本编写或维护 Java 应用。用于业务包分层、EasyResult 接口、Lombok 和 OpenAPI 3 模型、中英文 i18n、ej-db-access Mapper 与联表查询、MapStruct 对象映射，以及 ej-pure、缓存、RPC 和配置接入。
+description: 按项目实际依赖的 Easy4j 版本编写或维护 Java 应用。用于业务包分层、EasyResult 接口、ej-webmvc 全局异常处理与校验、中英文 i18n、Lombok 和 OpenAPI 3 模型、ej-db-access Mapper 与联表查询、MapStruct 对象映射，以及 ej-pure、缓存、RPC 和配置接入。
 ---
 
 # Easy4j 应用开发
@@ -30,7 +30,7 @@ description: 按项目实际依赖的 Easy4j 版本编写或维护 Java 应用�
 - 使用 `ej-db-access` 时优先通过 `@OrmMapperScan` 注册继承 `IDBAccessBase<实体>` 的 Mapper。目标构件支持时，业务接口继承 `easy4j.infra.dbaccess.orm.base.IService<T>`，实现继承同包的 `ServiceImpl<M, T>`，通过构造器传入具体 Mapper。复杂联表必须用 `SqlWrapper` 配合 `queryJoin`、`queryPageJoin` 或 `queryMapJoin`。不要用普通 `query`、`@OrmQuery` 手写联表 SQL 或逐行查库替代。签名及旧版本接入见[数据库访问](references/database.md)。
 - 类之间的拷贝优先使用 MapStruct。[MapperStruct](references/application.md#对象映射) 使用 `@Mapper(uses = {TransferMapper.class})`，复用 `ej-mapstruct` 的 `easy4j.module.mapstruct.TransferMapper` 预置转换。只有 MapStruct 无法表达所需映射时，才使用 `io.github.lbkones.pure.bean.BeanUtil`，并说明具体限制。
 - 通用工具优先使用 `ej-pure` 中语义相符的实现，业务逻辑沿用应用已有的服务、校验、错误码和持久层。核对空值、顺序、重复键、可变性、异常和线程安全。新代码使用目标版本可用的首选包名。
-- 业务失败沿用应用的异常类型及错误码。使用 `CheckUtils` 时核对条件触发方向和对象判空规则。正常可继续执行的分支使用普通条件判断。
+- 业务失败沿用应用的异常类型及错误码。Servlet MVC 接口按[全局异常处理与校验](references/webmvc.md)使用 `CheckUtils` 或 `EasyException.wrap` 传递消息键和可公开参数。核对条件触发方向和对象判空规则。正常可继续执行的分支使用普通条件判断。避免将带堆栈的 `EasyResult.error(Throwable)` 直接返回给客户端。
 - 应用自行创建线程、执行器和停机钩子时，使用当前版本的 `Easy4jThreads`。第三方组件接管生命周期时，从它的扩展点传入线程工厂，保留池容量、线程属性和关闭语义。
 - 框架 `easy4j.*` 配置查同版本 `EjSysProperties`、绑定逻辑和默认值。应用自有配置使用应用前缀及类型化绑定。认证、加密、凭证来源及协议沿用应用约定。
 - 沿用目标模块的 Java 版本、命名、分层、异常、事务和编码约定。新写或修改的类、构造器和方法使用中文多行 Javadoc，逐项说明参数、返回值和调用方需要了解的异常。关键逻辑用中文多行块注释说明执行顺序、边界和资源责任。长参数列表及复杂链式调用换行。保留现有版权声明，按代码阅读和复用需要拆分方法。
@@ -43,6 +43,7 @@ description: 按项目实际依赖的 Easy4j 版本编写或维护 Java 应用�
 | --- | --- |
 | 编写 AppApplication、选择启动注解、启用可选组件 | [应用启动](references/startup.md) |
 | 新建业务包、编写增删改查接口、使用 ControllerReq、幂等和请求日志、MapStruct 或 i18n | [应用包结构和接口模板](references/application.md) |
+| 接入 ej-webmvc 全局异常处理、定位业务码丢失、处理参数校验或排查语言回退 | [全局异常处理与校验](references/webmvc.md) |
 | 编写 ORM Mapper、单表读写、复杂联表或数据库事务 | [数据库访问](references/database.md) |
 | 选集合、字符串、时间、校验等工具，或处理运行期动态属性拷贝 | [常用工具](references/utilities.md) |
 | 接入登录、OAuth2 资源服务器、租户 RBAC 或权限管理界面 | [身份认证与授权](references/sauth.md) |

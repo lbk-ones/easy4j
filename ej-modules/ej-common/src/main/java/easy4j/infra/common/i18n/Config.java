@@ -17,7 +17,6 @@ package easy4j.infra.common.i18n;
 import org.springframework.boot.autoconfigure.AutoConfigureBefore;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.autoconfigure.context.MessageSourceAutoConfiguration;
-import org.springframework.boot.autoconfigure.web.servlet.WebMvcAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.support.ReloadableResourceBundleMessageSource;
@@ -29,95 +28,70 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 /**
- * i18n语言配置切换
- * 请求参数 请求体添加 lang参数 zh_CN 汉语 en_US 英文 其他暂时还没考虑但是增加语言很简单
+ * 为 Servlet 应用注册框架与业务消息源，并支持通过 lang 请求参数切换语言。
+ * 消息源由容器共享，单次请求使用的语言由 MVC 的语言解析器决定。
  *
  * @author bokun.li
  * @date 2023/11/23
  */
 @Configuration
-@AutoConfigureBefore(value = {MessageSourceAutoConfiguration.class})
+@AutoConfigureBefore(MessageSourceAutoConfiguration.class)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class Config {
 
-
-    /*@Bean
-    @ConfigurationProperties(prefix = "spring.messages")
-    public MessageSourceProperties messageSourceProperties() {
-        return new MessageSourceProperties();
-    }
-*/
+    /**
+     * 使用容器管理的消息源解析框架和业务提示。
+     *
+     * @return 共享的国际化消息查询入口
+     */
     @Bean
     public I18nBean i18nBean() {
         return new I18nBean(messageSource());
     }
 
+    /**
+     * 注册供 EasyResult 等静态调用方使用的国际化工具。
+     *
+     * @return 由容器注入消息查询入口的工具实例
+     */
     @Bean
     public I18nUtils i18nUtils() {
         return new I18nUtils();
     }
 
     /**
+     * 优先加载系统码，再查找应用消息。缺少目标语言资源时使用简体中文资源。
      *
-     **/
+     * @return MVC 与业务层共享的 UTF-8 消息源
+     */
     @Bean(name = "messageSource")
     public ReloadableResourceBundleMessageSource messageSource() {
-
         ReloadableResourceBundleMessageSource source = new ReloadableResourceBundleMessageSource();
         source.setBasenames("classpath:/i18n/sys", "classpath:/i18n/messages");
-        //默认是false，调试设置为true 打开之后
-//        source.setUseCodeAsDefaultMessage(true);
-        source.setDefaultEncoding(StandardCharsets.UTF_8.displayName(Locale.getDefault()));
-        source.setDefaultLocale(new Locale("zh", "CN"));
+        source.setDefaultEncoding(StandardCharsets.UTF_8.name());
+        source.setDefaultLocale(Locale.SIMPLIFIED_CHINESE);
         return source;
     }
 
-
     /**
-     * 资源文件路径
+     * 向支持动态切换语言的 MVC 解析器传递 lang，非法参数不应中断业务请求。
      *
-     * @param properties
-     * @return
-     */
-    /*@Bean(name = "messageSource")
-    public ResourceBundleMessageSource messageSource(MessageSourceProperties properties) {
-        ResourceBundleMessageSource messageSource = new ResourceBundleMessageSource();
-        messageSource.setBasenames("i18n/messages","i18n/sysmsg");
-
-        if (properties.getEncoding() != null) {
-            messageSource.setDefaultEncoding(properties.getEncoding().name());
-        }else{
-            Locale.setDefault(Locale.SIMPLIFIED_CHINESE);
-        }
-        messageSource.setFallbackToSystemLocale(properties.isFallbackToSystemLocale());
-        Duration cacheDuration = properties.getCacheDuration();
-        if (cacheDuration != null) {
-            long seconds = cacheDuration.getSeconds();
-            if(seconds!=0){
-                messageSource.setCacheSeconds((int) seconds);
-            }
-        }else{
-            // 两分钟同步一次 如果没有更改过也不会真的去获取 只是尝试着去获取
-            messageSource.setCacheSeconds(120);
-        }
-        messageSource.setAlwaysUseMessageFormat(properties.isAlwaysUseMessageFormat());
-        messageSource.setUseCodeAsDefaultMessage(properties.isUseCodeAsDefaultMessage());
-        return messageSource;
-    }*/
-
-
-    /**
-     * 性感拦截器 在线切换语言模板
-     * 默认拦截器 其中lang表示切换语言的参数名
+     * @return 在当前 Servlet 应用注册语言拦截器的配置
      */
     @Bean
     public WebMvcConfigurer localeInterceptor() {
         return new WebMvcConfigurer() {
+            /**
+             * 无法解析的参数沿用请求入口选定的语言，避免覆盖有效请求头或默认配置。
+             *
+             * @param registry 当前 MVC 应用的拦截器注册表
+             */
             @Override
             public void addInterceptors(InterceptorRegistry registry) {
-                LocaleChangeInterceptor localeInterceptor = new LocaleChangeInterceptor();
-                localeInterceptor.setParamName("lang");
-                registry.addInterceptor(localeInterceptor);
+                LocaleChangeInterceptor interceptor = new LocaleChangeInterceptor();
+                interceptor.setParamName("lang");
+                interceptor.setIgnoreInvalidLocale(true);
+                registry.addInterceptor(interceptor);
             }
         };
     }

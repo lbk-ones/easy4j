@@ -23,8 +23,8 @@ import easy4j.infra.common.annotations.Desc;
  * A00003=系统错误
  * A00004=参数{0}不能为空
  * A00005=HTTP请求参数异常,{0}
- * A00006=接口不接受当前的ContentType请求
- * A00007=不允许使用此HTTP方法请求接口数据
+ * A00006=不支持当前请求的媒体类型
+ * A00007=该接口不支持当前 HTTP 方法
  */
 public class BusCode {
 
@@ -40,9 +40,9 @@ public class BusCode {
     public static final String A00004 = "A00004";
     @Desc("HTTP请求参数异常,{0}")
     public static final String A00005 = "A00005";
-    @Desc("接口不接受当前的ContentType请求")
+    @Desc("不支持当前请求的媒体类型")
     public static final String A00006 = "A00006";
-    @Desc("不允许使用此HTTP方法请求接口数据")
+    @Desc("该接口不支持当前 HTTP 方法")
     public static final String A00007 = "A00007";
     @Desc("数据已变更请刷新后再次提交")
     public static final String A00008 = "A00008";
@@ -206,5 +206,20 @@ public class BusCode {
 
     @Desc("验证码不能为空")
     public static final String A00066 = "A00066";
+
+    @Desc("请求体缺失或格式不正确")
+    public static final String A00067 = "A00067";
+
+    @Desc("参数{0}格式不正确")
+    public static final String A00068 = "A00068";
+
+    @Desc("参数校验失败")
+    public static final String A00069 = "A00069";
+
+    @Desc("请求的资源不存在")
+    public static final String A00070 = "A00070";
+
+    @Desc("上传内容超过大小限制")
+    public static final String A00071 = "A00071";
 
 }
