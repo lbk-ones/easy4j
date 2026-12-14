@@ -15,6 +15,7 @@
 package easy4j.infra.rpc.monitor;
 
 import easy4j.infra.base.properties.RpcCollectionProperties;
+import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.dbaccess.dll.op.DynamicDDL;
 import easy4j.infra.dbaccess.orm.AccessConfig;
 import easy4j.infra.dbaccess.orm.IDBAccess;
@@ -71,7 +72,10 @@ public final class JdbcRpcMetricStore implements RpcMetricStore {
     public JdbcRpcMetricStore(DataSource source, RpcCollectionProperties properties) {
         this.source = source;
         this.properties = properties;
-        schemaReady = !properties.isInitializeSchema();
+        /*
+         * 在创建时固定策略，独立调用的首次写入和定时清理都不能在后台重新触发建表。
+         */
+        schemaReady = !properties.isInitializeSchema() || Easy4j.isDbAutoDdlDisabled(null);
 
         /*
          * Spring 将同一事务中的 ORM 调用绑定到同一连接，并把剩余的事务时间传给 JDBC 语句。

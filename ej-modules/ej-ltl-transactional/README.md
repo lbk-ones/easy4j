@@ -79,6 +79,8 @@ stateDiagram-v2
 
 如果设置 `easy4j.disabled.db.autoddl=true` 或 `initialize-schema=false`，先在业务数据库执行 [对应方言的初始化脚本](src/main/resources/db/lt)。脚本会创建消息表和三个投递索引。启动时会核对表结构。
 
+全局禁用自动建表还会禁止后台轮询，仍可主动调用 `dispatchOnce()`。预建表后需要继续自动投递时，只设置 `easy4j.ltl.initialize-schema=false`，保持全局开关为默认值。
+
 此版本使用新表结构和显式发件 API。使用新库或空模式开始部署。
 
 ## 运维

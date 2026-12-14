@@ -25,6 +25,9 @@ import easy4j.infra.dbaccess.orm.IDBAccess;
 import easy4j.infra.dbaccess.orm.OrmFactory;
 import easy4j.modules.ltl.transactional.LocalMessage;
 import easy4j.modules.ltl.transactional.LocalMessageHandler;
+import easy4j.modules.ltl.transactional.Config;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import javax.sql.DataSource;
 import io.github.lbkones.pure.concurrent.Easy4jThreads;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -78,6 +81,34 @@ class LocalMessageTest {
     @AfterEach
     void closeDatabase() {
         database.shutdown();
+    }
+
+    /**
+     * 部署方预先建表后仍禁止自动轮询，显式启动生命周期也不能绕过全局配置。
+     * 仅关闭模块建表时仍可在已部署的表上正常启动投递器。
+     *
+     * @throws Exception 初始化内存库的消息表失败
+     */
+    @Test
+    void globalSwitchControlsPollingIndependentlyOfSchemaInitialization() throws Exception {
+        var env = new MockEnvironment().withProperty("easy4j.disabled.db.autoddl", "true");
+        try (var ignored = Easy4j.useEnvironment(env)) {
+            var service = new LtlTransactionService(database, settings, true);
+            assertThrows(IllegalStateException.class, service::afterPropertiesSet);
+        }
+        LocalMessageSchema.initialize(database, orm, true);
+        var runner = new ApplicationContextRunner()
+                .withUserConfiguration(Config.class)
+                .withBean(DataSource.class, () -> database)
+                .withPropertyValues("easy4j.ltl.enable=true", "easy4j.ltl.initialize-schema=false");
+        runner.withPropertyValues("easy4j.disabled.db.autoddl=true").run(context -> {
+            var dispatcher = context.getBean(LocalMessageDispatcher.class);
+            assertFalse(dispatcher.isAutoStartup());
+            dispatcher.start();
+            assertFalse(dispatcher.isRunning());
+            assertEquals(0, dispatcher.dispatchOnce());
+        });
+        runner.run(context -> assertTrue(context.getBean(LocalMessageDispatcher.class).isRunning()));
     }
 
     /**

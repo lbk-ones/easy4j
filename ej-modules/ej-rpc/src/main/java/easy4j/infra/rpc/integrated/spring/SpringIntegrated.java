@@ -133,7 +133,7 @@ public class SpringIntegrated implements ApplicationListener<ContextRefreshedEve
      */
     @Bean(name = RpcProperties.PREFIX + "-easy4j.infra.rpc.integrated.spring.E4jRpcConfigSpring")
     public E4jRpcConfigSpring rpcRuntimeConfiguration(Environment environment) {
-        return new E4jRpcConfigSpring(Easy4j.getEjSysPropertiesFromEnv(environment).getRpc());
+        return new E4jRpcConfigSpring(Easy4j.getEjSysPropertiesFromEnv(environment));
     }
 
     /**
@@ -341,7 +341,7 @@ public class SpringIntegrated implements ApplicationListener<ContextRefreshedEve
             String protocol = springContext.getEnvironment().resolvePlaceholders(annotation.protocol());
             String version = springContext.getEnvironment().resolvePlaceholders(annotation.version());
             String serialization = springContext.getEnvironment().resolvePlaceholders(annotation.serialization());
-            E4jRpcConfig config = new E4jRpcConfig(Easy4j.getEjSysPropertiesFromEnv(springContext.getEnvironment()).getRpc());
+            E4jRpcConfig config = new E4jRpcConfigSpring(Easy4j.getEjSysPropertiesFromEnv(springContext.getEnvironment()));
             if (StrUtil.isBlank(rawUrl) && StrUtil.isNotBlank(service)) {
                 E4jRpcConfig.ReferenceUrl reference = config.getReference().get(service);
                 if (reference != null) {

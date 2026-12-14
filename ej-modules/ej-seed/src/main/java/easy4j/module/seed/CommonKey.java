@@ -14,18 +14,17 @@
  */
 package easy4j.module.seed;
 
-import io.github.lbkones.pure.core.LogUtil;
-import io.github.lbkones.pure.collection.ListTs;
-import io.github.lbkones.pure.math.Snowflake;
-import io.github.lbkones.pure.net.NetUtil;
-import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.context.api.seed.SnowSeed;
 import easy4j.infra.dbaccess.OrmInternal;
 import easy4j.infra.dbaccess.annotations.JdbcColumn;
 import easy4j.infra.dbaccess.annotations.JdbcTable;
 import easy4j.infra.dbaccess.orm.IDBAccess;
+import io.github.lbkones.pure.math.RandomUtil;
+import io.github.lbkones.pure.math.Snowflake;
+import io.github.lbkones.pure.net.NetUtil;
+import io.github.lbkones.pure.system.SystemUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import lombok.Getter;
 import lombok.Setter;
 import org.slf4j.Logger;
@@ -33,14 +32,14 @@ import org.slf4j.LoggerFactory;
 
 import java.io.Serializable;
 import java.net.InetAddress;
-import java.util.List;
-import java.util.Objects;
-import java.util.Random;
+import java.net.NetworkInterface;
+import java.net.SocketException;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
- * 主键生成策略 当一个副本的节点超过31台之后就不好使了这个 就得采用其他高级货了
+ * 为当前进程共享线程安全的雪花生成器，在首次注册或取号时确定工作节点号。
+ * 禁用自动建表时跳过节点表。无法取得明确分配时按本机网卡和进程号推算，
+ * 五位散列不能保证多进程之间的唯一性。
  *
  * @author bokun.li
  * @date 2023/11/19
@@ -49,113 +48,176 @@ public class CommonKey implements SnowSeed {
 
     public static final Logger log = LoggerFactory.getLogger(CommonKey.class);
     public static final String HH_IP = InetAddress.getLoopbackAddress().getHostAddress();
-    private static final Snowflake snowflake;
+    private static final int WORKER_COUNT = 32;
+    private final Snowflake snowflake;
 
-    static {
-        // 判定workerId
-        long workerId = getWorkerId();
-        snowflake = new Snowflake(workerId, 2L);
-    }
-
+    /**
+     * 沿用机房号 2 和已有 ID 位布局，网卡信息只参与工作节点号的推算。
+     */
     private CommonKey() {
-
+        snowflake = new Snowflake(getWorkerId(), 2L);
     }
 
+    /**
+     * 利用类初始化保证并发首次访问只分配一次节点号。
+     */
     private static class CommonKeyHolder {
         private static final CommonKey INSTANCE = new CommonKey();
     }
 
+    /**
+     * 获取共享实例，首次调用时读取当前应用的启动配置。
+     *
+     * @return 本进程共用的雪花主键服务
+     */
     public static CommonKey getCommonKey() {
         return CommonKeyHolder.INSTANCE;
     }
 
+    /**
+     * 禁止自动建表时优先使用显式配置，否则尝试按唯一的本机地址登记节点。
+     * 禁用时不访问 ORM，无法确定节点时也不再重试数据库。
+     *
+     * @return 工作节点号，显式配置的取值范围由雪花生成器校验
+     */
+    static long getWorkerId() {
+        if (Easy4j.isDbAutoDdlDisabled(null)) {
+            Integer configured = Easy4j.getEjSysProperties().getSeedWorkerId();
+            return configured != null ? configured : localWorkerId();
+        }
 
-    private static long getWorkerId() {
-        Set<String> localIpList = NetUtil.localIpv4s();
-        long workerId = 0L;
-        String ipSegment = Easy4j.getEjSysProperties().getSeedIpSegment();
-        log.info(LogUtil.compact("分布式雪花主键策略IP前缀为：" + ipSegment));
-
-        IDBAccess dbAccess = OrmInternal.getNoTransactionOrm();
-
-        boolean enabled = false;
-        // 所有节点的 ip num 不能一样
-        List<String> notHhIpList = localIpList.stream().filter(e -> !HH_IP.equals(e)).collect(Collectors.toList());
         try {
-            List<SYS_WORK_IP> allWorkIpList = dbAccess.queryAll(SYS_WORK_IP.class);
-            //List<SYS_WORK_IP> allWorkIpList = jdbcTemplate.query("SELECT * FROM SYS_WORK_IP", BeanPropertyRowMapper.newInstance(SYS_WORK_IP.class));
-            ListTs.foreach(allWorkIpList, e -> {
-                if (Objects.isNull(e.getNum())) {
-                    e.setNum(0);
+            Set<String> addresses = NetUtil.localIpv4s();
+            if (addresses.size() > 1) {
+                String prefix = Easy4j.getEjSysProperties().getSeedIpSegment();
+                if (StrUtil.isNotBlank(prefix)) {
+                    addresses.removeIf(address -> !address.startsWith(prefix));
                 }
-            });
-            // 校验是否自动开启 如果使用了 k8 那么副本ip一般都是两个 除掉环回地址肯定就是只有一个 当然也有其他情况 这里也得兼容
-            boolean isEable = notHhIpList.size() == 1 || notHhIpList.stream().anyMatch(e -> StrUtil.isNotBlank(ipSegment) && e.startsWith(ipSegment));
-            if (isEable) {
-                List<String> collect = notHhIpList.stream().filter(e -> StrUtil.isNotBlank(ipSegment) && e.startsWith(ipSegment)).collect(Collectors.toList());
-                if (ListTs.isNotEmpty(collect) && collect.size() >= 2) {
-                    log.info(LogUtil.compact("符合分布式雪花主键策略的IP为：" + JacksonUtil.toJson(collect)));
-                }
-                String masterIp = notHhIpList.size() == 1 ? notHhIpList.get(0) : ListTs.get(collect, 0);
-                if (Objects.nonNull(masterIp)) {
-                    String nextNum = allWorkIpList.isEmpty() ? "1" : String.valueOf(allWorkIpList.stream().max((o1, o2) -> o2.getNum().compareTo(o1.getNum())).get().getNum() + 1);
-                    // 如果超过31了 删了重来 这个时候 极端情况下 workIp 可能会出现重复的这种情况
-                    if ("32".equals(nextNum)) {
-
-                        dbAccess.deleteAll(SYS_WORK_IP.class);
-
-                        //jdbcTemplate.update("DELETE FROM SYS_WORK_IP WHERE 1=1");
-                        return getWorkerId();
-                    }
-                    workerId = Long.parseLong(nextNum);
-                    if (allWorkIpList.stream().noneMatch(e -> masterIp.equals(e.getIp()))) {
-                        SYS_WORK_IP workIp = new SYS_WORK_IP();
-                        workIp.setIp(masterIp);
-                        workIp.setNum(Integer.parseInt(nextNum));
-                        dbAccess.save(workIp, SYS_WORK_IP.class);
-                        //jdbcTemplate.update("INSERT INTO SYS_WORK_IP (IP,NUM) VALUES (?,?)", masterIp, nextNum);
-                    } else {
-                        SYS_WORK_IP sysWorkIp = new SYS_WORK_IP();
-                        sysWorkIp.setIp(masterIp);
-                        // k8s 重启 ip是不会延续原来的 但是这里兼容一下这种情况 万一不用 k8s捏 对吧
-                        SYS_WORK_IP workip = dbAccess.queryById(sysWorkIp, SYS_WORK_IP.class);
-                        if (Objects.nonNull(workip)) {
-                            workerId = workip.getNum();
-                        }
-                    }
-                    enabled = true;
-                }
-            } else {
-                log.warn(LogUtil.compact("分布式雪花算法ip未配置，可能导致主键冲突，请配置 seed.ip.segment 【ip的前几位字母】"));
             }
-        } catch (Throwable e) {
-            log.error("节点IP更新失败--->" + e.getMessage());
-            e.printStackTrace();
+            /*
+             * 多网卡仍有多个候选地址时，枚举顺序不能代表主网卡，避免登记错误的 IP。
+             */
+            if (addresses.size() == 1) {
+                Integer registered = registerWorkerId(addresses.iterator().next());
+                if (registered != null) {
+                    return registered;
+                }
+            }
+        } catch (RuntimeException failure) {
+            log.warn("无法按 IP 登记雪花节点，改用本机信息推算工作节点号", failure);
         }
-        // 未启动 随便搞一个
-        if (!enabled) {
-            Random random = new Random();
-            workerId = random.nextInt(31);
-        }
-        log.info(LogUtil.compact("服务降级取到雪花算法的工作ID为{}", String.valueOf(workerId)));
-        return workerId;
+        return localWorkerId();
     }
 
+    /**
+     * 复用当前 IP 的有效编号，新节点沿用数据库从 1 开始的编号范围。
+     * 只读取一次登记表，编号耗尽时保留其他运行中节点的记录。
+     *
+     * @param address 当前实例唯一匹配的非回环 IPv4 地址
+     * @return 已登记或新保存的节点号，当前记录无效或无可用编号时返回空
+     */
+    private static Integer registerWorkerId(String address) {
+        IDBAccess database = OrmInternal.getNoTransactionOrm();
+        boolean[] assigned = new boolean[WORKER_COUNT];
+        for (SYS_WORK_IP row : database.queryAll(SYS_WORK_IP.class)) {
+            Integer number = row.getNum();
+            boolean valid = number != null && number >= 0 && number < WORKER_COUNT;
+            if (address.equals(row.getIp())) {
+                return valid ? number : null;
+            }
+            if (valid) {
+                assigned[number] = true;
+            }
+        }
+        for (int number = 1; number < WORKER_COUNT; number++) {
+            if (!assigned[number]) {
+                SYS_WORK_IP row = new SYS_WORK_IP();
+                row.setIp(address);
+                row.setNum(number);
+                database.save(row, SYS_WORK_IP.class);
+                return number;
+            }
+        }
+        return null;
+    }
 
+    /**
+     * 参考 MyBatis-Plus Sequence 3.5.16，将网卡标识与进程号的十进制文本拼接后散列。
+     * 无法读取网络信息时仍使用进程号，容器常见的小进程号在首次初始化时做一次随机替换。
+     *
+     * @return 取散列低十六位后映射到 0 至 31 的工作节点号
+     */
+    private static int localWorkerId() {
+        int machine = 0;
+        try {
+            machine = machineId(NetworkInterface.getByInetAddress(NetUtil.getLocalhost()));
+        } catch (SocketException | SecurityException failure) {
+            log.warn("无法读取网卡，使用默认网卡标识推算雪花节点号", failure);
+        }
+        long pid;
+        try {
+            pid = SystemUtil.getCurrentPID();
+        } catch (SecurityException | UnsupportedOperationException failure) {
+            log.warn("无法读取进程号，使用容器环境的替代策略", failure);
+            pid = 0;
+        }
+        if (pid < 10) {
+            pid = RandomUtil.randomInt(10, 4_194_304);
+        }
+        String identity = Integer.toString(machine) + pid;
+        return (identity.hashCode() & 0xffff) % WORKER_COUNT;
+    }
+
+    /**
+     * 按 Sequence 的字节顺序组合 MAC 末两字节，倒数第二字节放在低位，
+     * 右移六位后仅保留五位作为本机标识。
+     *
+     * @param network 本机地址对应的网卡，找不到时可为空
+     * @return 无网卡时为 1，网卡未提供完整硬件地址时为 0，否则为五位标识
+     * @throws SocketException 操作系统无法读取网卡硬件地址
+     */
+    static int machineId(NetworkInterface network) throws SocketException {
+        if (network == null) return 1;
+        byte[] mac = network.getHardwareAddress();
+        if (mac == null || mac.length < 2) return 0;
+        int suffix = Byte.toUnsignedInt(mac[mac.length - 2])
+                | (Byte.toUnsignedInt(mac[mac.length - 1]) << 8);
+        return (suffix >>> 6) % WORKER_COUNT;
+    }
+
+    /**
+     * 通过共享生成器分配下一个主键。
+     *
+     * @return 十进制主键文本
+     * @throws IllegalStateException 时钟回拨超限或等待下一毫秒时被中断
+     */
     public static String gennerString() {
-        return snowflake.nextIdStr();
+        return getCommonKey().snowflake.nextIdStr();
     }
 
+    /**
+     * 与字符串入口共享同一毫秒内的序列。
+     *
+     * @return 新分配的长整型主键
+     * @throws IllegalStateException 时钟回拨超限或等待下一毫秒时被中断
+     */
     public static long gennerLong() {
-        return snowflake.nextId();
+        return getCommonKey().snowflake.nextId();
     }
 
+    /**
+     * 保留旧版号段接口，本类只负责雪花主键。
+     *
+     * @param tag 业务键，当前实现不使用
+     * @return 固定返回空字符串
+     */
     public static String leafKey(String tag) {
-
-
         return "";
     }
 
+    /**
+     * 映射工作节点登记表，以 IP 为主键保存分配的工作节点号。
+     */
     @Setter
     @Getter
     @JdbcTable(name = "sys_work_ip")
@@ -164,14 +226,25 @@ public class CommonKey implements SnowSeed {
         @JdbcColumn(name = "ip", isPrimaryKey = true)
         private String ip;
         private Integer num;
-
     }
 
+    /**
+     * 通过框架的雪花服务接口获取字符串主键。
+     *
+     * @return 共享生成器分配的十进制主键
+     * @throws IllegalStateException 时钟回拨超限或等待下一毫秒时被中断
+     */
     @Override
     public String nextIdStr() {
         return gennerString();
     }
 
+    /**
+     * 通过框架的雪花服务接口获取长整型主键。
+     *
+     * @return 共享生成器分配的主键
+     * @throws IllegalStateException 时钟回拨超限或等待下一毫秒时被中断
+     */
     @Override
     public long nextIdLong() {
         return gennerLong();

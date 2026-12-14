@@ -8,4 +8,6 @@
 
 `easy4j.ltl.dispatch-enabled=false` 允许只发布消息。使用只具备读写权限的账号时，由管理员先执行对应方言的初始化脚本创建消息表及索引，再设置 `easy4j.ltl.initialize-schema=false`。启用投递的实例应配置该表使用的全部主题处理器，租期应覆盖处理器最长执行时间。
 
+全局 `easy4j.disabled.db.autoddl=true` 时仍校验已部署的消息表，但不启动后台投递，即使 `dispatch-enabled=true` 也一样。需要保留自动投递时，只关闭 `easy4j.ltl.initialize-schema`。
+
 在 Easy4j 源码仓库中，可查看模块目录 `ej-modules/ej-ltl-transactional` 下的 README 及 `ej-texample/ej-ltl-example` 的可运行示例。

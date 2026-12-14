@@ -15,6 +15,7 @@
 package easy4j.modules.ltl.transactional.component;
 
 import easy4j.infra.base.properties.LtlProperties;
+import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.header.CheckUtils;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.dbaccess.Page;
@@ -60,14 +61,14 @@ public class LtlTransactionService implements InitializingBean {
     private String candidateSql;
 
     /**
-     * 创建本地消息服务。
+     * 创建本地消息服务，程序化启动时同样遵守全局禁用自动建表的配置。
      *
      * @param source 与业务事务管理器共同使用的非空数据源
      * @param properties 已绑定的本地消息配置
      * @param initializeSchema 是否允许创建表和索引
      */
     public LtlTransactionService(DataSource source, LtlProperties properties, boolean initializeSchema) {
-        this(source, properties, initializeSchema, SystemClock::now);
+        this(source, properties, initializeSchema && !Easy4j.isDbAutoDdlDisabled(null), SystemClock::now);
     }
 
     /**

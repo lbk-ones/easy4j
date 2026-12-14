@@ -16,6 +16,7 @@ package easy4j.module.jpa;
 
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
+import easy4j.infra.base.starter.env.Easy4j;
 import io.github.lbkones.pure.system.SysConstant;
 import org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl;
 import org.hibernate.dialect.*;
@@ -66,6 +67,11 @@ public class JpaEnvironment extends AbstractEasy4jEnvironment {
         return PROPERTIES_NAME;
     }
 
+    /**
+     * 按主库方言提供 JPA 默认值。全局关闭自动建表时同步关闭两种 Hibernate 建表配置。
+     *
+     * @return 供 Spring Boot 绑定的默认属性
+     */
     @Override
     public Properties getProperties() {
         String dbType = getDbType();
@@ -99,10 +105,14 @@ public class JpaEnvironment extends AbstractEasy4jEnvironment {
         properties.setProperty(SysConstant.SPRING_JPA_DATABASE_PLATFORM, s);
         // 与spring事务管理起来 保证事务准确 支持spring申明式事务
         properties.setProperty(SysConstant.SPRING_JPA_PROPERTIES_HIBERNATE_CURRENT_SESSION_CONTEXT_CLASS, SpringSessionContext.class.getName());
-        // 表结构自动生成
-        properties.setProperty(SysConstant.SPRING_JPA_PROPERTIES_HIBERNATE_HBM2DDL_AUTO, "update");
-        properties.setProperty(SysConstant.SPRING_JPA_GENERATE_DDL, "true");
-        properties.setProperty(SysConstant.SPRING_JPA_HIBERNATE_DDL_AUTO, "update");
+        /*
+         * Hibernate 原生属性和 Spring Boot 的快捷配置都可能触发结构更新，必须保持一致。
+         */
+        boolean generateDdl = !Easy4j.isDbAutoDdlDisabled(configEnvironment);
+        String strategy = generateDdl ? "update" : "none";
+        properties.setProperty(SysConstant.SPRING_JPA_PROPERTIES_HIBERNATE_HBM2DDL_AUTO, strategy);
+        properties.setProperty(SysConstant.SPRING_JPA_GENERATE_DDL, Boolean.toString(generateDdl));
+        properties.setProperty(SysConstant.SPRING_JPA_HIBERNATE_DDL_AUTO, strategy);
         return properties;
     }
 

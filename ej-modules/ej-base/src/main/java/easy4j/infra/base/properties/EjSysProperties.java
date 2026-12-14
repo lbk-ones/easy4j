@@ -114,6 +114,13 @@ public class EjSysProperties {
     @SpringVs(desc = "seed模块的雪花算法 ip前缀，用于多网卡确定ip的 例如 10.“设置了ip前缀之后会按照ip来分配工作ID 分布式系统则不会主键重复”")
     private String seedIpSegment;
 
+    /**
+     * 全局禁用建表时可显式分配雪花节点号，取值为 0 至 31。
+     * 同一机房的不同进程应使用不同编号，未指定时使用网卡标识和进程号推算。
+     */
+    @SpringVs(desc = "禁用自动建表时使用的雪花工作节点号，范围 0 至 31，默认按网卡和进程号推算")
+    private Integer seedWorkerId;
+
 
     /**
      * 是否开启全局允许跨域 默认true 但是可以关闭
@@ -780,8 +787,10 @@ public class EjSysProperties {
 
         @Data
         public static class DatabaseProperties {
-            /** 是否跳过 Easy4j 内部数据库表的自动创建。 */
-            @SpringVs(desc = "是否跳过 Easy4j 内部数据库表的自动创建，默认关闭")
+            /**
+             * 启动时跳过框架自动建表和依赖这些表的后台轮询，显式业务读写仍由调用方负责。
+             */
+            @SpringVs(desc = "是否禁用 Easy4j 自动建表及相关后台轮询，默认关闭")
             private boolean autoddl;
         }
 

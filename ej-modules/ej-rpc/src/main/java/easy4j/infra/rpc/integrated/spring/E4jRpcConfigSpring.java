@@ -14,7 +14,7 @@
  */
 package easy4j.infra.rpc.integrated.spring;
 
-import easy4j.infra.base.properties.RpcProperties;
+import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.rpc.config.E4jRpcConfig;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -33,11 +33,12 @@ public class E4jRpcConfigSpring extends E4jRpcConfig {
     }
 
     /**
-     * 从应用环境已经绑定的 RPC 属性创建运行时配置。
+     * 从应用环境创建运行时配置。禁用自动建表时沿用无注册中心模式，
+     * 一并跳过 JDBC 建表、订阅轮询和服务端定时心跳，保留直连和 Nacos。
      *
-     * @param properties 统一 RPC 属性
+     * @param properties 当前应用绑定的全局配置和 RPC 属性
      */
-    E4jRpcConfigSpring(RpcProperties properties) {
-        super(properties);
+    E4jRpcConfigSpring(EjSysProperties properties) {
+        super(properties.getRpc(), properties.getDisabled().getDb().isAutoddl());
     }
 }

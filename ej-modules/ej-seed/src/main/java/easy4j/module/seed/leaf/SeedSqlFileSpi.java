@@ -32,6 +32,7 @@ public final class SeedSqlFileSpi implements SqlFileSpi {
      */
     @Override
     public List<SqlFileEnums> collect() {
+        if (Easy4j.isDbAutoDdlDisabled(null)) return List.of();
         var context = Easy4j.currentApplicationContext();
         return context == null || context.containsBean("leafAllocDao")
                 ? List.of(SqlFileEnums.DB_LEAF, SqlFileEnums.DB_SNOW_IP) : List.of();

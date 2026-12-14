@@ -8,6 +8,14 @@
 
 参考源码的 Quartz 默认工作池使用 `Easy4jThreads` 创建平台线程，每个调度器默认 25 个。调整工作线程数继续使用 `spring.quartz.properties.org.quartz.threadPool.threadCount`。线程名称前缀、优先级和守护属性沿用 Quartz 配置。
 
+## 关闭自动建表和后台轮询
+
+本仓版本启动时读取 `easy4j.disabled.db.autoddl`，默认 `false`。设为 `true` 后，Easy4j 跳过内部脚本和实体建表，将框架提供的 JPA 建表默认策略改为 `none`，并停止登记幂等清理、请求日志清理、Leaf 号段刷新、本地消息投递、JDBC Quartz 调度以及 RPC 内置 JDBC 注册和监控任务。应用显式执行的 SQL、Flyway 业务迁移和主动读写仍由应用控制。只需某个模块使用预建表并继续轮询时，优先使用该模块的初始化开关。
+
+禁用时 `ej-seed` 不读写 `sys_work_ip`，也不预加载或定时扫描 `sys_leaf_alloc`。主动按业务键取号仍需先部署号段表。禁用时可通过 `easy4j.seed-worker-id`（0 至 31）显式指定雪花工作节点号，多实例应分别配置不同的值。
+
+`CommonKey` 在首次注册或取号时确定节点号。禁用建表且未配置节点号，或启用建表但无法确定唯一 IP、登记失败、编号耗尽时，参考 MyBatis-Plus `Sequence` 的算法，按网卡 MAC 和进程号推算工作节点号。进程号小于 10 时使用一次随机替代值。机房号仍为 2。五位散列无法保证不同进程的节点号互异。
+
 ## 中间件连接简写
 
 本仓 Easy4j 2.1.7 源码的连接语法由 `ej-pure` 的 `io.github.lbkones.pure.net.ConnectionString` 统一处理。配置优先写 `地址@用户名:密码`。例如 `easy4j.data-source-url=jdbc:h2:mem:demo@sa:` 表示空密码。只需要密码或令牌且值可能包含冒号时，用 `地址@:密码`。多个节点用逗号分隔，凭据只在末尾写一次。Spring 配置通过 `${变量名}` 引用凭据。直接调用 `ConnectionString.parse(value)` 时传入已解析的值，使用 `url()`、`username()`、`password()` 读取各字段。原始连接串含凭据，不要写入日志。

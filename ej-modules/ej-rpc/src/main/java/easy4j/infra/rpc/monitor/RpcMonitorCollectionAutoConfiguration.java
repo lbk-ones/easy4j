@@ -18,14 +18,18 @@ import easy4j.infra.dbaccess.orm.OrmFactory;
 import easy4j.infra.base.properties.RpcCollectionProperties;
 import easy4j.infra.base.properties.RpcProperties;
 import easy4j.infra.base.starter.env.Easy4j;
+import io.github.lbkones.pure.system.SysConstant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.AnyNestedCondition;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.core.env.Environment;
 
 import javax.sql.DataSource;
@@ -40,6 +44,33 @@ public class RpcMonitorCollectionAutoConfiguration {
     private static final Logger LOG = LoggerFactory.getLogger(RpcMonitorCollectionAutoConfiguration.class);
 
     /**
+     * 在创建采集线程前判断存储是否可用。全局禁用时不启动内置 JDBC 写入和清理，
+     * 应用自行提供的指标存储仍按原配置采集。
+     */
+    static class CollectionAllowed extends AnyNestedCondition {
+        /**
+         * 等待应用自定义的存储定义注册完毕再判断。
+         */
+        CollectionAllowed() {
+            super(ConfigurationPhase.REGISTER_BEAN);
+        }
+
+        /**
+         * 默认允许框架创建并维护指标表。
+         */
+        @ConditionalOnProperty(name = SysConstant.DISABLED_DB_AUTO_DDL, havingValue = "false", matchIfMissing = true)
+        static class AutomaticSchema {
+        }
+
+        /**
+         * 应用提供独立的指标存储，无需框架建表。
+         */
+        @ConditionalOnBean(RpcMetricStore.class)
+        static class CustomStorage {
+        }
+    }
+
+    /**
      * 优先装配应用提供的存储，否则使用 JDBC 实现并在启动阶段尝试建表。
      * 内置 JDBC 存储使用独立配置的写入连接，未提供写入地址时使用应用中可唯一选定的数据源。
      * 已提供观测器时直接使用应用的采集策略。
@@ -51,6 +82,7 @@ public class RpcMonitorCollectionAutoConfiguration {
      * @throws IllegalStateException 存储类型需要自定义实现或 JDBC 数据源缺失
      */
     @Bean(destroyMethod = "close")
+    @Conditional(CollectionAllowed.class)
     @ConditionalOnMissingBean(RpcObserver.class)
     @ConditionalOnProperty(prefix = RpcProperties.PREFIX + ".monitor", name = "collect", matchIfMissing = true, havingValue = "true")
     RpcMonitorCollector rpcMonitorCollector(ObjectProvider<RpcMetricStore> stores,

@@ -15,7 +15,6 @@
 package easy4j.infra.dbaccess;
 
 import easy4j.infra.base.resolve.StandAbstractEasy4jResolve;
-import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.header.CheckUtils;
 import easy4j.infra.dbaccess.dll.op.DynamicDDL;
@@ -29,7 +28,6 @@ import io.github.lbkones.pure.concurrent.ObjectHolder;
 import io.github.lbkones.pure.core.LogUtil;
 import io.github.lbkones.pure.spring.SpringUtil;
 import io.github.lbkones.pure.system.ServiceLoaderUtil;
-import io.github.lbkones.pure.system.SysConstant;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.init.ScriptStatementFailedException;
@@ -105,7 +103,7 @@ public class OrmInternal extends StandAbstractEasy4jResolve {
      * @throws IllegalStateException 初始化失败时保留原因，调用方可在故障恢复后重试
      */
     public static void initDb(SqlFileEnums path) {
-        if (!disabled()) {
+        if (!Easy4j.isDbAutoDdlDisabled(null)) {
             var application = Easy4j.currentApplicationContext();
             DataSource source = application != null
                     ? application.getBean(DataSource.class) : SpringUtil.getBean(DataSource.class);
@@ -121,7 +119,7 @@ public class OrmInternal extends StandAbstractEasy4jResolve {
      * @throws IllegalStateException 任一已提供的脚本或实体组执行失败
      */
     public static void initDb(DataSource dataSource, Collection<SqlFileEnums> items) {
-        if (items.isEmpty() || disabled()) return;
+        if (items.isEmpty() || Easy4j.isDbAutoDdlDisabled(null)) return;
         CheckUtils.notNull(dataSource, "dataSource");
         initialize(null, dataSource, items, true);
     }
@@ -133,7 +131,7 @@ public class OrmInternal extends StandAbstractEasy4jResolve {
      * @throws IllegalStateException 建表失败，阻止迁移脚本访问残缺的表结构
      */
     public static void exeAll(DataSource dataSource) {
-        if (disabled()) return;
+        if (Easy4j.isDbAutoDdlDisabled(null)) return;
         Set<SqlFileEnums> items;
         synchronized (INIT_DB_FILE_PATH) {
             items = new LinkedHashSet<>(INIT_DB_FILE_PATH);
@@ -148,24 +146,12 @@ public class OrmInternal extends StandAbstractEasy4jResolve {
     }
 
     /**
-     * 同时覆盖配置文件和应用环境尚未绑定时的启动参数。
-     *
-     * @return 全局禁止自动建表时返回真
-     */
-    private static boolean disabled() {
-        var env = Easy4j.currentEnvironment();
-        return env == null
-                ? Boolean.parseBoolean(AbstractEasy4jEnvironment.getInitParameterValue(SysConstant.DISABLED_DB_AUTO_DDL))
-                : env.getProperty(SysConstant.DISABLED_DB_AUTO_DDL, Boolean.class, false);
-    }
-
-    /**
      * 按原有运行期策略尝试已登记脚本。失败时保留日志并继续，后续获取 ORM 时可重试失败项。
      *
      * @param jdbcDbAccess 当前 ORM，为空时跳过
      */
     public static void init(IDBAccess jdbcDbAccess) {
-        if (jdbcDbAccess == null || disabled()) return;
+        if (jdbcDbAccess == null || Easy4j.isDbAutoDdlDisabled(null)) return;
         DataSource source = jdbcDbAccess instanceof DBAccessImpl access
                 ? access.getAccessUtils().getAccessConfig().getDataSource() : null;
         initialize(jdbcDbAccess, source, INIT_DB_FILE_PATH, false);
@@ -292,11 +278,12 @@ public class OrmInternal extends StandAbstractEasy4jResolve {
 
     /**
      * 使用主库连接配置按实体尝试自动建表，沿用独立调用时记录失败日志的行为。
-     * 需要阻止迁移的模块应使用显式初始化入口。
+     * 全局禁用时不创建临时数据源。需要阻止迁移的模块应使用显式初始化入口。
      *
      * @param aclass 声明表结构的实体类
      */
     public static void autoDDL(Class<?> aclass) {
+        if (Easy4j.isDbAutoDdlDisabled(null)) return;
         try (var ddl = new DynamicDDL(getTempDataSource(), null, aclass)) {
             ddl.autoDDLByJavaClass(true);
         } catch (Exception failure) {

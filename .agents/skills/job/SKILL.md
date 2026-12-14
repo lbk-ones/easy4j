@@ -16,6 +16,8 @@ description: 在 Easy4j 应用中使用 ej-quartz 注册、配置、验证或排
 
 ## 配置与验证
 
+- 本仓版本设置 `easy4j.disabled.db.autoddl=true` 后，Easy4j 不初始化 Quartz 表，也不自动注册或启动 JDBC 任务。使用 `spring.quartz.job-store-type=memory` 时仍可注册并启动内存任务。
+
 - `cron` 使用 Quartz 表达式，包含秒字段，`timeZone` 默认 `Asia/Shanghai`。`fixedRate` 使用正整数毫秒。配置中心键为 `<group>.<实际任务名>.cron`，有效的 Cron 配置优先于固定间隔。
 - `allowConcurrent` 默认 `true`，沿用 Quartz 原有并发行为。设为 `false` 时，同一 `JobKey` 串行执行，范围覆盖单节点的所有工作线程，也覆盖共享同一 JDBC JobStore 的同名 Quartz 集群。每次触发只执行一份。默认工作池的 `threadCount` 是整个调度器的容量。
 - `restartRefresh` 默认 `true`，重启时同步已注册任务的调度配置。设置为 `false` 时沿用持久化定义。已经完成初次注册的任务可通过实际 `JobKey` 手动触发、暂停或恢复。

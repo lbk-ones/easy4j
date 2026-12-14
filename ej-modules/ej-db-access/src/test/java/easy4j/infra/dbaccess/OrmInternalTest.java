@@ -15,6 +15,9 @@
 package easy4j.infra.dbaccess;
 
 import easy4j.infra.base.starter.env.Easy4j;
+import easy4j.infra.dbaccess.domain.OperationLogs;
+import io.github.lbkones.pure.system.SysConstant;
+import javax.sql.DataSource;
 import easy4j.infra.dbaccess.orm.IDBAccess;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -35,12 +38,35 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
  * 验证启动 DDL 的连接生命周期、日志状态以及失败后的重试。
  */
 class OrmInternalTest {
+
+    /**
+     * 在未配置主库的应用中禁用自动建表，所有入口都应在解析连接前退出。
+     *
+     * @param output 捕获独立实体入口吞掉并记录的连接错误
+     */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void disabledSkipsAllDatabaseInitialization(CapturedOutput output) {
+        var env = new MockEnvironment().withProperty(SysConstant.DISABLED_DB_AUTO_DDL, "true");
+        var source = mock(DataSource.class);
+        var access = mock(IDBAccess.class);
+        try (var ignored = Easy4j.useEnvironment(env)) {
+            OrmInternal.autoDDL(OperationLogs.class);
+            OrmInternal.initDb(SqlFileEnums.DB_OPERATE_LOG);
+            OrmInternal.initDb(source, List.of(SqlFileEnums.DB_LOG));
+            OrmInternal.exeAll(source);
+            OrmInternal.init(access);
+            verifyNoInteractions(source, access);
+            assertFalse(output.getAll().contains("实体自动建表失败"));
+        }
+    }
 
     /**
      * 验证多份内置脚本共用连接，建表完成后重复调用不会再获取连接。

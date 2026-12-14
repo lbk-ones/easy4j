@@ -76,7 +76,8 @@ public class QuartzJobStart implements ApplicationContextAware, ApplicationListe
     @Override
     public synchronized void onApplicationEvent(ContextRefreshedEvent event) {
         ApplicationContext context = event.getApplicationContext();
-        if (isInit || context != applicationContext || context.getParent() != null || scheduler == null) {
+        if (isInit || context != applicationContext || context.getParent() != null || scheduler == null
+                || Config.isJdbcSchedulingDisabled(context.getEnvironment())) {
             return;
         }
         try {

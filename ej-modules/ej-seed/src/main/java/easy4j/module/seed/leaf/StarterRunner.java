@@ -14,33 +14,49 @@
  */
 package easy4j.module.seed.leaf;
 
+import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.context.AutoRegisterContext;
 import easy4j.infra.context.Easy4jContext;
 import easy4j.module.seed.CommonKey;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.context.ApplicationContext;
 
 import jakarta.annotation.Resource;
 
 /**
- * StarterRunner
+ * 在所属应用刷新时注册雪花生成器，启动完成后初始化号段服务。
  *
  * @author bokun.li
  * @date 2025-05
  */
-@Slf4j
 public class StarterRunner implements CommandLineRunner, AutoRegisterContext {
+
+    @Resource
+    private ApplicationContext applicationContext;
 
     @Resource
     private LeafGenIdService idGenService;
 
+    /**
+     * 由号段服务根据当前应用的建表配置决定是否需要预加载和刷新。
+     *
+     * @param args 启动参数，本回调不解析
+     * @throws Exception 号段服务初始化失败
+     */
     @Override
     public void run(String... args) throws Exception {
         idGenService.init();
     }
 
+    /**
+     * 首次引用生成器会确定工作节点号，先绑定当前应用，避免启动回调读取其他应用的开关。
+     *
+     * @param easy4jContext 接收雪花主键服务的框架上下文
+     */
     @Override
     public void registerToContext(Easy4jContext easy4jContext) {
-        easy4jContext.register(CommonKey.getCommonKey());
+        try (var ignored = Easy4j.useApplicationContext(applicationContext)) {
+            easy4jContext.register(CommonKey.getCommonKey());
+        }
     }
 }

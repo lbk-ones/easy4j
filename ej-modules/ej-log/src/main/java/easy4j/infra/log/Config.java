@@ -15,11 +15,13 @@
 package easy4j.infra.log;
 
 import io.github.lbkones.pure.concurrent.Easy4jThreads;
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.base.properties.EjLogProperties;
 import easy4j.infra.context.AutoRegisterContext;
 import easy4j.infra.context.Easy4jContext;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
@@ -65,7 +67,13 @@ public class Config implements AutoRegisterContext {
         return executor;
     }
 
+    /**
+     * 仅在允许维护日志表时创建单线程调度器，容器关闭时一并释放。
+     *
+     * @return 请求日志清理专用的调度器
+     */
     @Bean
+    @ConditionalOnProperty(name = SysConstant.DISABLED_DB_AUTO_DDL, havingValue = "false", matchIfMissing = true)
     public ThreadPoolTaskScheduler requestLogCleanupScheduler() {
         ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
         scheduler.setPoolSize(1);
@@ -74,7 +82,14 @@ public class Config implements AutoRegisterContext {
         return scheduler;
     }
 
+    /**
+     * 在单例就绪后按应用的清理策略注册任务，禁用自动建表时不登记清理回调。
+     *
+     * @param requestLogCleanupScheduler 容器管理的日志清理调度器
+     * @return 负责登记定时任务的单例回调
+     */
     @Bean
+    @ConditionalOnProperty(name = SysConstant.DISABLED_DB_AUTO_DDL, havingValue = "false", matchIfMissing = true)
     public SmartInitializingSingleton requestLogCleanupRegistration(
             @Qualifier("requestLogCleanupScheduler") ThreadPoolTaskScheduler requestLogCleanupScheduler) {
         return () -> {
@@ -87,7 +102,9 @@ public class Config implements AutoRegisterContext {
             ZoneId zone = ZoneId.of(zoneName);
             requestLogCleanupScheduler.schedule(() -> {
                 int days = Math.max(1, EjLogProperties.current().getCleanup().getRetentionDays());
-                // 使用自然日作为边界，避免清理仍在保留期内的数据。
+                /*
+                 * 使用自然日作为边界，避免清理仍在保留期内的数据。
+                 */
                 Date cutoff = Date.from(LocalDate.now(zone).minusDays(days).atStartOfDay(zone).toInstant().minusMillis(1));
                 DbLog.getDbLog().clearLog(cutoff);
             }, new CronTrigger(cron, TimeZone.getTimeZone(zone)));

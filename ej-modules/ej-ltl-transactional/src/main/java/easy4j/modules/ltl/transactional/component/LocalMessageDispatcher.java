@@ -15,6 +15,7 @@
 package easy4j.modules.ltl.transactional.component;
 
 import easy4j.infra.base.properties.LtlProperties;
+import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.modules.ltl.transactional.LocalMessage;
 import easy4j.modules.ltl.transactional.LocalMessageHandler;
 import io.github.lbkones.pure.concurrent.Easy4jThreads;
@@ -38,6 +39,7 @@ import java.util.concurrent.TimeUnit;
 public class LocalMessageDispatcher implements SmartLifecycle {
     private final LtlTransactionService service;
     private final LtlProperties properties;
+    private final boolean autoDdlDisabled;
     private final Map<String, LocalMessageHandler> handlers;
     private ScheduledExecutorService executor;
 
@@ -50,8 +52,22 @@ public class LocalMessageDispatcher implements SmartLifecycle {
      */
     public LocalMessageDispatcher(LtlTransactionService service, LtlProperties properties,
                                   List<LocalMessageHandler> handlers) {
+        this(service, properties, handlers, Easy4j.isDbAutoDdlDisabled(null));
+    }
+
+    /**
+     * 在应用启动时固定全局开关，保留手动投递能力，避免调度线程跨应用读取配置。
+     *
+     * @param service 负责消息状态转换的服务
+     * @param properties 当前应用的本地消息设置
+     * @param handlers 主题处理器列表，可为空列表
+     * @param autoDdlDisabled 全局禁用自动建表时为真，此时不启动轮询
+     */
+    public LocalMessageDispatcher(LtlTransactionService service, LtlProperties properties,
+                                  List<LocalMessageHandler> handlers, boolean autoDdlDisabled) {
         this.service = service;
         this.properties = properties;
+        this.autoDdlDisabled = autoDdlDisabled;
         Map<String, LocalMessageHandler> routes = new LinkedHashMap<>();
         for (LocalMessageHandler handler : handlers) {
             String topic = handler.topic();
@@ -66,7 +82,7 @@ public class LocalMessageDispatcher implements SmartLifecycle {
      */
     @Override
     public synchronized void start() {
-        if (executor != null || !properties.isDispatchEnabled()) return;
+        if (executor != null || !isAutoStartup()) return;
         executor = Easy4jThreads.newSingleThreadScheduledExecutor("easy4j-ltl-outbox-", true);
         executor.scheduleWithFixedDelay(this::runPoll, 0, properties.getPollInterval().toMillis(), TimeUnit.MILLISECONDS);
     }
@@ -98,7 +114,7 @@ public class LocalMessageDispatcher implements SmartLifecycle {
      */
     @Override
     public boolean isAutoStartup() {
-        return properties.isDispatchEnabled();
+        return !autoDdlDisabled && properties.isDispatchEnabled();
     }
 
     /**

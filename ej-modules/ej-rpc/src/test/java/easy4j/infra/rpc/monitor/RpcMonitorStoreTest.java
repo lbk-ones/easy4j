@@ -42,6 +42,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -49,6 +50,32 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 验证真实 RPC 调用经统一存储契约上报，以及 JDBC 实现的窗口重放和保留策略。
  */
 class RpcMonitorStoreTest {
+    /**
+     * 验证禁用后即使指定独立监控库也不创建周期采集器，程序化初始化不创建表。
+     * 应用显式提供非数据库存储时继续允许采集。
+     *
+     * @throws SQLException 无法连接测试库
+     */
+    @Test
+    void disablesBuiltInJdbcCollectionOnly() throws SQLException {
+        var source = new JdbcDataSource();
+        source.setURL("jdbc:h2:mem:" + UUID.randomUUID());
+        var runner = new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(RpcMonitorCollectionAutoConfiguration.class))
+                .withPropertyValues("easy4j.rpc.monitor.enabled=true", "easy4j.disabled.db.autoddl=true");
+        runner.withPropertyValues("easy4j.rpc.monitor.storage.url=" + source.getURL())
+                .run(context -> assertThat(context).doesNotHaveBean(RpcMonitorCollector.class));
+        runner.withBean(RpcMetricStore.class, () -> batch -> {})
+                .run(context -> assertThat(context).hasSingleBean(RpcMonitorCollector.class));
+        var env = new MockEnvironment().withProperty("easy4j.disabled.db.autoddl", "true");
+        try (var keeper = source.getConnection(); var ignored = Easy4j.useEnvironment(env)) {
+            new JdbcRpcMetricStore(source, new RpcMonitorProperties()).initializeSchema();
+            try (var tables = keeper.getMetaData().getTables(null, "PUBLIC", "RPC_MONITOR_%", null)) {
+                assertFalse(tables.next());
+            }
+        }
+    }
+
     /**
      * 向同一服务发起 Easy4j 与 HTTP 调用，核验双端计数、快照和通信层探活过滤。
      *

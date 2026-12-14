@@ -18,6 +18,7 @@ import io.github.lbkones.pure.core.LogUtil;
 import io.github.lbkones.pure.net.NetUtil;
 import io.github.lbkones.pure.system.SystemUtil;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
+import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.enums.DbType;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.system.SysConstant;
@@ -66,10 +67,12 @@ public class Environment extends AbstractEasy4jEnvironment {
         String tablePrefix = getEnvProperty("spring.quartz.properties.org.quartz.jobStore.tablePrefix", String.class, "QRTZ_");
         String jobStoreType = getEnvProperty("spring.quartz.job-store-type");
         String serverName = getEnvProperty(SysConstant.EASY4J_SERVER_NAME);
-        // 默认已经有了
+        /*
+         * 禁用自动建表时跳过临时连接和表探测，明确要求 Spring Boot 不执行 Quartz 初始化脚本。
+         */
         boolean jdbcStore = QzConstant.JDBC.equalsIgnoreCase(jobStoreType) || jobStoreType == null;
-        boolean hasTables = true;
-        if (jdbcStore) {
+        boolean initializeSchema = false;
+        if (jdbcStore && !Easy4j.isDbAutoDdlDisabled(configEnvironment)) {
             TempDataSource tempDataSource = OrmInternal.getTempDataSource();
             Connection quietConnection = tempDataSource.getQuietConnection();
             try {
@@ -78,7 +81,7 @@ public class Environment extends AbstractEasy4jEnvironment {
                 if(ListTs.isEmpty(allTableInfoByTableType)){
                     allTableInfoByTableType = select.getAllTableInfoByTableType(tablePrefix.toLowerCase() + "%", new String[]{"TABLE"});
                     if(ListTs.isEmpty(allTableInfoByTableType)){
-                        hasTables = false;
+                        initializeSchema = true;
                     }
                 }
             } finally {
@@ -86,12 +89,7 @@ public class Environment extends AbstractEasy4jEnvironment {
             }
         }
 
-        if(hasTables){
-            // JDBC 初始化策略（从不初始化表结构）
-            properties.setProperty("spring.quartz.jdbc.initialize-schema", "never");
-        }else{
-            properties.setProperty("spring.quartz.jdbc.initialize-schema", "always");
-        }
+        properties.setProperty("spring.quartz.jdbc.initialize-schema", initializeSchema ? "always" : "never");
         if (jdbcStore) {
             /*
              * JDBC 存储使用数据库表和集群成员协调；内存模式由 Quartz 选择本地存储。

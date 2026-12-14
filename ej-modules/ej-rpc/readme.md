@@ -434,6 +434,8 @@ easy4j.rpc.registry-jdbc-check-period=10000
 
 复用 Spring `DataSource` 时，保留 `register-type=jdbc`，使用 `easy4j.data-source-url` 或保留 `spring.datasource.*` 配置应用数据源即可。轮询间隔使用毫秒，默认 `10000`。采用压测中的 1 秒间隔时，配置 `easy4j.rpc.registry-jdbc-check-period=1000`。
 
+设置 `easy4j.disabled.db.autoddl=true` 后，JDBC 注册中心按 `none` 运行，不建表、不轮询、不上报心跳。跨进程调用可使用直连或 Nacos。内置 JDBC 监控也会停止自动采集和清理，应用自定义的指标存储仍可采集。
+
 ### 扩展协议
 
 实现 `easy4j.infra.rpc.protocol.RpcProtocol` 并在 `META-INF/services/easy4j.infra.rpc.protocol.RpcProtocol` 中声明实现类。用 `name()` 返回唯一协议名，用 `match()` 判断连接首包并处理分段到达，用 `configureServer()` 安装 Netty 编解码器和请求处理器。客户端调用通过 `invoke()` 和 `sendAsync()` 进入协议实现，仍可复用 RPC 代理、注册发现、负载均衡和重试。

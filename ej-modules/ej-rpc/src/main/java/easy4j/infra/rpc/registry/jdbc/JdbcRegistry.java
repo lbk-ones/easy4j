@@ -14,6 +14,7 @@
  */
 package easy4j.infra.rpc.registry.jdbc;
 
+import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.dbaccess.helper.DDlHelper;
 import easy4j.infra.dbaccess.orm.conditions.IWhereBuild;
 import easy4j.infra.dbaccess.orm.conditions.WhereBuild;
@@ -56,8 +57,15 @@ public class JdbcRegistry extends PollingRegistry {
         this.jdbc = jdbc;
     }
 
+    /**
+     * 在独立启动入口同样遵守全局开关，禁用时连表探测和订阅轮询线程都不启动。
+     * 允许时先确认注册表可用，再交给父类调度。
+     *
+     * @throws RegistryException 注册表初始化失败
+     */
     @Override
     public synchronized void start() {
+        if (Easy4j.isDbAutoDdlDisabled(null)) return;
         if (!isConnected()) {
             initializeSchema();
             checkTable();

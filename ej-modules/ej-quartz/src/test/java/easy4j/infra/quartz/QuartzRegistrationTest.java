@@ -16,6 +16,7 @@ import org.quartz.Trigger;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.event.ContextRefreshedEvent;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.scheduling.quartz.SchedulerFactoryBean;
 
 import java.util.Map;
@@ -28,6 +29,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -36,6 +38,32 @@ import static org.mockito.ArgumentMatchers.anyString;
  * 通过 Spring 注册入口和内存调度器验证扫描隔离、手动触发及重启刷新。
  */
 class QuartzRegistrationTest {
+    /**
+     * 禁用时无需实际的 JDBC 数据源即可计算初始化策略，扫描和启动阶段都不应访问任务表。
+     * 切换为内存模式时继续允许调度。
+     */
+    @Test
+    void skipsOnlyJdbcSchedulingWhenDisabled() {
+        var env = new MockEnvironment().withProperty("easy4j.disabled.db.autoddl", "true")
+                .withProperty("spring.datasource.url", "jdbc:h2:mem:quartz");
+        try (var ignored = Easy4j.useEnvironment(env); var application = new AnnotationConfigApplicationContext()) {
+            var processor = new Environment();
+            processor.configEnvironment = env;
+            assertThat(processor.getProperties().getProperty("spring.quartz.jdbc.initialize-schema")).isEqualTo("never");
+            application.setEnvironment(env);
+            application.register(QuartzFixtures.class);
+            application.refresh();
+            assertThat(application.getBeansOfType(JobDetail.class)).isEmpty();
+            Scheduler scheduler = mock(Scheduler.class);
+            var listener = new QuartzJobStart(scheduler, new Easy4jQzScheduler(scheduler));
+            listener.setApplicationContext(application);
+            listener.onApplicationEvent(new ContextRefreshedEvent(application));
+            verifyNoInteractions(scheduler);
+            env.setProperty("spring.quartz.job-store-type", "memory");
+            assertThat(Config.isJdbcSchedulingDisabled(env)).isFalse();
+        }
+    }
+
     /**
      * 在两个容器中独立扫描同一组任务。签名错误和重叠扫描不影响其他任务，同名不同组各自注册。
      * 手动触发只携带任务明细时，代理仍能调用所属容器的 Bean 并传递重试指令。

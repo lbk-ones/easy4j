@@ -17,7 +17,7 @@ package easy4j.modules.ltl.transactional;
 import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.modules.ltl.transactional.component.LocalMessageDispatcher;
 import easy4j.modules.ltl.transactional.component.LtlTransactionService;
-import io.github.lbkones.pure.system.SysConstant;
+import easy4j.infra.base.starter.env.Easy4j;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
@@ -51,7 +51,7 @@ public class Config {
     @Bean
     public LtlTransactionService ltlTransactionService(DataSource dataSource, EjSysProperties configuration,
                                                        Environment environment) {
-        boolean globalDdlDisabled = environment.getProperty(SysConstant.DISABLED_DB_AUTO_DDL, Boolean.class, false);
+        boolean globalDdlDisabled = Easy4j.isDbAutoDdlDisabled(environment);
         var settings = configuration.getLtl();
         return new LtlTransactionService(dataSource, settings, settings.isInitializeSchema() && !globalDdlDisabled);
     }
@@ -67,6 +67,7 @@ public class Config {
     @Bean
     public LocalMessageDispatcher localMessageDispatcher(LtlTransactionService service, EjSysProperties configuration,
                                                          List<LocalMessageHandler> handlers) {
-        return new LocalMessageDispatcher(service, configuration.getLtl(), handlers);
+        return new LocalMessageDispatcher(service, configuration.getLtl(), handlers,
+                configuration.getDisabled().getDb().isAutoddl());
     }
 }

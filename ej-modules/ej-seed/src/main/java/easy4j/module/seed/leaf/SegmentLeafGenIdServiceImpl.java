@@ -14,6 +14,7 @@
  */
 package easy4j.module.seed.leaf;
 
+import easy4j.infra.base.starter.env.Easy4j;
 import io.github.lbkones.pure.core.LogUtil;
 import io.github.lbkones.pure.concurrent.Easy4jThreads;
 import io.github.lbkones.pure.spring.SpringUtil;
@@ -22,6 +23,8 @@ import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.context.api.seed.LeafSeed;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.DisposableBean;
+import org.springframework.core.env.Environment;
 
 import jakarta.annotation.Resource;
 
@@ -31,14 +34,20 @@ import java.util.concurrent.atomic.AtomicLong;
 
 
 /**
- * SegmentLeafGenIdServiceImpl
+ * 按业务键分配数据库号段。允许自动建表时预加载并定时刷新业务键，
+ * 关闭时只在业务显式取号且缓存未命中时读取已部署的表。应用销毁时终止刷新和预取线程。
  *
  * @author bokun.li
  * @date 2025-05
  */
-public class SegmentLeafGenIdServiceImpl extends LeafSeed implements LeafGenIdService, AutoRegisterContext {
+public class SegmentLeafGenIdServiceImpl extends LeafSeed
+        implements LeafGenIdService, AutoRegisterContext, DisposableBean {
     @Resource
     private LeafAllocDao leafAllocDao;
+    @Resource
+    private Environment environment;
+    private boolean loadOnDemand;
+    private ScheduledExecutorService refreshExecutor;
 
     private static final Logger logger = LoggerFactory.getLogger(SegmentLeafGenIdServiceImpl.class);
 
@@ -70,33 +79,42 @@ public class SegmentLeafGenIdServiceImpl extends LeafSeed implements LeafGenIdSe
         }
     }
 
-    // 初始化
+    /**
+     * 启动号段服务。禁用自动建表时同时跳过首次扫描和每分钟刷新线程。
+     *
+     * @return 允许接受取号请求时返回真
+     */
     @Override
-    public boolean init() {
-        // 确保加载到kv后才初始化成功
-        updateCacheFromDb();
+    public synchronized boolean init() {
+        if (initOK) return true;
+        loadOnDemand = Easy4j.isDbAutoDdlDisabled(environment);
+        if (!loadOnDemand) {
+            updateCacheFromDb();
+            refreshExecutor = Easy4jThreads.newSingleThreadScheduledExecutor(
+                    "check-idCache-thread-", task -> Easy4jThreads.newThread(task, "check-idCache-thread", true));
+            refreshExecutor.scheduleWithFixedDelay(this::updateCacheFromDb, 60, 60, TimeUnit.SECONDS);
+        }
         initOK = true;
-        updateCacheFromDbAtEveryMinute();
         logger.info(LogUtil.compact("LEAF分布式主键初始化结束"));
         return initOK;
     }
 
-    // 每分钟更新缓存
-    private void updateCacheFromDbAtEveryMinute() {
-        ScheduledExecutorService service = Easy4jThreads.newSingleThreadScheduledExecutor(
-                "check-idCache-thread-", task -> Easy4jThreads.newThread(task, "check-idCache-thread", true));
-        service.scheduleWithFixedDelay(new Runnable() {
-            @Override
-            public void run() {
-                updateCacheFromDb();
-            }
-        }, 60, 60, TimeUnit.SECONDS);
+    /**
+     * 容器关闭时停止本实例的后台任务，防止应用重启后旧线程继续访问号段表。
+     */
+    @Override
+    public synchronized void destroy() {
+        if (refreshExecutor != null) {
+            refreshExecutor.shutdownNow();
+        }
+        service.shutdownNow();
     }
 
 
-    // 将数据库中业务ID的key缓存到map
+    /**
+     * 对照数据库中的业务键更新缓存。查询失败时保留已有号段，允许下一次刷新重试。
+     */
     private void updateCacheFromDb() {
-        // logger.info("leaf update cache from db");
         try {
             List<String> dbTags = leafAllocDao.getAllTags();
             if (dbTags == null || dbTags.isEmpty()) {
@@ -105,7 +123,9 @@ public class SegmentLeafGenIdServiceImpl extends LeafSeed implements LeafGenIdSe
             List<String> cacheTags = new ArrayList<String>(cache.keySet());
             Set<String> insertTagsSet = new HashSet<>(dbTags);
             Set<String> removeTagsSet = new HashSet<>(cacheTags);
-            //db中新加的tags灌进cache
+            /*
+             * 仅初始化新业务键，保留已分配号段的使用进度。
+             */
             for (String tmp : cacheTags) {
                 if (insertTagsSet.contains(tmp)) {
                     insertTagsSet.remove(tmp);
@@ -121,7 +141,9 @@ public class SegmentLeafGenIdServiceImpl extends LeafSeed implements LeafGenIdSe
                 cache.put(tag, buffer);
                 logger.info("Add tag {} from db to IdCache, SegmentBuffer {}", tag, buffer);
             }
-            //cache中已失效的tags从cache删除
+            /*
+             * 移除已从数据库注销的业务键。
+             */
             for (String tmp : dbTags) {
                 if (removeTagsSet.contains(tmp)) {
                     removeTagsSet.remove(tmp);
@@ -136,9 +158,14 @@ public class SegmentLeafGenIdServiceImpl extends LeafSeed implements LeafGenIdSe
         }
     }
 
+    /**
+     * 从业务键的当前号段分配主键，启动期间最多等待三秒。
+     *
+     * @param key 号段表中配置的非空业务键
+     * @return 分配的主键，初始化超时、业务键不存在或号段不可用时返回空
+     */
     @Override
     public Long get(final String key) {
-        // 如果没有初始化key, 等一下
         if (!initOK) {
             int count = 1;
             do {
@@ -157,8 +184,18 @@ public class SegmentLeafGenIdServiceImpl extends LeafSeed implements LeafGenIdSe
                 return null;
             }
         }
-        if (cache.containsKey(key)) {
-            SegmentBuffer buffer = cache.get(key);
+        /*
+         * 按需加载时串行处理缓存未命中，避免并发首次取号时覆盖已分配的号段。
+         */
+        if (loadOnDemand && !cache.containsKey(key)) {
+            synchronized (cache) {
+                if (!cache.containsKey(key)) {
+                    updateCacheFromDb();
+                }
+            }
+        }
+        SegmentBuffer buffer = cache.get(key);
+        if (buffer != null) {
             if (!buffer.isInitOk()) {
                 synchronized (buffer) {
                     if (!buffer.isInitOk()) {
@@ -172,7 +209,7 @@ public class SegmentLeafGenIdServiceImpl extends LeafSeed implements LeafGenIdSe
                     }
                 }
             }
-            return getIdFromSegmentBuffer(cache.get(key));
+            return getIdFromSegmentBuffer(buffer);
         } else {
             logger.info("leaf未配置该key【" + key + "】");
         }

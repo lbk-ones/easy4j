@@ -17,6 +17,7 @@ package easy4j.infra.rpc.config;
 import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.properties.RpcProperties;
+import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.rpc.enums.LbType;
 import easy4j.infra.rpc.enums.RegisterType;
 import easy4j.infra.rpc.enums.RetryType;
@@ -48,8 +49,22 @@ public class E4jRpcConfig {
      * @throws IllegalArgumentException 选择了 RPC 不支持的枚举值
      */
     public E4jRpcConfig(RpcProperties properties) {
+        this(properties, Easy4j.isDbAutoDdlDisabled(null));
+    }
+
+    /**
+     * 按所属应用的启动配置选择注册中心，禁止自动建表时不建立 JDBC 订阅和心跳。
+     *
+     * @param properties 统一 RPC 配置
+     * @param autoDdlDisabled 是否禁止框架建表及关联的数据库轮询
+     * @throws IllegalArgumentException 选择了 RPC 不支持的枚举值
+     */
+    protected E4jRpcConfig(RpcProperties properties, boolean autoDdlDisabled) {
         serializableType = enumValue(SerializableType.class, properties.getSerializableType());
         registerType = enumValue(RegisterType.class, properties.getRegisterType());
+        if (autoDdlDisabled && registerType == RegisterType.JDBC) {
+            registerType = RegisterType.NONE;
+        }
         lbType = enumValue(LbType.class, properties.getLbType());
         retryType = enumValue(RetryType.class, properties.getRetryType());
         tcpNodeDelay = properties.isTcpNodeDelay();

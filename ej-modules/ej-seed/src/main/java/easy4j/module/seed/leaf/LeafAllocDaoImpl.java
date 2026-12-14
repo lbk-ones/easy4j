@@ -15,11 +15,14 @@
 package easy4j.module.seed.leaf;
 
 
-import io.github.lbkones.pure.collection.ListTs;
+import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.dbaccess.OrmInternal;
 import easy4j.infra.dbaccess.SqlFileEnums;
 import easy4j.infra.dbaccess.orm.IDBAccess;
+import io.github.lbkones.pure.collection.ListTs;
+import jakarta.annotation.Resource;
 import org.springframework.beans.factory.InitializingBean;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,40 +38,77 @@ import java.util.List;
 @Service
 public class LeafAllocDaoImpl implements LeafAllocDao, InitializingBean {
 
+    @Resource
+    private Environment environment;
     private IDBAccess dbaccess;
 
     /**
-     * 号段服务可能在迁移前启动。先确保号段和工作节点表可用，再取得内部访问对象。
+     * 号段服务可能在迁移前启动。禁用自动建表时跳过两张表的初始化和内部 ORM 获取，
+     * 等到应用主动使用已部署的号段表时再读取。
      *
      * @throws IllegalStateException 初始化主键表失败
      */
     @Override
     public void afterPropertiesSet() throws Exception {
+        if (Easy4j.isDbAutoDdlDisabled(environment)) return;
         OrmInternal.initDb(SqlFileEnums.DB_LEAF);
         OrmInternal.initDb(SqlFileEnums.DB_SNOW_IP);
         dbaccess = OrmInternal.getNoTransactionOrm();
     }
 
+    /**
+     * 自动建表关闭时只在显式调用中获取框架缓存的主库 ORM。
+     *
+     * @return 由框架管理的主库访问对象
+     */
+    private IDBAccess database() {
+        return dbaccess == null ? OrmInternal.getNoTransactionOrm() : dbaccess;
+    }
+
+    /**
+     * 按业务键读取当前号段分配记录。
+     *
+     * @param bizTag 非空业务键
+     * @return 匹配的分配记录，未配置时为空
+     */
     private LeafAllocDomain getByBizTag(String bizTag) {
         LeafAllocDomain leafAllocDomain = new LeafAllocDomain();
         leafAllocDomain.setBizTag(bizTag);
-        return dbaccess.queryById(leafAllocDomain, LeafAllocDomain.class);
+        return database().queryById(leafAllocDomain, LeafAllocDomain.class);
     }
 
 
+    /**
+     * 读取部署方配置的业务键，供预加载或显式取号时填充缓存。
+     *
+     * @return 号段表的业务键列表
+     */
+    @Override
     public List<String> getAllTags() {
-        return ListTs.tListToListString(dbaccess.queryAll(LeafAllocDomain.class), LeafAllocDomain::getBizTag);
+        return ListTs.tListToListString(database().queryAll(LeafAllocDomain.class), LeafAllocDomain::getBizTag);
     }
 
+    /**
+     * 按表中配置的步长推进号段上限并读取分配结果。
+     *
+     * @param bizTag 已在号段表配置的业务键
+     * @return 更新后的号段记录
+     */
     @Transactional(rollbackFor = Exception.class)
     @Override
     public LeafAllocDomain updateMaxIdAndGetLeafAlloc(String bizTag) {
         LeafAllocDomain domain = getByBizTag(bizTag);
         domain.setMaxId(domain.getMaxId() + domain.getStep());
-        dbaccess.updateById(domain,true, LeafAllocDomain.class);
-        return dbaccess.queryById(domain, LeafAllocDomain.class);
+        database().updateById(domain, true, LeafAllocDomain.class);
+        return database().queryById(domain, LeafAllocDomain.class);
     }
 
+    /**
+     * 使用预取阶段传入的号段记录执行更新，并返回数据库中的最新值。
+     *
+     * @param domain 包含业务键、步长和号段上限的记录
+     * @return 更新后的号段记录
+     */
     @Transactional(rollbackFor = Exception.class)
     @Override
     public LeafAllocDomain updateMaxIdByCustomStepAndGetLeafAlloc(LeafAllocDomain domain) {
@@ -78,8 +118,8 @@ public class LeafAllocDaoImpl implements LeafAllocDao, InitializingBean {
         long maxId = domain.getStep() + domain.getMaxId();
         leafAllocDomain.setMaxId(maxId);
         leafAllocDomain.setUpdateTime(new Date());
-        dbaccess.updateById(domain,true, LeafAllocDomain.class);
-        return dbaccess.queryById(domain, LeafAllocDomain.class);
+        database().updateById(domain, true, LeafAllocDomain.class);
+        return database().queryById(domain, LeafAllocDomain.class);
     }
 
 

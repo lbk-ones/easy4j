@@ -95,7 +95,7 @@ public class QuartzJobProcessor implements ImportBeanDefinitionRegistrar, Enviro
     @Override
     public void registerBeanDefinitions(AnnotationMetadata importingClassMetadata, BeanDefinitionRegistry registry) {
         Map<String, Object> attributes = importingClassMetadata.getAnnotationAttributes(EnableEasy4jQzJobs.class.getName());
-        if (attributes == null) {
+        if (attributes == null || Config.isJdbcSchedulingDisabled(environment)) {
             return;
         }
         String[] basePackages = (String[]) attributes.get("basePackages");

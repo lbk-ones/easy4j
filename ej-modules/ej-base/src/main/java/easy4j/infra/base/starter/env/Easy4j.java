@@ -482,6 +482,20 @@ public class Easy4j implements ApplicationContextAware {
         return ConnectionString.parse(getProperty(SysConstant.DB_URL_STR_NEW)).url();
     }
 
+    /**
+     * 判断应用是否禁止框架自动建表以及依赖这些表的后台任务。
+     * 启动早期尚无应用环境时沿用启动参数，避免后台线程重新推断配置归属。
+     *
+     * @param owner 所属应用环境，为空时使用当前绑定的环境
+     * @return 显式禁用时为真，未配置时保持自动建表
+     */
+    public static boolean isDbAutoDdlDisabled(Environment owner) {
+        Environment env = owner == null ? currentEnvironment() : owner;
+        return env == null
+                ? Boolean.parseBoolean(AbstractEasy4jEnvironment.getInitParameterValue(SysConstant.DISABLED_DB_AUTO_DDL))
+                : env.getProperty(SysConstant.DISABLED_DB_AUTO_DDL, Boolean.class, false);
+    }
+
     private static String getDbTypeByEnvironment() {
         String property = getDbUrlByEnvironment();
         String dataTypeByUrl = SqlType.getDataTypeByUrl(property);

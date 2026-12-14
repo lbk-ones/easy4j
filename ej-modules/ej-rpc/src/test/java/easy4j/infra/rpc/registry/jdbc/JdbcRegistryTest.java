@@ -15,6 +15,11 @@
 package easy4j.infra.rpc.registry.jdbc;
 
 import easy4j.infra.rpc.registry.Event;
+import easy4j.infra.base.starter.env.Easy4j;
+import easy4j.infra.rpc.enums.RegisterType;
+import easy4j.infra.rpc.integrated.spring.SpringIntegrated;
+import org.springframework.mock.env.MockEnvironment;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -26,6 +31,26 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 
 class JdbcRegistryTest {
+    /**
+     * 禁用建表时 JDBC 注册中心不应检查缺失的表或创建轮询线程，Nacos 不受影响。
+     *
+     * @throws Exception 关闭测试注册中心失败
+     */
+    @Test
+    void skipsJdbcDiscoveryAndPollingWhenDisabled() throws Exception {
+        var env = new MockEnvironment().withProperty("easy4j.disabled.db.autoddl", "true");
+        var integration = new SpringIntegrated();
+        assertEquals(RegisterType.NONE, integration.rpcRuntimeConfiguration(env).getRegisterType());
+        env.setProperty("easy4j.rpc.register-type", "NACOS");
+        assertEquals(RegisterType.NACOS, integration.rpcRuntimeConfiguration(env).getRegisterType());
+        var jdbc = new JdbcOperate("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1@sa:");
+        try (var ignored = Easy4j.useEnvironment(env); var registry = new JdbcRegistry(jdbc, 20)) {
+            registry.start();
+            assertFalse(registry.isConnected());
+            assertNull(ReflectionTestUtils.getField(registry, "executor"));
+        }
+    }
+
     /**
      * 用空密码简写初始化独立 H2 注册库，验证多个客户端可以订阅同一注册路径。
      *

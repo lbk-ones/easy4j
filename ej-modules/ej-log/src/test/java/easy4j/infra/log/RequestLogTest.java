@@ -20,6 +20,7 @@ import easy4j.infra.webmvc.filter.RequestWrapperFilter;
 import easy4j.infra.dbaccess.domain.SysLogRecord;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.env.Environment;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockFilterConfig;
@@ -38,6 +39,21 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class RequestLogTest {
+    /**
+     * 全局禁用自动建表后即使开启日志清理，也不创建定时器和登记回调。
+     */
+    @Test
+    void skipsLogCleanupWhenAutoDdlIsDisabled() {
+        new ApplicationContextRunner()
+                .withUserConfiguration(Config.class)
+                .withPropertyValues("easy4j.disabled.db.autoddl=true", "easy4j.request-log.cleanup.enabled=true")
+                .run(context -> {
+                    assertFalse(context.containsBean("requestLogCleanupScheduler"));
+                    assertFalse(context.containsBean("requestLogCleanupRegistration"));
+                    assertTrue(context.containsBean("requestLogBatchWriter"));
+                });
+    }
+
     private final Environment originalEnvironment = Easy4j.environment;
     private final ApplicationContext originalContext = Easy4j.applicationContext;
 

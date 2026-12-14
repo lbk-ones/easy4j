@@ -57,7 +57,7 @@ public class SpringE4jRpcConfig extends AbstractRpcConfig implements Application
     @Override
     public E4jRpcConfig getConfig() {
         Environment environment = context.getEnvironment();
-        E4jRpcConfig config = new E4jRpcConfig(Easy4j.getEjSysPropertiesFromEnv(environment).getRpc());
+        E4jRpcConfig config = new E4jRpcConfigSpring(Easy4j.getEjSysPropertiesFromEnv(environment));
         config.setObserver(context.getBeanProvider(RpcObserver.class).getIfUnique(() -> RpcObserver.NONE));
         return config;
     }
