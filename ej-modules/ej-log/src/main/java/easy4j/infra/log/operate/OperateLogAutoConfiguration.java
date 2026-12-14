@@ -19,12 +19,21 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+/**
+ * 应用显式启用操作日志且允许自动建表时才注册切面，避免为禁用的注解创建代理和执行器。
+ */
 @Configuration
 @ConditionalOnProperty(prefix = SysConstant.PARAM_PREFIX, name = "operate-log-enable", havingValue = "true")
 public class OperateLogAutoConfiguration {
 
+    /**
+     * 为启用操作日志的应用创建方法切面。
+     *
+     * @return 收集并异步写入业务操作的切面
+     */
     @Bean
-    public OperationLogAspect operationLogAspect(){
+    @ConditionalOnProperty(name = SysConstant.DISABLED_DB_AUTO_DDL, havingValue = "false", matchIfMissing = true)
+    public OperationLogAspect operationLogAspect() {
         return new OperationLogAspect();
     }
 

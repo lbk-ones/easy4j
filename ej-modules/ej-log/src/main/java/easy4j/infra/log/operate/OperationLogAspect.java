@@ -18,6 +18,7 @@ import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.common.utils.ThreadPoolUtils;
 import easy4j.infra.base.properties.EjLogProperties;
+import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.context.Easy4jContextFactory;
 import jakarta.servlet.ServletContext;
@@ -33,6 +34,7 @@ import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.annotation.Pointcut;
 import org.aspectj.lang.reflect.MethodSignature;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.expression.EvaluationContext;
 import org.springframework.expression.Expression;
 import org.springframework.expression.ExpressionParser;
@@ -61,14 +63,15 @@ import java.security.Principal;
 import java.util.*;
 
 /**
- * 操作日志切面
- * 自动拦截标注 @OpLog 的方法，记录操作信息
+ * 拦截标注 OperateLog 的业务方法并异步写入操作信息。
+ * 直接扫描切面和通过启用注解导入时遵循相同的自动建表开关。
  *
  * @author easy4j
  * @date 2026/7/10
  */
 @Aspect
 @Component
+@ConditionalOnProperty(name = SysConstant.DISABLED_DB_AUTO_DDL, havingValue = "false", matchIfMissing = true)
 @Slf4j
 public class OperationLogAspect {
 
@@ -89,7 +92,13 @@ public class OperationLogAspect {
 
     public static final String POOL_NAME = "log-thread";
 
+    /**
+     * 初始化操作日志存储和共享执行器。直接构造切面时也跳过已禁用的资源。
+     */
     public OperationLogAspect() {
+        if (Easy4j.isDbAutoDdlDisabled(null)) {
+            return;
+        }
         operateLogRepository = new DbOperate();
         operateLogRepository.init();
         threadPoolTaskExecutor = getThreadPool();
@@ -100,7 +109,7 @@ public class OperationLogAspect {
     }
 
     /**
-     * 切入点：拦截所有标注 @OpLog 的方法
+     * 匹配标注 OperateLog 的业务方法。
      */
     @Pointcut("@annotation(easy4j.infra.log.operate.OperateLog)")
     public void operationLogPointcut() {
@@ -116,12 +125,17 @@ public class OperationLogAspect {
     }
 
     /**
-     * 环绕通知：记录操作日志
+     * 启用操作日志时围绕业务方法采集操作信息，禁用时仅执行一次原方法。
+     *
+     * @param joinPoint 当前调用的业务方法及其参数
+     * @return 业务方法的原始返回值
+     * @throws Throwable 原方法抛出的异常
      */
     @Around("operationLogPointcut()")
     public Object around(ProceedingJoinPoint joinPoint) throws Throwable {
 
-        if (!EjLogProperties.isOperateLogEnabled()) {
+        if (operateLogRepository == null || Easy4j.isDbAutoDdlDisabled(null)
+                || !EjLogProperties.isOperateLogEnabled()) {
             return joinPoint.proceed();
         }
 

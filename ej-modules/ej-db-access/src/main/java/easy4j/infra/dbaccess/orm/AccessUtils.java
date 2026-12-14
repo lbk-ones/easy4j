@@ -196,7 +196,30 @@ public class AccessUtils implements Serializable {
         return Vendor.isPk(field);
     }
 
-    // 获取一个
+    /**
+     * 从 ORM 已解析的实体元数据读取唯一主键列，供服务批量查询使用。
+     * 保留注解指定的列名或默认属性名，交给当前数据源的条件构造器处理方言和命名规则。
+     *
+     * @param entityClass 绑定的实体类型
+     * @return 单列主键的名称
+     * @throws AccessException 实体未声明主键或使用复合主键
+     */
+    public static String singlePrimaryKeyColumn(Class<?> entityClass) {
+        String column = null;
+        for (ContextField field : FIELD_CACHE.get(entityClass).contextFields()) {
+            if (field.pk()) {
+                if (column != null) {
+                    throw new AccessException("批量标量主键查询不支持复合主键 " + entityClass.getName());
+                }
+                column = field.columnName();
+            }
+        }
+        if (StrUtil.isBlank(column)) {
+            throw new AccessException("实体未声明主键 " + entityClass.getName());
+        }
+        return column;
+    }
+
     public List<String> getIdNames(Class<?> clazz) {
         Field[] fields = ReflectUtil.getFields(clazz);
         List<String> idNameList = new ArrayList<>();

@@ -17,7 +17,8 @@ package easy4j.infra.log;
 import java.lang.annotation.*;
 
 /**
- * RequestLog
+ * 按接口配置采集 HTTP 请求日志。设置 {@code easy4j.disabled.db.autoddl=true} 时，
+ * 跳过采集、打印和数据库写入，路径规则也不会触发记录。
  *
  * @author bokun.li
  * @date 2025-05

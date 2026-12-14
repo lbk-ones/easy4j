@@ -1,6 +1,6 @@
 ---
 name: easy4j
-description: 按项目实际依赖的 Easy4j 版本编写或维护 Java 应用代码。在选用 ej-pure 工具，或接入 Easy4j 数据库、缓存、RPC、配置时使用。
+description: 按项目实际依赖的 Easy4j 版本编写或维护 Java 应用。用于业务包分层、EasyResult 接口、Lombok 和 OpenAPI 3 模型、中英文 i18n、ej-db-access Mapper 与联表查询、MapStruct 对象映射，以及 ej-pure、缓存、RPC 和配置接入。
 ---
 
 # Easy4j 应用开发
@@ -21,6 +21,14 @@ description: 按项目实际依赖的 Easy4j 版本编写或维护 Java 应用�
 
 ## 实现规则
 
+- 新增业务功能先按[应用包结构和接口模板](references/application.md)确定文件位置。根包下按职责分层，沿用目标项目已有包名。持久层接口放 `mapper`，对象映射放 `mapstruct`。
+- 对外业务 HTTP 接口统一返回 `easy4j.infra.common.header.EasyResult<T>`。Controller 用 `EasyResult.ok(data)` 包装一次，成功无数据用 `EasyResult<Void>` 和 `EasyResult.ok(null)`。Service 返回业务结果，沿用统一异常处理。
+- 新增、修改、删除接口的方法同时标注 `easy4j.module.idempotent.WebIdempotent` 和 `easy4j.infra.log.RequestLog`。查询接口按需记录日志。核对幂等存储和[自动建表开关](references/configuration.md#关闭自动建表和后台轮询)。关闭自动建表时，数据库幂等、请求日志和操作日志跳过，Redis 幂等仍生效。
+- 使用 Sentinel 限流时，[增删改查接口](references/application.md#增删改查接口)都要加 `@SentinelResource(value = "接口最终名称")`，包括详情和分页。按接口定稿后的名称填写 `value`，和流控规则中的资源名保持一致。
+- 普通 getter 和 setter 优先交给 Lombok 的 `@Getter`、`@Setter` 生成。`ControllerReq`、数据库实体和接口返回模型（含 DTO、VO、分页记录）必须各自使用独立文件中的顶层 `public class`，使用 Lombok，并在类和字段上标注 OpenAPI 3.0 的 `io.swagger.v3.oas.annotations.media.Schema`。这些模型禁用 `record` 和内部类，其他类型按用途选择。
+- 面向用户的业务提示、异常和校验消息必须支持 [i18n](references/application.md#中英文国际化)。默认只维护简体中文 `zh_CN` 和美式英文 `en_US`。使用稳定的业务码或消息键，同步维护双语资源，避免在代码中写死提示语。
+- 使用 `ej-db-access` 时优先通过 `@OrmMapperScan` 注册继承 `IDBAccessBase<实体>` 的 Mapper。目标构件支持时，业务接口继承 `easy4j.infra.dbaccess.orm.base.IService<T>`，实现继承同包的 `ServiceImpl<M, T>`，通过构造器传入具体 Mapper。复杂联表必须用 `SqlWrapper` 配合 `queryJoin`、`queryPageJoin` 或 `queryMapJoin`。不要用普通 `query`、`@OrmQuery` 手写联表 SQL 或逐行查库替代。签名及旧版本接入见[数据库访问](references/database.md)。
+- 类之间的拷贝优先使用 MapStruct。[MapperStruct](references/application.md#对象映射) 使用 `@Mapper(uses = {TransferMapper.class})`，复用 `ej-mapstruct` 的 `easy4j.module.mapstruct.TransferMapper` 预置转换。只有 MapStruct 无法表达所需映射时，才使用 `io.github.lbkones.pure.bean.BeanUtil`，并说明具体限制。
 - 通用工具优先使用 `ej-pure` 中语义相符的实现，业务逻辑沿用应用已有的服务、校验、错误码和持久层。核对空值、顺序、重复键、可变性、异常和线程安全。新代码使用目标版本可用的首选包名。
 - 业务失败沿用应用的异常类型及错误码。使用 `CheckUtils` 时核对条件触发方向和对象判空规则。正常可继续执行的分支使用普通条件判断。
 - 应用自行创建线程、执行器和停机钩子时，使用当前版本的 `Easy4jThreads`。第三方组件接管生命周期时，从它的扩展点传入线程工厂，保留池容量、线程属性和关闭语义。
@@ -33,8 +41,10 @@ description: 按项目实际依赖的 Easy4j 版本编写或维护 Java 应用�
 
 | 任务 | 阅读 |
 | --- | --- |
-| 选集合、字符串、Bean、时间、校验等工具 | [常用工具](references/utilities.md) |
-| 写查询、映射或数据库事务 | [数据库访问](references/database.md) |
+| 编写 AppApplication、选择启动注解、启用可选组件 | [应用启动](references/startup.md) |
+| 新建业务包、编写增删改查接口、使用 ControllerReq、幂等和请求日志、MapStruct 或 i18n | [应用包结构和接口模板](references/application.md) |
+| 编写 ORM Mapper、单表读写、复杂联表或数据库事务 | [数据库访问](references/database.md) |
+| 选集合、字符串、时间、校验等工具，或处理运行期动态属性拷贝 | [常用工具](references/utilities.md) |
 | 接入登录、OAuth2 资源服务器、租户 RBAC 或权限管理界面 | [身份认证与授权](references/sauth.md) |
 | 在业务事务中发布本地消息 | [本地消息表](references/local-message.md) |
 | 读写或失效应用缓存，配置 `RedisCacheWithFallback` 降级查询 | [Redis 缓存](references/cache.md) |

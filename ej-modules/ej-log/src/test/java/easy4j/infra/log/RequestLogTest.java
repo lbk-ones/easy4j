@@ -16,10 +16,17 @@ package easy4j.infra.log;
 
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.base.properties.EjLogProperties;
+import easy4j.infra.common.utils.ThreadPoolUtils;
+import easy4j.infra.dbaccess.OrmInternal;
+import easy4j.infra.log.operate.OperateLogAutoConfiguration;
+import easy4j.infra.log.operate.OperationLogAspect;
 import easy4j.infra.webmvc.filter.RequestWrapperFilter;
 import easy4j.infra.dbaccess.domain.SysLogRecord;
+import org.aspectj.lang.ProceedingJoinPoint;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.env.Environment;
 import org.springframework.mock.env.MockEnvironment;
@@ -40,18 +47,75 @@ import static org.mockito.Mockito.*;
 
 class RequestLogTest {
     /**
-     * 全局禁用自动建表后即使开启日志清理，也不创建定时器和登记回调。
+     * 全局禁用自动建表后，即使开启日志和清理，也不创建日志线程、清理任务或操作日志切面。
      */
     @Test
-    void skipsLogCleanupWhenAutoDdlIsDisabled() {
+    void skipsLogResourcesWhenAutoDdlIsDisabled() {
         new ApplicationContextRunner()
-                .withUserConfiguration(Config.class)
-                .withPropertyValues("easy4j.disabled.db.autoddl=true", "easy4j.request-log.cleanup.enabled=true")
+                .withUserConfiguration(Config.class, OperateLogAutoConfiguration.class)
+                .withPropertyValues("easy4j.disabled.db.autoddl=true", "easy4j.request-log.cleanup.enabled=true",
+                        "easy4j.operate-log-enable=true", "easy4j.db-request-log-enable=true")
                 .run(context -> {
                     assertFalse(context.containsBean("requestLogCleanupScheduler"));
                     assertFalse(context.containsBean("requestLogCleanupRegistration"));
-                    assertTrue(context.containsBean("requestLogBatchWriter"));
+                    assertFalse(context.containsBean("requestLogBatchWriter"));
+                    assertFalse(context.containsBean("requestLogExecutor"));
+                    assertFalse(context.containsBean("operationLogAspect"));
                 });
+    }
+
+    /**
+     * 关闭自动建表后，验证同步、异步和仅打印请求都不会开始记录，
+     * 异步二次派发和完成阶段也不会访问日志上下文。
+     *
+     * @param method 标注了请求日志的测试方法
+     * @param mode 请求日志写入方式
+     * @throws Exception 无法解析测试方法
+     */
+    @ParameterizedTest
+    @CsvSource({"writeDatabase,sync", "writeDatabase,async", "printOnly,sync"})
+    void skipsRequestLoggingWhenAutoDdlIsDisabled(String method, String mode) throws Exception {
+        var environment = new MockEnvironment()
+                .withProperty("easy4j.disabled.db.autoddl", "true")
+                .withProperty("easy4j.db-request-log-enable", "true")
+                .withProperty("easy4j.request-log.write-mode", mode);
+        var request = new MockHttpServletRequest("POST", "/orders");
+        var response = new MockHttpServletResponse();
+        var handler = new HandlerMethod(this, getClass().getMethod(method));
+        var interceptor = new LogInterceptor();
+        try (var ignored = Easy4j.useEnvironment(environment); var logs = mockStatic(DbLog.class)) {
+            assertTrue(interceptor.preHandle(request, response, handler));
+            interceptor.afterConcurrentHandlingStarted(request, response, handler);
+            interceptor.afterAsyncDispatch(request, response, handler);
+            interceptor.afterCompletion(request, response, null, handler);
+            logs.verifyNoInteractions();
+        }
+    }
+
+    /**
+     * 直接构造切面也必须跳过初始化和日志采集，业务返回值及异常均原样传递。
+     *
+     * @throws Throwable 模拟的业务调用出现非预期异常
+     */
+    @Test
+    void bypassesOperationLogWhenAutoDdlIsDisabled() throws Throwable {
+        var environment = new MockEnvironment()
+                .withProperty("easy4j.disabled.db.autoddl", "true")
+                .withProperty("easy4j.operate-log-enable", "true");
+        var invocation = mock(ProceedingJoinPoint.class);
+        var expected = new IllegalArgumentException("业务失败");
+        when(invocation.proceed()).thenReturn("ok").thenThrow(expected);
+        try (var ignored = Easy4j.useEnvironment(environment);
+             var database = mockStatic(OrmInternal.class);
+             var pools = mockStatic(ThreadPoolUtils.class)) {
+            var aspect = new OperationLogAspect();
+            assertEquals("ok", aspect.around(invocation));
+            assertSame(expected, assertThrows(IllegalArgumentException.class, () -> aspect.around(invocation)));
+            verify(invocation, times(2)).proceed();
+            verifyNoMoreInteractions(invocation);
+            database.verifyNoInteractions();
+            pools.verifyNoInteractions();
+        }
     }
 
     private final Environment originalEnvironment = Easy4j.environment;

@@ -5,7 +5,7 @@
 ## 接入
 
 1. 将 [Easy4j Skill](../../.agents/skills/easy4j/SKILL.md) 所在的 `.agents/skills/easy4j/` 目录完整复制到应用仓库的相同路径，包含 `references/`。
-2. 将 [应用约定模板](./application-agents.md) 复制为应用根目录的 `AGENTS.md`。已有同名文件时，将模板里的 Skill 入口合并进去。
+2. 将 [应用约定模板](./application-agents.md) 复制为应用根目录的 `AGENTS.md`。已有同名文件时，保留应用现有约定，合并 Skill 入口和适用的编码规则。
 3. 在应用自己的约定里记录实际模块入口、测试命令、常用配置前缀和业务错误码位置。选取已经通过编译的应用用例，作为相同业务场景的参考。依赖版本由 Skill 引导 AI 从目标模块的实际解析结果核对。
 4. 在 Codex 中可以使用 `$easy4j` 显式调用。使用其他仓库规则入口的 AI 客户端时，让对应入口指向应用的 `AGENTS.md`，或在任务中指定 `.agents/skills/easy4j/SKILL.md`。
 

@@ -7,6 +7,8 @@
 | 请求日志 | 记录 HTTP 请求参数、处理状态和耗时 | `@RequestLog` | `sys_log_record` |
 | 操作日志 | 记录业务方法的操作类型、操作人和执行结果 | `@OperateLog` | `sys_operation_logs` |
 
+当 `easy4j.disabled.db.autoddl=true` 时，框架跳过请求日志和操作日志，即使表已存在也不记录。请求日志的仅打印模式和路径规则也会跳过。此时不启动请求日志写入线程、清理任务或操作日志切面。以下接入说明适用于允许自动建表的应用。
+
 ## 引入模块
 
 使用已包含 `ej-log` 的 easy4j starter，或在基于项目依赖管理的应用中引入模块：

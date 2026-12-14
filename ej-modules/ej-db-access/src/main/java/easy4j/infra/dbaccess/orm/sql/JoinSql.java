@@ -102,6 +102,15 @@ public class JoinSql extends AbsISql {
         return new As(pickArg_, suffix);
     }
 
+    /**
+     * 按表项顺序构造联表查询。先收集各段 ON 的参数，再追加可选的 WHERE 参数，
+     * 统计和数据查询每次构建时都独立设置本次语句需要绑定的参数。
+     *
+     * @param runtimeContext 包含本次查询的表项、方言和条件的上下文
+     * @param <T> 查询目标实体类型
+     * @return 供执行器使用的参数化联表 SQL
+     * @throws AccessException 相邻表项缺少连接符
+     */
     @Override
     public <T> String build(RuntimeContext<T> runtimeContext) {
         List<Object> sqlAllArgs = new ArrayList<>();
@@ -257,7 +266,9 @@ public class JoinSql extends AbsISql {
             }
             i++;
         }
-        // 4、开始拼接where语句
+        /*
+         * 最外层 WHERE 可以省略，ON 条件的参数仍需保留。
+         */
         String string = sqlBuild.toString();
         IWhere whereBuild = sqlWrapper.getWhereBuild();
         if (whereBuild != null) {
@@ -266,12 +277,11 @@ public class JoinSql extends AbsISql {
             if (ListTs.isNotEmpty(whereArgs)) {
                 sqlAllArgs.addAll(whereArgs);
             }
-            runtimeContext.setWhereArgs(sqlAllArgs);
-            // 这里是不需要参数的
             runtimeContext.setSelectFields(new ArrayList<>());
             runtimeContext.setEscapeSelectFields(new ArrayList<>());
             string = accessUtils.appendWhere(string, runtimeContext.getWhereSql());
         }
+        runtimeContext.setWhereArgs(sqlAllArgs);
         return string;
     }
 

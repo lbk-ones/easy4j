@@ -253,6 +253,8 @@ ps:
 
 ### 新增
 
+- `ej-db-access` 新增 `@OrmMapperScan`、`IService<T>` 和 `ServiceImpl<M, T>`，支持通过 Mapper 代理复用增删改查、批量写入、分页和联表查询。服务层的条件更新和删除会拒绝空过滤条件。[接入指南](./ej-modules/ej-db-access/readme.md#通用业务服务)
+- 完善 [Easy4j Skill](./.agents/skills/easy4j/SKILL.md) 和[应用编码约定](./docs/ai/application-agents.md)，补充启动类、增删改查、幂等与请求日志示例，统一请求和返回模型、MapStruct 映射及中英文消息规范。
 - `@RpcProxy` 支持指定协议、序列化方式和服务版本，服务端按版本分发。新增 RPC URL 调用工具、`injvm` 本地调用和服务级 `echo` 探活。
 - 新增可选的虚拟线程支持。RPC 业务执行、广播 Feign、日志和 Nacos 等模块通过 `ej-pure` 的统一入口创建线程。启用后，有界线程池继续按各自的并发上限、队列容量和拒绝策略执行。Netty I/O EventLoop 使用专用平台线程。
   - 在 `application.properties` 中设置 `easy4j.virtual-threads.enable=true`，会为当前 Spring 应用映射 `spring.threads.virtual.enabled=true`。默认关闭。
@@ -283,9 +285,14 @@ ps:
 - `DynamicDDL` 使用独立连接执行 DDL，修复 schema 匹配、批量复制、连接释放、复合主键和 SQL 转义问题。
 - RPC 监控的内置 JDBC 写入端在 Spring 启动时初始化监控表，首轮采集前也能正常查询。示例应用关闭预设超时产生的底层错误日志，超时仍计入客户端趋势。
 - ORM 批量操作加入现有事务时由调用方提交和回滚，确保 RPC 原始窗口、汇总数据和实例快照可以一并回滚。
+- 修复 ORM 查询未按显式列名回填实体属性，以及联表仅有 `ON` 条件时遗漏绑定参数的问题。
+- 修复 Spring Boot 自动配置数据源时幂等组件可能未注册的问题。
+- `easy4j.disabled.db.autoddl=true` 时跳过数据库幂等、`@RequestLog` 和 `@OperateLog`。`@WebIdempotent` 选用 Redis 时仍可防重，支持无数据源的应用。
+- 修复 `easy4j.disabled.db.autoddl=true` 时部分框架表仍会自动创建或被后台轮询的问题。`ej-seed` 跳过 `sys_work_ip` 读写和 `sys_leaf_alloc` 预加载及定时扫描。
 
 ### 升级说明
 
+- 禁用自动建表后，使用 Leaf 号段需预建号段表，多实例部署建议为各实例配置不同的 `easy4j.seed-worker-id`（0 至 31）。禁用自动建表且未指定节点号，或数据库无法分配节点号时，`CommonKey` 根据网卡和进程信息推算工作节点号。
 - 自定义模块配置文件需改用新文件名。`datasource.properties` 改为 `easy4j-module-datasource.properties`，`feign.yml` 改为 `easy4j-module-openfeign.yml`，`sentinel.properties` 改为 `easy4j-module-sentinel.properties`，`seata-easy4j.properties` 改为 `easy4j-module-seata.properties`。
 - `IFWhereBuild` 和 `IFUpdateBuild` 改为抽象类。升级后需重新编译下游项目，自定义实现需从 `implements` 改为 `extends`。
 

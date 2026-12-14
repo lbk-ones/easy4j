@@ -19,41 +19,56 @@ import easy4j.infra.dbaccess.Page;
 import easy4j.infra.dbaccess.SqlFileEnums;
 import easy4j.infra.dbaccess.domain.PageRes;
 import easy4j.infra.dbaccess.domain.OperationLogs;
-import easy4j.infra.dbaccess.orm.IDBAccess;
 import easy4j.infra.dbaccess.orm.conditions.WhereBuild;
 
 import java.util.List;
 
 /**
- * 使用内部非事务 ORM 保存操作日志，独立于业务操作的事务结果。
+ * 使用内部非事务 ORM 保存和查询操作日志，独立于业务操作的事务结果。
+ * 切面可能早于 Spring 容器工具完成注册，实际读写时才获取框架管理的主库 ORM。
  */
 public class DbOperate implements OperateLogRepository {
 
-    private static IDBAccess dbAccess = null;
+    /**
+     * 将切面采集的操作写入主库，关闭自动建表时使用应用预建的表。
+     *
+     * @param operationLogs 当前操作的日志记录
+     */
     @Override
     public void save(OperationLogs operationLogs) {
-        dbAccess.save(operationLogs,OperationLogs.class);
+        OrmInternal.getNoTransactionOrm().save(operationLogs, OperationLogs.class);
     }
 
     /**
-     * 记录第一条操作日志前检查实体表，与 Flyway 使用相同的初始化入口。
+     * 与 Flyway 使用相同的建表入口。全局禁用时由该入口直接返回，不提前获取数据源。
      *
      * @throws IllegalStateException 操作日志表创建失败
      */
     @Override
     public void init() {
         OrmInternal.initDb(SqlFileEnums.DB_OPERATE_LOG);
-        dbAccess = OrmInternal.getNoTransactionOrm();
     }
 
+    /**
+     * 从操作日志表查询符合条件的操作记录。
+     *
+     * @param whereBuilder 操作日志筛选条件
+     * @return 匹配的操作记录
+     */
     @Override
     public List<OperationLogs> queryBy(WhereBuild whereBuilder) {
-        return dbAccess.query(whereBuilder,OperationLogs.class);
+        return OrmInternal.getNoTransactionOrm().query(whereBuilder, OperationLogs.class);
     }
 
+    /**
+     * 按指定分页参数读取操作日志。
+     *
+     * @param whereBuilder 操作日志筛选条件
+     * @param page 当前页和每页条数
+     * @return 包含匹配记录的分页结果
+     */
     @Override
     public PageRes page(WhereBuild whereBuilder, Page<OperationLogs> page) {
-        return dbAccess.queryPage(whereBuilder,page, OperationLogs.class);
-
+        return OrmInternal.getNoTransactionOrm().queryPage(whereBuilder, page, OperationLogs.class);
     }
 }

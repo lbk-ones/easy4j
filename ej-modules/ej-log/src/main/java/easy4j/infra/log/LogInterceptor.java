@@ -67,7 +67,8 @@ public class LogInterceptor extends AbstractEasy4JWebMvcHandler {
     private record CachedBody(ContentCachingRequestWrapper request, long contentLength) { }
 
     /**
-     * 绑定请求所属的 Web 应用上下文后进入请求日志处理。
+     * 在请求所属的 Web 应用上下文中判断是否启用日志。关闭自动建表时不解析注解或路径规则，
+     * 不建立日志上下文，因此后续异步派发和完成回调也不会采集、打印或写入日志。
      *
      * @param request 当前请求
      * @param response 当前响应
@@ -76,8 +77,10 @@ public class LogInterceptor extends AbstractEasy4JWebMvcHandler {
      */
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, HandlerMethod handlerMethod) {
-        // 从请求定位所属 Web 应用，确保日志配置和组件来自同一上下文。
         try (var scope = Easy4j.useApplicationContext(RequestContextUtils.findWebApplicationContext(request))) {
+            if (Easy4j.isDbAutoDdlDisabled(null)) {
+                return true;
+            }
             return handleRequest(request, response, handlerMethod);
         }
     }

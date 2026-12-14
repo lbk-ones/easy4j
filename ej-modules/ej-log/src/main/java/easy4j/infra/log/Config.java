@@ -43,12 +43,24 @@ import java.util.concurrent.ThreadPoolExecutor;
 @Configuration(proxyBeanMethods = false)
 public class Config implements AutoRegisterContext {
 
+    /**
+     * 关闭自动建表时请求日志整体跳过，不创建批量写入队列及其工作线程。
+     *
+     * @return 随应用关闭的批量写入器
+     */
     @Bean(destroyMethod = "close")
+    @ConditionalOnProperty(name = SysConstant.DISABLED_DB_AUTO_DDL, havingValue = "false", matchIfMissing = true)
     public RequestLogBatchWriter requestLogBatchWriter() {
         return new RequestLogBatchWriter();
     }
 
+    /**
+     * 仅在允许处理请求日志时创建用于提交请求结果的执行器。
+     *
+     * @return 由 Spring 容器关闭的请求日志执行器
+     */
     @Bean
+    @ConditionalOnProperty(name = SysConstant.DISABLED_DB_AUTO_DDL, havingValue = "false", matchIfMissing = true)
     public ThreadPoolTaskExecutor requestLogExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         EjLogProperties.Executor properties = EjLogProperties.current().getExecutor();

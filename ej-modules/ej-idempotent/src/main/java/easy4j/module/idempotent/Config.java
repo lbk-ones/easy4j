@@ -17,30 +17,52 @@ package easy4j.module.idempotent;
 import easy4j.infra.context.api.idempotent.Easy4jIdempotentKeyGenerator;
 import easy4j.infra.context.api.idempotent.Easy4jIdempotentStorage;
 import easy4j.module.idempotent.rules.*;
+import org.springframework.boot.autoconfigure.AutoConfigureAfter;
+import org.springframework.boot.autoconfigure.condition.AnyNestedCondition;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 
 import javax.sql.DataSource;
 
 /**
- * Config
+ * 数据源或 Redis 幂等存储就绪后装配键生成器和工厂。
+ * 只有 Redis 的应用也可以使用请求幂等，无需为此提供 JDBC 数据源。
  *
  * @author bokun.li
  * @date 2025-05
  */
 @Configuration
-@ConditionalOnBean(value = {DataSource.class})
+@AutoConfigureAfter(value = DataSourceAutoConfiguration.class, name = "easy4j.module.redis.Config")
+@Conditional(Config.StorageAvailable.class)
 public class Config {
-//    @Bean(name = "easy4jIdempotentWebConfig")
-//    public WebConfig webConfig() {
-//        return new WebConfig();
-//    }
+    /**
+     * 按已注册的存储依赖判断能否装配，避免仅凭配置推断 Redis 组件是否存在。
+     */
+    static class StorageAvailable extends AnyNestedCondition {
+        /**
+         * 等待数据源和 Redis 自动配置完成 Bean 定义注册后再检查。
+         */
+        StorageAvailable() {
+            super(ConfigurationPhase.REGISTER_BEAN);
+        }
 
-//    @Bean("idempotentHandlerInterceptor")
-//    public IdempotentHandlerInterceptor idempotentHandlerInterceptor() {
-//        return new IdempotentHandlerInterceptor();
-//    }
+        /**
+         * 数据源可供本模块创建数据库存储。
+         */
+        @ConditionalOnBean(DataSource.class)
+        static class Database {
+        }
+
+        /**
+         * Redis 模块或应用已经按幂等工厂的命名约定提供了存储。
+         */
+        @ConditionalOnBean(name = "redisIdempotentStorage")
+        static class Redis {
+        }
+    }
 
     @Bean
     public IdempotentToolFactory idempotentToolFactory() {
@@ -68,7 +90,13 @@ public class Config {
         return new TokenEasy4jIdempotentKeyGenerator();
     }
 
+    /**
+     * 仅向有数据源的应用提供数据库幂等存储。
+     *
+     * @return 由容器管理的数据库幂等存储
+     */
     @Bean("dbIdempotentStorage")
+    @ConditionalOnBean(DataSource.class)
     public Easy4jIdempotentStorage dbIdempotentStorage() {
         return new DbEasy4jIdempotentStorage();
     }

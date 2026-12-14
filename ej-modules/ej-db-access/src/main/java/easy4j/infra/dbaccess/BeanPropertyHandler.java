@@ -26,6 +26,7 @@ import easy4j.infra.dbaccess.orm.conditions.wd.Wd;
 import easy4j.infra.dbaccess.orm.conditions.wd.WdFieldInfo;
 import easy4j.infra.dbaccess.orm.conditions.wd.WdRegister;
 import easy4j.infra.dbaccess.orm.handler.TypeHandler;
+import easy4j.infra.dbaccess.orm.vendor.Vendor;
 import io.github.lbkones.pure.jdbc.JdbcResultUtil;
 import java.beans.BeanInfo;
 import java.beans.IntrospectionException;
@@ -78,35 +79,33 @@ public class BeanPropertyHandler<T> {
     }
 
     /**
-     * ResultSet结果集处理
+     * 将当前行按列标签和字段类型写入新实体，读取过程中不移动游标。
+     *
+     * @param rs 已定位到当前行的结果集，由调用方关闭
+     * @return 本行对应的实体
+     * @throws SQLException 获取结果集元数据或列标签失败
      */
     protected T handleRow(ResultSet rs) throws SQLException {
-        /**
-         * 根据bean的class类型实例化为对象
-         * record 类是无法反射的
+        /*
+         * 逐列填充可写属性，因此目标类型必须可以无参实例化。
          */
         T mappedObject = ReflectUtil.newInstance(mappedClass);
         ResultSetMetaData rsmd = rs.getMetaData();
         int columnCount = rsmd.getColumnCount();
-        /**
-         * 对ResultSet结果集字段进行循环
-         */
         for (int index = 1; index <= columnCount; index++) {
-            /**
-             * 根据字段索引index获取字段名称
-             */
             String column = JdbcHelper.lookupColumnName(rsmd, index);
-            /**
-             * 根据映射字段集合返回字段名称对应的属性描述符对象
+            /*
+             * 驱动返回的列标签可能大小写不同，按与初始化阶段相同的规则匹配属性。
              */
-            PropertyDescriptor pd = this.mappedFields.get(column.replaceAll(" ", "").toLowerCase());
-            // fix: 如果数据库的字段名字为is_开头,对象字段里的字段又以is开头 这种情况
+            PropertyDescriptor pd = this.mappedFields.get(column.replace(" ", "").toLowerCase(Locale.ROOT));
             boolean fieldIsPrefix = false;
             if (pd == null && StrUtil.startWithIgnoreCase(column, "is_")) {
                 String newName = StrUtil.removePrefix(column.replace(" ", "").toLowerCase(Locale.ROOT), "is_");
                 pd = this.mappedFields.get(newName);
                 if (pd != null) {
-                    // 说明数据库中的字段是 is_ 且对象里面的字段也是is开头
+                    /*
+                     * 布尔属性的描述符可能省略 is 前缀，写回前需要还原实体字段名。
+                     */
                     fieldIsPrefix = true;
                 }
             }
@@ -197,9 +196,10 @@ public class BeanPropertyHandler<T> {
     }
 
     /**
-     * 根据bean对象的class初始化字段映射集合
+     * 将可写属性与结果列关联，保留直接列名和下划线别名的匹配优先级。
+     * 显式映射的数据库列也必须能写回实体，避免按主键查询后丢失主键值。
      *
-     * @param mappedClass
+     * @param mappedClass 当前查询的目标类型
      */
     protected void initialize(Class<T> mappedClass) {
         this.mappedClass = mappedClass;
@@ -207,10 +207,14 @@ public class BeanPropertyHandler<T> {
         Map<String, PropertyDescriptor> propertyDescriptorMap = BeanUtil.getPropertyDescriptorMap(mappedClass, true);
         for (PropertyDescriptor pd : propertyDescriptorMap.values()) {
             if (pd.getWriteMethod() != null) {
-                this.mappedFields.put(pd.getName().toLowerCase(), pd);
-                String underscoredName = StrUtil.toUnderlineCase(pd.getName());
-                if (!pd.getName().toLowerCase().equals(underscoredName)) {
-                    this.mappedFields.put(underscoredName, pd);
+                String property = pd.getName();
+                this.mappedFields.put(property.toLowerCase(Locale.ROOT), pd);
+                this.mappedFields.put(StrUtil.toUnderlineCase(property).toLowerCase(Locale.ROOT), pd);
+                Field field = ReflectUtil.getField(mappedClass, property);
+                if (field != null && !Vendor.skipColumn(field)) {
+                    String column = Vendor.getColumnName(field);
+                    this.mappedFields.putIfAbsent(column.toLowerCase(Locale.ROOT), pd);
+                    this.mappedFields.putIfAbsent(StrUtil.toUnderlineCase(column).toLowerCase(Locale.ROOT), pd);
                 }
             }
         }

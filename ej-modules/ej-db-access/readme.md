@@ -56,6 +56,12 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 
 业务类直接通过构造器注入 `PurchaseOrderMapper`。可调用 `mapper.queryByPrimaryKey(12L)`、`mapper.byCustomer(7L)`、`mapper.byStatus(7L, "PAID")`、`mapper.save(order)`、`mapper.updateById(order, true)`。用 `@Transactional` 包围需要原子提交的业务操作，事务管理器和 Mapper 必须使用同一数据源。默认的 Spring ORM 会加入当前事务。
 
+### 通用业务服务
+
+在 `easy4j.infra.dbaccess.orm.base` 包中，业务接口继承 [IService<T>](src/main/java/easy4j/infra/dbaccess/orm/base/IService.java)，实现继承 [ServiceImpl<M, T>](src/main/java/easy4j/infra/dbaccess/orm/base/ServiceImpl.java)。构造器将 Spring 注入的具体 Mapper 传给 `super(mapper)`。子类可通过 `baseMapper` 调用自己的组合查询。业务实现自行标注 `@Service`，无需额外扫描服务基类。
+
+单条 `save` 返回可回填主键的实体，`updateById` 默认忽略空属性，更新、删除和批量写入返回影响行数。批量写入经 Spring 事务代理调用，按需在业务入口指定事务管理器。常用接口见[服务方法对照](../../.agents/skills/easy4j/references/database.md#通用业务服务)，完整业务示例见[订单增删改查](../../.agents/skills/easy4j/references/application.md#业务接口与实现)。
+
 ### 扫描和方法扩展
 
 - `@OrmMapperScan` 默认扫描配置类当前包及子包。可用 `@OrmMapperScan("com.example.order.mapper")` 指定包名，或用 `basePackageClasses` 指定标记类型。按接口简单类名生成 Bean 名，如 `purchaseOrderMapper`。重名会报错。

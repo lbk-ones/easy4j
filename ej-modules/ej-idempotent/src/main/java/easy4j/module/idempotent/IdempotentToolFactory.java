@@ -20,17 +20,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * IdempotentToolFactory
+ * 根据当前应用注册的组件名称选择幂等键生成器和存储，避免在不同应用间共享探测结果。
  *
  * @author bokun.li
  * @date 2025-05
  */
 @Component
 public class IdempotentToolFactory {
-    private static final AtomicInteger hasRedis = new AtomicInteger(0);
 
     @Autowired
     private Map<String, Easy4jIdempotentKeyGenerator> keyGenerators;
@@ -38,21 +36,28 @@ public class IdempotentToolFactory {
     @Autowired
     private Map<String, Easy4jIdempotentStorage> storageServices;
 
+    /**
+     * 按注解指定的名称前缀获取请求键生成器。
+     *
+     * @param type 生成器名称前缀
+     * @return 当前应用注册的生成器，未注册时返回空
+     */
     public Easy4jIdempotentKeyGenerator getKeyGenerator(String type) {
         return keyGenerators.get(type + "KeyGenerator");
     }
 
-    public Easy4jIdempotentStorage getStorage(StorageTypeEnum type) throws RuntimeException {
-        if (type == StorageTypeEnum.REDIS) {
-            try {
-                if (hasRedis.get() == 0) {
-                    hasRedis.set(1);
-                    this.getClass().getClassLoader().loadClass("easy4j.module.redis.Config");
-                }
-            } catch (Exception e) {
-                throw new RuntimeException("未引入redis模块请 请引入 ej-redis 模块");
-            }
+    /**
+     * 查找已经装配的存储。指定 Redis 时必须具备实际的存储组件，避免请求意外转用数据库。
+     *
+     * @param type 由注解或应用配置确定的存储类型
+     * @return 对应的幂等存储，未注册的非 Redis 类型返回空
+     * @throws IllegalStateException 已选择 Redis 但未注册对应存储
+     */
+    public Easy4jIdempotentStorage getStorage(StorageTypeEnum type) {
+        Easy4jIdempotentStorage storage = storageServices.get(type.getType() + "IdempotentStorage");
+        if (type == StorageTypeEnum.REDIS && storage == null) {
+            throw new IllegalStateException("未注册 redisIdempotentStorage，请检查 ej-redis 和 easy4j.redis-enable");
         }
-        return storageServices.get(type.getType() + "IdempotentStorage");
+        return storage;
     }
 }

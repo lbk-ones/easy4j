@@ -1,0 +1,50 @@
+# AppApplication 启动类
+
+## 最小入口
+
+将 `AppApplication.java` 放在应用根包。下面的入口与[订单增删改查](application.md)共用 `com.example.orders`。启动前引入目标版本的 Easy4j 应用依赖、Servlet MVC、ORM、数据源及 JDBC 驱动，配置应用数据源并执行表迁移。完整订单示例还需要 `ej-idempotent`、`ej-log`、校验器、OpenAPI 3、Lombok、MapStruct 和 `ej-mapstruct`。启用限流时按下表接入 Sentinel。
+
+```java
+package com.example.orders;
+
+import easy4j.infra.base.starter.Easy4JStarter;
+import org.springframework.boot.SpringApplication;
+
+/**
+ * 启动订单应用，从当前根包扫描控制器、业务服务和数据库配置。
+ * 数据源和后台组件由 Spring 容器管理，关闭上下文时统一释放。
+ */
+@Easy4JStarter(serverName = "order-service", serverPort = 8080)
+public class AppApplication {
+    /**
+     * 使用当前应用配置启动 Spring Boot，并保留命令行覆盖参数。
+     *
+     * @param args 启动参数，例如 --server.port=8081
+     */
+    public static void main(String[] args) {
+        SpringApplication.run(AppApplication.class, args);
+    }
+}
+```
+
+- `@Easy4JStarter` 来自 `ej-base`，组合 Spring Boot 配置、自动装配、组件扫描、Easy4j 启动导入、`@EnableSpringUtil` 和 `@EnableScheduling`。无需重复添加 `@SpringBootApplication`。自动配置声明排除 Spring Boot 默认的 Redis、响应式 Redis 和 Redis 仓库配置，使用 Redis 时核对项目的实际接入模块。
+- `serverName`、`serverPort` 分别提供 `spring.application.name`、`server.port` 的低优先级值，注解默认值为 `easy4j-service` 和 `8080`。`serviceDesc`、`author` 提供服务说明和作者。数据库连接及凭据使用外部配置。`enableH2` 默认关闭，启用前核对 H2 模块和驱动。
+- 根包以外的组件可用 `scanBasePackageClasses` 或 `scanBasePackages` 指定范围，显式指定时包含应用自身根包。排除自动配置用 `exclude` 或 `excludeName`。`proxyBeanMethods` 控制配置类方法代理。
+- 订单示例的 [OrderOrmConfig](database.md#优先接入-spring-mapper) 使用 `@Configuration(proxyBeanMethods = false)` 和 `@OrmMapperScan(basePackageClasses = PurchaseOrderMapper.class)` 注册持久层代理。也可将扫描注解移到启动类，同一批 Mapper 只扫描一次。
+
+## 可选启动注解
+
+按应用依赖和部署需求选用以下注解。
+
+| 启动注解 | 所属模块 | 生效范围 |
+| --- | --- | --- |
+| `@EnableCodeGen` | `ej-mybatisplus` | 注册 `/e4j/cg/*` 代码生成 Servlet。仅在需要生成器的受控开发环境开启，普通 ORM Mapper 无需此注解。 |
+| `@EnableEasy4jEncryption` | `ej-encryption` | 导入接口加解密配置和工具。Servlet 应用还需 `easy4j.encryption.enabled=true` 并配置密钥。 |
+| `@EnableEasy4jSentinelResource` | `ej-sentinel` | 在缺少 Spring Cloud Alibaba Sentinel 自动配置时提供 `@SentinelResource` 切面。每个接口的 `value` 使用接口最终名称，与流控规则的资源名一致。 |
+| `@EnableEasy4jOpenFeign` | `ej-spring-cloud-openfeign` | 启用 Feign 客户端扫描并导入降级工厂注册器，核对客户端包及降级依赖。 |
+| `@EnableEasy4jDiscoveryClient` | `ej-spring-cloud-registry-nacos` | 启用 Spring Cloud 服务发现，注册中心地址、命名空间等沿用环境配置。 |
+| `@EnableEasy4jOperateLog` | `ej-log` | 导入业务操作日志切面配置，需要 `easy4j.operate-log-enable=true`。方法级 `@RequestLog` 由请求日志拦截器处理。 |
+
+使用启动类的 `main` 或打包后的可执行 JAR 启动。Easy4j 优先从 Spring Boot 识别的主类读取启动注解。若测试程序另有 `main`，可直接调用 `AppApplication.main(args)`，避免主类被识别为测试程序而漏掉注解默认值。
+
+确认服务名、端口、数据源、Mapper、业务 Service 及 Web 拦截器均按预期加载，再按[接口验证步骤](application.md#验证)检查读写和异常响应。启用数据库幂等定时清理时，确认应用已通过 `ej-lock` 或其他实现提供 `DbLock`。[关闭自动建表](configuration.md#关闭自动建表和后台轮询)时，订单示例只需准备订单表和客户表。数据库幂等和两类日志会跳过，使用 Redis 幂等的应用仍需准备可用的 Redis 存储。

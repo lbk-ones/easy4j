@@ -7,7 +7,8 @@
 | 集合分组、筛选、索引 | `collection.ListTs`、`ListTs.toMap` | 空元素、空键、重复键、遍历顺序和副本语义 |
 | Guava 风格集合操作 | `collection.Lists`、`Maps`、`Sets` | 实时视图、只读快照、返回类型 |
 | 字符串与分隔符 | `text.StrUtil`、`SP` | 字面拆分、正则拆分、空值及空字段 |
-| Bean、转换和反射 | `bean.BeanUtil`、`Convert`、`ReflectUtil` | 空值覆盖、排除字段、转换失败策略 |
+| 类之间的拷贝 | [MapStruct 映射](application.md#对象映射)，仅在无法实现时用 `bean.BeanUtil` | 字段白名单、空值覆盖、注解处理器生成结果 |
+| 类型转换和反射 | `bean.Convert`、`bean.ReflectUtil` | 目标类型、转换失败策略、成员可见性 |
 | 日期、时间与耗时 | `time.DateUtil`、`LocalDateTimeUtil`、`SystemClock` | 时区和精度，时间戳使用墙钟，耗时使用单调时钟 |
 | 通用断言与业务校验 | `core.Assert`、`easy4j.infra.common.header.CheckUtils` | 条件触发方向、异常类型及业务错误码 |
 | Spring 容器 | `spring.SpringUtil` | 应用 Bean 优先构造器注入，静态查找前确认容器已绑定 |
@@ -21,7 +22,7 @@
 
 ## 订单分组和索引
 
-示例中先滤除空元素和不参与分组的数据。索引使用参考版本 `ListTs.toMap` 的重复键保留首项行为。业务校验用失败条件调用 `checkTrue`，参考版本中失败条件为真且消息非空时抛出异常。
+示例中先滤除空元素和不参与分组的数据。索引使用参考版本 `ListTs.toMap` 的重复键保留首项行为。业务校验用失败条件调用 `checkTrue`，参考版本中失败条件为真且消息键非空时抛出异常。示例消息键及参数见[中英文国际化](application.md#中英文国际化)。
 
 ```java
 import easy4j.infra.common.exception.EasyException;
@@ -67,11 +68,11 @@ final class OrderGroupingExample {
      * @throws EasyException 数量小于等于零时抛出
      */
     static void validateQuantity(int requested) {
-        CheckUtils.checkTrue(requested <= 0, "请求数量必须大于零");
+        CheckUtils.checkTrue(requested <= 0, "ORDER_QUANTITY_INVALID", String.valueOf(requested));
     }
 
     /**
-     * 表示查询中的订单记录。
+     * 仅在分组和索引过程中使用的临时值，不作数据库实体或接口返回对象。
      *
      * @param id 订单标识
      * @param customerId 客户标识，可为空
@@ -81,9 +82,11 @@ final class OrderGroupingExample {
 }
 ```
 
-## Bean 局部更新
+## MapStruct 无法处理的动态拷贝
 
-在应用已有的 DTO 到实体更新入口中，先确认 DTO 允许更新的字段。下面的调用跳过源空值，保留标识和版本字段。需要表达显式清空字段时，沿用应用的更新协议。
+源类型和目标类型在编译期已知时，按[对象映射](application.md#对象映射)使用 `@Mapper(uses = {TransferMapper.class})` 复用预置转换，更新已有对象时使用 `@MappingTarget` 和空值策略。字段异名、需要自定义转换、未生成实现类时，先检查映射声明、转换方法或注解处理器。
+
+当运行时加载的扩展决定源和目标类型，MapStruct 无法预先生成映射时，可使用下面的 `BeanUtil` 示例。调用方应先校验可写字段白名单。示例跳过源空值，允许覆盖同名字段，保留标识和版本。显式清空字段沿用应用的更新协议。
 
 参考源码支持与 getter 成对、返回 Bean 类型的链式 setter。对于 `isPrimary()` 这样的布尔 getter，映射键可用 `primary` 或 `isPrimary`。使用这些行为前，按应用实际解析的版本核对。
 
@@ -97,13 +100,13 @@ import io.github.lbkones.pure.bean.BeanUtil;
 import java.util.Set;
 
 /**
- * 演示在应用已校验 DTO 后执行同名属性的局部更新。
+ * 对运行时才能确定类型的扩展对象执行同名属性的局部更新。
  */
 final class OrderPatchExample {
     /**
      * 拷贝非空属性，保留目标标识及版本。
      *
-     * @param patch 已由调用方校验字段范围的更新 DTO
+     * @param patch 已由调用方校验字段范围的动态来源对象
      * @param target 待更新的订单实体
      */
     static void apply(Object patch, Object target) {

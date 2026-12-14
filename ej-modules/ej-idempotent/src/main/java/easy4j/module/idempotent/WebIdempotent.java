@@ -19,7 +19,8 @@ import easy4j.infra.common.annotations.Desc;
 import java.lang.annotation.*;
 
 /**
- * WebIdempotent
+ * 在请求处理期间按幂等键阻止并发重复提交，完成后释放已获得的锁。
+ * 设置 {@code easy4j.disabled.db.autoddl=true} 时跳过数据库幂等，Redis 幂等仍然生效。
  *
  * @author bokun.li
  * @date 2025-05
@@ -29,11 +30,20 @@ import java.lang.annotation.*;
 @Documented
 public @interface WebIdempotent {
 
-    // 唯一key的获取方式
+    /**
+     * 指定请求键生成器。
+     *
+     * @return 生成器名称前缀，默认使用 token
+     */
     @Desc("唯一key的获取方式 默认是获取X-Access-Token来校验的")
     String keyGeneratorType() default "token";
 
-    @Desc("存储方式 默认none，none会自动抉择是将唯一key写入redis还是写入DB")
+    /**
+     * 默认按当前应用的 Redis 开关选择存储，显式指定时优先使用指定类型。
+     *
+     * @return 幂等存储类型，默认 NONE 表示自动选择
+     */
+    @Desc("存储方式默认自动选择，启用 Redis 时选用 Redis，否则选用数据库")
     StorageTypeEnum storageType() default StorageTypeEnum.NONE;
 
     @Desc("key的过期时间")

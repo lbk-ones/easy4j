@@ -17,14 +17,9 @@ package easy4j.infra.log.operate;
 import java.lang.annotation.*;
 
 /**
- * 操作日志注解
- * 在方法上标注此注解，自动记录操作日志
- *
- * 使用示例：
- * @OperationLog(module = "user", action = "create", description = "创建用户")
- * public User createUser(@RequestBody User user) {
- *     // 业务逻辑
- * }
+ * 在业务方法上标注此注解，由已启用的操作日志切面采集操作信息。
+ * 设置 {@code easy4j.disabled.db.autoddl=true} 时直接执行业务方法，跳过日志采集和写入。
+ * 创建用户的方法可标注 {@code @OperateLog(module = "user", action = "create", description = "创建用户")}。
  *
  * @author easy4j
  * @date 2026/7/10

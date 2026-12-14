@@ -3,6 +3,7 @@
 - 先定位配置的所有者。应用配置沿用现有前缀、类型化绑定和配置源。框架 `easy4j.*` 从当前版本的 `EjSysProperties`、嵌套对象及启动逻辑确认定义、默认值和兼容别名。
 - 查应用已有的 Profile、配置导入、本地与远程来源的优先级，以及启动阶段的消费时点。运行时读取用应用已有的类型化 Bean。启动早期获取属性时，沿用相应阶段传入的 `Environment` 或框架绑定入口。
 - 配置改动测试实际绑定、缺省值和文件或环境覆盖，涉及配置中心时确认是否支持运行时刷新。密钥和凭证使用应用已配置的秘密来源。
+- Servlet 应用使用 `ej-webmvc` 时，`easy4j.default-i18n` 默认值为 `zh_CN`。应用模板默认只维护 `zh_CN`、`en_US` 两套文案，语言选择和资源文件见[中英文国际化](application.md#中英文国际化)。
 
 参考源码的 `@Easy4jQzJob` 支持 `allowConcurrent = false`，使同一个 Quartz `JobKey` 的多次触发串行执行。该约束在单节点内生效，在共享 JDBC JobStore 的同名 Quartz 集群内也跨节点生效。默认 `true` 沿用 Quartz 原有策略。修改已持久化的任务后，通过默认的 `restartRefresh` 在重启时同步并发策略。
 
@@ -11,6 +12,15 @@
 ## 关闭自动建表和后台轮询
 
 本仓版本启动时读取 `easy4j.disabled.db.autoddl`，默认 `false`。设为 `true` 后，Easy4j 跳过内部脚本和实体建表，将框架提供的 JPA 建表默认策略改为 `none`，并停止登记幂等清理、请求日志清理、Leaf 号段刷新、本地消息投递、JDBC Quartz 调度以及 RPC 内置 JDBC 注册和监控任务。应用显式执行的 SQL、Flyway 业务迁移和主动读写仍由应用控制。只需某个模块使用预建表并继续轮询时，优先使用该模块的初始化开关。
+
+设置 `easy4j.disabled.db.autoddl=true` 后，下列行为与框架表是否已存在无关。
+
+| 注解或存储 | 请求行为 |
+| --- | --- |
+| `@WebIdempotent` 选择数据库 | 直接放行，跳过幂等键生成、加锁和释放。显式指定 `StorageTypeEnum.DB` 时，即使 Redis 已启用也不会切换存储。 |
+| `@WebIdempotent` 选择 Redis | 照常防重并在请求结束时释放。默认存储在 `easy4j.redis-enable=true` 时选择 Redis，也可显式指定 `StorageTypeEnum.REDIS`。需提供 `redisIdempotentStorage`，无需 JDBC 数据源。 |
+| `@RequestLog` | 跳过请求日志采集、打印、同步和异步写库，路径规则不再触发请求日志。 |
+| `@OperateLog` | 即使启用了 `@EnableEasy4jOperateLog` 和 `easy4j.operate-log-enable=true`，也跳过操作日志切面，保留业务方法的返回值和异常。 |
 
 禁用时 `ej-seed` 不读写 `sys_work_ip`，也不预加载或定时扫描 `sys_leaf_alloc`。主动按业务键取号仍需先部署号段表。禁用时可通过 `easy4j.seed-worker-id`（0 至 31）显式指定雪花工作节点号，多实例应分别配置不同的值。
 
