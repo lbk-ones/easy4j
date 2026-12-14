@@ -261,6 +261,7 @@ ps:
   - `ej-pure` 创建虚拟线程需要 JDK 21 或更高版本，并通过 JVM 参数 `-Deasy4j.virtual-threads.enable=true` 启用。JDK 17 使用平台线程。
 - 开启 `easy4j.boot.debug=true` 后，本地引导阶段会输出一次最早加载且生效的本地配置文件路径和正文。日志仅用本地引导环境解析 `${...}`，本地缺少值时保留占位符或使用其默认值。文件里的明文配置值也会出现在日志中。
 - `DynamicDDL` 新增统一表结构模型和只读差异预览，可查看变更风险及对应 SQL。实际自动建表或补列时，以 INFO 级别记录数据库类型、表名和执行的 SQL。
+- `ej-db-access` 支持通过 MySQL 驱动识别 Doris、StarRocks，通过 PostgreSQL 驱动识别 openGauss，并为 ORM 和 DDL 选择对应的实现。Doris 和 StarRocks 分别维护方言、表键模型、索引和列类型枚举。openGauss 使用专用枚举处理整数自增序列。其他共用协议的数据库可通过 `DatabaseVariant` SPI 接入。[数据库兼容说明](./ej-modules/ej-db-access/readme.md#共享-jdbc-协议的数据库)
 - 新增 `ej-rpc-monitor` 监控后台，展示服务实例快照和客户端、服务端调用趋势。`ej-console` 集成微服务 RPC 监控和内网工具集入口，点击后在新标签页打开并沿用控制台认证。[监控配置](./ej-modules/ej-rpc-monitor/README.md)
 - 新增 `ej-rpc-monitor-spring-boot-starter`，支持独立部署监控端，入口为 `/e4j/rpc-monitor/`。采集端和查询端可分别配置数据源及凭证，查询端可使用只读账号。[部署文档](./ej-starter/ej-rpc-monitor-spring-boot-starter/README.md)
 - 新增 `ej-rpc-example-main` 演示子模块，使用 H2 展示 Easy4j 和 HTTP 调用、实例快照及客户端超时趋势。[运行示例](./ej-texample/ej-rpc-example/README.md)

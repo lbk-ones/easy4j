@@ -38,11 +38,11 @@ public class MysqlOpTableConstraints extends AbstractOpTableConstraints {
      * 判断当前数据库是否适用 MySQL 表级属性。
      *
      * @param opContext 用于读取数据库类型的操作上下文
-     * @return 当前数据库为 MySQL 时返回 {@code true}
+     * @return 基础方言为 MySQL 时返回 {@code true}
      */
     @Override
     public boolean match(OpContext opContext) {
-        String dbType = opContext.getDbType();
+        String dbType = opContext.getBaseDbType();
         return DbType.MYSQL.getDb().equals(dbType);
     }
 

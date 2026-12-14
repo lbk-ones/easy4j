@@ -77,7 +77,7 @@ public abstract class AbstractOpDdlIndex implements OpDdlIndex {
      * @return 带索引类型、名称、表名和索引键占位符的 SQL 模板
      */
     public String getTemplate(){
-        if (DbType.MYSQL.getDb().equals(opContext.getDbType())) {
+        if (DbType.MYSQL.getDb().equals(opContext.getBaseDbType())) {
             return "create [INDEX_TYPE_NAME] index [INDEX_NAME] [USING] ON [TABLE_NAME] ([COLUMNS])";
         }
         return "create [INDEX_TYPE_NAME] index [INDEX_NAME] ON [TABLE_NAME] [USING] ([COLUMNS])";

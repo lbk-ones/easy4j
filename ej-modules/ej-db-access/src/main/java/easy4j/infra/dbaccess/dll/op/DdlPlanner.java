@@ -126,7 +126,9 @@ public final class DdlPlanner {
                 continue;
             }
             List<String> attributes = new ArrayList<>();
-            compare(attributes, "type", found.type(), wanted.type());
+            if (!columns.sameDataType(found.type(), wanted.type())) {
+                attributes.add("type " + found.type() + " -> " + wanted.type());
+            }
             if (found.nullable() != null) compare(attributes, "nullable", found.nullable(), wanted.nullable());
             if (!found.autoIncrement() && !wanted.autoIncrement()) {
                 compare(attributes, "default", found.defaultExpression(), wanted.defaultExpression());
@@ -215,16 +217,16 @@ public final class DdlPlanner {
     }
 
     /**
-     * 以按方言和命名规则解析后的列名为键建立字段映射，同时保留模型中的定义顺序。
+     * 按方言要求的物理列顺序建立字段映射，键为转换并去除标识符引号后的列名。
      *
      * @param context 提供字段命名规则和标识符方言的操作上下文
      * @param table 需要建立索引的期望表模型
-     * @return 按模型顺序保存的列名与字段定义映射
+     * @return 按物理顺序保存的列名与字段定义映射
      * @throws IllegalArgumentException 多个字段解析为同一个列名
      */
     private static Map<String, DDLFieldInfo> fields(OpContext context, DDLTableInfo table) {
         Map<String, DDLFieldInfo> fields = new LinkedHashMap<>();
-        for (DDLFieldInfo field : table.getFieldInfoList()) {
+        for (DDLFieldInfo field : OpSelector.selectOpCT(context).orderColumns(table.getFieldInfoList())) {
             String name = DdlMetadata.columnName(context, field.getName());
             if (fields.putIfAbsent(name, field) != null) {
                 throw new IllegalArgumentException("Duplicate DDL column: " + name);

@@ -29,17 +29,31 @@ import java.text.MessageFormat;
 import java.util.Map;
 
 /**
+ * PostgreSQL 及兼容产品的列类型、默认值和生成表达式。绑定上下文后使用本次连接的版本信息。
+ *
  * @author bokun.li
  * @date 2025/8/23
  */
 public class PgOpColumnConstraints extends AbstractOpColumnConstraints {
 
+    /**
+     * 产品未覆盖列约束时，依据基础方言匹配。
+     *
+     * @param opContext 提供真实产品和基础类型的操作上下文
+     * @return 采用 PostgreSQL 列约束规则时返回真
+     */
     @Override
     public boolean match(OpContext opContext) {
-        String dbType = opContext.getDbType();
+        String dbType = opContext.getBaseDbType();
         return DbType.POSTGRE_SQL.getDb().equals(dbType);
     }
 
+    /**
+     * 在通用参数中补充当前时间、生成表达式和 PostgreSQL 特有的唯一性规则。
+     *
+     * @param ddlFieldInfo 提供 Java 类型及列约束的字段
+     * @return 可直接交给列模板的本次参数
+     */
     @Override
     public Map<String, String> getTemplateParams(DDLFieldInfo ddlFieldInfo) {
         Map<String, String> templateParams = super.getTemplateParams(ddlFieldInfo);
@@ -58,14 +72,30 @@ public class PgOpColumnConstraints extends AbstractOpColumnConstraints {
                 templateParams.remove(DEFAULT);
             }
         }
-        oracleAutoIncrement(ddlFieldInfo, templateParams, opConfig);
+        applyGeneratedColumns(ddlFieldInfo, templateParams, opConfig);
         return templateParams;
     }
 
-    private void oracleAutoIncrement(DDLFieldInfo ddlFieldInfo, Map<String, String> templateParams, OpConfig opConfig) {
+    /**
+     * 判断是否启用 PostgreSQL 的生成列和自定义 IDENTITY 规则。
+     * 兼容协议的产品可独立选择是否支持，避免将握手版本当作产品能力。
+     *
+     * @return 当前方言和版本启用生成规则时返回真
+     */
+    protected boolean supportsGeneratedColumns() {
+        return VersionChecker.isGreaterOrEqual(getOpContext().getDbVersion(), "9.5");
+    }
 
-        // GENERATED ALWAYS AS      only support pg version great than 9.5
-        if (!VersionChecker.isGreaterOrEqual(this.getOpContext().getDbVersion(), "9.5")) {
+    /**
+     * 根据字段声明设置自增主键或计算列子句，普通序列类型由列类型选择阶段处理。
+     *
+     * @param ddlFieldInfo 当前列定义
+     * @param templateParams 本次渲染的可变模板参数
+     * @param opConfig 当前操作的类型映射配置
+     */
+    private void applyGeneratedColumns(DDLFieldInfo ddlFieldInfo, Map<String, String> templateParams, OpConfig opConfig) {
+
+        if (!supportsGeneratedColumns()) {
             return;
         }
         if (ddlFieldInfo.isAutoIncrement() && ddlFieldInfo.isPrimary()) {
@@ -94,7 +124,9 @@ public class PgOpColumnConstraints extends AbstractOpColumnConstraints {
                 templateParams.put(GENERATED_ALWAYS_AS, gaai);
             }
         } else {
-            // generated always as (expr)
+            /*
+             * 非自增主键按模型声明输出计算表达式和存储方式。
+             */
             String generatedAlwaysAs = ddlFieldInfo.getGeneratedAlwaysAs();
             if (StrUtil.isNotBlank(generatedAlwaysAs)) {
                 String generatedAlwaysAsModel = StrUtil.blankToDefault(ddlFieldInfo.getGeneratedAlwaysAsModel(), "stored");
@@ -135,6 +167,12 @@ public class PgOpColumnConstraints extends AbstractOpColumnConstraints {
 
     }
 
+    /**
+     * 优先使用显式列类型，其次根据字段语义及当前方言的序列能力推断类型。
+     *
+     * @param ddlFieldInfo 提供 Java 类型、列类型及自增选项的字段
+     * @return 对应的列类型，无法判断时返回空值
+     */
     private PgSQLFieldType getPgSQLFieldType(DDLFieldInfo ddlFieldInfo) {
         String fieldType = ddlFieldInfo.getDataType();
         PgSQLFieldType fromDataType = PgSQLFieldType.getFromDataType(fieldType);
@@ -149,9 +187,10 @@ public class PgOpColumnConstraints extends AbstractOpColumnConstraints {
                     fromDataType = PgSQLFieldType.getByClass(fieldClass);
                     int startWith = ddlFieldInfo.getStartWith();
                     int increment = ddlFieldInfo.getIncrement();
-                    boolean less95 = !VersionChecker.isGreaterOrEqual(this.getOpContext().getDbVersion(), "9.5");
-                    // auto increment
-                    if (ddlFieldInfo.isAutoIncrement() && (less95 || (startWith == 0 && increment == 1))) {
+                    /*
+                     * 不支持 IDENTITY 选项的兼容库始终通过序列类型生成自增值。
+                     */
+                    if (ddlFieldInfo.isAutoIncrement() && (!supportsGeneratedColumns() || (startWith == 0 && increment == 1))) {
                         if (fieldClass == int.class || fieldClass == Integer.class) {
                             fromDataType = PgSQLFieldType.SERIAL;
                         } else if (fieldClass == long.class || fieldClass == Long.class) {

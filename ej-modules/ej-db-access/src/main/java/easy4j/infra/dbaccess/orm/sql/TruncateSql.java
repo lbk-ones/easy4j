@@ -21,23 +21,38 @@ import easy4j.infra.dbaccess.orm.OperateType;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
 
 /**
- * 截断
+ * 按产品生成清空表的语句。部分兼容数据库不支持基础方言的序列重置子句。
  */
-public class TruncateSql extends AbsISql{
+public class TruncateSql extends AbsISql {
 
+    /**
+     * 仅处理清空整表的 ORM 请求。
+     *
+     * @param runtimeContext 已解析操作类型的上下文
+     * @param <T> 请求绑定的实体类型
+     * @return 当前请求为截断操作时返回真
+     */
     @Override
     public <T> boolean match(RuntimeContext<T> runtimeContext) {
         return runtimeContext.getOperateType() == OperateType.TRUNCATE;
     }
 
+    /**
+     * 只为原生 PostgreSQL 添加 RESTART IDENTITY。openGauss 的部分部署拒绝该子句，
+     * 保留普通 TRUNCATE 语义，让已有序列继续递增。
+     *
+     * @param runtimeContext 已绑定实际产品及限定表名的上下文
+     * @param <T> 当前实体类型
+     * @return 本次清空表操作使用的 SQL
+     */
     @Override
     public <T> String build(RuntimeContext<T> runtimeContext) {
-        String sql  = "truncate table "+runtimeContext.getDotTableName();
+        String sql = "truncate table " + runtimeContext.getDotTableName();
         String dbType = runtimeContext.getDbType();
-        if(StrUtil.equals(dbType, DbType.POSTGRE_SQL.getDb())){
+        if (StrUtil.equals(dbType, DbType.POSTGRE_SQL.getDb())) {
             sql += SP.SPACE + "restart identity";
         }
-        if(StrUtil.equals(dbType, DbType.DB2.getDb())){
+        if (StrUtil.equals(dbType, DbType.DB2.getDb())) {
             sql += SP.SPACE + "immediate";
         }
         return sql;

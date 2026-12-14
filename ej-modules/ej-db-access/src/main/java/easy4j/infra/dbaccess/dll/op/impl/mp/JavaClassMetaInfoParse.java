@@ -407,7 +407,8 @@ public class JavaClassMetaInfoParse implements MetaInfoParse {
             ddlFieldInfo.setName(field.getName());
         }
         /*
-         * 按实体字段配置应用当前方言的大小写规则。
+         * 保留原生 PostgreSQL 历史命名。兼容产品交给 OpConfig 先转下划线再小写，
+         * 避免提前把 itemName 变成 itemname，导致 ORM 访问的 item_name 不存在。
          */
         OpConfig opConfig = this.opContext.getOpConfig();
         if (opConfig.isPgAutoLowerCase() && Objects.equals(this.opContext.getDbType(), DbType.POSTGRE_SQL.getDb())) {

@@ -17,6 +17,16 @@ package easy4j.infra.dbaccess.dialect;
 import easy4j.infra.dbaccess.Page;
 
 public interface Dialect extends SchemaMetaDialect {
+
+    /**
+     * 声明当前数据库是否允许通过 JDBC 请求并回填生成键。
+     *
+     * @return 默认沿用 JDBC 生成键行为，不能可靠返回自增值的方言可关闭
+     */
+    default boolean supportsGeneratedKeys() {
+        return true;
+    }
+
     /**
      * 转义
      * @param name

@@ -14,6 +14,7 @@
  */
 package easy4j.infra.dbaccess.orm;
 
+import easy4j.infra.dbaccess.dialect.DatabaseVariants;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.core.Assert;
 import io.github.lbkones.pure.core.ObjectUtil;
@@ -104,7 +105,8 @@ public class AccessUtils implements Serializable {
 
     private static final EntityFields EMPTY_FIELDS = new EntityFields(new Field[0], List.of(), new ConcurrentHashMap<>());
 
-    private static final Set<Class<?>> TEMPLATE_DIALECTS = Set.of(MysqlDialect.class, PostgresqlDialect.class,
+    private static final Set<Class<?>> TEMPLATE_DIALECTS = Set.of(MysqlDialect.class, DorisDialect.class,
+            StarRocksDialect.class, PostgresqlDialect.class,
             OracleDialect.class, H2Dialect.class, DB2Dialect.class, SQLServerDialect.class);
 
     private AccessConfig accessConfig;
@@ -148,10 +150,10 @@ public class AccessUtils implements Serializable {
     }
 
     /**
-     * 根据配置，来决定是否要转下划线
+     * 按当前数据源的基础方言先转换下划线，再处理大小写。
      *
-     * @param name_ 字段/表 的名称
-     * @return
+     * @param name_ 表名或列名，空白时保留原值
+     * @return 与 ORM 当前命名策略一致的名称
      */
     public String fn(String name_) {
         if (StrUtil.isBlank(name_)) return name_;
@@ -159,8 +161,10 @@ public class AccessUtils implements Serializable {
         if (accessConfig.isFieldNameToUnderline()) {
             name = StrUtil.toUnderlineCase(name);
         }
-        // 这几种数据库会强制进行大小写转换 以此来优化使用体验
-        String dbType = accessConfig.getDbType();
+        /*
+         * 命名策略按基础方言匹配，运行上下文保留真实产品供专用 SQL 选择。
+         */
+        String dbType = DatabaseVariants.baseType(accessConfig.getDbType());
         if (accessConfig.isPgAutoLowerCase() && Objects.equals(dbType, DbType.POSTGRE_SQL.getDb())) {
             name = name.toLowerCase(Locale.ROOT);
         }
@@ -466,7 +470,7 @@ public class AccessUtils implements Serializable {
         if (getClass() != AccessUtils.class || !TEMPLATE_DIALECTS.contains(dialect.getClass())) {
             return buildColumnTemplates(entityFields, dialect);
         }
-        Wrapper wrapper = AbstractDialect.dbVsWrapper.get(dbType);
+        Wrapper wrapper = AbstractDialect.dbVsWrapper.get(DatabaseVariants.baseType(dbType));
         ColumnTemplateKey key = new ColumnTemplateKey(
                 dialect.getClass(),
                 dbType,
@@ -1027,7 +1031,7 @@ public class AccessUtils implements Serializable {
      */
     public static DataAccessException translate(String task, String sql, SQLException sqlException, DataSource dataSource) {
         var route = ContextHolder.current();
-        String product = route == null || route.dbType() == null ? null : PRODUCTS.get(route.dbType());
+        String product = route == null || route.dbType() == null ? null : PRODUCTS.get(DatabaseVariants.baseType(route.dbType()));
         var translator = product == null ? STANDARD
                 : TRANSLATORS.computeIfAbsent(product, SQLErrorCodeSQLExceptionTranslator::new);
         var translated = translator.translate(task, sql, sqlException);

@@ -17,11 +17,20 @@ package easy4j.infra.dbaccess.dll.op.impl.al;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.dbaccess.dll.op.OpContext;
 
+/**
+ * 提供 PostgreSQL 协议的表结构变更规则，兼容产品可通过变种提供者覆盖。
+ */
 public class PgOpDdlAlter extends AbstractOpDdlAlter {
 
+    /**
+     * 产品未覆盖表结构变更时，依据基础方言匹配。
+     *
+     * @param opContext 提供真实产品和基础类型的操作上下文
+     * @return 采用 PostgreSQL 表结构变更规则时返回真
+     */
     @Override
     public boolean match(OpContext opContext) {
-        String dbType = opContext.getDbType();
+        String dbType = opContext.getBaseDbType();
         return DbType.POSTGRE_SQL.getDb().equals(dbType);
     }
 }

@@ -17,6 +17,7 @@ package easy4j.infra.dbaccess;
 import easy4j.infra.base.resolve.StandAbstractEasy4jResolve;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.header.CheckUtils;
+import easy4j.infra.dbaccess.dialect.DatabaseVariants;
 import easy4j.infra.dbaccess.dll.op.DynamicDDL;
 import easy4j.infra.dbaccess.helper.DDlHelper;
 import easy4j.infra.dbaccess.helper.JdbcHelper;
@@ -189,7 +190,16 @@ public class OrmInternal extends StandAbstractEasy4jResolve {
                                 connection = source == null ? access.getConnection() : source.getConnection();
                                 databaseType = JdbcHelper.getDatabaseType(connection);
                             }
+                            /*
+                             * 优先部署产品专用脚本。只有提供者明确兼容时才允许复用原协议脚本，
+                             * 避免向分析库下发包含 InnoDB、字符集和普通唯一约束的 MySQL 脚本。
+                             */
                             path += "/" + databaseType + ".sql";
+                            var variant = DatabaseVariants.get(databaseType);
+                            if (variant != null && variant.supportsBaseScripts()
+                                    && !new File(path).isFile() && !new ClassPathResource(path).exists()) {
+                                path = item.getPath() + "/" + variant.baseType().getDb() + ".sql";
+                            }
                             if (!new File(path).isFile() && !new ClassPathResource(path).exists()) {
                                 log.warn(LogUtil.prefix() + "skipped database initialization, SQL script not found: {}", path);
                             } else {
@@ -257,7 +267,7 @@ public class OrmInternal extends StandAbstractEasy4jResolve {
                 || !(failure.getCause() instanceof SQLException sqlFailure)) {
             return false;
         }
-        return switch (databaseType) {
+        return switch (DatabaseVariants.baseType(databaseType)) {
             case "db2" -> sqlFailure.getErrorCode() == -601;
             case "h2", "mysql" -> "42S01".equals(sqlFailure.getSQLState());
             case "oracle" -> sqlFailure.getErrorCode() == 955;

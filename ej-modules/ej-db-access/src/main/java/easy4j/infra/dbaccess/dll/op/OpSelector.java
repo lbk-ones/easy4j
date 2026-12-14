@@ -14,6 +14,8 @@
  */
 package easy4j.infra.dbaccess.dll.op;
 
+import easy4j.infra.dbaccess.dialect.DatabaseVariant;
+import easy4j.infra.dbaccess.dialect.DatabaseVariants;
 import io.github.lbkones.pure.bean.ReflectUtil;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.header.CheckUtils;
@@ -31,8 +33,8 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * OpSelector
- * 选择器
+ * 统一选择本次 DDL 操作的实现。基础实现仅作为匹配原型共享，绑定上下文的实例逐次创建。
+ * 产品提供者可以单独覆盖某项操作，其余操作仍由基础方言处理。
  *
  * @author bokun.li
  * @date 2025/8/23
@@ -47,7 +49,6 @@ public class OpSelector {
     private static final List<OpDdlAlter> opDdlAlterList = ListTs.newLinkedList();
 
     static {
-        // column constraints
         columnConstraintsList.add(new MysqlOpColumnConstraints());
         columnConstraintsList.add(new H2OpColumnConstraints());
         columnConstraintsList.add(new OracleOpColumnConstraints());
@@ -56,7 +57,6 @@ public class OpSelector {
         columnConstraintsList.add(new DB2OpColumnConstraints());
         columnConstraintsList.sort(Comparator.comparingInt(IOpContext::getSort));
 
-        // table constraints
         tableConstraintsList.add(new H2OpTableConstraints());
         tableConstraintsList.add(new MysqlOpTableConstraints());
         tableConstraintsList.add(new OracleOpTableConstraints());
@@ -65,7 +65,6 @@ public class OpSelector {
         tableConstraintsList.add(new Db2TableConstraints());
         tableConstraintsList.sort(Comparator.comparingInt(IOpContext::getSort));
 
-        // create table
         createTableList.add(new H2OpDdlCreateTable());
         createTableList.add(new MysqlOpDdlCreateTable());
         createTableList.add(new OracleOpDdlCreateTable());
@@ -92,106 +91,93 @@ public class OpSelector {
     }
 
     /**
-     * 选择列约束
+     * 优先创建当前产品提供的操作，未覆盖时按原有顺序选择基础实现。
+     * 只向本次创建的对象注入连接上下文，避免多个请求互相覆盖。
      *
-     * @param opContext
-     * @return
+     * @param type 调用方需要的操作接口
+     * @param candidates 已按优先级排序的基础实现原型
+     * @param context 当前数据库操作上下文，不能为空
+     * @param <T> 同时支持上下文绑定和方言匹配的操作类型
+     * @return 已绑定上下文的独立操作实例
+     * @throws EasyException 未找到匹配的操作
+     */
+    private static <T extends IOpContext & IOpMatch> T select(Class<T> type, List<T> candidates, OpContext context) {
+        CheckUtils.notNull(context, "opContext");
+        DatabaseVariant variant = DatabaseVariants.get(context.getDbType());
+        if (variant != null) {
+            T operation = type.cast(variant.createOperation(type));
+            if (operation != null) {
+                operation.setOpContext(context);
+                return operation;
+            }
+        }
+        for (T candidate : candidates) {
+            if (candidate.match(context)) {
+                T operation = type.cast(ReflectUtil.newInstance(candidate.getClass()));
+                operation.setOpContext(context);
+                return operation;
+            }
+        }
+        throw EasyException.wrap(BusCode.A00047, "opContext");
+    }
+
+    /**
+     * 选择当前数据库的列约束实现。
+     *
+     * @param opContext 包含实际产品、连接和表模型的非空上下文
+     * @return 仅供当前上下文使用的列约束实现
      */
     public static OpColumnConstraints selectOpCC(OpContext opContext) {
-        CheckUtils.notNull(opContext, "opContext");
-        for (OpColumnConstraints opColumnConstraints : columnConstraintsList) {
-            if (opColumnConstraints.match(opContext)) {
-                return newInstance(opColumnConstraints.getClass(), opContext);
-            }
-        }
-        throw EasyException.wrap(BusCode.A00047, "opContext");
+        return select(OpColumnConstraints.class, columnConstraintsList, opContext);
     }
 
     /**
-     * 选择表约束
+     * 选择当前数据库的表约束实现。
      *
-     * @param opContext
-     * @return
+     * @param opContext 包含实际产品、连接和表模型的非空上下文
+     * @return 仅供当前上下文使用的表约束实现
      */
     public static OpTableConstraints selectOpCT(OpContext opContext) {
-        CheckUtils.notNull(opContext, "opContext");
-        for (OpTableConstraints opColumnConstraints : tableConstraintsList) {
-            if (opColumnConstraints.match(opContext)) {
-                return newInstance(opColumnConstraints.getClass(), opContext);
-            }
-        }
-        throw EasyException.wrap(BusCode.A00047, "opContext");
-    }
-
-    private static <T extends IOpContext> T newInstance(Class<T> o, OpContext opContext) {
-        T t = ReflectUtil.newInstance(o);
-        t.setOpContext(opContext);
-        return t;
+        return select(OpTableConstraints.class, tableConstraintsList, opContext);
     }
 
     /**
-     * 选择建表器
+     * 选择当前数据库的建表实现。
      *
-     * @param opContext
-     * @return
+     * @param opContext 包含实际产品、连接和表模型的非空上下文
+     * @return 仅供当前上下文使用的建表实现
      */
     public static OpDdlCreateTable selectOpCreateTable(OpContext opContext) {
-        CheckUtils.notNull(opContext, "opContext");
-        for (OpDdlCreateTable opCreateTableRule : createTableList) {
-            if (opCreateTableRule.match(opContext)) {
-                return newInstance(opCreateTableRule.getClass(), opContext);
-            }
-        }
-        throw EasyException.wrap(BusCode.A00047, "opContext");
+        return select(OpDdlCreateTable.class, createTableList, opContext);
     }
 
     /**
-     * 获取sql命令执行器
+     * 选择当前数据库的 SQL 执行实现。
      *
-     * @param opContext
-     * @return
+     * @param opContext 包含实际产品、连接和表模型的非空上下文
+     * @return 仅供当前上下文使用的 SQL 执行实现
      */
     public static OpSqlCommands selectOpSqlCommands(OpContext opContext) {
-        CheckUtils.notNull(opContext, "opContext");
-        for (OpSqlCommands opCreateTableRule : opSqlCommandsList) {
-            if (opCreateTableRule.match(opContext)) {
-                return newInstance(opCreateTableRule.getClass(), opContext);
-            }
-        }
-        throw EasyException.wrap(BusCode.A00047, "opContext");
+        return select(OpSqlCommands.class, opSqlCommandsList, opContext);
     }
 
     /**
-     * 获取索引实现
+     * 选择当前数据库的索引实现。
      *
-     * @param opContext
-     * @return
+     * @param opContext 包含实际产品、连接和表模型的非空上下文
+     * @return 仅供当前上下文使用的索引实现
      */
     public static OpDdlIndex selectOpIndex(OpContext opContext) {
-        CheckUtils.notNull(opContext, "opContext");
-        for (OpDdlIndex opCreateTableRule : opDdlIndicesList) {
-            if (opCreateTableRule.match(opContext)) {
-                return newInstance(opCreateTableRule.getClass(), opContext);
-
-            }
-        }
-        throw EasyException.wrap(BusCode.A00047, "opContext");
+        return select(OpDdlIndex.class, opDdlIndicesList, opContext);
     }
 
     /**
-     * 获取alter实现
+     * 选择当前数据库的表结构变更实现。
      *
-     * @param opContext
-     * @return
+     * @param opContext 包含实际产品、连接和表模型的非空上下文
+     * @return 仅供当前上下文使用的表结构变更实现
      */
     public static OpDdlAlter selectOpDdlAlter(OpContext opContext) {
-        CheckUtils.notNull(opContext, "opContext");
-        for (OpDdlAlter opCreateTableRule : opDdlAlterList) {
-            if (opCreateTableRule.match(opContext)) {
-                return newInstance(opCreateTableRule.getClass(), opContext);
-            }
-        }
-        throw EasyException.wrap(BusCode.A00047, "opContext");
+        return select(OpDdlAlter.class, opDdlAlterList, opContext);
     }
-
 }

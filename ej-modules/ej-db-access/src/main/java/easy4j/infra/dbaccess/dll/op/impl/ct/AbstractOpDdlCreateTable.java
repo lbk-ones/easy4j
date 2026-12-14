@@ -122,13 +122,13 @@ public abstract class AbstractOpDdlCreateTable implements OpDdlCreateTable {
      */
     public Map<String, String> getTemplateParams(DDLTableInfo ddlTableInfo) {
         Map<@Nullable String, @Nullable String> res = MapUtil.newHashMap();
-        List<DDLIndexInfo> ddlIndexInfoList = ddlTableInfo.getDdlIndexInfoList();
         List<DDLFieldInfo> fieldInfoList = ddlTableInfo.getFieldInfoList();
         CheckUtils.notNull(fieldInfoList, "fieldInfoList");
-        String dbType = this.opContext.getDbType();
+        String dbType = this.opContext.getBaseDbType();
         OpColumnConstraints opColumnConstraints = OpSelector.selectOpCC(opContext);
+        OpTableConstraints opTableConstraints = OpSelector.selectOpCT(opContext);
         List<String> ddlFieldInfoList = ListTs.newList();
-        for (DDLFieldInfo ddlFieldInfo : fieldInfoList) {
+        for (DDLFieldInfo ddlFieldInfo : opTableConstraints.orderColumns(fieldInfoList)) {
             /*
              * 本次建表由表级渲染器统一生成约束，避免同一约束同时出现在列定义中。
              */
@@ -140,7 +140,6 @@ public abstract class AbstractOpDdlCreateTable implements OpDdlCreateTable {
                 ddlFieldInfo.setGenConstraint(generateConstraints);
             }
         }
-        OpTableConstraints opTableConstraints = OpSelector.selectOpCT(opContext);
         List<String> tableConstraints = opTableConstraints.getTableConstraints();
         if (ListTs.isNotEmpty(tableConstraints)) {
             ddlFieldInfoList.addAll(ListTs.map(tableConstraints, e -> SP.SPACE + e));
@@ -224,7 +223,7 @@ public abstract class AbstractOpDdlCreateTable implements OpDdlCreateTable {
      */
     @Override
     public List<String> getCreateTableComments() {
-        String dbType = this.opContext.getDbType();
+        String dbType = this.opContext.getBaseDbType();
         if (ListTs.asList(DbType.MYSQL.getDb(), DbType.SQL_SERVER.getDb()).contains(dbType)) return null;
         List<String> comments = ListTs.newList();
         DDLTableInfo ddlTableInfo = this.opContext.getDdlTableInfo();
@@ -252,7 +251,7 @@ public abstract class AbstractOpDdlCreateTable implements OpDdlCreateTable {
     @Override
     public String getTableComment() {
         String comment = getTableComments();
-        if (StrUtil.isBlank(comment) || DbType.MYSQL.getDb().equals(opContext.getDbType())) return "";
+        if (StrUtil.isBlank(comment) || DbType.MYSQL.getDb().equals(opContext.getBaseDbType())) return "";
         DDLTableInfo table = opContext.getDdlTableInfo();
         OpConfig config = opContext.getOpConfig();
         return "COMMENT ON TABLE " + config.qualifiedTableName(table.getSchema(), table.getTableName(),
@@ -290,7 +289,7 @@ public abstract class AbstractOpDdlCreateTable implements OpDdlCreateTable {
         String tableName = ddlFieldInfo.getTableName();
         tableName = StrUtil.isBlankIfStr(tableName)?this.getOpContext().getTableName():tableName;
         schema = StrUtil.isBlankIfStr(schema)?this.getOpContext().getSchema():schema;
-        String dbType = this.opContext.getDbType();
+        String dbType = this.opContext.getBaseDbType();
         if (ListTs.asList(DbType.MYSQL.getDb(), DbType.SQL_SERVER.getDb()).contains(dbType)) return null;
         OpConfig opConfig = this.opContext.getOpConfig();
         DDLTableInfo table = opContext.getDdlTableInfo();

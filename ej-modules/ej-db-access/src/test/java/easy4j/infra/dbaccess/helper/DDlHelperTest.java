@@ -18,13 +18,22 @@ import com.zaxxer.hikari.HikariDataSource;
 import io.github.lbkones.pure.collection.ListTs;
 import org.h2.Driver;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
 
 import java.sql.Connection;
 
-@SpringBootTest
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * 使用独立 H2 连接池验证 DDL 脚本执行和连接释放，不依赖应用启动配置。
+ */
 class DDlHelperTest {
 
+    /**
+     * 同一连接依次执行建表、读取和清理，只有最后一条语句可以归还连接。
+     *
+     * @throws Exception 连接获取或脚本执行失败
+     */
     @Test
     void execDDL() throws Exception {
 
@@ -35,11 +44,10 @@ class DDlHelperTest {
             dataSource.setDriverClassName(Driver.class.getName());
             Connection connection = dataSource.getConnection();
             DDlHelper.execDDL(connection, "create table TEMP(NAME VARCHAR(100) COMMENT 'NAME')", ListTs.asList(), false);
+            assertFalse(connection.isClosed());
             DDlHelper.execDDL(connection, "select * from TEMP;", ListTs.asList(), false);
             DDlHelper.execDDL(connection, "drop table TEMP;", ListTs.asList(), true);
-//            DDlHelper.execDDL(connection, "drop table XXX;", ListTs.asList(), false);
-//            DDlHelper.execDDL(connection, "drop table XXX;", ListTs.asList(), false);
-//            DDlHelper.execDDL(connection, "drop table XXX;", ListTs.asList(), true);
+            assertTrue(connection.isClosed());
         }
     }
 }

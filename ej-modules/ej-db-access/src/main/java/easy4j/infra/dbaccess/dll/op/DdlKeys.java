@@ -14,6 +14,7 @@
  */
 package easy4j.infra.dbaccess.dll.op;
 
+import easy4j.infra.dbaccess.dialect.DatabaseVariants;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.dbaccess.dll.DDLFieldInfo;
@@ -85,7 +86,7 @@ public final class DdlKeys {
     public static boolean isPrimaryIndex(String indexName, String primaryName, String dbType) {
         if (indexName.equals(primaryName)) return true;
         if (DbType.H2.getDb().equals(dbType)) return indexName.startsWith("PRIMARY_KEY_");
-        return DbType.MYSQL.getDb().equals(dbType) && "PRIMARY".equalsIgnoreCase(indexName);
+        return DbType.MYSQL.getDb().equals(DatabaseVariants.baseType(dbType)) && "PRIMARY".equalsIgnoreCase(indexName);
     }
 
     /**

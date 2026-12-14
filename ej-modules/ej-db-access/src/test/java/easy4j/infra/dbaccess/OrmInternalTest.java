@@ -26,6 +26,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.env.MockEnvironment;
 
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
@@ -36,6 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -109,6 +111,46 @@ class OrmInternalTest {
                 OrmInternal.INIT_DB_FILE_PATH.addAll(originalScripts);
                 OrmInternal.INITED_FILE_PATH.clear();
                 OrmInternal.INITED_FILE_PATH.addAll(originalInitialized);
+            }
+        }
+    }
+
+    /**
+     * 专用脚本缺失时 openGauss 继续使用 PostgreSQL 脚本，分析库不能执行 MySQL 脚本。
+     *
+     * @throws SQLException 模拟连接配置或执行失败
+     */
+    @Test
+    void selectsCompatibleScriptOnlyWhenSupported() throws SQLException {
+        synchronized (OrmInternal.INIT_DB_FILE_PATH) {
+            var original = Set.copyOf(OrmInternal.INITED_FILE_PATH);
+            try (var scope = Easy4j.useEnvironment(new MockEnvironment())) {
+                for (String product : List.of("openGauss", "Doris", "StarRocks")) {
+                    var source = mock(DataSource.class);
+                    var connection = mock(Connection.class);
+                    var metadata = mock(DatabaseMetaData.class);
+                    var statement = mock(Statement.class);
+                    when(source.getConnection()).thenReturn(connection);
+                    when(connection.getMetaData()).thenReturn(metadata);
+                    when(metadata.getDatabaseProductName()).thenReturn(product);
+                    when(connection.createStatement()).thenReturn(statement);
+                    /*
+                     * Spring 的脚本执行器会继续读取后续结果，JDBC 规定 -1 表示没有更多更新计数。
+                     */
+                    when(statement.getUpdateCount()).thenReturn(-1);
+
+                    OrmInternal.initDb(source, List.of(SqlFileEnums.DB_SIMPLE_LOCK));
+
+                    if ("openGauss".equals(product)) {
+                        verify(statement).execute(startsWith("create table sys_lock"));
+                    } else {
+                        verifyNoInteractions(statement);
+                    }
+                    verify(connection).close();
+                }
+            } finally {
+                OrmInternal.INITED_FILE_PATH.clear();
+                OrmInternal.INITED_FILE_PATH.addAll(original);
             }
         }
     }

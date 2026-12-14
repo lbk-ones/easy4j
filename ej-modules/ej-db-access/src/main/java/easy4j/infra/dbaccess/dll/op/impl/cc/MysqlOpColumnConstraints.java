@@ -41,11 +41,11 @@ public class MysqlOpColumnConstraints extends AbstractOpColumnConstraints {
      * 判断当前上下文是否使用 MySQL。
      *
      * @param opContext 包含数据库类型的操作上下文
-     * @return 数据库类型为 MySQL 时返回 {@code true}
+     * @return 基础方言为 MySQL 时返回 {@code true}
      */
     @Override
     public boolean match(OpContext opContext) {
-        String dbType = opContext.getDbType();
+        String dbType = opContext.getBaseDbType();
         return DbType.MYSQL.getDb().equals(dbType);
     }
 

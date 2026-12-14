@@ -142,7 +142,19 @@ public enum DbType {
     /**
      * UNKONWN DB
      */
-    OTHER("other", "其他数据库");
+    OTHER("other", "其他数据库"),
+    /**
+     * 使用 MySQL 协议的 Apache Doris。
+     */
+    DORIS("doris", "Apache Doris 数据库"),
+    /**
+     * 使用 MySQL 协议的 StarRocks。
+     */
+    STARROCKS("starrocks", "StarRocks 数据库"),
+    /**
+     * 使用 PostgreSQL 协议的 openGauss，与使用 zenith 标识的 GAUSS 分开识别。
+     */
+    OPEN_GAUSS("opengauss", "openGauss 数据库");
 
     /**
      * 数据库名称

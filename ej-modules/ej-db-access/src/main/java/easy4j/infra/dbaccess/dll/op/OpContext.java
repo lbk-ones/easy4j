@@ -14,6 +14,7 @@
  */
 package easy4j.infra.dbaccess.dll.op;
 
+import easy4j.infra.dbaccess.dialect.DatabaseVariants;
 import easy4j.infra.dbaccess.dialect.Dialect;
 import easy4j.infra.dbaccess.dll.DDLTableInfo;
 import easy4j.infra.dbaccess.dll.op.api.OpSqlCommands;
@@ -44,8 +45,19 @@ import java.util.Map;
 @Accessors(chain = true)
 public class OpContext  extends RuntimeContext<Object> {
 
-    // 数据库类型
+    /**
+     * 当前连接识别出的实际数据库标识，供专用 DDL 规则选择。
+     */
     private String dbType;
+
+    /**
+     * 获取当前产品复用的基础 SQL 方言，不改变表模型和上下文的产品标识。
+     *
+     * @return 基础数据库标识，未指定类型时为空
+     */
+    public String getBaseDbType() {
+        return DatabaseVariants.baseType(dbType);
+    }
 
     // 数据库版本
     private String dbVersion;

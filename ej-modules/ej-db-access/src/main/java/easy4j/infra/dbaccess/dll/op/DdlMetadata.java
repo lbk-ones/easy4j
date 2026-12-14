@@ -54,7 +54,7 @@ public final class DdlMetadata {
     public static TableIdentity identity(OpContext context, String tableName) {
         String schema = context.getDialect().unescape(context.getSchema());
         String name = context.getDialect().unescape(tableName);
-        if (DbType.MYSQL.getDb().equals(context.getDbType())) {
+        if (DbType.MYSQL.getDb().equals(context.getBaseDbType())) {
             return new TableIdentity(StrUtil.blankToDefault(schema, context.getConnectionCatalog()), null, name);
         }
         return new TableIdentity(context.getConnectionCatalog(), schema, name);
@@ -83,7 +83,7 @@ public final class DdlMetadata {
      */
     public static String schema(OpContext context, String requested) throws SQLException {
         if (StrUtil.isBlank(requested)) {
-            return DbType.MYSQL.getDb().equals(context.getDbType())
+            return DbType.MYSQL.getDb().equals(context.getBaseDbType())
                     ? context.getConnectionCatalog() : context.getConnectionSchema();
         }
         String name = context.getDialect().unescape(requested);
@@ -120,10 +120,17 @@ public final class DdlMetadata {
                     .filter(column -> matches(actual, actual.catalog(), column.getTableSchem(), column.getTableName()))
                     .toList();
             boolean isTable = isTable(table);
-            List<PrimaryKeyMetadata> primaryKey = isTable ? rows(metadata.getPrimaryKeys(actual.catalog(), actual.schema(),
-                    actual.name()), PrimaryKeyMetadata.class) : List.of();
-            List<IndexInfoMetaInfo> indexes = isTable && includeIndexes ? rows(metadata.getIndexInfo(actual.catalog(),
-                    actual.schema(), actual.name(), false, true), IndexInfoMetaInfo.class) : List.of();
+            List<PrimaryKeyMetadata> primaryKey = isTable
+                    ? context.getDialect().getPrimaryKeysNoCache(actual.catalog(), actual.schema(), actual.name())
+                    : List.of();
+            List<IndexInfoMetaInfo> indexes = List.of();
+            if (isTable && includeIndexes) {
+                /*
+                 * 仅完整快照需要读取专有注释、生成列和索引，自动补列只按已有列名判断。
+                 */
+                context.getDialect().completeTableMetadata(table, columns);
+                indexes = context.getDialect().getIndexInfosNoCache(actual.catalog(), actual.schema(), actual.name());
+            }
             return new Snapshot(actual, table, columns, primaryKey, indexes);
         } catch (SQLException e) {
             throw JdbcHelper.translateSqlException("read DDL metadata for " + requested, null, e, context.getDataSource());

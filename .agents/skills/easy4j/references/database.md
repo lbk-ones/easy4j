@@ -184,7 +184,7 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 | 用途 | 服务入口 | 行为 |
 | --- | --- | --- |
 | 类型与自定义查询 | `getEntityClass()`、`getBaseMapper()`、子类中的 `baseMapper.byStatus(...)` | 绑定具体实体，复用同一个 Mapper 代理 |
-| 新增 | `save(order)`、`saveBatch(orders)`、`saveBatch(orders, 100)` | 单条返回回填后的实体。JDBC 批量返回行数，默认每批 200 条，不回填主键。逐项回填用 `baseMapper.save(orders)` |
+| 新增 | `save(order)`、`saveBatch(orders)`、`saveBatch(orders, 100)` | 单条返回实体，生成键回填取决于方言。JDBC 批量返回行数，默认每批 200 条，不回填主键。支持回填的方言可用 `baseMapper.save(orders)` 逐项回填 |
 | 单条和列表 | `getById(id)`、`listByIds(ids)`、`getOne(where)`、`list()`、`list(where)` | 单条未匹配返回空。多条匹配时 `getOne` 取首条。`listByIds` 用一次 IN 查询，不保证输入顺序，空集合不查库 |
 | 统计与分页 | `exists(where)`、`count()`、`count(where)`、`page(page)`、`page(page, where)` | 传入 `Page<T>`，返回 `PageRes`，分页优先使用稳定排序 |
 | 修改 | `updateById(order)`、`updateBatchById(orders)`、`update(order, where)`、`update(updateBuilder)` | 返回影响行数。实体更新默认跳过空值，`updateById(order, false)` 允许清空字段 |
@@ -204,6 +204,15 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 - `easy4j.orm.plugins` 可按需启用 `blockAttackPlugin,pageLimitPlugin,queryTimeoutPlugin`。分页上限 `easy4j.orm.max-page-size` 默认 1000，超时 `easy4j.orm.query-timeout-seconds` 默认 30 秒，仅在相应插件启用时生效。租户表另需 `tenantIdPlugin`、`IObtainTenantId` 和租户字段映射。
 - `batchUpdateByPrimaryKeys` 保留附加过滤条件并合并单列主键，复合主键应使用传入完整实体的操作。插件配置、使用范围及验证命令见 [ej-db-access 模块文档](../../../../ej-modules/ej-db-access/readme.md)。
 
+### 共用协议的数据库产品
+
+使用包含 `easy4j.infra.dbaccess.dialect.DatabaseVariant` 的构件时，DDL 和 ORM 可从 MySQL 连接识别 Doris、StarRocks，从 PostgreSQL 连接识别 openGauss。用 `DialectFactory.get(connection).getDbType()` 核对实际连接，分别返回 `doris`、`starrocks`、`opengauss`。驱动没有提供产品特征且服务端版本查询受限时沿用基础方言，先检查 `DynamicDDL.preview()` 再执行。
+
+- Doris 和 StarRocks 有主键时分别生成 `UNIQUE KEY`、`PRIMARY KEY`，无主键时生成允许重复数据的 `DUPLICATE KEY`。自动建表会前置键列并按键哈希分桶。单列普通索引分别使用倒排和位图索引。独立唯一约束、检查约束、复合二级索引需要单独迁移。Doris 可生成 `AUTO_INCREMENT(起点)`，StarRocks 使用默认起点。分布式自增键不回填，需要立即使用 ID 时由应用赋值。
+- openGauss 的整数自增主键使用序列类型。清表后序列继续递增。启动脚本缺少 `opengauss.sql` 时可复用 `postgresql.sql`，两种分析库只查找各自的初始化脚本。
+- 核对实体的显式字段类型时查看对应构件的 `DorisFieldType` 或 `StarRocksFieldType`。openGauss 的自增类型由 `OpenGaussFieldType` 维护，兼容的普通字段沿用 `PgSQLFieldType`。
+- 扩展其他变种使用 `DatabaseVariant` SPI，可单独覆盖识别、方言或 DDL 操作，见[模块接入说明](../../../../ej-modules/ej-db-access/readme.md#接入新的数据库变种)。
+
 ## 框架表初始化和 DDL
 
 模块需要在 Easy4j 主库 Flyway 迁移前建表时，通过 `META-INF/services/easy4j.infra.dbaccess.SqlFileSpi` 注册实现。`collect()` 按当前应用配置返回 `SqlFileEnums`，业务模块的实体组用 `models(item)` 提供，避免数据库模块依赖业务实现。迁移前不要实例化依赖这些表的业务 Bean。数据源就绪后需要提前建表的子服务可调用 `OrmInternal.initDb(SqlFileEnums.DB_AUTH_USER)`，指定数据源批量处理时用 `OrmInternal.initDb(source, List.of(SqlFileEnums.DB_AUTH_USER, SqlFileEnums.DB_AUTH_RBAC))`。这两个例子要求引入 `ej-sauth`。全局 `easy4j.disabled.db.autoddl=true` 时跳过，按数据源记录成功项，建表异常会中止当前迁移。
@@ -214,7 +223,7 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 
 调用 `DynamicDDL.autoDDLByJavaClass(false)` 获取自动建表或补列脚本，传入 `true` 执行脚本。表已存在时，自动执行只新增缺失的列，已有列、索引和主键的差异可通过 `preview()` 查看。Oracle 和 SQL Server 的补列由各自方言生成 `ALTER TABLE … ADD`。Db2 建表时由方言为普通主键列补齐 `NOT NULL`。PostgreSQL 驱动报告的定长字符类型 `BPCHAR` 在预览中按相同长度的 `CHAR` 比较。
 
-实体字段标注 `@DDLField(isIndex = true)` 会生成单列索引。表级 `@DDLIndex` 已定义同一单列时使用该定义，联合索引可以与字段的单列索引一同声明。对已有表补列后，可用 `preview()` 查看待添加的索引。
+实体字段标注 `@DDLField(isIndex = true)` 会生成单列索引。表级 `@DDLIndex` 已定义同一单列时使用该定义，支持联合索引的方言可以同时声明字段的单列索引。对已有表补列后，可用 `preview()` 查看待添加的索引。
 
 Java 的 `byte` 和 `Byte` 在 MySQL 上映射为 `TINYINT`，在 Db2 上映射为 `SMALLINT`。MySQL 的 `ENUM` 和 `SET` 在 `dataTypeAttr` 中填写按声明顺序排列的成员，直接写成员内容即可，方言会转义其中的单引号。
 

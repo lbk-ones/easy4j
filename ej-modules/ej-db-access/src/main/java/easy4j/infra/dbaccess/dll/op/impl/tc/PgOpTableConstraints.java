@@ -17,15 +17,22 @@ package easy4j.infra.dbaccess.dll.op.impl.tc;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.dbaccess.dll.op.OpContext;
 /**
- * 
+ * 为 PostgreSQL 及兼容产品生成通用表约束，实例仅绑定当前表的上下文。
+ *
  * @author bokun.li
  * @date 2025/8/23
  */
 public class PgOpTableConstraints extends AbstractOpTableConstraints {
 
+    /**
+     * 产品未覆盖表级约束时，依据基础方言匹配。
+     *
+     * @param opContext 提供真实产品和基础类型的操作上下文
+     * @return 采用 PostgreSQL 表级约束规则时返回真
+     */
     @Override
     public boolean match(OpContext opContext) {
-        String dbType = opContext.getDbType();
+        String dbType = opContext.getBaseDbType();
         return DbType.POSTGRE_SQL.getDb().equals(dbType);
     }
 }

@@ -14,86 +14,65 @@
  */
 package easy4j.infra.dbaccess.dialect;
 
-import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.dbaccess.dialect.impl.*;
 import easy4j.infra.dbaccess.helper.JdbcHelper;
 
 import java.sql.Connection;
-import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
 import java.util.Properties;
 
 /**
- * 获取方言的入口
+ * 根据当前连接的真实产品创建 ORM 与 DDL 共用的方言。只复用识别结果，方言始终绑定调用方连接。
  *
  * @author bokun.li
  * @date 2025/10/13
  */
 public class DialectFactory {
 
-    private static final Properties databaseTypeMappings = getDefaultDatabaseTypeMappings();
-
+    /**
+     * 获取 JDBC 标准产品名和内置变种名称的独立映射副本。
+     *
+     * @return 可供调用方自行修改的映射，协议伪装场景需要通过连接进一步识别
+     */
     public static Properties getDefaultDatabaseTypeMappings() {
-        Properties databaseTypeMappings = new Properties();
-        databaseTypeMappings.setProperty("H2", DbType.H2.getDb());
-        databaseTypeMappings.setProperty("MySQL", DbType.MYSQL.getDb());
-        databaseTypeMappings.setProperty("Oracle", DbType.ORACLE.getDb());
-        databaseTypeMappings.setProperty("PostgreSQL", DbType.POSTGRE_SQL.getDb());
-        databaseTypeMappings.setProperty("Microsoft SQL Server", DbType.SQL_SERVER.getDb());
-        databaseTypeMappings.setProperty("DB2", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/NT", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/NT64", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2 UDP", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/LINUX", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/LINUX390", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/LINUXX8664", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/LINUXZ64", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/400 SQL", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/6000", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2 UDB iSeries", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/AIX64", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/HPUX", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/HP64", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/SUN", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/SUN64", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/PTX", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/2", DbType.DB2.getDb());
-        return databaseTypeMappings;
+        return DatabaseVariants.productMappings();
     }
 
-
+    /**
+     * 识别当前连接并创建方言，变种可以覆盖基础方言的行为。
+     *
+     * @param connection 调用方持有的非空 JDBC 连接
+     * @return 本次调用独立使用的方言
+     * @throws IllegalArgumentException 未找到数据库产品对应的方言
+     */
     public static Dialect get(Connection connection) {
-        Dialect resDialect = null;
-        String dbType = null;
         try {
-            DatabaseMetaData databaseMetaData = connection.getMetaData();
-            String databaseProductName = databaseMetaData.getDatabaseProductName();
-            dbType = databaseTypeMappings.getProperty(databaseProductName);
-            if (StrUtil.isEmpty(dbType)) {
-                throw new IllegalArgumentException("the dbType is empty " + dbType);
-            }
-            if (DbType.MYSQL.getDb().equals(dbType)) {
-                resDialect = new MysqlDialect(connection);
-            } else if (DbType.POSTGRE_SQL.getDb().equals(dbType)) {
-                resDialect = new PostgresqlDialect(connection);
-            } else if (DbType.ORACLE.getDb().equals(dbType)) {
-                resDialect = new OracleDialect(connection);
-            } else if (DbType.SQL_SERVER.getDb().equals(dbType)) {
-                resDialect = new SQLServerDialect(connection);
-            } else if (DbType.H2.getDb().equals(dbType)) {
-                resDialect = new H2Dialect(connection);
-            } else if (DbType.DB2.getDb().equals(dbType)) {
-                resDialect = new DB2Dialect(connection);
-            }
+            String dbType = JdbcHelper.getDatabaseType(connection);
+            DatabaseVariant variant = DatabaseVariants.get(dbType);
+            return variant == null ? create(DbType.getDbType(dbType), connection) : variant.createDialect(connection);
         } catch (SQLException e) {
             throw JdbcHelper.translateSqlException("get dialect", null, e);
         }
-        if (resDialect == null) {
-            throw new IllegalArgumentException("not find the db dialect: " + dbType);
-        }
-        return resDialect;
     }
 
+    /**
+     * 按基础类型实例化方言，变种复用时仍由连接提供实际产品标识。
+     *
+     * @param type 已解析的基础数据库类型
+     * @param connection 当前操作使用的连接
+     * @return 基础方言实例
+     * @throws IllegalArgumentException 未提供该类型的基础实现
+     */
+    static Dialect create(DbType type, Connection connection) {
+        return switch (type) {
+            case MYSQL -> new MysqlDialect(connection);
+            case POSTGRE_SQL -> new PostgresqlDialect(connection);
+            case ORACLE -> new OracleDialect(connection);
+            case SQL_SERVER -> new SQLServerDialect(connection);
+            case H2 -> new H2Dialect(connection);
+            case DB2 -> new DB2Dialect(connection);
+            default -> throw new IllegalArgumentException("未找到数据库方言 " + type);
+        };
+    }
 }

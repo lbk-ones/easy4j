@@ -71,7 +71,8 @@ public class JdbcUtils {
         String sql = context.getSql();
         var columns = context.getAutoIncrementList();
         boolean keys = context.getOperateType() == OperateType.INSERT
-                && !ListTs.isEmpty(columns) && !ListTs.isEmpty(context.getParams());
+                && !ListTs.isEmpty(columns) && !ListTs.isEmpty(context.getParams())
+                && (context.getDialect() == null || context.getDialect().supportsGeneratedKeys());
         try {
             result = ExecutorUtil.executeUpdate(connection, sql, new Executor() {
                 /**

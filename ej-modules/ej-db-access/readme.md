@@ -126,13 +126,43 @@ easy4j.orm.query-timeout-seconds=15
 2. `contextPrepared` 在生成 SQL 前运行。实体过滤可调用 `context.restrict("department_id", departmentId)`，它会与原条件分组后以 AND 合并。只对能够生成 WHERE 的操作使用。扩展值通过 `putParam` 和 `param` 在本次上下文共享。
 3. `beforeExecute` 可检查 SQL，`beforeReturn` 可处理结果。分页统计、取数是两次语句执行。执行阶段异常逆序通知 `onError`，已创建的上下文结束时逆序调用 `finish` 并归还连接。初始化阶段尚未建立上下文，插件在该阶段自行管理临时资源。
 
+## 共享 JDBC 协议的数据库
+
+`DynamicDDL` 和 ORM 按实际连接选择方言。继续使用 MySQL 或 PostgreSQL 驱动，应用无需指定厂商或固定端口。`JdbcHelper.getDatabaseType(connection)` 和 `DialectFactory.get(connection).getDbType()` 返回同一个产品标识。
+
+| JDBC 协议 | 产品标识 | 自动建表和 ORM 行为 |
+| --- | --- | --- |
+| MySQL | `doris` | 有主键时使用 `UNIQUE KEY`，单列普通索引使用 `INVERTED` |
+| MySQL | `starrocks` | 有主键时使用 `PRIMARY KEY`，单列普通索引使用 `BITMAP` |
+| PostgreSQL | `opengauss` | 沿用小写命名、双引号、分页和独立注释，整数自增使用序列类型，清表保留序列进度 |
+
+识别优先读取产品名、版本和驱动名。共享协议且信息不足时，MySQL 查询 `SELECT @@version_comment`，PostgreSQL 查询 `SELECT version()`。部分 StarRocks 只返回构建编号，这时还会检查 `SELECT current_version()`。识别结果按连接弱引用缓存。没有明确证据或探测受限时保留基础方言，自动建表前可用 `preview()` 检查目标 SQL。
+
+Doris 和 StarRocks 分别使用 `DorisDialect`、`StarRocksDialect` 及对应的 DDL 实现。列类型、驱动别名和键列资格分别由 `DorisFieldType` 和 `StarRocksFieldType` 维护。`OpenGaussFieldType` 维护 openGauss 的序列类型，其余兼容列沿用 `PgSQLFieldType`。
+
+Doris 和 StarRocks 使用 `ENGINE=OLAP`，键列按键序前置并用于哈希分桶。副本数、桶数沿用集群默认值。无主键时选择首个可排序和分桶的字段作为 `DUPLICATE KEY`，允许重复数据。需要按键修改数据时请声明主键。两种库的自增列生成为 `BIGINT NOT NULL AUTO_INCREMENT`，ORM 不推算生成键，需要写后立即使用主键时请在应用中分配。独立唯一约束、检查约束和复合二级索引需要自行设计迁移。索引及列变更可能异步生效。手写 SQL 和事务能力以目标库为准。
+
+启动时先查找同名产品的 SQL 文件。缺少 `opengauss.sql` 时复用 `postgresql.sql`。分析库需要独立的 `doris.sql` 或 `starrocks.sql`，缺失时沿用已有的缺少脚本告警和跳过行为。
+
+### 接入新的数据库变种
+
+1. 实现 [DatabaseVariant](src/main/java/easy4j/infra/dbaccess/dialect/DatabaseVariant.java)，提供唯一小写 `dbType()` 和基础方言 `baseType()`。标识可以独立于 `DbType` 枚举。默认按标识忽略大小写匹配产品信息，也可覆盖 `matches`，必要时通过 `matchesServer` 进行只读确认。
+2. 在 `META-INF/services/easy4j.infra.dbaccess.dialect.DatabaseVariant` 中单独一行填写提供者全限定名。提供者按 SPI 顺序在内置规则之后匹配，须无状态且线程安全。
+3. 按需覆盖 `createDialect` 定制 ORM 分页、标识符和元数据，覆盖 `createOperation` 返回特定 DDL 操作的新实例。驱动把列类型报告为别名时，可在列约束实现中覆盖 `sameDataType` 以避免预览误报。未覆盖的操作沿用基础方言。自定义 ORM 语句可通过现有 `ISqlDialect` SPI 按 `RuntimeContext.getDbType()` 匹配。确认兼容基础初始化脚本后才启用 `supportsBaseScripts()`。
+
+[测试提供者](src/test/java/easy4j/infra/dbaccess/dialect/TestDatabaseVariant.java) 演示仅替换表选项。[变种集成测试](src/test/java/easy4j/infra/dbaccess/dll/op/DatabaseVariantIntegrationTest.java) 可通过环境变量 `EASY4J_VARIANT_TESTS=true` 启用。分别设置 `EASY4J_TEST_DORIS_`、`EASY4J_TEST_STARROCKS_`、`EASY4J_TEST_OPEN_GAUSS_` 前缀的 `URL`、`USER`、`PASSWORD`，URL 填写普通 JDBC 地址。使用独立测试库，确保没有 `ej_variant_entry`、`ej_variant_detail` 和 `ej_variant_generated` 同名表。
+
+```shell
+mvn -pl :ej-db-access -am test "-Dtest=DatabaseVariant*Test" -Dsurefire.failIfNoSpecifiedTests=false
+```
+
 ## 接口对照与升级注意事项
 
 `IDBAccessBase<T>` 覆盖 `IDBAccess` 的 40 个方法签名，省略已绑定的实体类型。保留原有 `update(IUpdateBuild)`，增加 `update(IWhere)` 以接受 `FUpdateBuild<T>`。原生 SQL 参数通过可变参数按原顺序传递。
 
 - `queryById(entity)` 按实体主键查询。复合主键请传完整实体。标量主键批量方法仅接受单列主键，重复值去重，空集合不执行，集合中出现空键则拒绝。
 - `batchUpdateByPrimaryKeys` 会保留调用方的过滤条件，再与主键及插件条件组合。`batchSave` 默认每批 200 条。批次应包含相同的写入列。外层事务负责统一提交和回滚，无外层事务且连接自动提交时由批处理管理事务。驱动返回 `SUCCESS_NO_INFO` 时按一条成功命令计数。
-- 需要生成键回填时在对应字段声明 `@JdbcColumn(autoIncrement = true)` 并使用 `save`。批处理接口返回影响行数。线程路由只对当前线程有效，异步任务应显式建立上下文。
+- 方言支持生成键回填时在对应字段声明 `@JdbcColumn(autoIncrement = true)` 并使用 `save`。批处理接口返回影响行数。线程路由只对当前线程有效，异步任务应显式建立上下文。
 
 ## 验证
 

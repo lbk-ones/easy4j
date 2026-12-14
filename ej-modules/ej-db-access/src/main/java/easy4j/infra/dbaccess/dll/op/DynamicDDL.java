@@ -288,7 +288,7 @@ public class DynamicDDL extends AbstractCombinationOp {
                 opConfig1.setH2AutoUpperCase(true);
                 opConfig1.setOracleAutoUpperCase(true);
                 opConfig1.setDb2AutoUpperCase(true);
-                if(Objects.equals(dbType, DbType.POSTGRE_SQL.getDb())){
+                if (DbType.POSTGRE_SQL.getDb().equals(opContext.getBaseDbType())) {
                     opConfig1.setToLowCase(true);
                 }
                 if(Objects.equals(dbType, DbType.H2.getDb())){

@@ -14,20 +14,37 @@
  */
 package easy4j.infra.dbaccess.dll.op.api;
 
+import easy4j.infra.dbaccess.dll.DDLFieldInfo;
 import easy4j.infra.dbaccess.dll.op.OpContext;
 
 import java.util.List;
 
 /**
- * OpTableConstraints
- * 表级约束
+ * 提供表级约束、列顺序和表属性。每次操作使用选择器绑定的独立上下文。
  *
  * @author bokun.li
  * @date 2025/8/23
  */
-public interface OpTableConstraints extends IOpContext {
+public interface OpTableConstraints extends IOpContext, IOpMatch {
 
+    /**
+     * 判断当前表是否适用该方言的基础约束。
+     *
+     * @param opContext 当前连接的数据库信息
+     * @return 支持该表的方言时返回真
+     */
+    @Override
     boolean match(OpContext opContext);
+
+    /**
+     * 决定物理列顺序，供建表和预览共用。普通关系库保持原始顺序。
+     *
+     * @param fields 模型中的列，不能为空，禁止修改原列表
+     * @return 满足当前方言对键列位置要求的字段列表
+     */
+    default List<DDLFieldInfo> orderColumns(List<DDLFieldInfo> fields) {
+        return fields;
+    }
 
     /**
      * 获取表约束

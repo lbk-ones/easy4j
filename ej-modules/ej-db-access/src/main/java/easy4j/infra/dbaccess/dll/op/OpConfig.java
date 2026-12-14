@@ -14,12 +14,13 @@
  */
 package easy4j.infra.dbaccess.dll.op;
 
+import easy4j.infra.dbaccess.dialect.DatabaseVariants;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.core.ObjectUtil;
 import io.github.lbkones.pure.crypto.DigestUtil;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.jdbc.Wrapper;
-import io.github.lbkones.pure.collection.MapUtil;
+import easy4j.infra.dbaccess.dialect.AbstractDialect;
 import easy4j.infra.common.enums.DbType;
 import io.github.lbkones.pure.text.SP;
 import easy4j.infra.dbaccess.dialect.DialectFactory;
@@ -99,17 +100,7 @@ public class OpConfig {
     /**
      * 维护各数据库方言使用的标识符前后引用符。
      */
-    public static Map<String, Wrapper> dbVsWrapper = MapUtil.newHashMap();
-
-    static {
-        dbVsWrapper.put(DbType.MYSQL.getDb(), new Wrapper('`', '`'));
-        dbVsWrapper.put(DbType.ORACLE.getDb(), new Wrapper('"', '"'));
-        dbVsWrapper.put(DbType.H2.getDb(), new Wrapper('"', '"'));
-        dbVsWrapper.put(DbType.POSTGRE_SQL.getDb(), new Wrapper('"', '"'));
-        dbVsWrapper.put(DbType.SQL_SERVER.getDb(), new Wrapper('[', ']'));
-        dbVsWrapper.put(DbType.DB2.getDb(), new Wrapper('"', '"'));
-        dbVsWrapper = Collections.unmodifiableMap(dbVsWrapper);
-    }
+    public static Map<String, Wrapper> dbVsWrapper = AbstractDialect.dbVsWrapper;
 
     /**
      * 根据配置将列名转换为下划线形式，并按启用的选项统一大小写。
@@ -269,6 +260,7 @@ public class OpConfig {
      */
     @Deprecated
     public Class<?> getJavaClassByTypeNameAndDbType(String typeName, String dbType) {
+        dbType = DatabaseVariants.baseType(dbType);
         if (StrUtil.equalsIgnoreCase(DbType.MYSQL.getDb(), dbType)) {
             return Optional.ofNullable(MySQLFieldType.getFromDataType(typeName)).map(MySQLFieldType::getJavaTypes).map(e -> e.length > 0 ? e[0] : null).orElse(null);
         } else if (StrUtil.equalsIgnoreCase(DbType.POSTGRE_SQL.getDb(), dbType)) {
@@ -336,6 +328,7 @@ public class OpConfig {
      */
     @Deprecated
     public boolean isJson(String typeName, String dbType) {
+        dbType = DatabaseVariants.baseType(dbType);
         if (StrUtil.equalsIgnoreCase(DbType.MYSQL.getDb(), dbType)) {
             return MySQLFieldType.getFromDataType(typeName) == MySQLFieldType.JSON;
         } else if (StrUtil.equalsIgnoreCase(DbType.POSTGRE_SQL.getDb(), dbType)) {
@@ -357,6 +350,7 @@ public class OpConfig {
      */
     @Deprecated
     public boolean isLob(String typeName, String dbType) {
+        dbType = DatabaseVariants.baseType(dbType);
         if (StrUtil.equalsIgnoreCase(DbType.MYSQL.getDb(), dbType)) {
             return MySQLFieldType.getFromDataType(typeName) == MySQLFieldType.LONGTEXT;
 

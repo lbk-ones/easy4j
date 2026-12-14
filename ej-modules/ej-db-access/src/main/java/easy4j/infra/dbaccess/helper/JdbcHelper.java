@@ -18,7 +18,7 @@ import io.github.lbkones.pure.core.Assert;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.spring.SpringUtil;
 import easy4j.infra.common.utils.json.JacksonUtil;
-import easy4j.infra.dbaccess.dialect.DialectFactory;
+import easy4j.infra.dbaccess.dialect.DatabaseVariants;
 import easy4j.infra.dbaccess.exception.DbAccessException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.support.SQLErrorCodeSQLExceptionTranslator;
@@ -29,7 +29,6 @@ import java.math.BigDecimal;
 import java.sql.*;
 import java.util.Collection;
 import java.util.Map;
-import java.util.Properties;
 
 import static io.github.lbkones.pure.core.ObjectUtil.isEmpty;
 
@@ -39,8 +38,6 @@ import static io.github.lbkones.pure.core.ObjectUtil.isEmpty;
 public abstract class JdbcHelper {
     private static volatile DataSource dataSource = null;
 
-
-    private static final Properties databaseTypeMappings = DialectFactory.getDefaultDatabaseTypeMappings();
 
     /**
      * 在没有任何dataSource注入的情况下，默认使用dbcp数据源
@@ -368,16 +365,14 @@ public abstract class JdbcHelper {
     }
 
     /**
-     * 根据连接对象获取数据库类型
+     * 根据连接识别实际数据库产品，和 DDL、ORM 的方言选择共用同一结果。
      *
-     * @param conn 数据库连接
-     * @return 类型
-     * @throws Exception
+     * @param conn 当前 JDBC 连接，调用方负责释放
+     * @return 产品标识，无法识别时为空
+     * @throws SQLException 无法读取 JDBC 产品名
      */
     public static String getDatabaseType(Connection conn) throws SQLException {
-        DatabaseMetaData databaseMetaData = conn.getMetaData();
-        String databaseProductName = databaseMetaData.getDatabaseProductName();
-        return databaseTypeMappings.getProperty(databaseProductName);
+        return DatabaseVariants.resolve(conn);
     }
 
     public static final SQLErrorCodeSQLExceptionTranslator sqlErrorCodeSQLExceptionTranslator = new SQLErrorCodeSQLExceptionTranslator();

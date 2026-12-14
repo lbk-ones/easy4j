@@ -14,6 +14,7 @@
  */
 package easy4j.infra.dbaccess.dll.op.impl.sc;
 
+import easy4j.infra.dbaccess.dialect.DatabaseVariants;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.core.LogUtil;
 import io.github.lbkones.pure.text.StrUtil;
@@ -253,6 +254,7 @@ public abstract class AbstractOpSqlCommands implements OpSqlCommands {
      * @return 对应的大小写标记，未识别时返回空字符串
      */
     public String getTableNameUpperOrLower(String dbType) {
+        dbType = DatabaseVariants.baseType(dbType);
         String caseStr = "";
         if (StrUtil.equals(dbType, DbType.ORACLE.getDb())) {
             caseStr = "upper";
@@ -359,7 +361,7 @@ public abstract class AbstractOpSqlCommands implements OpSqlCommands {
 
             OpContext source = copyContext(opContext.getDataSource(), opContext.getConnection(), opContext.getSchema());
             source.setConnectionCatalog(sourceTable.getTableCat());
-            String sourceSchema = DbType.MYSQL.getDb().equals(source.getDbType())
+            String sourceSchema = DbType.MYSQL.getDb().equals(source.getBaseDbType())
                     ? sourceTable.getTableCat() : sourceTable.getTableSchem();
             source.setSchema(source.getOpConfig().escapeCn(sourceSchema, source.getConnection(), true));
             DataSourceMetaInfoParse parser = new DataSourceMetaInfoParse(opContext.getDataSource(), sourceName, source);

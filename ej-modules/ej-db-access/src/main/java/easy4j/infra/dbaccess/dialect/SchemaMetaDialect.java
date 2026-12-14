@@ -15,7 +15,6 @@
 package easy4j.infra.dbaccess.dialect;
 
 import easy4j.infra.dbaccess.dll.op.meta.*;
-import easy4j.infra.dbaccess.helper.JdbcHelper;
 
 import jakarta.annotation.Nullable;
 import java.sql.SQLException;
@@ -31,10 +30,9 @@ public interface SchemaMetaDialect {
     int getMajorVersion();
 
     /**
-     * 获取数据库类型
+     * 获取当前连接对应的实际数据库产品。
      *
-     * @return
-     * @see JdbcHelper#getDefaultDatabaseTypeMappings()
+     * @return 包括变种在内的产品标识，复用通用语法时可通过 DatabaseVariants 获取基础类型
      */
     String getDbType();
 
@@ -129,6 +127,20 @@ public interface SchemaMetaDialect {
     List<PrimaryKeyMetadata> getPrimaryKes(String catLog, String schema, String tableName);
 
     /**
+     * 读取表结构快照所需的主键。已有第三方方言默认使用原查询入口，内置方言跳过缓存。
+     *
+     * @param catalog JDBC 目录，可为空
+     * @param schema 模式名，可为空
+     * @param tableName 已去除标识符引号的实际表名
+     * @return 按键列元数据记录的主键，无主键时返回空列表
+     * @throws SQLException 当前连接读取失败
+     */
+    default List<PrimaryKeyMetadata> getPrimaryKeysNoCache(String catalog, String schema, String tableName)
+            throws SQLException {
+        return getPrimaryKes(catalog, schema, tableName);
+    }
+
+    /**
      * 获取表索引信息
      *
      * @param catLog
@@ -137,6 +149,30 @@ public interface SchemaMetaDialect {
      * @return
      */
     List<IndexInfoMetaInfo> getIndexInfos(String catLog, String schema, String tableName);
+
+    /**
+     * 为结构预览和复制读取索引，已有方言默认使用原有查询入口。
+     *
+     * @param catalog JDBC 目录，可为空
+     * @param schema 模式名，可为空
+     * @param tableName 已去除标识符引号的实际表名
+     * @return 当前表的索引信息，无索引时为空列表
+     * @throws SQLException 索引信息不可读取
+     */
+    default List<IndexInfoMetaInfo> getIndexInfosNoCache(String catalog, String schema, String tableName)
+            throws SQLException {
+        return getIndexInfos(catalog, schema, tableName);
+    }
+
+    /**
+     * 预览及复制表结构时，允许兼容协议的驱动补足缺失的元数据，默认保留 JDBC 原值。
+     *
+     * @param table 本次查询新建的普通表元数据，可原地补充
+     * @param columns 当前快照的列，可更新其中的列属性
+     * @throws SQLException 厂商特有的元数据读取失败
+     */
+    default void completeTableMetadata(TableMetadata table, List<DatabaseColumnMetadata> columns) throws SQLException {
+    }
 
     /**
      * 获取所有的数据库，有些数据库能否完全获取所有数据库，取决于获取连接的用户权限

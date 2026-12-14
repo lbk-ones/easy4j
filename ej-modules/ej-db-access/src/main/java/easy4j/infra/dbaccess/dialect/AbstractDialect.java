@@ -65,6 +65,8 @@ public abstract class AbstractDialect implements Dialect {
         dbVsWrapper.put(DbType.POSTGRE_SQL.getDb(), new Wrapper('"', '"'));
         dbVsWrapper.put(DbType.SQL_SERVER.getDb(), new Wrapper('[', ']'));
         dbVsWrapper.put(DbType.DB2.getDb(), new Wrapper('"', '"'));
+        DatabaseVariants.VARIANTS.forEach((type, variant) ->
+                dbVsWrapper.put(type, dbVsWrapper.get(variant.baseType().getDb())));
         dbVsWrapper = Collections.unmodifiableMap(dbVsWrapper);
     }
 
@@ -72,8 +74,21 @@ public abstract class AbstractDialect implements Dialect {
     // 执行完毕释放连接 默认不释放
     private boolean isCloseConnection = false;
 
-    private final Connection connection;
+    /**
+     * 当前方言借用的连接。子类可查询产品特有的元数据，连接仍由外层调用者管理。
+     */
+    protected final Connection connection;
 
+    /**
+     * 方言实例仅绑定一个连接，频繁渲染列名时不必反复解包连接池代理。
+     */
+    private String resolvedDbType;
+
+    /**
+     * 保存当前访问借用的连接，生命周期由调用方控制。
+     *
+     * @param connection 用于读取当前数据库元数据的连接
+     */
     public AbstractDialect(Connection connection) {
         this.connection = connection;
     }
@@ -84,22 +99,40 @@ public abstract class AbstractDialect implements Dialect {
         isCloseConnection = closeConnection;
     }
 
+    /**
+     * 为表、列和版本缓存区分产品及连接范围，避免不同方言共用同名对象。
+     *
+     * @param connection 本次查询使用的非空连接
+     * @param prefix 包含操作类别和查询条件的前缀
+     * @return 缓存键，元数据不可读时返回空值并跳过缓存
+     */
     public String getCacheKeyFromConnection(Connection connection, String prefix) {
         String cachekey = null;
         try {
             DatabaseMetaData metaData = connection.getMetaData();
             String url = metaData.getURL();
-            cachekey = prefix + url + connection.getCatalog() + connection.getSchema();
+            cachekey = prefix + JdbcHelper.getDatabaseType(connection) + ":" + url
+                    + ":" + connection.getCatalog() + ":" + connection.getSchema();
         } catch (SQLException ignored) {
 
         }
         return cachekey;
     }
 
+    /**
+     * 获取当前实例绑定的真实产品。首次解析沿用元数据查询的关闭约定。
+     *
+     * @return 实际产品标识，未匹配时为空
+     */
     @Override
     public String getDbType() {
-        String cachekey = getCacheKeyFromConnection(connection, "getDbType-");
-        return callback(() -> JdbcHelper.getDatabaseType(connection), cachekey, String.class);
+        /*
+         * 产品类型由连接识别器按物理连接缓存，不能再用 URL 和模式覆盖路由结果。
+         */
+        if (resolvedDbType == null) {
+            resolvedDbType = callback(() -> JdbcHelper.getDatabaseType(connection), null, String.class);
+        }
+        return resolvedDbType;
     }
 
     @Override
@@ -409,18 +442,26 @@ public abstract class AbstractDialect implements Dialect {
         CheckUtils.notNull(tableName, "tableName");
         var cacheKeyPrefix = "getPrimaryKes-" + tableName;
         String cacheKey = getCacheKeyFromConnection(connection, cacheKeyPrefix);
-        return callbackList(() -> {
-            DatabaseMetaData metaData = this.connection.getMetaData();
-            ResultSet tables = metaData.getPrimaryKeys(catLog, schema, tableName);
-            try {
-                List<Map<String, Object>> handle = JdbcResultUtil.readMaps(tables);
-                List<PrimaryKeyMetadata> map = ListTs.map(handle, e -> BeanUtil.mapToBean(e, PrimaryKeyMetadata.class, new CopyOptions(true, true, Set.of(), true, false)));
-                map = ListTs.distinct(map, PrimaryKeyMetadata::getColumnName);
-                return map;
-            } finally {
-                JdbcHelper.close(tables);
-            }
-        }, cacheKey, PrimaryKeyMetadata.class);
+        return callbackList(() -> ListTs.distinct(getPrimaryKeysNoCache(catLog, schema, tableName),
+                PrimaryKeyMetadata::getColumnName), cacheKey, PrimaryKeyMetadata.class);
+    }
+
+    /**
+     * 直接从 JDBC 读取主键，DDL 预览和 ORM 元数据缓存共用此方言入口。
+     *
+     * @param catalog 数据库目录，可为空
+     * @param schema 数据库模式，可为空
+     * @param tableName 实际表名
+     * @return 驱动返回的键列信息
+     * @throws SQLException 元数据读取失败
+     */
+    @Override
+    public List<PrimaryKeyMetadata> getPrimaryKeysNoCache(String catalog, String schema, String tableName)
+            throws SQLException {
+        try (ResultSet keys = connection.getMetaData().getPrimaryKeys(catalog, schema, tableName)) {
+            CopyOptions options = new CopyOptions(true, true, Set.of(), true, false);
+            return ListTs.map(JdbcResultUtil.readMaps(keys), row -> BeanUtil.mapToBean(row, PrimaryKeyMetadata.class, options));
+        }
     }
 
     @Override
@@ -428,17 +469,25 @@ public abstract class AbstractDialect implements Dialect {
         CheckUtils.notNull(tableName, "tableName");
         var cacheKeyPrefix = "getIndexInfos-" + tableName;
         String cacheKey = getCacheKeyFromConnection(connection, cacheKeyPrefix);
-        return callbackList(() -> {
-            DatabaseMetaData metaData = this.connection.getMetaData();
-            // 返回近似值 可能查询效率更高
-            ResultSet tables = metaData.getIndexInfo(catLog, schema, tableName, false, true);
-            try {
-                List<Map<String, Object>> handle = JdbcResultUtil.readMaps(tables);
-                return ListTs.map(handle, e -> BeanUtil.mapToBean(e, IndexInfoMetaInfo.class, new CopyOptions(true, true, Set.of(), true, false)));
-            } finally {
-                JdbcHelper.close(tables);
-            }
-        }, cacheKey, IndexInfoMetaInfo.class);
+        return callbackList(() -> getIndexInfosNoCache(catLog, schema, tableName), cacheKey, IndexInfoMetaInfo.class);
+    }
+
+    /**
+     * 直接读取 JDBC 索引元数据，不要求驱动计算精确的索引基数。
+     *
+     * @param catalog 目录，可为空
+     * @param schema 模式，可为空
+     * @param tableName 实际表名
+     * @return 当前全部索引信息
+     * @throws SQLException 索引元数据读取失败
+     */
+    @Override
+    public List<IndexInfoMetaInfo> getIndexInfosNoCache(String catalog, String schema, String tableName)
+            throws SQLException {
+        try (ResultSet indexes = connection.getMetaData().getIndexInfo(catalog, schema, tableName, false, true)) {
+            CopyOptions options = new CopyOptions(true, true, Set.of(), true, false);
+            return ListTs.map(JdbcResultUtil.readMaps(indexes), row -> BeanUtil.mapToBean(row, IndexInfoMetaInfo.class, options));
+        }
     }
 
     @Override
@@ -446,7 +495,7 @@ public abstract class AbstractDialect implements Dialect {
         var cacheKeyPrefix = "getCataLogs";
         String cacheKey = getCacheKeyFromConnection(connection, cacheKeyPrefix);
         return callbackList(() -> {
-            String dbType = this.getDbType();
+            String dbType = DatabaseVariants.baseType(getDbType());
             String sql = null;
             String sql2 = null;
             if (StrUtil.equalsIgnoreCase(dbType, DbType.H2.getDb())) {
@@ -510,7 +559,7 @@ public abstract class AbstractDialect implements Dialect {
         String cacheKey = getCacheKeyFromConnection(connection, cacheKeyPrefix);
         return callbackList(() -> {
             List<SchemaMetadata> objects = ListTs.newList();
-            String dbType = this.getDbType();
+            String dbType = DatabaseVariants.baseType(getDbType());
             String sql;
             String escapeCn = escape(catLog);
             String schemaName;
@@ -701,7 +750,7 @@ public abstract class AbstractDialect implements Dialect {
 
     @Override
     public String escape(String name) {
-        String databaseType = this.getDbType();
+        String databaseType = DatabaseVariants.baseType(getDbType());
         lbk:
         {
             // 先大概检查一下肯定需要转义的名称 不考虑数据库保留字
@@ -753,12 +802,12 @@ public abstract class AbstractDialect implements Dialect {
     @Override
     public String forceEscape(String name) {
         if (StrUtil.isBlank(name)) return name;
-        return dbVsWrapper.getOrDefault(this.getDbType(), new Wrapper()).wrap(name);
+        return dbVsWrapper.getOrDefault(DatabaseVariants.baseType(getDbType()), new Wrapper()).wrap(name);
     }
 
     @Override
     public String unescape(String name) {
-        Wrapper orDefault = dbVsWrapper.getOrDefault(this.getDbType(), new Wrapper());
+        Wrapper orDefault = dbVsWrapper.getOrDefault(DatabaseVariants.baseType(getDbType()), new Wrapper());
         try {
             char preWrapQuote = orDefault.getPreWrapQuote();
             char sufWrapQuote = orDefault.getSufWrapQuote();

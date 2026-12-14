@@ -17,12 +17,14 @@ package easy4j.infra.dbaccess.dll.op.api;
 import easy4j.infra.dbaccess.dll.DDLFieldInfo;
 import easy4j.infra.dbaccess.dll.op.OpContext;
 
+import java.util.Objects;
+
 /**
  * 约定各数据库方言如何将字段模型转换成列名、类型、默认值、约束和列定义。
  *
  * @author bokun.li
  */
-public interface OpColumnConstraints extends IOpContext {
+public interface OpColumnConstraints extends IOpContext, IOpMatch {
 
     /**
      * 判断实现是否支持给定上下文的数据库方言。
@@ -30,6 +32,7 @@ public interface OpColumnConstraints extends IOpContext {
      * @param opContext 提供数据库类型和版本的操作上下文
      * @return 实现支持该数据库时返回 {@code true}
      */
+    @Override
     boolean match(OpContext opContext);
 
     /**
@@ -55,6 +58,18 @@ public interface OpColumnConstraints extends IOpContext {
      * @return 当前数据库使用的列类型文本
      */
     String getDataType(DDLFieldInfo ddlFieldInfo);
+
+    /**
+     * 比较经过公共类型和长度规范化的列类型。方言可以补充驱动对类型别名的特有映射，
+     * 预览结果仍保留数据库报告的实际类型及模型声明的目标类型。
+     *
+     * @param actual JDBC 返回的类型，驱动未提供时可为空
+     * @param desired 模型推导的类型，未指定时可为空
+     * @return 两种类型对当前数据库等价时返回真
+     */
+    default boolean sameDataType(String actual, String desired) {
+        return Objects.equals(actual, desired);
+    }
 
     /**
      * 生成紧随类型、位于列约束之前的方言属性。
