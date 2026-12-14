@@ -15,14 +15,11 @@
 package easy4j.infra.dbaccess.dialect.impl;
 
 import io.github.lbkones.pure.text.StrUtil;
-import io.github.lbkones.pure.collection.ListTs;
 import easy4j.infra.dbaccess.Page;
 import easy4j.infra.dbaccess.dialect.AbstractDialect;
 import easy4j.infra.dbaccess.dll.DB2FieldType;
-import easy4j.infra.dbaccess.dll.OracleFieldType;
 
 import java.sql.Connection;
-import java.util.Optional;
 
 /**
  * 生成 Db2 方言的查询和类型映射。分页 SQL 同时供普通查询和联表查询使用。
@@ -86,10 +83,15 @@ public class DB2Dialect extends AbstractDialect {
         return fromDataType1 == DB2FieldType.CLOB;
     }
 
+    /**
+     * 根据 Db2 的列类型定义反向推断 Java 类型。
+     *
+     * @param typeName JDBC 类型名，可附带井号和列宽，也可为空
+     * @return 首选 Java 类型，未命中时返回 null
+     */
     @Override
     public Class<?> getJavaClassByTypeNameAndDbType(String typeName) {
-        typeName = ListTs.get(StrUtil.splitFields(typeName, "#"), 0);
-        return Optional.ofNullable(OracleFieldType.getFromDataType(typeName)).map(OracleFieldType::getJavaTypes).map(e -> e.length > 0 ? e[0] : null).orElse(null);
+        return resolveJavaType(typeName, DB2FieldType::getFromDataType);
     }
 
     @Override

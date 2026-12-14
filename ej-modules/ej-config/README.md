@@ -34,6 +34,8 @@
 
 可用 `easy4j.nacos-config-url` 指定独立的配置中心连接，未提供的字段继承公共 Nacos 设置。详见[连接简写指南](../../docs/connections.md)。
 
+独立客户端按每项的 `?group=`、`easy4j.nacos-config-group`、`easy4j.nacos-group` 依次选择配置分组。未配置时使用 `DEFAULT_GROUP`。支持逗号分隔的清单和 YAML 列表。把 `easy4j.disabled.db.autoddl=true` 放到远端时，确保开关所在文件在启动时已加载，修改后重启应用。配置示例见[单体 Starter](../../ej-starter/ej-spring-boot-starter/README.md#关闭系统表初始化和数据库轮询)。
+
 ```shell
 easy4j.server-name=test-service
 # 地址 可以没有密码

@@ -14,9 +14,7 @@
  */
 package easy4j.infra.dbaccess.dll;
 
-import io.github.lbkones.pure.text.StrUtil;
 import com.fasterxml.jackson.annotation.JsonFormat;
-import io.github.lbkones.pure.concurrent.ObjectHolder;
 import lombok.Getter;
 
 import java.math.BigDecimal;
@@ -25,6 +23,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.Date;
+import java.util.List;
 
 /**
  * Oracle 字段类型枚举，包含版本支持、简介及对应Java类型
@@ -35,7 +34,7 @@ import java.util.Date;
  */
 @Getter
 @JsonFormat(shape = JsonFormat.Shape.OBJECT)
-public enum OracleFieldType {
+public enum OracleFieldType implements FieldType {
     // 整数类型（Oracle 无原生整数类型，统一用 NUMBER 模拟，通过精度区分）
     NUMBER_INT("NUMBER(10)", "", "", "10位整数，范围-2147483648~2147483647（对应 Java int/Integer）", int.class, Integer.class),
     NUMBER_SHORT("NUMBER(5)", "", "", "5位整数，范围-32768~32767（对应 Java short/Short）", short.class, Short.class),
@@ -85,13 +84,29 @@ public enum OracleFieldType {
     //INTERVAL_YM("INTERVAL YEAR({0}) TO MONTH", "INTERVAL YEAR({0}) TO MONTH", "", "年月间隔类型，{0}为年份精度（1~9）（对应 Java String）", String.class),
     //INTERVAL_DS("INTERVAL DAY({0}) TO SECOND({1})", "INTERVAL DAY({0}) TO SECOND({1})", "", "日秒间隔类型，{0}为天数精度（1~9），{1}为小数秒精度（0~9）（对应 Java String）", String.class);
 
-    private final String fieldType;          // Oracle 字段类型名称（标准名）
-    private final String fieldTypeTemplate;  // 字段类型模板（带参数占位符，如 VARCHAR2({0})）
-    private final String supportedVersions;  // 支持的 Oracle 版本（空表示全版本支持）
-    private final String description;        // 类型简介（含Java类型对应说明）
-    private final Class<?>[] javaTypes;      // 对应的 Java 类型（含基础类型+包装类）
+    private static final FieldTypeLookup<OracleFieldType> TYPES =
+            new FieldTypeLookup<>(values(), FieldTypeLookup::baseName);
 
-    OracleFieldType(String fieldType, String fieldTypeTemplate, String supportedVersions, String description, Class<?>... javaTypes) {
+    private final String fieldType;
+    private final String fieldTypeTemplate;
+    private final String supportedVersions;
+    private final String description;
+    private final Class<?>[] javaTypes;
+
+    /**
+     * 记录 Oracle 列声明和双向映射所需的类型信息。
+     *
+     * @param fieldType 数据库识别的 SQL 类型名
+     * @param fieldTypeTemplate 含参数占位符的模板，为空时使用类型名
+     * @param supportedVersions 支持该类型的版本说明，空字符串表示未标注
+     * @param description 类型用途和限制
+     * @param javaTypes 可映射的 Java 类型，首项用于反向映射
+     */
+    OracleFieldType(String fieldType,
+                    String fieldTypeTemplate,
+                    String supportedVersions,
+                    String description,
+                    Class<?>... javaTypes) {
         this.fieldType = fieldType;
         this.fieldTypeTemplate = fieldTypeTemplate;
         this.supportedVersions = supportedVersions;
@@ -100,77 +115,32 @@ public enum OracleFieldType {
     }
 
     /**
-     * 根据 Oracle 字段类型名（忽略大小写）获取枚举
+     * 按原数组的声明顺序提供公共接口使用的 Java 类型。
      *
-     * @param dataType 字段类型名（如 "varchar2"、"number(10)"）
-     * @return 对应的枚举，无匹配则返回 null
+     * @return 只读的类型列表
      */
-    public static OracleFieldType getFromDataType(String dataType) {
-        if (StrUtil.isBlank(dataType)) {
-            return null;
-        }
-        // 处理带精度的类型（如 "number(10)" 截取为 "number" 匹配）
-        String cleanType = dataType.trim().toUpperCase().split("\\(")[0];
-        for (OracleFieldType value : OracleFieldType.values()) {
-            String valueType = value.getFieldType().toUpperCase().split("\\(")[0];
-            if (StrUtil.equals(cleanType, valueType)) {
-                return value;
-            }
-        }
-        return null;
+    @Override
+    public List<Class<?>> javaTypes() {
+        return List.of(javaTypes);
     }
 
     /**
-     * 根据 Java 类型匹配枚举（按枚举顺序优先匹配，结果缓存到 ObjectHolder）
+     * 查找 Oracle 列类型，忽略大小写和精度参数，同名时选择最先声明的类型。
      *
-     * @param aClass Java 类型
-     * @return 对应的枚举，无匹配则返回 null
+     * @param dataType 数据库类型名，可为空
+     * @return 匹配的列类型，未命中时返回 null
      */
-    public static OracleFieldType getByClass(Class<?> aClass) {
-        if (aClass == null) {
-            return null;
-        }
-        String cacheKey = "OracleFieldType:" + aClass.getName();
-        Object cached = ObjectHolder.INSTANCE.getObject(cacheKey);
-        if (cached != null) {
-            return (OracleFieldType) cached;
-        }
+    public static OracleFieldType getFromDataType(String dataType) {
+        return TYPES.byName(dataType);
+    }
 
-        // 优先匹配直接对应类型
-        for (OracleFieldType value : OracleFieldType.values()) {
-            Class<?>[] javaTypes = value.getJavaTypes();
-            if (javaTypes == null) {
-                continue;
-            }
-            for (Class<?> type : javaTypes) {
-                if (type == aClass) {
-                    ObjectHolder.INSTANCE.setObject(cacheKey, value);
-                    return value;
-                }
-            }
-        }
-
-        // 匹配父类/接口（如 java.sql.Date 继承自 Date）
-        for (OracleFieldType value : OracleFieldType.values()) {
-            Class<?>[] javaTypes = value.getJavaTypes();
-            if (javaTypes == null) {
-                continue;
-            }
-            for (Class<?> type : javaTypes) {
-                Class<?> superClass = aClass;
-                while (superClass != null) {
-                    if (superClass == Object.class) {
-                        break;
-                    }
-                    if (type.isAssignableFrom(superClass)) {
-                        ObjectHolder.INSTANCE.setObject(cacheKey, value);
-                        return value;
-                    }
-                    superClass = superClass.getSuperclass();
-                }
-            }
-        }
-
-        return null;
+    /**
+     * 优先匹配精确的 Java 类型，再按声明顺序匹配父类或接口。
+     *
+     * @param javaType 实体字段类型，可为空
+     * @return 匹配的列类型，未命中时返回 null
+     */
+    public static OracleFieldType getByClass(Class<?> javaType) {
+        return TYPES.byClass(javaType);
     }
 }

@@ -14,9 +14,7 @@
  */
 package easy4j.infra.dbaccess.dll;
 
-import io.github.lbkones.pure.text.StrUtil;
 import com.fasterxml.jackson.annotation.JsonFormat;
-import io.github.lbkones.pure.concurrent.ObjectHolder;
 import lombok.Getter;
 
 import java.math.BigDecimal;
@@ -26,6 +24,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.Date;
+import java.util.List;
 
 /**
  * H2 数据库字段类型枚举，包含版本支持、简介及对应Java类型
@@ -36,7 +35,7 @@ import java.util.Date;
  */
 @Getter
 @JsonFormat(shape = JsonFormat.Shape.OBJECT)
-public enum H2SqlFieldType {
+public enum H2SqlFieldType implements FieldType {
     // ========================= 整数类型 =========================
     INT("INT", null, "", "4字节有符号整数，范围-2147483648~2147483647（同 PostgreSQL INT4/MySQL INT）", int.class, Integer.class),
     INTEGER("INTEGER", null, "", "INT 的别名，4字节有符号整数", int.class, Integer.class),
@@ -85,22 +84,28 @@ public enum H2SqlFieldType {
     UUID("UUID", null, "", "UUID 类型，自动生成/存储 UUID 格式字符串（如'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'）", String.class),
     GEOMETRY("GEOMETRY", null, "", "GEOMETRY'）", String.class);
 
-    private final String fieldType;          // H2 字段类型名称（标准名）
-    private final String fieldTypeTemplate;  // 字段类型模板（多参数填模板，单参数/无参数为null）
-    private final String supportedVersions;  // 支持的 H2 版本（空表示全版本支持）
-    private final String description;        // 类型简介（含与其他数据库差异说明）
-    private final Class<?>[] javaTypes;      // 对应的 Java 类型（严格匹配指定范围）
+    private static final FieldTypeLookup<H2SqlFieldType> TYPES = new FieldTypeLookup<>(values());
+
+    private final String fieldType;
+    private final String fieldTypeTemplate;
+    private final String supportedVersions;
+    private final String description;
+    private final Class<?>[] javaTypes;
 
     /**
-     * 构造函数
+     * 记录 H2 列声明和双向映射所需的类型信息。
      *
-     * @param fieldType         H2 标准类型名
-     * @param fieldTypeTemplate 类型模板（多参数如DECIMAL({0},{1})，否则为null）
-     * @param supportedVersions 支持版本
-     * @param description       描述
-     * @param javaTypes         对应Java类型
+     * @param fieldType 数据库识别的 SQL 类型名
+     * @param fieldTypeTemplate 含参数占位符的模板，为空时使用类型名
+     * @param supportedVersions 支持该类型的版本说明，空字符串表示未标注
+     * @param description 类型用途和限制
+     * @param javaTypes 可映射的 Java 类型，首项用于反向映射
      */
-    H2SqlFieldType(String fieldType, String fieldTypeTemplate, String supportedVersions, String description, Class<?>... javaTypes) {
+    H2SqlFieldType(String fieldType,
+                   String fieldTypeTemplate,
+                   String supportedVersions,
+                   String description,
+                   Class<?>... javaTypes) {
         this.fieldType = fieldType;
         this.fieldTypeTemplate = fieldTypeTemplate;
         this.supportedVersions = supportedVersions;
@@ -109,78 +114,32 @@ public enum H2SqlFieldType {
     }
 
     /**
-     * 根据 H2 字段类型名（忽略大小写）获取枚举
+     * 按原数组的声明顺序提供公共接口使用的 Java 类型。
      *
-     * @param dataType 字段类型名（如 "varchar"、"bigint"）
-     * @return 对应的枚举，无匹配则返回 null
+     * @return 只读的类型列表
      */
-    public static H2SqlFieldType getFromDataType(String dataType) {
-        if (StrUtil.isBlank(dataType)) {
-            return null;
-        }
-
-        for (H2SqlFieldType value : H2SqlFieldType.values()) {
-            if (StrUtil.equalsIgnoreCase(dataType, value.getFieldType())) {
-                return value;
-            }
-        }
-
-        // 处理 "INT AUTO_INCREMENT" 这类组合类型（提取核心类型）
-        String coreType = dataType.trim().split("\\s+")[0];
-        for (H2SqlFieldType value : H2SqlFieldType.values()) {
-            if (StrUtil.equalsIgnoreCase(coreType, value.getFieldType())) {
-                return value;
-            }
-        }
-
-
-        return null;
+    @Override
+    public List<Class<?>> javaTypes() {
+        return List.of(javaTypes);
     }
 
     /**
-     * 根据 Java 类型匹配枚举（按枚举顺序优先匹配，结果缓存到 ObjectHolder）
+     * 查找 H2 列类型，优先匹配完整名称，再尝试去掉空白分隔的列修饰符。
      *
-     * @param aClass Java 类型
-     * @return 对应的枚举，无匹配则返回 null
+     * @param dataType 数据库类型名，可为空
+     * @return 匹配的列类型，未命中时返回 null
      */
-    public static H2SqlFieldType getByClass(Class<?> aClass) {
-        if (aClass == null) {
-            return null;
-        }
-        String cacheKey = "H2SqlFieldType:" + aClass.getName();
-        Object cached = ObjectHolder.INSTANCE.getObject(cacheKey);
-        if (cached != null) {
-            return (H2SqlFieldType) cached;
-        }
+    public static H2SqlFieldType getFromDataType(String dataType) {
+        return TYPES.byDeclaration(dataType);
+    }
 
-        // 1. 精确匹配 Java 类型
-        for (H2SqlFieldType value : H2SqlFieldType.values()) {
-            Class<?>[] javaTypes = value.getJavaTypes();
-            if (javaTypes == null) continue;
-            for (Class<?> type : javaTypes) {
-                if (type == aClass) {
-                    ObjectHolder.INSTANCE.setObject(cacheKey, value);
-                    return value;
-                }
-            }
-        }
-
-        // 2. 父类/接口匹配（处理继承关系）
-        for (H2SqlFieldType value : H2SqlFieldType.values()) {
-            Class<?>[] javaTypes = value.getJavaTypes();
-            if (javaTypes == null) continue;
-            for (Class<?> type : javaTypes) {
-                Class<?> superClass = aClass;
-                while (superClass != null && superClass != Object.class) {
-                    if (type.isAssignableFrom(superClass)) {
-                        ObjectHolder.INSTANCE.setObject(cacheKey, value);
-                        return value;
-                    }
-                    superClass = superClass.getSuperclass();
-                }
-            }
-        }
-
-        return null;
+    /**
+     * 优先匹配精确的 Java 类型，再按声明顺序匹配父类或接口。
+     *
+     * @param javaType 实体字段类型，可为空
+     * @return 匹配的列类型，未命中时返回 null
+     */
+    public static H2SqlFieldType getByClass(Class<?> javaType) {
+        return TYPES.byClass(javaType);
     }
 }

@@ -1,0 +1,42 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>io.github.lbk-ones</groupId>
+        <artifactId>ej-dns</artifactId>
+        <version>${revision}</version>
+    </parent>
+    <artifactId>ej-nacos-dubbo3</artifactId>
+    <packaging>jar</packaging>
+
+    <name>ej-nacos-dubbo3</name>
+    <url>https://github.com/lbk-ones/easy4j</url>
+    <description>easy4j infra nacos-dubbo3</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-base</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-config-api</artifactId>
+        </dependency>
+
+        <!-- 与 Boot Starter 复用同一份包含 Nacos 扩展的 Dubbo，避免同时加载拆分包。 -->
+        <dependency>
+            <groupId>org.apache.dubbo</groupId>
+            <artifactId>dubbo</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.alibaba.nacos</groupId>
+            <artifactId>nacos-client</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+</project>

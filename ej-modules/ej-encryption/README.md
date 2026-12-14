@@ -1,332 +1,78 @@
-# ej-encryption 模块
+# ej-encryption
 
-ej-encryption 是一个处理接口整体加密、解密和关键字段脱敏的模块。通过 `@EnableEasy4jEncryption` 注解引入，仅在 Spring MVC 环境下生效。
+为 Spring MVC 接口提供 JSON 请求解密、响应字段脱敏和响应加密。适用于 Servlet 应用。接入规则、配置优先级和排除项详见 [Easy4j Skill 加密指南](../../.agents/skills/easy4j/references/encryption.md)。
 
-## 功能特性
+## 引入与启用
 
-- ✅ 接口请求/响应加密解密
-- ✅ 字段脱敏处理
-- ✅ 可扩展的加密方式（默认支持 RSA）
-- ✅ 灵活的注解配置
-- ✅ 无需修改业务代码
-- ✅ 后端只使用私钥，安全高效
-
-## 加密流程
-
-```
-前端 (使用公钥)                    后端 (使用私钥)
-  |                                 |
-  +-- 加密请求 -----> HTTP -------> 解密过滤器
-  |                                 |
-  +<-- 解密响应 <---- HTTP <------- 加密 ResponseBodyAdvice
+```xml
+<dependency>
+    <groupId>io.github.lbk-ones</groupId>
+    <artifactId>ej-encryption</artifactId>
+    <version>2.1.7</version>
+</dependency>
 ```
 
-## 快速开始
+在已有启动类上添加 `io.github.lbkones.encryption.annotation.EnableEasy4jEncryption`。默认 `easy4j.encryption.enabled=false`。仅需要脱敏时，配置 `easy4j.encryption.enabled=true` 即可，保留 `disabled-api-enc=true` 的默认值，无需密钥。
 
-### 1. 在启动类上添加注解
+需要完整的请求和响应处理时，从下列两种写法中选一种。示例服务端使用 RSA-2048 私钥。
 
-```java
-@SpringBootApplication
-@EnableEasy4jEncryption
-public class Application {
-    public static void main(String[] args) {
-        SpringApplication.run(Application.class, args);
-    }
-}
+```properties
+easy4j.encryption.enabled=true
+easy4j.encryption.disabled-api-enc=false
+easy4j.encryption.encryption-type=rsa-private
+easy4j.encryption.private-key=${ORDER_RSA_PRIVATE_KEY}
+easy4j.encryption.rsa-block-size=256
 ```
-
-### 2. 配置 application.yml
 
 ```yaml
 easy4j:
   encryption:
     enabled: true
-    encryption-type: rsa
     disabled-api-enc: false
-    rsa-block-size: 245
-    private-key: MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDTrxxxxxx  # 基于 Base64 编码的私钥
-    public-key: MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDTrxxxxxx  # 基于 Base64 编码的私钥
+    encryption-type: rsa-private
+    private-key: "${ORDER_RSA_PRIVATE_KEY}"
+    rsa-block-size: 256
 ```
 
-## 配置说明
+## 客户端和服务端约定
 
-| 配置项                                  | 说明                                     | 必需     | 默认值         |
-|--------------------------------------|----------------------------------------|--------|-------------|
-| `easy4j.encryption.enabled`          | 是否启用加解密功能                              | 否      | false       |
-| `easy4j.encryption.encryption-type`  | 加解密方式                                  | 否      | rsa-private |
-| `easy4j.encryption.private-key`      | RSA 私钥（Base64编码）                       | 是（启用时） | -           |
-| `easy4j.encryption.public-key`       | RSA 公钥（Base64编码）                       | 否（启用时） | -           |
-| `easy4j.encryption.disabled-api-enc` | 禁用接口加解密，只保留接口响应字段脱敏                    | 否      | true        |
-| `easy4j.encryption.rsa-block-size`   | rsa算法分块加解密每一块儿大小,RSA-1024和RSA-2048值不一样 | 是      | 245         |
-| `easy4j.encryption.skip-list`        | 跳过加解密的包                                | 否      | -           |
+1. 客户端将原始业务 JSON 按双方约定的 UTF-8 编码，以公钥分块处理。内置实现使用 JVM 默认字符集和 `RSA/ECB/PKCS1Padding`。`rsa-block-size` 为密文块字节数，默认 `256`，对应明文每块最多 245 字节。将密文字节拼接后整体 Base64。
+2. 请求设置 `Content-Type: application/json` 和 `Accept: application/json`，发送 `{"data":"<Base64>"}`。服务端由过滤器解密，Controller 直接使用 `@RequestBody` 接收业务对象。
+3. Controller 正常返回 `EasyResult.ok(view)`。响应处理器先对标记字段脱敏，随后在完整模式下用私钥处理响应 JSON，发送相同结构的 `data` 外层。客户端用对应公钥还原。仅脱敏模式下请求和响应都保留原业务结构。
+4. 持有公钥即可还原响应，仍需 HTTPS 和业务鉴权。缺少密钥时内置提供者可能原样返回输入，部署时应验证双向报文。
 
-## 注解使用
+### 密钥和提供者
 
-### @NoEncrypt
+内置名称为 `rsa-private` 和 `rsa-public`。`private-key` 使用 PKCS#8 私钥 DER 的单行 Base64，`public-key` 使用 X.509 公钥 DER 的单行 Base64。服务端只用私钥时省略公钥项。不要将 PEM 文本整体二次编码。
 
-在 Controller 类或方法上添加 `@NoEncrypt` 注解，表示该接口跳过加解密处理。
+测试时可在内存中生成配对密钥。生产环境使用受控密钥来源，不在日志中输出私钥。
 
 ```java
-@RestController
-@RequestMapping("/api")
-public class UserController {
-
-    // 这个接口不会进行加解密处理
-    @GetMapping("/public")
-    @NoEncrypt
-    public String publicEndpoint() {
-        return "This is public";
-    }
-
-    // 这个接口会进行加解密处理
-    @PostMapping("/private")
-    public User createUser(@RequestBody User user) {
-        return user;
-    }
-}
+var keys = RsaKeyGenerator.generateKeyPair(2048);
+String privateKey = RsaKeyGenerator.getPrivateKeyBase64(keys);
+String publicKey = RsaKeyGenerator.getPublicKeyBase64(keys);
 ```
 
-或者在类上添加注解，整个类的所有方法都不会进行加解密：
+自定义算法实现 `io.github.lbkones.encryption.provider.EncryptionProvider`，在 `META-INF/services/io.github.lbkones.encryption.provider.EncryptionProvider` 中登记实现类全名。模块初始化时为提供者设置密钥，使用 `getName()` 的返回值注册。配置 `encryption-type` 时填入相同名称。手动注册可调用 `EncryptionProviderFactory.register(name, provider)`，提供者会在进程内共享。
+
+## 字段脱敏与接口排除
+
+在独立的响应模型中使用 `io.github.lbkones.encryption.annotation.MaskField`。
 
 ```java
-@RestController
-@RequestMapping("/api")
-@NoEncrypt
-public class PublicController {
-    // 所有方法都不会进行加解密处理
-}
+@MaskField(prefixLength = 3, suffixLength = 4)
+private String phone;
 ```
 
-### @MaskField
+- `13812348000` 输出 `138****8000`。默认两端各保留 0 位，`padding` 为 `*`。保留位数之和大于等于原长度时返回原值。
+- `MaskingUtil.maskFields(view)` 原地处理对象，包括集合、数组和映射值中的对象。避免直接传入共享缓存或持久化实体。单个字符串可用 `MaskingUtil.maskString(phone, 3, 4, "*")`。
+- Controller 类或方法上的 `@NoEncrypt` 会同时跳过请求解密、响应加密和自动脱敏。`easy4j.encryption.skip-list` 使用逗号分隔的 Controller 全限定类名前缀，内置排除包含 `easy4j.` 和 `io.github.lbkones.`。下载、流式接口和非 JSON 接口应单独验证。
+- 需要手动封装时，`EncryptionUtil.encryptObject(view, provider, true)` 返回 `EncryptedResponse`。解密使用 `EncryptionUtil.decryptObject(new EncryptedRequest(data), ContactView.class, provider)`。请求和响应包装类均无泛型参数。已启用自动处理的接口只返回业务对象。
 
-在响应实体的字段上添加 `@MaskField` 注解，表示该字段进行脱敏处理。
+## 可运行示例
 
-```java
-public class UserResponse {
-    
-    private String username;
-    
-    // 保留前 2 位，后 2 位，中间用 * 代替
-    @MaskField(prefixLength = 2, suffixLength = 2)
-    private String phone;
-    
-    // 保留前 3 位，其余用 * 代替
-    @MaskField(prefixLength = 3)
-    private String email;
-    
-    // 完全脱敏（保留前 0 位，后 0 位）
-    @MaskField
-    private String idCard;
-}
+[MVC 测试](src/test/java/com/example/encryption/EncryptionMvcTest.java) 包含 Controller、明文排除、仅脱敏模式和长报文双向验证。可在仓库根目录运行。
+
+```text
+mvn -pl :ej-encryption -am test "-Dtest=EncryptionMvcTest,DecryptionFilterTest,RsaEncryptionProviderTest,MaskingUtilTest" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
-
-## 加密方式扩展
-
-### 实现自定义加密提供者
-
-如果需要支持其他加密方式，实现 `EncryptionProvider` 接口：
-
-```java
-public class AesEncryptionProvider implements EncryptionProvider {
-
-    @Override
-    public void setPrivateKey(String key) {
-        // 密钥赋值回调
-    }
-
-    @Override
-    public void setPublicKey(String key) {
-        // 密钥赋值回调
-    }
-    
-    @Override
-    public String getName() {
-        return "aes";
-    }
-
-    @Override
-    public String encrypt(String plaintext) {
-        // 实现 AES 加密逻辑
-        return encryptedData;
-    }
-
-    @Override
-    public String decrypt(String ciphertext) {
-        // 实现 AES 解密逻辑
-        return decryptedData;
-    }
-}
-```
-
-### 注册自定义加密提供者
-
-```java
-@Configuration
-public class CustomEncryptionConfig {
-    
-    @Bean
-    public AesEncryptionProvider aesEncryptionProvider() {
-        AesEncryptionProvider provider = new AesEncryptionProvider();
-        EncryptionProviderFactory.register("aes", provider);
-        return provider;
-    }
-}
-```
-
-## 使用 API
-
-### EncryptionUtil 工具类
-
-提供了便捷的加密和脱敏工具方法：
-
-```java
-@Service
-public class UserService {
-    
-    @Autowired
-    private EncryptionProperties encryptionProperties;
-    
-    public void example() {
-        EncryptionProvider provider = EncryptionProviderFactory.get("rsa-private");
-        
-        // 加密对象
-        User user = new User();
-        EncryptedResponse<User> encrypted = EncryptionUtil.encryptObject(user, provider,true);
-        
-        // 解密对象
-        EncryptedRequest<User> request = new EncryptedRequest<>(encryptedData);
-        User decrypted = EncryptionUtil.decryptObject(request, User.class, provider);
-        
-        // 脱敏字段
-        user = MaskingUtil.maskFields(user);
-        
-        // 脱敏字符串
-        String phone = "13800138000";
-        String masked = MaskingUtil.maskString(phone, 3, 4);  // 138****8000
-    }
-}
-```
-
-## 请求和响应格式
-
-### 加密请求
-
-```json
-{
-  "data": "RSA_ENCRYPTED_BASE64_DATA"
-}
-```
-
-### 加密响应
-
-```json
-{
-  "data": "RSA_ENCRYPTED_BASE64_DATA"
-}
-```
-
-## 生成 RSA 密钥对
-
-### 使用 Java 代码生成
-
-运行 `RsaKeyGenerator` 的 main 方法：
-
-```java
-void main() {
-    io.github.lbkones.encryption.util.RsaKeyGenerator.gen(1024 || 2048 || null);
-}
-```
-
-输出示例：
-```
-============ RSA Key Pair ============
-Public Key (Base64 - 前端使用):
-MFwwDQYJKoZIhvcNAQEBBQADSwAwSAJBANOvxxxxxxxx...
-
-Private Key (Base64 - 后端使用):
-MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDTrxxxxxx...
-====================================
-
-# For application.yml (backend server)
-easy4j:
-  encryption:
-    enabled: true
-    encryption-type: rsa
-    private-key: MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDTrxxxxxx...
-```
-
-### 使用 OpenSSL 生成
-
-```bash
-# 生成私钥
-openssl genrsa -out private_key.pem 1024
-
-# 生成公钥（前端使用）
-openssl rsa -in private_key.pem -pubout -out public_key.pem
-
-# 转换为 PKCS8 格式（后端使用）
-openssl pkcs8 -topk8 -inform PEM -outform PEM -in private_key.pem -out private_key_pkcs8.pem -nocrypt
-
-# 用 Base64 编码
-base64 -w 0 private_key_pkcs8.pem  # 后端配置文件使用
-base64 -w 0 public_key.pem         # 前端使用
-```
-
-## 完整示例
-
-### Entity 定义
-
-```java
-public class UserRequest {
-    private String username;
-    private String password;
-    // getters and setters
-}
-
-public class UserResponse {
-    private Long id;
-    private String username;
-    
-    @MaskField(prefixLength = 2, suffixLength = 2)
-    private String phone;
-    
-    @MaskField(prefixLength = 1)
-    private String email;
-    // getters and setters
-}
-```
-
-### Controller 定义
-
-```java
-@RestController
-@RequestMapping("/api/users")
-public class UserController {
-    
-    @PostMapping("/register")
-    public UserResponse register(@RequestBody UserRequest request) {
-        // 业务处理...
-        UserResponse response = new UserResponse();
-        response.setId(1L);
-        response.setUsername(request.getUsername());
-        response.setPhone("13800138000");
-        response.setEmail("user@example.com");
-        return response;
-    }
-    
-    @GetMapping("/{id}")
-    @NoEncrypt
-    public UserResponse getUser(@PathVariable Long id) {
-        // 不加密的接口
-        return new UserResponse();
-    }
-}
-```
-
-## 注意事项
-
-1. **密钥安全**：应将 RSA 密钥存储在安全的地方，不要硬编码在代码中
-2. **性能影响**：加密/解密会增加处理时间和 CPU 消耗，应合理使用
-3. **兼容性**：该模块仅支持 Spring MVC 环境，Spring WebFlux 暂不支持
-4. **脱敏降级**：当字符串长度不足以满足 prefixLength + suffixLength 时，返回原值
-5. **扩展性**：通过实现 `EncryptionProvider` 接口可以支持任意加密方式

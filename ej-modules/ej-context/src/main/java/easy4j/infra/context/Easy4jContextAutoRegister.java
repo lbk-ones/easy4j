@@ -14,52 +14,53 @@
  */
 package easy4j.infra.context;
 
-import io.github.lbkones.pure.core.LogUtil;
+import io.github.lbkones.pure.time.SystemClock;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.event.ContextRefreshedEvent;
 
-import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 /**
- * AutoRegister
- * auto register all AutoRegisterContext
- *
- * @author bokun.li
- * @date 2025-06-07 13:45:58
+ * 每个容器刷新后按 Bean 定义顺序注册本容器提供的组件。子容器事件向上传播时，
+ * 父容器只处理自己的事件，避免重复注册或将组件放入其他容器。
  */
 @Slf4j
 public class Easy4jContextAutoRegister implements ApplicationListener<ContextRefreshedEvent> {
 
-    boolean isInit = false;
-
+    @Autowired
+    private ApplicationContext owner;
 
     @Autowired
-    Easy4jContext easy4jContext;
+    private Easy4jContext easy4jContext;
 
+    private boolean initialized;
 
-    // all bean is loaded
+    /**
+     * 只执行一次本地回调，全部成功后发布完成事件。失败时允许后续刷新重试，
+     * 已经执行的回调由实现方保证可重复调用。
+     *
+     * @param event Spring 刷新事件，可能来自下级容器
+     */
     @Override
-    public void onApplicationEvent(ContextRefreshedEvent event) {
-        ApplicationContext applicationContext = event.getApplicationContext();
-        if (!isInit && applicationContext.getParent() == null) {
-            isInit = true;
-
-            Map<String, AutoRegisterContext> contextBeans =
-                    applicationContext.getBeansOfType(AutoRegisterContext.class);
-
-            log.info(LogUtil.compact("find " + contextBeans.size() + " context"));
-            for (AutoRegisterContext context : contextBeans.values()) {
-                long beginTime = System.currentTimeMillis();
-                context.registerToContext(easy4jContext);
-                log.info(LogUtil.compact(context.getName() + " context init success! in " + (System.currentTimeMillis() - beginTime) + " ms "));
-            }
-            // publish event
-            applicationContext.publishEvent(new RegisterEvent(this, easy4jContext));
+    public synchronized void onApplicationEvent(ContextRefreshedEvent event) {
+        if (initialized || event.getApplicationContext() != owner) {
+            return;
         }
+        initialized = true;
+        try {
+            for (AutoRegisterContext callback : owner.getBeansOfType(AutoRegisterContext.class).values()) {
+                long start = SystemClock.nanoTime();
+                callback.registerToContext(easy4jContext);
+                log.debug("上下文组件 {} 注册耗时 {} ms", callback.getName(),
+                        TimeUnit.NANOSECONDS.toMillis(SystemClock.nanoTime() - start));
+            }
+        } catch (RuntimeException | Error failure) {
+            initialized = false;
+            throw failure;
+        }
+        owner.publishEvent(new RegisterEvent(this, easy4jContext));
     }
-
-
 }

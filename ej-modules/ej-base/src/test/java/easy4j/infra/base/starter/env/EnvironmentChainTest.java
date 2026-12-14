@@ -14,6 +14,7 @@
  */
 package easy4j.infra.base.starter.env;
 
+import easy4j.infra.base.properties.NacosPropetiesParse;
 import io.github.lbkones.pure.system.SysConstant;
 import io.github.lbkones.pure.concurrent.Easy4jThreads;
 import org.junit.Rule;
@@ -47,6 +48,68 @@ import static org.junit.Assert.*;
 public class EnvironmentChainTest {
     @Rule
     public TemporaryFolder files = new TemporaryFolder();
+
+    /**
+     * 独立配置中心支持 YAML 清单；带分组的项覆盖专用组。
+     * SCA 保持原来的分组规则，避免升级单体客户端改变 SCA 应用读取的文档。
+     *
+     * @throws Exception 测试配置写入或读取失败
+     */
+    @Test
+    public void standaloneConfigClientUsesItsOwnGroup() throws Exception {
+        File config = files.newFolder();
+        Files.writeString(config.toPath().resolve("bootstrap.yml"), """
+                easy4j:
+                  nacos-url: "localhost:8848"
+                  nacos-config-group: dedicated
+                  nacos-group: common
+                  data-ids:
+                    - database.yaml
+                    - shared.properties?group=shared
+                """);
+        try (var context = start(config)) {
+            var env = context.getEnvironment();
+            var entries = NacosPropetiesParse.forConfigClient(env).getDataIds();
+            assertEquals(2, entries.size());
+            assertEquals("dedicated", entries.get(0).getGroup());
+            assertEquals("shared", entries.get(1).getGroup());
+        }
+        try (var context = start(config, "--easy4j.data-ids=single.yaml")) {
+            var entries = NacosPropetiesParse.build(context.getEnvironment(), true).getDataIds();
+            assertEquals("common", entries.get(0).getGroup());
+        }
+    }
+
+    /**
+     * 同目录的 application 可以覆盖 bootstrap，显式指定文件名时不额外读取默认文件。
+     * 确保启动前的预读与正式环境在开关和简写派生键上遵循相同优先级。
+     *
+     * @throws Exception 创建隔离配置文件或启动测试应用失败
+     */
+    @Test
+    public void bootstrapDefaultsRespectApplicationAndCustomNames() throws Exception {
+        File config = files.newFolder();
+        Files.writeString(config.toPath().resolve("bootstrap.yml"), """
+                easy4j:
+                  server-name: boot-service
+                  disabled:
+                    db:
+                      autoddl: true
+                """);
+        Files.writeString(config.toPath().resolve("application.properties"),
+                "easy4j.disabled.db.autoddl=false");
+        Files.writeString(config.toPath().resolve("custom.properties"), "easy4j.server-name=custom");
+        try (var context = start(config)) {
+            var environment = context.getEnvironment();
+            assertFalse(Easy4j.isDbAutoDdlDisabled(environment));
+            assertEquals("boot-service", environment.getProperty("spring.application.name"));
+        }
+        try (var context = start(config, "--spring.config.name=custom")) {
+            var environment = context.getEnvironment();
+            assertNull(environment.getProperty(SysConstant.DISABLED_DB_AUTO_DDL));
+            assertEquals("custom", environment.getProperty("spring.application.name"));
+        }
+    }
 
     /**
      * 验证多个原本由模块单独绑定的配置组可从同一应用属性对象读取，

@@ -136,19 +136,40 @@ public class Application
     </build>
 </project>
 ```
-# 使用NACO做配置中心
+# 关闭系统表初始化和数据库轮询
+
+在启动前设置以下任一种配置，默认值为 `false`。
+
+```properties
+easy4j.disabled.db.autoddl=true
+```
+
+```yaml
+easy4j:
+  disabled:
+    db:
+      autoddl: true
+```
+
+单体和 DNS 应用默认会读取 `bootstrap.properties`、`bootstrap.yml`、`bootstrap.yaml` 以及 `application` 的相应文件。同目录同一配置层级下 `application` 优先。显式设置 `spring.config.name` 时沿用指定文件名。也可以在首次启动读取的 Nacos 应用配置里设置此开关。修改后重启应用，已有表不会被删除。
+
+禁用时不创建 Easy4j 内部表，跳过数据库幂等清理、请求与操作日志写入、工作节点登记、Leaf 号段预加载和刷新、本地消息后台投递、数据库会话定期清理等任务。使用 JDBC Quartz 时，强制 `spring.quartz.jdbc.initialize-schema=never` 和 `spring.quartz.auto-startup=false`，防止已有配置重新触发建表和集群轮询。内存 Quartz 仍可运行。
+
+该开关不阻止主动业务请求访问预建表，也不关闭连接池校验和应用自己启用的 Flyway 迁移。可运行[完整 Starter 回归用例](src/test/java/easy4j/module/spring/boot/DisabledDatabaseTest.java)检查空库、调度器和会话清理状态。
+
+# 使用 Nacos 做配置中心
 如果使用配置中心application.properties配置如下
 ```properties
 easy4j.server-name=xxx
 easy4j.nacos-url=${NACOS_ADDR}@${NACOS_USERNAME}:${NACOS_PASSWORD}
 # namespace
-easy4j.nacos-name-space=${NACOS_NAMESPACE}
+easy4j.nacos-namespace=${NACOS_NAMESPACE}
 # group
 easy4j.nacos-group=xxx
 easy4j.data-ids=xxx-${ENVIRONMENT}.properties
 ```
 > - ${} 代表从环境变量中读取
-> - 需要引入ej-nacos-client-3.X坐标
+> - 使用 Nacos 3 时手动引入 `ej-nacos-client-3.X`。分组按 Data ID 的 `?group=`、`easy4j.nacos-config-group`、`easy4j.nacos-group` 顺序匹配，见[配置中心说明](../../ej-modules/ej-config/README.md)。
 
 # Controller规则
 

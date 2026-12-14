@@ -206,7 +206,7 @@ public class PgOpColumnConstraints extends AbstractOpColumnConstraints {
     }
 
     public String getDataTypeByPGFieldType(PgSQLFieldType pgsqlFieldType, DDLFieldInfo ddlFieldInfo) {
-        String fieldTypeTemplate = StrUtil.blankToDefault(pgsqlFieldType.getFieldTypeTemplate(), pgsqlFieldType.getFieldType());
+        String fieldTypeTemplate = pgsqlFieldType.sqlTemplate();
         int dataLength = ddlFieldInfo.getDataLength();
         int dataDecimal = ddlFieldInfo.getDataDecimal();
         String dataTypeFormat;

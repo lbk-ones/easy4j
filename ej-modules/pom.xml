@@ -12,7 +12,7 @@
     <packaging>pom</packaging>
     <modules>
         <module>ej-base</module>
-        <module>ej-dubbo3</module>
+        <module>ej-dns</module>
         <module>ej-datasource</module>
         <module>ej-mybatisplus</module>
         <module>ej-jpa</module>
@@ -20,10 +20,7 @@
         <module>ej-seed</module>
         <module>ej-mapstruct</module>
         <module>ej-sadmin</module>
-        <module>ej-nacos-dubbo3</module>
         <module>ej-flyway</module>
-        <module>ej-sentinel-dubbo3</module>
-        <module>ej-dnspom</module>
         <module>ej-redis</module>
         <module>ej-ltl-transactional</module>
         <module>ej-logback</module>

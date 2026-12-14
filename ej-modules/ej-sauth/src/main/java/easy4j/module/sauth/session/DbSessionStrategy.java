@@ -42,16 +42,15 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.core.env.Environment;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.sql.DataSource;
 import java.util.concurrent.TimeUnit;
 
 /**
- * DbSessionStrategy
- *
- * @author bokun.li
- * @date 2025-05
+ * 使用业务库保存认证会话。仅启用自动建表的认证服务端启动清理线程，
+ * 线程由当前 Bean 在销毁时终止。禁用建表时显式会话操作仍可访问预建表。
  */
 @Slf4j
 @ConditionalOnBean(DataSource.class)
@@ -65,6 +64,9 @@ public class DbSessionStrategy extends AbstractSessionStrategy implements Initia
     @Autowired
     private ObjectProvider<DataSource> sources;
 
+    @Autowired
+    private Environment environment;
+
     private IDBAccess dbAccess;
     private Thread cleaner;
 
@@ -77,21 +79,26 @@ public class DbSessionStrategy extends AbstractSessionStrategy implements Initia
     boolean sAuthEnable;
     boolean isServer;
 
+    /**
+     * 按所属应用的环境确定会话角色，避免多个容器之间误用其他应用的建表开关。
+     */
     @Override
     public void afterPropertiesSet() throws Exception {
         DataSource source = sources.getIfAvailable();
         if (source != null) {
             dbAccess = OrmFactory.getInternal(source, config -> config.setInTransaction(false).setPrintSqlIs(false));
         }
-        var settings = Easy4j.getEjSysProperties().getSauth();
+        var settings = Easy4j.getEjSysPropertiesFromEnv(environment).getSauth();
         sAuthEnable = settings.isEnabled();
         isServer = settings.isServer();
         if (!isServer && sAuthEnable) {
             serverName = Config.AUTH_SERVER_NAME;
             isClient = true;
         }
-        // server run session clear thread
-        if (isServer && sAuthEnable) {
+        /*
+         * 清理任务会周期删除数据库会话，即使表已存在也要遵守全局禁用开关。
+         */
+        if (isServer && sAuthEnable && dbAccess != null && !Easy4j.isDbAutoDdlDisabled(environment)) {
             scheduleClear();
         }
     }

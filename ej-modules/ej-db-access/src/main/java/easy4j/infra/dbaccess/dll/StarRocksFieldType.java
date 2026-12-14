@@ -36,7 +36,8 @@ public enum StarRocksFieldType implements KeyModelFieldType {
      */
     public static final int STRING_LENGTH = 65533;
 
-    private static final StarRocksFieldType[] TYPES = values();
+    private static final FieldTypeLookup<StarRocksFieldType> TYPES =
+            new FieldTypeLookup<>(values(), String::trim);
 
     private final Parameters parameters;
     private final boolean keyAllowed;
@@ -65,7 +66,7 @@ public enum StarRocksFieldType implements KeyModelFieldType {
      * @return 匹配的 StarRocks 类型，未知时为空
      */
     public static StarRocksFieldType getFromDataType(String dataType) {
-        return KeyModelFieldType.findByName(TYPES, dataType);
+        return TYPES.byName(dataType);
     }
 
     /**
@@ -75,6 +76,6 @@ public enum StarRocksFieldType implements KeyModelFieldType {
      * @return 可表达该 Java 类型的 StarRocks 类型，未知时为空
      */
     public static StarRocksFieldType getByClass(Class<?> javaType) {
-        return KeyModelFieldType.findByClass(TYPES, javaType);
+        return TYPES.firstAssignable(javaType);
     }
 }

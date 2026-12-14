@@ -14,9 +14,7 @@
  */
 package easy4j.infra.dbaccess.dll;
 
-import io.github.lbkones.pure.text.StrUtil;
 import com.fasterxml.jackson.annotation.JsonFormat;
-import io.github.lbkones.pure.concurrent.ObjectHolder;
 import lombok.Getter;
 
 import java.math.BigDecimal;
@@ -26,6 +24,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.Date;
+import java.util.List;
 
 /**
  * MySQL 字段类型枚举，包含版本支持、简介及对应Java类型
@@ -34,7 +33,7 @@ import java.util.Date;
  */
 @Getter
 @JsonFormat(shape = JsonFormat.Shape.OBJECT)
-public enum MySQLFieldType {
+public enum MySQLFieldType implements FieldType {
     // 整数类型
     INT("INT", "", "", "4字节有符号整数，范围-2147483648~2147483647；无符号0~4294967295", int.class, Integer.class),
     TINYINT("TINYINT", "", "", "1字节有符号整数，范围-128~127；无符号0~255", byte.class, Byte.class, int.class, Integer.class),
@@ -84,14 +83,28 @@ public enum MySQLFieldType {
     SET("SET", "SET({0})", "", "集合类型，可选取多个预定义值（最多64个）SET('val1','val2',...)", String.class),
     JSON("JSON", "", "5.7.8", "存储JSON格式数据，支持验证和索引", String.class);
 
-    // getter方法
-    private final String fieldType;      // MySQL字段类型名称
-    private final String fieldTypeTemplate;      // MySQL字段类型名称
-    private final String supportedVersions;  // 支持的MySQL版本
-    private final String description;    // 类型简介
-    private final Class<?>[] javaTypes;  // 对应的Java类型（可能有多个）
+    private static final FieldTypeLookup<MySQLFieldType> TYPES = new FieldTypeLookup<>(values());
 
-    MySQLFieldType(String fieldType, String fieldTypeTemplate, String supportedVersions, String description, Class<?>... javaTypes) {
+    private final String fieldType;
+    private final String fieldTypeTemplate;
+    private final String supportedVersions;
+    private final String description;
+    private final Class<?>[] javaTypes;
+
+    /**
+     * 记录 MySQL 列声明和双向映射所需的类型信息。
+     *
+     * @param fieldType 数据库识别的 SQL 类型名
+     * @param fieldTypeTemplate 含参数占位符的模板，为空时使用类型名
+     * @param supportedVersions 支持该类型的版本说明，空字符串表示未标注
+     * @param description 类型用途和限制
+     * @param javaTypes 可映射的 Java 类型，首项用于反向映射
+     */
+    MySQLFieldType(String fieldType,
+                   String fieldTypeTemplate,
+                   String supportedVersions,
+                   String description,
+                   Class<?>... javaTypes) {
         this.fieldType = fieldType;
         this.fieldTypeTemplate = fieldTypeTemplate;
         this.supportedVersions = supportedVersions;
@@ -99,50 +112,49 @@ public enum MySQLFieldType {
         this.javaTypes = javaTypes;
     }
 
-    public static MySQLFieldType getFromDataType(String dataType) {
-        MySQLFieldType[] values = MySQLFieldType.values();
-        for (MySQLFieldType value : values) {
-            String fieldType1 = value.getFieldType();
-            if (StrUtil.equalsIgnoreCase(dataType, fieldType1)) {
-                return value;
-            }
-        }
-        return null;
+    /**
+     * 按原数组的声明顺序提供公共接口使用的 Java 类型。
+     *
+     * @return 只读的类型列表
+     */
+    @Override
+    public List<Class<?>> javaTypes() {
+        return List.of(javaTypes);
     }
 
-    // Match types in the order of enumeration values
-    public static MySQLFieldType getByClass(Class<?> aclass) {
-        Object object = ObjectHolder.INSTANCE.getObject("MySQLFieldType:" + aclass.getName());
-        if (object != null) return (MySQLFieldType) object;
-        MySQLFieldType[] values = MySQLFieldType.values();
-        for (MySQLFieldType value : values) {
-            Class<?>[] javaTypes1 = value.getJavaTypes();
-            if (javaTypes1 == null) {
-                continue;
-            }
-            for (Class<?> aClass : javaTypes1) {
-                if (aClass.isAssignableFrom(aclass)) {
-                    ObjectHolder.INSTANCE.setObject("MySQLFieldType:" + aclass.getName(), value);
-                    return value;
-                }
-            }
+    /**
+     * 查找 MySQL 列类型，忽略大小写，保留类型名中的空白和符号。
+     *
+     * @param dataType 数据库类型名，可为空
+     * @return 匹配的列类型，未命中时返回 null
+     */
+    public static MySQLFieldType getFromDataType(String dataType) {
+        return TYPES.byName(dataType);
+    }
+
+    /**
+     * 按声明顺序优先匹配能接收目标 Java 类型的列，再兼容同一父类下的类型。
+     *
+     * @param javaType 实体字段类型，可为空
+     * @return 匹配的列类型，未命中时返回 null
+     */
+    public static MySQLFieldType getByClass(Class<?> javaType) {
+        MySQLFieldType type = TYPES.firstAssignable(javaType);
+        if (type != null || javaType == null) {
+            return type;
         }
-        for (MySQLFieldType value : values) {
-            Class<?>[] javaTypes1 = value.getJavaTypes();
-            if (javaTypes1 == null) {
-                continue;
-            }
-            for (Class<?> aClass : javaTypes1) {
-                Class<?> fClass = aClass;
-                while (fClass != null) {
-                    if (fClass.getName().equals(Object.class.getName())) {
-                        break;
+        /*
+         * 保留 MySQL 旧映射对同一父类的兼容，例如未显式列出的 Number 子类按 INT 处理。
+         * Object 不代表有效的类型约束，不能用它兜底所有实体属性。
+         */
+        for (MySQLFieldType candidate : values()) {
+            for (Class<?> declared : candidate.javaTypes) {
+                Class<?> parent = declared.getSuperclass();
+                while (parent != null && parent != Object.class) {
+                    if (parent.isAssignableFrom(javaType)) {
+                        return candidate;
                     }
-                    if (fClass.isAssignableFrom(aclass)) {
-                        ObjectHolder.INSTANCE.setObject("MySQLFieldType:" + aclass.getName(), value);
-                        return value;
-                    }
-                    fClass = fClass.getSuperclass();
+                    parent = parent.getSuperclass();
                 }
             }
         }

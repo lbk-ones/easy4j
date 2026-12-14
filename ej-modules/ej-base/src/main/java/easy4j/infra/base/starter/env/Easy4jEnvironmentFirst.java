@@ -25,7 +25,8 @@ import java.util.Map;
 import java.util.Properties;
 
 /**
- * 先于spring配置加载 所以这个时候配置得手动拿取
+ * 在 Spring Boot 正式加载 Config Data 之前预读本地配置，
+ * 为远程配置客户端提供启动参数，所有属性源只属于当前环境。
  */
 @Order(value = ConfigDataEnvironmentPostProcessor.ORDER - 3)
 public class Easy4jEnvironmentFirst extends AbstractEasy4jEnvironment {
@@ -51,6 +52,15 @@ public class Easy4jEnvironmentFirst extends AbstractEasy4jEnvironment {
      */
     @Override
     public void handlerEnvironMent(ConfigurableEnvironment environment, SpringApplication application) {
+        /*
+         * Boot 默认只搜索 application，单体和 Dubbo 应用没有 Cloud 引导容器。
+         * 在预读与正式 Config Data 两个阶段使用相同的文件名顺序，让同目录的
+         * application 覆盖 bootstrap。自定义文件名和 SCA 的加载规则保持原样。
+         */
+        if (!environment.containsProperty("spring.config.name") && !isSca()) {
+            environment.getPropertySources().addLast(new MapPropertySource(
+                    "easy4j-config-names", Map.of("spring.config.name", "bootstrap,application")));
+        }
         preLoadApplicationProfile();
         if (!isInjectionDisabled(environment)) {
             Easy4j.initExtProperties(environment, application);

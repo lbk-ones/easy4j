@@ -36,7 +36,8 @@ public enum DorisFieldType implements KeyModelFieldType {
      */
     public static final int VARCHAR_LIMIT = 65533;
 
-    private static final DorisFieldType[] TYPES = values();
+    private static final FieldTypeLookup<DorisFieldType> TYPES =
+            new FieldTypeLookup<>(values(), String::trim);
 
     private final Parameters parameters;
     private final boolean keyAllowed;
@@ -65,7 +66,7 @@ public enum DorisFieldType implements KeyModelFieldType {
      * @return 匹配的 Doris 类型，未知时为空
      */
     public static DorisFieldType getFromDataType(String dataType) {
-        return KeyModelFieldType.findByName(TYPES, dataType);
+        return TYPES.byName(dataType);
     }
 
     /**
@@ -75,6 +76,6 @@ public enum DorisFieldType implements KeyModelFieldType {
      * @return 可表达该 Java 类型的 Doris 类型，未知时为空
      */
     public static DorisFieldType getByClass(Class<?> javaType) {
-        return KeyModelFieldType.findByClass(TYPES, javaType);
+        return TYPES.firstAssignable(javaType);
     }
 }

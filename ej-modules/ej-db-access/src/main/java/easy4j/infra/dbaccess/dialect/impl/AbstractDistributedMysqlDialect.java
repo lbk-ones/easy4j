@@ -1,7 +1,7 @@
 package easy4j.infra.dbaccess.dialect.impl;
 
 import easy4j.infra.dbaccess.Page;
-import easy4j.infra.dbaccess.dll.KeyModelFieldType;
+import easy4j.infra.dbaccess.dll.FieldType;
 import easy4j.infra.dbaccess.dll.op.meta.DatabaseColumnMetadata;
 import easy4j.infra.dbaccess.dll.op.meta.IndexInfoMetaInfo;
 import easy4j.infra.dbaccess.dll.op.meta.PrimaryKeyMetadata;
@@ -33,7 +33,7 @@ abstract class AbstractDistributedMysqlDialect extends MysqlDialect {
     private static final Set<String> KEYWORDS = Set.of("aggregate", "bitmap", "buckets", "distributed",
             "distribution", "duplicate", "engine", "hash", "olap", "properties", "rank", "replace", "string");
 
-    private final Function<String, KeyModelFieldType> fieldType;
+    private final Function<String, ? extends FieldType> fieldType;
 
     /**
      * 复用 MySQL 的连接和标识符规则，并保留产品对列类型的解释。
@@ -41,7 +41,8 @@ abstract class AbstractDistributedMysqlDialect extends MysqlDialect {
      * @param connection 当前 JDBC 连接
      * @param fieldType 按产品类型名或驱动别名查询枚举项
      */
-    protected AbstractDistributedMysqlDialect(Connection connection, Function<String, KeyModelFieldType> fieldType) {
+    protected AbstractDistributedMysqlDialect(Connection connection,
+                                             Function<String, ? extends FieldType> fieldType) {
         super(connection);
         this.fieldType = fieldType;
     }
@@ -173,10 +174,10 @@ abstract class AbstractDistributedMysqlDialect extends MysqlDialect {
         }
         for (DatabaseColumnMetadata column : columns) {
             if ("BIT".equalsIgnoreCase(column.getTypeName()) && column.getColumnSize() == 1) {
-                column.setTypeName(fieldType.apply("BOOLEAN").name());
+                column.setTypeName(fieldType.apply("BOOLEAN").getFieldType());
             }
             if ("TEXT".equalsIgnoreCase(column.getTypeName())) {
-                column.setTypeName(fieldType.apply(column.getTypeName()).name());
+                column.setTypeName(fieldType.apply(column.getTypeName()).getFieldType());
             }
         }
         if (columns.stream().noneMatch(column -> "BIGINT".equalsIgnoreCase(column.getTypeName()))) return;
@@ -208,8 +209,8 @@ abstract class AbstractDistributedMysqlDialect extends MysqlDialect {
         if ("BIT".equalsIgnoreCase(name) && !"BIT#1".equalsIgnoreCase(typeName)) {
             return super.getJavaClassByTypeNameAndDbType(typeName);
         }
-        KeyModelFieldType type = fieldType.apply(name);
-        return type == null ? super.getJavaClassByTypeNameAndDbType(typeName) : type.getJavaTypes().get(0);
+        FieldType type = fieldType.apply(name);
+        return type == null ? super.getJavaClassByTypeNameAndDbType(typeName) : type.preferredJavaType();
     }
 
     /**

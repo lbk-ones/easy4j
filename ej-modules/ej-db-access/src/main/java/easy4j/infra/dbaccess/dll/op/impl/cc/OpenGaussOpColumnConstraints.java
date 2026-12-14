@@ -46,7 +46,7 @@ public class OpenGaussOpColumnConstraints extends PgOpColumnConstraints {
                 "openGauss 需要显式定义该列的生成表达式或唯一性规则 " + field.getName());
         if (!field.isAutoIncrement()) {
             OpenGaussFieldType explicit = OpenGaussFieldType.getFromDataType(field.getDataType());
-            return explicit == null ? super.getDataType(field) : explicit.name();
+            return explicit == null ? super.getDataType(field) : explicit.getFieldType();
         }
         CheckUtils.checkTrue(field.getStartWith() > 1 || field.getStartWith() < 0 || field.getIncrement() != 1,
                 "openGauss 自定义起点或步长需要单独创建序列 " + field.getName());
@@ -54,6 +54,6 @@ public class OpenGaussOpColumnConstraints extends PgOpColumnConstraints {
         if (type == null) {
             throw new IllegalArgumentException("openGauss 自增列要求整数类型 " + field.getName());
         }
-        return type.name();
+        return type.getFieldType();
     }
 }

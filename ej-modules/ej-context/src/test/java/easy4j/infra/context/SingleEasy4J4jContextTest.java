@@ -18,7 +18,6 @@ import easy4j.infra.common.exception.EasyException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -30,23 +29,12 @@ class SingleEasy4J4jContextTest {
 
     private SingleEasy4J4jContext context;
 
+    /**
+     * 每次创建独立的容器级注册表，避免依赖反射重置共享状态。
+     */
     @BeforeEach
     void setUp() {
         context = new SingleEasy4J4jContext();
-        // 清除静态变量，确保每次测试环境干净
-        clearStaticFields();
-    }
-
-    // 清除静态字段的工具方法
-    private void clearStaticFields() {
-        // 使用反射清除静态字段
-        try {
-            Method clear = SingleEasy4J4jContext.class.getDeclaredMethod("clear");
-            clear.setAccessible(true);
-            clear.invoke(context);
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to clear static fields", e);
-        }
     }
 
     // 测试基本注册和获取功能

@@ -14,9 +14,7 @@
  */
 package easy4j.infra.dbaccess.dll;
 
-import io.github.lbkones.pure.text.StrUtil;
 import com.fasterxml.jackson.annotation.JsonFormat;
-import io.github.lbkones.pure.concurrent.ObjectHolder;
 import lombok.Getter;
 
 import java.math.BigDecimal;
@@ -26,6 +24,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.Date;
+import java.util.List;
 
 /**
  * PostgreSQL 字段类型枚举，包含版本支持、简介及对应Java类型
@@ -36,7 +35,7 @@ import java.util.Date;
  */
 @Getter
 @JsonFormat(shape = JsonFormat.Shape.OBJECT)
-public enum PgSQLFieldType {
+public enum PgSQLFieldType implements FieldType {
     // 整数类型（PostgreSQL 无 unsigned，需通过 CHECK 约束实现）
     INT("INT", "", "", "INT4 的别名，4字节有符号整数", int.class, Integer.class),
     INT4("INT4", "", "", "4字节有符号整数，范围-2147483648~2147483647（同 MySQL INT）", int.class, Integer.class),
@@ -91,13 +90,28 @@ public enum PgSQLFieldType {
     CIDR("CIDR", "", "", "存储无类域间路由地址（如'192.168.1.0/24'），PostgreSQL 特色", String.class),
     MONEY("MONEY", "", "", "钱，PostgreSQL 特色", BigDecimal.class);
 
-    private final String fieldType;          // PostgreSQL 字段类型名称（标准名）
-    private final String fieldTypeTemplate;  // 字段类型模板（带参数占位符，如 VARCHAR({0})）
-    private final String supportedVersions;  // 支持的 PostgreSQL 版本（空表示全版本支持）
-    private final String description;        // 类型简介（含与 MySQL 差异说明）
-    private final Class<?>[] javaTypes;      // 对应的 Java 类型（可能多个）
+    private static final FieldTypeLookup<PgSQLFieldType> TYPES = new FieldTypeLookup<>(values());
 
-    PgSQLFieldType(String fieldType, String fieldTypeTemplate, String supportedVersions, String description, Class<?>... javaTypes) {
+    private final String fieldType;
+    private final String fieldTypeTemplate;
+    private final String supportedVersions;
+    private final String description;
+    private final Class<?>[] javaTypes;
+
+    /**
+     * 记录 PostgreSQL 列声明和双向映射所需的类型信息。
+     *
+     * @param fieldType 数据库识别的 SQL 类型名
+     * @param fieldTypeTemplate 含参数占位符的模板，为空时使用类型名
+     * @param supportedVersions 支持该类型的版本说明，空字符串表示未标注
+     * @param description 类型用途和限制
+     * @param javaTypes 可映射的 Java 类型，首项用于反向映射
+     */
+    PgSQLFieldType(String fieldType,
+                   String fieldTypeTemplate,
+                   String supportedVersions,
+                   String description,
+                   Class<?>... javaTypes) {
         this.fieldType = fieldType;
         this.fieldTypeTemplate = fieldTypeTemplate;
         this.supportedVersions = supportedVersions;
@@ -106,70 +120,32 @@ public enum PgSQLFieldType {
     }
 
     /**
-     * 根据 PostgreSQL 字段类型名（忽略大小写）获取枚举
+     * 按原数组的声明顺序提供公共接口使用的 Java 类型。
      *
-     * @param dataType 字段类型名（如 "varchar"、"int8"）
-     * @return 对应的枚举，无匹配则返回 null
+     * @return 只读的类型列表
      */
-    public static PgSQLFieldType getFromDataType(String dataType) {
-        if (StrUtil.isBlank(dataType)) {
-            return null;
-        }
-        for (PgSQLFieldType value : PgSQLFieldType.values()) {
-            if (StrUtil.equalsIgnoreCase(dataType, value.getFieldType())) {
-                return value;
-            }
-        }
-        return null;
+    @Override
+    public List<Class<?>> javaTypes() {
+        return List.of(javaTypes);
     }
 
     /**
-     * 根据 Java 类型匹配枚举（按枚举顺序优先匹配，结果缓存到 ObjectHolder）
+     * 查找 PostgreSQL 列类型，忽略大小写，保留类型名中的空白和符号。
      *
-     * @param aClass Java 类型
-     * @return 对应的枚举，无匹配则返回 null
+     * @param dataType 数据库类型名，可为空
+     * @return 匹配的列类型，未命中时返回 null
      */
-    public static PgSQLFieldType getByClass(Class<?> aClass) {
-        if (aClass == null) {
-            return null;
-        }
-        String cacheKey = "PostgreSQLFieldType:" + aClass.getName();
-        Object cached = ObjectHolder.INSTANCE.getObject(cacheKey);
-        if (cached != null) {
-            return (PgSQLFieldType) cached;
-        }
-        for (PgSQLFieldType value : PgSQLFieldType.values()) {
-            Class<?>[] javaTypes = value.getJavaTypes();
-            if (javaTypes == null) {
-                continue;
-            }
-            for (Class<?> type : javaTypes) {
-                if (type == aClass) {
-                    ObjectHolder.INSTANCE.setObject(cacheKey, value);
-                    return value;
-                }
-            }
-        }
-        for (PgSQLFieldType value : PgSQLFieldType.values()) {
-            Class<?>[] javaTypes = value.getJavaTypes();
-            if (javaTypes == null) {
-                continue;
-            }
-            for (Class<?> type : javaTypes) {
-                Class<?> superClass = aClass;
-                while (superClass != null) {
-                    if (superClass == Object.class) {
-                        break;
-                    }
-                    if (type.isAssignableFrom(superClass)) {
-                        ObjectHolder.INSTANCE.setObject(cacheKey, value);
-                        return value;
-                    }
-                    superClass = superClass.getSuperclass();
-                }
-            }
-        }
+    public static PgSQLFieldType getFromDataType(String dataType) {
+        return TYPES.byName(dataType);
+    }
 
-        return null;
+    /**
+     * 优先匹配精确的 Java 类型，再按声明顺序匹配父类或接口。
+     *
+     * @param javaType 实体字段类型，可为空
+     * @return 匹配的列类型，未命中时返回 null
+     */
+    public static PgSQLFieldType getByClass(Class<?> javaType) {
+        return TYPES.byClass(javaType);
     }
 }

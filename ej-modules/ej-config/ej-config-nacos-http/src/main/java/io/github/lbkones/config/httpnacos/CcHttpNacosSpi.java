@@ -108,7 +108,7 @@ public class CcHttpNacosSpi extends AbstractCcSpi {
     @Override
     public void start(Environment environment) {
         try {
-            nacosPropetiesParse = NacosPropetiesParse.build(environment, true);
+            nacosPropetiesParse = NacosPropetiesParse.forConfigClient(environment);
             String username = nacosPropetiesParse.getNacosConfigUsername();
             String password = nacosPropetiesParse.getNacosConfigPassword();
             String nurl = nacosPropetiesParse.getNacosConfigUrl();

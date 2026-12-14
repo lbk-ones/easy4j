@@ -39,7 +39,7 @@ public class AppApplication {
 | 启动注解 | 所属模块 | 生效范围 |
 | --- | --- | --- |
 | `@EnableCodeGen` | `ej-mybatisplus` | 注册 `/e4j/cg/*` 代码生成 Servlet。仅在需要生成器的受控开发环境开启，普通 ORM Mapper 无需此注解。 |
-| `@EnableEasy4jEncryption` | `ej-encryption` | 导入接口加解密配置和工具。Servlet 应用还需 `easy4j.encryption.enabled=true` 并配置密钥。 |
+| `@EnableEasy4jEncryption` | `ej-encryption` | [Servlet 接口加解密与脱敏](encryption.md)。`easy4j.encryption.enabled=true` 后默认仅脱敏，整体加解密还需 `disabled-api-enc=false` 和匹配的密钥。 |
 | `@EnableEasy4jSentinelResource` | `ej-sentinel` | 在缺少 Spring Cloud Alibaba Sentinel 自动配置时提供 `@SentinelResource` 切面。每个接口的 `value` 使用接口最终名称，与流控规则的资源名一致。 |
 | `@EnableEasy4jOpenFeign` | `ej-spring-cloud-openfeign` | 启用 Feign 客户端扫描并导入降级工厂注册器，核对客户端包及降级依赖。 |
 | `@EnableEasy4jDiscoveryClient` | `ej-spring-cloud-registry-nacos` | 启用 Spring Cloud 服务发现，注册中心地址、命名空间等沿用环境配置。 |

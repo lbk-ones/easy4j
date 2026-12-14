@@ -1,5 +1,9 @@
 # RPC
 
+使用 Dubbo 3 时按 [DNS 模块](../../../../ej-modules/ej-dns/README.md) 和 [Starter 双进程示例](../../../../ej-starter/dubbo3-spring-boot-starter/README.md) 接入。共享接口使用 `@DubboService` 和 `@DubboReference`。下文的 `@RpcService` 与 `@RpcProxy` 属于独立的 Easy4j RPC。
+
+Dubbo 服务参与 Seata 时，在消费端和提供端分别手动引入 [ej-seata-dubbo3](../../../../ej-modules/ej-dns/ej-seata-dubbo3/README.md)，设置 `easy4j.seata-enable=true`。入口用 `org.apache.seata.spring.annotation.GlobalTransactional`，异常需传播至事务切面。`easy4j.seata-tx-group` 对应的集群映射默认由模块生成。直连 TC 使用 `seata.service.grouplist.default`，Nacos 可复用公共连接或指定 `easy4j.seata-nacos-url`。AT 模式还需启用数据源代理并预建 `undo_log`。实际接入前核对应用版本是否已有此可选模块。
+
 - 先确认应用使用的 RPC 集成。在已有 Easy4j RPC 的 Spring 应用中，以下示例要求 `ej-rpc` 和对应的启动配置已启用，例如参考版本的 `@EnableEasy4jRpc`。Dubbo、OpenFeign 等应用沿用自己的客户端、契约和接入方式。
 - 提供者和消费者共享同一契约。确认服务名、接口签名、服务契约版本、实际协议和序列化配置。服务契约的版本独立于 Maven 构件版本。下面用的是参考版本支持的注解属性，旧版需按当前签名和配置替换。
 - `timeOut` 在参考版本中使用毫秒。配置超时和重试时，保留应用已有策略。会产生写入的调用按业务幂等契约设置重试。在启动或集成测试中验证导出和代理注入，再覆盖服务不可用、超时及错误映射。

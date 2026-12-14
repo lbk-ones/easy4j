@@ -25,6 +25,7 @@ import io.github.lbkones.pure.collection.MapUtil;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.header.CheckUtils;
 import io.github.lbkones.pure.collection.ListTs;
+import easy4j.infra.dbaccess.dll.FieldType;
 import easy4j.infra.dbaccess.dll.op.DBFieldEscapeChecker;
 import easy4j.infra.dbaccess.dll.op.OpConfig;
 import easy4j.infra.dbaccess.dll.op.meta.*;
@@ -36,8 +37,13 @@ import org.slf4j.LoggerFactory;
 
 import java.sql.*;
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
+/**
+ * 为各数据库方言提供元数据读取、标识符处理和字段类型反向映射。
+ * 实例绑定当前 JDBC 连接，释放行为由调用方指定的关闭策略决定。
+ */
 public abstract class AbstractDialect implements Dialect {
 
     public Logger log = LoggerFactory.getLogger(this.getClass());
@@ -93,6 +99,18 @@ public abstract class AbstractDialect implements Dialect {
         this.connection = connection;
     }
 
+    /**
+     * 解析元数据中的列类型，忽略井号后附加的列宽。依赖列宽的特殊类型由具体方言处理。
+     *
+     * @param typeName JDBC 类型名，可附带井号和列宽，也可为空
+     * @param lookup 当前数据库的类型名查找方法，未命中时返回 null
+     * @return 类型声明中的首选 Java 类型，未命中时返回 null
+     */
+    protected static Class<?> resolveJavaType(String typeName, Function<String, ? extends FieldType> lookup) {
+        String name = ListTs.get(StrUtil.splitFields(typeName, "#"), 0);
+        FieldType type = lookup.apply(name);
+        return type == null ? null : type.preferredJavaType();
+    }
 
     @Override
     public void setCloseConnection(boolean closeConnection) {

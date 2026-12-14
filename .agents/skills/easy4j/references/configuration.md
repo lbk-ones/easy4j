@@ -11,9 +11,11 @@
 
 ## 关闭自动建表和后台轮询
 
+本仓单体与 DNS 应用默认查找 `bootstrap` 和 `application` 的 properties、YAML 文件，同目录同一层级下 `application` 的同名属性优先。显式指定 `spring.config.name` 或具体文件时按指定来源读取。配置中心的开关需要在启动时加载成功。检查所属应用的 `Easy4j.isDbAutoDdlDisabled(environment)` 和实际 Data ID、分组及属性优先级。开关变更后重启，已存在的表不会被删除。
+
 本仓版本启动时读取 `easy4j.disabled.db.autoddl`，默认 `false`。设为 `true` 后，Easy4j 跳过内部脚本和实体建表，将框架提供的 JPA 建表默认策略改为 `none`，并停止登记幂等清理、请求日志清理、Leaf 号段刷新、本地消息投递、JDBC Quartz 调度以及 RPC 内置 JDBC 注册和监控任务。应用显式执行的 SQL、Flyway 业务迁移和主动读写仍由应用控制。只需某个模块使用预建表并继续轮询时，优先使用该模块的初始化开关。
 
-设置 `easy4j.disabled.db.autoddl=true` 后，下列行为与框架表是否已存在无关。
+禁用时认证服务不会启动数据库会话清理线程。JDBC Quartz 强制禁用 Boot 的表初始化和调度器自动启动，包括已有 `initialize-schema=always` 和 `auto-startup=true` 的情况，内存调度不受影响。下列行为与框架表是否已存在无关。
 
 | 注解或存储 | 请求行为 |
 | --- | --- |
@@ -31,6 +33,12 @@
 本仓 Easy4j 2.1.7 源码的连接语法由 `ej-pure` 的 `io.github.lbkones.pure.net.ConnectionString` 统一处理。配置优先写 `地址@用户名:密码`。例如 `easy4j.data-source-url=jdbc:h2:mem:demo@sa:` 表示空密码。只需要密码或令牌且值可能包含冒号时，用 `地址@:密码`。多个节点用逗号分隔，凭据只在末尾写一次。Spring 配置通过 `${变量名}` 引用凭据。直接调用 `ConnectionString.parse(value)` 时传入已解析的值，使用 `url()`、`username()`、`password()` 读取各字段。原始连接串含凭据，不要写入日志。
 
 Redis 要配置 `easy4j.redis-enable=true`。Nacos 配置中心和注册中心的独立连接优先于公共连接。动态库保留非空分项优先的旧规则。配置迁移时核对[中间件连接简写指南](../../../../docs/connections.md)中的模块、配置键和优先级，原生客户端只接收该客户端支持的地址格式。
+
+## Dubbo 3 的 Nacos 配置中心
+
+单体服务按 Nacos 版本选择[独立配置客户端](../../../../ej-modules/ej-config/README.md)，配置组按单项 `?group=`、`easy4j.nacos-config-group`、`easy4j.nacos-group` 依次选择。DNS 的 `ej-nacos-dubbo3` 已提供应用配置订阅，无需再装独立配置客户端。
+
+[DNS](../../../../ej-modules/ej-dns/README.md) 支持公共 Nacos 简写与配置、注册独立连接。按优先级从前到后列出 `easy4j.data-ids`，properties 使用逗号分隔，YAML 也可写成列表。热更新使用当前应用的 `Environment`、`ConfigCenterFactory.get(environment).subscribe(...)` 或 `NacosConfigChangedEvent`。单例中一次性注入的字段需要显式处理变更。SCA 应用继续使用[原有配置路径](../../../../ej-modules/ej-spring-cloud/readme.md)。
 
 ## 控制台文案
 

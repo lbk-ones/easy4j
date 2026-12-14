@@ -14,85 +14,135 @@
  */
 package easy4j.infra.context;
 
-import io.github.lbkones.pure.text.StrUtil;
 import com.alibaba.ttl.TransmittableThreadLocal;
+import io.github.lbkones.pure.collection.MapUtil;
+import io.github.lbkones.pure.text.StrUtil;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
-
+import java.util.function.Supplier;
 
 /**
- * webmvc 全局本地线程注入
- *
- * @author bokun.li
- * @date 2025/6/9
+ * 保存一次请求内跨组件共享的线程数据。新线程和 TTL 任务继承两层映射的快照，
+ * 值对象仍按引用传递，由调用方保证其线程安全。请求入口退出时应调用 clearHash。
  */
 public abstract class ThreadEasy4jContext implements Easy4jContextThread {
 
-    private static final ThreadLocal<Map<String, Map<String, Object>>> contextThreadLocal = new TransmittableThreadLocal<>();
-
+    private static final ThreadLocal<Map<String, Map<String, Object>>> CONTEXT =
+            TransmittableThreadLocal.withInitialAndCopier(() -> null, ThreadEasy4jContext::snapshot);
 
     /**
-     * 在独立的线程上下文中执行一次同步服务调用。进入时隔离调用方的身份缓存，
-     * 结束或抛出异常时恢复原上下文，避免线程池复用或本地 RPC 嵌套时串用身份。
+     * 在父线程创建子线程或捕获 TTL 任务时复制两层映射，隔离子任务的局部更新与删除。
      *
-     * @param action 只在当前线程内执行的业务
+     * @param source 当前线程的数据，可能尚未初始化
+     * @return 独立的映射副本，未初始化时返回 null
+     */
+    private static Map<String, Map<String, Object>> snapshot(Map<String, Map<String, Object>> source) {
+        if (source == null) {
+            return null;
+        }
+        Map<String, Map<String, Object>> copy = MapUtil.newHashMap(source.size());
+        source.forEach((key, values) -> copy.put(key, MapUtil.newHashMap(values)));
+        return copy;
+    }
+
+    /**
+     * 在空线程上下文中执行同步调用，嵌套调用正常返回或抛出异常时均恢复上一层身份。
+     *
+     * @param action 当前线程内执行的非空业务逻辑
      * @param <T> 业务结果类型
      * @return 本次调用的业务结果
      */
-    public static <T> T isolated(java.util.function.Supplier<T> action) {
-        var previous = contextThreadLocal.get();
-        contextThreadLocal.remove();
+    public static <T> T isolated(Supplier<T> action) {
+        var previous = CONTEXT.get();
+        CONTEXT.remove();
         try {
             return action.get();
         } finally {
-            if (previous == null) contextThreadLocal.remove();
-            else contextThreadLocal.set(previous);
+            if (previous == null) {
+                CONTEXT.remove();
+            } else {
+                CONTEXT.set(previous);
+            }
         }
     }
 
+    /**
+     * 按需建立分组。认证模块以 null 撤销缓存，此时直接移除对应键。
+     *
+     * @param key 一级分组，空白时忽略
+     * @param key2 组内名称，空白时忽略
+     * @param value 本次请求的值，null 表示清除
+     */
     @Override
     public void registerThreadHash(String key, String key2, Object value) {
-        Map<String, Map<String, Object>> contextMap = contextThreadLocal.get();
-        if (null == contextMap) {
-            contextThreadLocal.set(new HashMap<>());
+        if (value == null) {
+            clearThreadHash(key, key2);
+            return;
         }
-        if (StrUtil.isNotBlank(key2)) {
-            contextMap = contextThreadLocal.get();
-            Map<String, Object> stringObjectMap = contextMap.computeIfAbsent(key, (e) -> new HashMap<>());
-            stringObjectMap.put(key2, value);
+        if (StrUtil.isBlank(key) || StrUtil.isBlank(key2)) {
+            return;
         }
+        var groups = CONTEXT.get();
+        if (groups == null) {
+            groups = MapUtil.newHashMap();
+            CONTEXT.set(groups);
+        }
+        groups.computeIfAbsent(key, ignored -> MapUtil.newHashMap()).put(key2, value);
     }
 
+    /**
+     * 删除指定项并回收空组，最后一项删除时同时解除当前线程的绑定。
+     *
+     * @param key 一级分组，空白时忽略
+     * @param key2 组内名称，空白时忽略
+     */
     @Override
     public void clearThreadHash(String key, String key2) {
-
-        Map<String, Map<String, Object>> contextMap = contextThreadLocal.get();
-        if (null == contextMap) {
-            contextThreadLocal.set(new HashMap<>());
+        var groups = CONTEXT.get();
+        if (groups == null || StrUtil.isBlank(key) || StrUtil.isBlank(key2)) {
+            return;
         }
-        if (StrUtil.isAllNotBlank(key, key2)) {
-            Optional.ofNullable(contextThreadLocal.get().get(key)).ifPresent(e -> {
-                e.remove(key2);
-            });
+        var values = groups.get(key);
+        if (values != null) {
+            values.remove(key2);
+            if (values.isEmpty()) {
+                groups.remove(key);
+            }
         }
-
+        if (groups.isEmpty()) {
+            CONTEXT.remove();
+        }
     }
 
+    /**
+     * 仅查询当前线程可见的组内数据。
+     *
+     * @param key 一级分组
+     * @param key2 组内名称
+     * @return 保存的值，未登记时为空
+     */
     @Override
     public Optional<Object> getThreadHashValue(String key, String key2) {
-        return Optional.ofNullable(contextThreadLocal.get()).map(e -> e.get(key)).map(e -> e.get(key2));
+        return Optional.ofNullable(CONTEXT.get()).map(groups -> groups.get(key)).map(values -> values.get(key2));
     }
 
+    /**
+     * 返回当前线程的分组映射，沿用原有的可修改视图。
+     *
+     * @param key 一级分组
+     * @return 当前线程的组内映射，未登记时为空
+     */
     @Override
     public Optional<Object> getThreadHash(String key) {
-        return Optional.ofNullable(contextThreadLocal.get()).map(e -> e.get(key));
+        return Optional.ofNullable(CONTEXT.get()).map(groups -> groups.get(key));
     }
 
+    /**
+     * 在请求结束时解除绑定，避免线程池复用时沿用已有身份。
+     */
     @Override
     public void clearHash() {
-        contextThreadLocal.remove();
+        CONTEXT.remove();
     }
-
 }

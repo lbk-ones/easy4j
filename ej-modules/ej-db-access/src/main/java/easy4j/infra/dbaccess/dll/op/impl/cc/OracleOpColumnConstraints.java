@@ -163,7 +163,7 @@ public class OracleOpColumnConstraints extends AbstractOpColumnConstraints {
     }
 
     public String getDataTypeByPGFieldType(OracleFieldType oracleFieldType, DDLFieldInfo ddlFieldInfo) {
-        String fieldTypeTemplate = StrUtil.blankToDefault(oracleFieldType.getFieldTypeTemplate(), oracleFieldType.getFieldType());
+        String fieldTypeTemplate = oracleFieldType.sqlTemplate();
         int dataLength = ddlFieldInfo.getDataLength();
         int dataDecimal = ddlFieldInfo.getDataDecimal();
         OpConfig opConfig = this.getOpContext().getOpConfig();

@@ -16,6 +16,7 @@ package io.github.lbkones.nacos.v3x;
 
 import com.alibaba.nacos.api.NacosFactory;
 import com.alibaba.nacos.api.config.ConfigService;
+import easy4j.infra.base.starter.env.Easy4j;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -28,6 +29,7 @@ import org.springframework.cloud.context.scope.refresh.RefreshScope;
 import org.springframework.core.env.StandardEnvironment;
 import io.github.lbkones.config.api.CcSpiFactory;
 
+import java.nio.file.Files;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
@@ -44,6 +46,52 @@ import static org.junit.Assume.assumeTrue;
 public class NacosConfigEnvironmentIntegrationTest {
     @Rule
     public TemporaryFolder files = new TemporaryFolder();
+
+    /**
+     * 同一 Data ID 在公共组与配置专用组中的开关相反，验证引导文件指定的配置组优先。
+     * 独立客户端只读取本次随机分组，退出时删除夹具并关闭测试连接。
+     *
+     * @throws Exception 写入本地引导文件或访问测试 Nacos 失败
+     */
+    @Test
+    public void readsDatabaseSwitchFromConfigurationGroup() throws Exception {
+        String address = System.getenv("NACOS_TEST_ADDRESS");
+        String password = System.getenv("NACOS_PASSWORD");
+        assumeTrue(address != null && !address.isBlank() && password != null && !password.isBlank());
+        String group = "DDL_" + UUID.randomUUID().toString().replace("-", "");
+        String configGroup = group + "_CONFIG";
+        String file = "database.yaml";
+        Properties client = new Properties();
+        client.setProperty("serverAddr", address);
+        client.setProperty("username", "nacos");
+        client.setProperty("password", password);
+        client.setProperty("namespace", "public");
+        ConfigService fixtures = NacosFactory.createConfigService(client);
+        try {
+            assertTrue(fixtures.publishConfig(file, group, "easy4j.disabled.db.autoddl: false"));
+            assertTrue(fixtures.publishConfig(file, configGroup,
+                    "easy4j:\n  disabled:\n    db:\n      autoddl: true"));
+            var directory = files.newFolder().toPath();
+            Files.writeString(directory.resolve("bootstrap.properties"), """
+                    easy4j.nacos-url=${NACOS_TEST_ADDRESS}@nacos:${NACOS_PASSWORD}
+                    easy4j.nacos-group=%s
+                    easy4j.nacos-config-group=%s
+                    easy4j.data-ids=%s
+                    """.formatted(group, configGroup, file));
+            var application = new SpringApplication(App.class);
+            application.setWebApplicationType(WebApplicationType.NONE);
+            try (var context = application.run("--spring.config.location=" + directory.toUri())) {
+                assertTrue(Easy4j.isDbAutoDdlDisabled(context.getEnvironment()));
+            }
+        } finally {
+            try {
+                fixtures.removeConfig(file, group);
+                fixtures.removeConfig(file, configGroup);
+            } finally {
+                fixtures.shutDown();
+            }
+        }
+    }
 
     /**
      * 验证推送复用监听线程、删除 Data ID 后撤销配置，以及关闭时停止监听。

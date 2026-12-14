@@ -110,7 +110,7 @@ public class CcNacosClientV3xSpi extends AbstractCcSpi {
     @Override
     public void start(Environment environment) {
         try {
-            nacosPropetiesParse = NacosPropetiesParse.build(environment, true);
+            nacosPropetiesParse = NacosPropetiesParse.forConfigClient(environment);
             String url = nacosPropetiesParse.getNacosConfigUrl();
             String nameSpace = nacosPropetiesParse.getNacosConfigNameSpace();
             Properties properties = buildNacosProperties(url, nameSpace);

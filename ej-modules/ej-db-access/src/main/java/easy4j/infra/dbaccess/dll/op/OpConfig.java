@@ -261,18 +261,23 @@ public class OpConfig {
     @Deprecated
     public Class<?> getJavaClassByTypeNameAndDbType(String typeName, String dbType) {
         dbType = DatabaseVariants.baseType(dbType);
+        FieldType type;
         if (StrUtil.equalsIgnoreCase(DbType.MYSQL.getDb(), dbType)) {
-            return Optional.ofNullable(MySQLFieldType.getFromDataType(typeName)).map(MySQLFieldType::getJavaTypes).map(e -> e.length > 0 ? e[0] : null).orElse(null);
+            type = MySQLFieldType.getFromDataType(typeName);
         } else if (StrUtil.equalsIgnoreCase(DbType.POSTGRE_SQL.getDb(), dbType)) {
-            return Optional.ofNullable(PgSQLFieldType.getFromDataType(typeName)).map(PgSQLFieldType::getJavaTypes).map(e -> e.length > 0 ? e[0] : null).orElse(null);
+            type = PgSQLFieldType.getFromDataType(typeName);
         } else if (StrUtil.equalsIgnoreCase(DbType.ORACLE.getDb(), dbType)) {
-            return Optional.ofNullable(OracleFieldType.getFromDataType(typeName)).map(OracleFieldType::getJavaTypes).map(e -> e.length > 0 ? e[0] : null).orElse(null);
+            type = OracleFieldType.getFromDataType(typeName);
         } else if (StrUtil.equalsIgnoreCase(DbType.H2.getDb(), dbType)) {
-            return Optional.ofNullable(H2SqlFieldType.getFromDataType(typeName)).map(H2SqlFieldType::getJavaTypes).map(e -> e.length > 0 ? e[0] : null).orElse(null);
+            type = H2SqlFieldType.getFromDataType(typeName);
         } else if (StrUtil.equalsIgnoreCase(DbType.SQL_SERVER.getDb(), dbType)) {
-            return Optional.ofNullable(SqlServerFieldType.getFromDataType(typeName)).map(SqlServerFieldType::getJavaTypes).map(e -> e.length > 0 ? e[0] : null).orElse(null);
+            type = SqlServerFieldType.getFromDataType(typeName);
+        } else if (StrUtil.equalsIgnoreCase(DbType.DB2.getDb(), dbType)) {
+            type = DB2FieldType.getFromDataType(typeName);
+        } else {
+            return null;
         }
-        return null;
+        return type == null ? null : type.preferredJavaType();
     }
 
 

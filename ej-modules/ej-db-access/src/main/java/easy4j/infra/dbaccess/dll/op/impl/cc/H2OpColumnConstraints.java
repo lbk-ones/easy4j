@@ -128,7 +128,7 @@ public class H2OpColumnConstraints extends AbstractOpColumnConstraints {
 
     public String getDataTypeByH2SqlFieldType(H2SqlFieldType h2SqlFieldType, DDLFieldInfo ddlFieldInfo) {
         OpConfig opConfig = this.getOpContext().getOpConfig();
-        String fieldTypeTemplate = StrUtil.blankToDefault(h2SqlFieldType.getFieldTypeTemplate(), h2SqlFieldType.getFieldType());
+        String fieldTypeTemplate = h2SqlFieldType.sqlTemplate();
         int dataLength = ddlFieldInfo.getDataLength();
         int dataDecimal = ddlFieldInfo.getDataDecimal();
         //String[] dataTypeAttr = ddlFieldInfo.getDataTypeAttr();

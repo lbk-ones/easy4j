@@ -22,39 +22,44 @@ import easy4j.infra.dbaccess.dll.MySQLFieldType;
 
 import java.sql.Connection;
 import java.util.List;
-import java.util.Optional;
+
 /**
- * MysqlDialect
+ * 处理 MySQL 的分页查询、列类型识别与 JDBC 元数据反向映射。
+ * 实例绑定当前访问借用的连接，按上层配置决定是否关闭连接。
+ *
  * @author bokun.li
  * @date 2025/10/13
  */
 public class MysqlDialect extends AbstractDialect {
 
-
+    /**
+     * 绑定当前查询使用的数据库连接，单独解析类型名称时不访问数据库。
+     *
+     * @param connection 读取数据库元数据时需要的 JDBC 连接
+     */
     public MysqlDialect(Connection connection) {
         super(connection);
-        
     }
-
 
     @Override
     public boolean isLob(String typeName) {
         return MySQLFieldType.getFromDataType(typeName) == MySQLFieldType.LONGTEXT;
     }
 
+    /**
+     * 保留 MySQL 单比特列的整数映射，多比特列使用类型定义中的字节数组。
+     *
+     * @param typeName JDBC 类型名，可附带井号和列宽，也可为空
+     * @return 首选 Java 类型，未命中时返回 null
+     */
     @Override
     public Class<?> getJavaClassByTypeNameAndDbType(String typeName) {
-        List<String> split = StrUtil.splitFields(typeName, "#");
-        String _typeName = ListTs.get(split, 0);
-        String columnSize = ListTs.get(split, 1);
-        // 这里兼容下 TINYINT(1) 这种情况 这种直接转为 int
-        Class<?> aClass = Optional.ofNullable(MySQLFieldType.getFromDataType(_typeName)).map(MySQLFieldType::getJavaTypes).map(e -> e.length > 0 ? e[0] : null).orElse(null);
-        if(StrUtil.isNotBlank(columnSize) && "1".equals(columnSize)){
-            if("bit".equalsIgnoreCase(_typeName) && byte[].class == aClass){
-                aClass = int.class;
-            }
+        List<String> parts = StrUtil.splitFields(typeName, "#");
+        MySQLFieldType type = MySQLFieldType.getFromDataType(ListTs.get(parts, 0));
+        if (type == MySQLFieldType.BIT && "1".equals(ListTs.get(parts, 1))) {
+            return int.class;
         }
-        return aClass;
+        return type == null ? null : type.preferredJavaType();
     }
 
     @Override

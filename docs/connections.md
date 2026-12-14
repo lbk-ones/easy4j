@@ -41,7 +41,7 @@ easy4j:
 | Redis Sentinel | `easy4j.redis-server-url` | `s1:26379,s2:26379@mymaster:${REDIS_PASSWORD}` |
 | Nacos 公共地址 | `easy4j.nacos-url` | `n1:8848,n2:8848@nacos:${NACOS_PASSWORD}` |
 | Nacos 配置、注册 | `easy4j.nacos-config-url`、`easy4j.nacos-discovery-url` | `config:8848@reader:${NACOS_PASSWORD}` |
-| Seata 的 Nacos 注册中心 | `easy4j.seata-nacos-url` | `tc:8848@seata:${TC_PASSWORD}` |
+| Seata 的 Nacos 注册中心，含[可选 Dubbo 3 模块](../ej-modules/ej-dns/ej-seata-dubbo3/README.md) | `easy4j.seata-nacos-url` | `tc:8848@seata:${TC_PASSWORD}` |
 | Spring Boot Admin | `easy4j.admin-server-url` | `https://admin:8443/ui@client:${ADMIN_PASSWORD}` |
 | MinIO | `easy4j.minio-url` | `https://store:9000@${MINIO_ACCESS_KEY}:${MINIO_SECRET_KEY}` |
 | Elasticsearch | `easy4j.elasticsearch-url` | `https://es1:9200,https://es2:9200@reader:${ES_PASSWORD}` |
@@ -52,7 +52,8 @@ easy4j:
 | RPC 监控查询库 | `easy4j.rpc-monitor.query.datasource.url` | `jdbc:postgresql://db:5432/metrics@reader:${READ_PASSWORD}` |
 | Jaeger HTTP 采集端 | `opentracing.jaeger.http-sender.url` | `https://trace/api/traces@agent:${TRACE_PASSWORD}` 或 `https://trace/api/traces@:${TRACE_TOKEN}` |
 | 独立 Nacos 配置模块 | `spring.cloud.nacos.server-addr`、`spring.cloud.nacos.config.server-addr` | `nacos:8848@nacos:${NACOS_PASSWORD}` |
-| Nacos Dubbo3 配置客户端 | `config.url` | `nacos:8848@nacos:${NACOS_PASSWORD}` |
+| [DNS 配置与注册](../ej-modules/ej-dns/README.md) | `easy4j.nacos-url`、`easy4j.nacos-config-url`、`easy4j.nacos-discovery-url`，旧配置中心兼容 `config.url` | `nacos:8848@nacos:${NACOS_PASSWORD}` |
+| Dubbo 原生 Nacos 地址 | `dubbo.registry.address`、`dubbo.registries.<id>.address`、`dubbo.config-center.address`、`dubbo.metadata-report.address` | `nacos://nacos:8848@nacos:${NACOS_PASSWORD}` |
 
 ## 迁移和覆盖规则
 

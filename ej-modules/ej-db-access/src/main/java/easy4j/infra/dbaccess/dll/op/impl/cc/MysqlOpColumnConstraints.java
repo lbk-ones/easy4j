@@ -150,7 +150,7 @@ public class MysqlOpColumnConstraints extends AbstractOpColumnConstraints {
      */
     public String getDataTypeByMySQLFieldType(MySQLFieldType mysqlFieldType, DDLFieldInfo ddlFieldInfo) {
         OpConfig opConfig = this.getOpContext().getOpConfig();
-        String fieldTypeTemplate = StrUtil.blankToDefault(mysqlFieldType.getFieldTypeTemplate(), mysqlFieldType.getFieldType());
+        String fieldTypeTemplate = mysqlFieldType.sqlTemplate();
         int dataLength = ddlFieldInfo.getDataLength();
         int dataDecimal = ddlFieldInfo.getDataDecimal();
         String[] dataTypeAttr = ddlFieldInfo.getDataTypeAttr();

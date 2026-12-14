@@ -116,7 +116,7 @@ public class SqlServerOpColumnConstraints extends AbstractOpColumnConstraints {
 
     public String getDataTypeBySqlServerFieldType(SqlServerFieldType sqlServerFieldType, DDLFieldInfo ddlFieldInfo) {
         OpConfig opConfig = this.getOpContext().getOpConfig();
-        String fieldTypeTemplate = StrUtil.blankToDefault(sqlServerFieldType.getFieldTypeTemplate(), sqlServerFieldType.getFieldType());
+        String fieldTypeTemplate = sqlServerFieldType.sqlTemplate();
         int dataLength = ddlFieldInfo.getDataLength();
         int dataDecimal = ddlFieldInfo.getDataDecimal();
         //String[] dataTypeAttr = ddlFieldInfo.getDataTypeAttr();

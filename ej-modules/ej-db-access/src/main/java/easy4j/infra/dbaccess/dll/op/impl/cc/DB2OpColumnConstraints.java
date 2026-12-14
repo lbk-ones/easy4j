@@ -224,7 +224,7 @@ public class DB2OpColumnConstraints extends AbstractOpColumnConstraints {
      * @return 数据类型字符串
      */
     public String getDataTypeByDB2FieldType(DB2FieldType db2FieldType, DDLFieldInfo ddlFieldInfo) {
-        String fieldTypeTemplate = StrUtil.blankToDefault(db2FieldType.getFieldTypeTemplate(), db2FieldType.getFieldType());
+        String fieldTypeTemplate = db2FieldType.sqlTemplate();
         int dataLength = ddlFieldInfo.getDataLength();
         int dataDecimal = ddlFieldInfo.getDataDecimal();
         OpConfig opConfig = this.getOpContext().getOpConfig();

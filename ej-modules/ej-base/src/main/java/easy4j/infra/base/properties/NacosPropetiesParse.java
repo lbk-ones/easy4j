@@ -20,16 +20,18 @@ import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.resolve.StandAbstractEasy4jResolve;
 import easy4j.infra.base.starter.env.Easy4j;
 import io.github.lbkones.pure.text.SP;
+import io.github.lbkones.pure.system.SysConstant;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.env.Environment;
 
 import java.util.List;
 
 /**
- * 兼容解析nacos的配置参数
- *
- * @author bokun.li
+ * 按启动环境解析 Nacos 公共、配置和发现连接。各调用方按自身的分组约定生成订阅清单，
+ * 每次构建独立结果，不缓存应用环境和认证信息。
  */
 @EqualsAndHashCode(callSuper = true)
 @Data
@@ -57,6 +59,9 @@ public class NacosPropetiesParse extends StandAbstractEasy4jResolve {
     private List<NacosDataId> dataIds;
 
 
+    /**
+     * 单个配置文档及最终用于订阅的分组，不保留原始查询参数。
+     */
     @Data
     public static class NacosDataId {
         private String dataId;
@@ -73,7 +78,45 @@ public class NacosPropetiesParse extends StandAbstractEasy4jResolve {
      * @throws RuntimeException 需要加载配置但缺少配置中心地址或数据标识
      */
     public static NacosPropetiesParse build(Environment env, boolean checkConfigUrl) {
-        EjSysProperties ejSysProperties = Easy4j.getEjSysPropertiesFromEnv(env);
+        var settings = Easy4j.getEjSysPropertiesFromEnv(env);
+        /*
+         * 保持 SCA 原有的公共组优先规则，独立配置客户端使用下方的专用入口。
+         */
+        String group = StrUtil.firstNonBlank(settings.getNacosGroup(),
+                settings.getNacosConfigGroup(), settings.getNacosDiscoveryGroup());
+        return parse(settings, ListTs.splitToList(settings.getDataIds(), SP.COMMA), group, checkConfigUrl);
+    }
+
+    /**
+     * 独立客户端订阅配置时优先使用配置组。公共组默认有值，不能用它覆盖配置专用组。
+     * 支持 properties 的逗号列表与 YAML 序列，单个 Data ID 上的分组仍然优先。
+     *
+     * @param environment 所属应用环境，传入 null 时沿用当前环境
+     * @return 已校验地址和订阅清单的配置中心连接
+     * @throws IllegalStateException 未配置地址或有效 Data ID
+     */
+    public static NacosPropetiesParse forConfigClient(Environment environment) {
+        var env = environment == null ? Easy4j.currentEnvironment() : environment;
+        var settings = Easy4j.getEjSysPropertiesFromEnv(env);
+        var entries = env == null ? List.<String>of() : Binder.get(env)
+                .bind(SysConstant.EASY4J_NACOS_DATA_IDS, Bindable.listOf(String.class))
+                .orElse(List.of());
+        String group = StrUtil.firstNonBlank(settings.getNacosConfigGroup(), settings.getNacosGroup());
+        return parse(settings, entries.stream().filter(StrUtil::isNotBlank).map(String::strip).toList(), group, true);
+    }
+
+    /**
+     * 逐字段合并简写、专用分项和公共分项，按声明顺序解析带分组的订阅项。
+     *
+     * @param ejSysProperties 当前环境已绑定的统一配置
+     * @param dataIds 各客户端读取的文档清单
+     * @param defaultGroup 未指定查询参数时使用的分组
+     * @param checkConfigUrl 仅配置中心必需校验地址和文档清单
+     * @return 新的 Nacos 运行参数
+     * @throws IllegalStateException 必需的配置中心参数不完整
+     */
+    private static NacosPropetiesParse parse(EjSysProperties ejSysProperties, List<String> dataIds,
+                                             String defaultGroup, boolean checkConfigUrl) {
         ConnectionString common = ConnectionString.parse(ejSysProperties.getNacosUrl())
                 .withDefaults(ejSysProperties.getNacosUsername(), ejSysProperties.getNacosPassword());
         ConnectionString config = ConnectionString.parse(ejSysProperties.getNacosConfigUrl())
@@ -110,9 +153,7 @@ public class NacosPropetiesParse extends StandAbstractEasy4jResolve {
                 StrUtil.blankToDefault(ejSysProperties.getNacosDiscoveryNamespace(), nacosNameSpace));
         result.setNacosDiscoveryGroup(StrUtil.blankToDefault(discoveryGroup, commonGroup));
         result.setNacosConfigFileExtension(ejSysProperties.getNacosConfigFileExtension());
-        List<String> dataIds = ListTs.splitToList(ejSysProperties.getDataIds(), SP.COMMA);
         List<NacosDataId> dataIdsList = ListTs.mutableListOf();
-        String defaultGroup = StrUtil.firstNonBlank(commonGroup, configGroup, discoveryGroup);
         for (String entry : dataIds) {
             String dataId = result.getDataId(entry);
             String group = result.getGroup(entry, defaultGroup);
@@ -125,7 +166,7 @@ public class NacosPropetiesParse extends StandAbstractEasy4jResolve {
         if (checkConfigUrl) {
             String configUrl = result.getNacosConfigUrl();
             if (StrUtil.isBlank(configUrl) || dataIdsList.isEmpty()) {
-                throw new RuntimeException("please check nacos config!");
+                throw new IllegalStateException("请检查 Nacos 配置中心地址及 easy4j.data-ids");
             }
         }
         return result;

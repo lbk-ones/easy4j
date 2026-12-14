@@ -85,10 +85,10 @@ public interface Dialect extends SchemaMetaDialect {
 
 
     /**
-     * 根据typeName确定javaclass的类型
+     * 按当前产品的字段声明和列宽规则反向推断 Java 类型。
      *
-     * @param typeName 类型#字段长度
-     * @return
+     * @param typeName JDBC 类型名，可附带井号分隔的列宽，例如 BIT#1
+     * @return 列对应的 Java 类型，无法识别时返回 null
      */
     Class<?> getJavaClassByTypeNameAndDbType(String typeName);
 

@@ -204,6 +204,10 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 - `easy4j.orm.plugins` 可按需启用 `blockAttackPlugin,pageLimitPlugin,queryTimeoutPlugin`。分页上限 `easy4j.orm.max-page-size` 默认 1000，超时 `easy4j.orm.query-timeout-seconds` 默认 30 秒，仅在相应插件启用时生效。租户表另需 `tenantIdPlugin`、`IObtainTenantId` 和租户字段映射。
 - `batchUpdateByPrimaryKeys` 保留附加过滤条件并合并单列主键，复合主键应使用传入完整实体的操作。插件配置、使用范围及验证命令见 [ej-db-access 模块文档](../../../../ej-modules/ej-db-access/readme.md)。
 
+### 字段类型映射
+
+当目标构件包含 `easy4j.infra.dbaccess.dll.FieldType` 时，用产品枚举的 `getFromDataType(String)` 或 `getByClass(Class<?>)` 选取类型，先处理未命中时的 `null`。跨产品读取 SQL 名称、模板、只读 Java 类型列表和首选类型，分别使用 `getFieldType()`、`sqlTemplate()`、`javaTypes()` 和 `preferredJavaType()`。各枚举原有 `getJavaTypes()` 的返回值有数组和列表两种形式。涉及列宽的 JDBC 元数据交给对应方言处理，详见[字段类型映射](../../../../ej-modules/ej-db-access/readme.md#字段类型映射)。
+
 ### 共用协议的数据库产品
 
 使用包含 `easy4j.infra.dbaccess.dialect.DatabaseVariant` 的构件时，DDL 和 ORM 可从 MySQL 连接识别 Doris、StarRocks，从 PostgreSQL 连接识别 openGauss。用 `DialectFactory.get(connection).getDbType()` 核对实际连接，分别返回 `doris`、`starrocks`、`opengauss`。驱动没有提供产品特征且服务端版本查询受限时沿用基础方言，先检查 `DynamicDDL.preview()` 再执行。

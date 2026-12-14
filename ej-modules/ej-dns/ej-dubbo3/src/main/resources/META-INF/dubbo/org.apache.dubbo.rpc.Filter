@@ -1,0 +1,4 @@
+consumerException=easy4j.module.dubbo3.ConsumerExceptionFilter
+providerException=easy4j.module.dubbo3.ProviderExceptionFilter
+dubboTrace=easy4j.module.dubbo3.DubboTraceFilter
+exception=easy4j.module.dubbo3.ExceptionFilter

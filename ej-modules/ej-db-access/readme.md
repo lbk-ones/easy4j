@@ -126,6 +126,28 @@ easy4j.orm.query-timeout-seconds=15
 2. `contextPrepared` 在生成 SQL 前运行。实体过滤可调用 `context.restrict("department_id", departmentId)`，它会与原条件分组后以 AND 合并。只对能够生成 WHERE 的操作使用。扩展值通过 `putParam` 和 `param` 在本次上下文共享。
 3. `beforeExecute` 可检查 SQL，`beforeReturn` 可处理结果。分页统计、取数是两次语句执行。执行阶段异常逆序通知 `onError`，已创建的上下文结束时逆序调用 `finish` 并归还连接。初始化阶段尚未建立上下文，插件在该阶段自行管理临时资源。
 
+## 字段类型映射
+
+MySQL、PostgreSQL、Oracle、SQL Server、Db2、H2、Doris、StarRocks 和 openGauss 的字段类型枚举都实现了 [FieldType](src/main/java/easy4j/infra/dbaccess/dll/FieldType.java)。在具体枚举上调用 `getFromDataType(String)` 查找 SQL 类型，或调用 `getByClass(Class<?>)` 推断实体字段类型。空值和未知名称返回 `null`。
+
+```java
+import easy4j.infra.dbaccess.dll.DB2FieldType;
+import easy4j.infra.dbaccess.dll.FieldType;
+import easy4j.infra.dbaccess.dll.MySQLFieldType;
+
+FieldType amount = DB2FieldType.getFromDataType("decimal(12,2)");
+String sqlName = amount.getFieldType();              // DECIMAL
+String template = amount.sqlTemplate();              // DECIMAL({0},{1})
+Class<?> valueType = amount.preferredJavaType();     // BigDecimal.class
+
+FieldType title = MySQLFieldType.getByClass(String.class);
+String titleTemplate = title.sqlTemplate();          // VARCHAR({0})
+```
+
+- `javaTypes()` 按声明顺序返回只读列表，首项是默认反向映射。原有枚举的数组、列表及基本类型和包装类型访问方法继续可用。
+- `sqlTemplate()` 在没有模板时返回 SQL 类型名。实际建表由方言处理长度、精度和键列限制。Doris 与 StarRocks 通过 `KeyModelFieldType` 补充参数规则和键列资格。
+- 类型名忽略大小写。Oracle 和 Db2 忽略括号参数，同名时按声明顺序取首项。H2 和 SQL Server 先匹配完整名称，再尝试去掉列修饰符。读取带列宽的 JDBC 元数据时使用方言的 `getJavaClassByTypeNameAndDbType`，例如 MySQL 将 `BIT#1` 映射为 `int`，将 `BIT#8` 映射为 `byte[]`。
+
 ## 共享 JDBC 协议的数据库
 
 `DynamicDDL` 和 ORM 按实际连接选择方言。继续使用 MySQL 或 PostgreSQL 驱动，应用无需指定厂商或固定端口。`JdbcHelper.getDatabaseType(connection)` 和 `DialectFactory.get(connection).getDbType()` 返回同一个产品标识。

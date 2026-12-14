@@ -37,16 +37,19 @@ public class RsaEncryptionProviderTest {
         provider.setPrivateKey(testPrivateKey);
     }
 
+    /**
+     * 使用实际 SPI 名称选择服务端和客户端，防止示例再次引用未注册的 rsa。
+     */
     @Test
     public void testGetName() {
-        assertEquals("rsa", provider.getName());
+        assertEquals("rsa-private", provider.getName());
+        assertEquals("rsa-public", new RsaPubEncryptionProvider().getName());
     }
 
     @Test
     public void testEncryptNotNull() {
         String plaintext = "Hello World";
         String encrypted = provider.encrypt(plaintext);
-        System.out.println(encrypted);
         assertNotNull(encrypted);
         assertNotEquals(plaintext, encrypted);
         assertTrue(encrypted.length() > 0);

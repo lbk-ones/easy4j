@@ -17,47 +17,47 @@ package easy4j.infra.context;
 import java.util.Optional;
 
 /**
- * Easy4jContextThread
- * 线程上下文
- *
- * @author bokun.li
- * @date 2025-05
+ * 供同一调用线程的模块按分组共享请求数据。新建子线程和 TTL 捕获任务时复制两层映射，
+ * 值对象仍按引用传递。最外层请求入口负责在退出时清理当前线程。
  */
 public interface Easy4jContextThread {
 
     /**
-     * 将value的值注入到当前线程中去
+     * 更新当前线程指定分组下的一项数据，分组或名称为空白时忽略。
      *
-     * @param key   第一层key
-     * @param key2  第二层key
-     * @param value 要注入的值
+     * @param key 分组名
+     * @param key2 组内名称
+     * @param value 当前值，传入 null 时删除该项
      */
     void registerThreadHash(String key, String key2, Object value);
 
+    /**
+     * 删除指定项并回收空组。分组或名称为空白、记录不存在时忽略。
+     *
+     * @param key 分组名
+     * @param key2 组内名称
+     */
     void clearThreadHash(String key, String key2);
 
-
     /**
-     * 从当前线程中拿取key和key2对应的值
+     * 查询本次调用线程可见的值。
      *
-     * @param key
-     * @param key2
-     * @return
+     * @param key 分组名
+     * @param key2 组内名称
+     * @return 已登记的值，分组或名称不存在时为空
      */
     Optional<Object> getThreadHashValue(String key, String key2);
 
     /**
-     * 根据第一层key从当前线程拿取对应的第二层Map
+     * 取得当前线程的分组，返回的映射可修改，不能交给其他线程直接更新。
      *
-     * @param key
-     * @return
+     * @param key 分组名
+     * @return 组内名称到值的映射，未登记时为空
      */
     Optional<Object> getThreadHash(String key);
 
     /**
-     * 清除掉当前线程中缓存的所有变量
+     * 清除当前线程的全部分组。请求入口应在 finally 中调用，防止线程复用串入旧身份。
      */
     void clearHash();
-
-
 }

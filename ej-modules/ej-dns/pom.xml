@@ -1,0 +1,32 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>io.github.lbk-ones</groupId>
+        <artifactId>ej-modules</artifactId>
+        <version>${revision}</version>
+    </parent>
+    <artifactId>ej-dns</artifactId>
+    <packaging>pom</packaging>
+    <name>ej-dns</name>
+    <description>Dubbo 3、Nacos 和 Sentinel 集成</description>
+    <modules>
+        <module>ej-dubbo3</module>
+        <module>ej-nacos-dubbo3</module>
+        <module>ej-sentinel-dubbo3</module>
+        <module>ej-seata-dubbo3</module>
+        <module>ej-dnspom</module>
+    </modules>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>io.github.lbk-ones</groupId>
+                <artifactId>ej-bom-springboot</artifactId>
+                <version>${revision}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+</project>

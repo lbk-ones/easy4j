@@ -17,118 +17,85 @@ package io.github.lbkones.encryption.util;
 import io.github.lbkones.pure.bean.ReflectUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lbkones.encryption.annotation.MaskField;
-import org.springframework.util.ConcurrentReferenceHashMap;
+import io.github.lbkones.pure.collection.SetUtil;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.util.*;
 
 /**
- * 字段脱敏工具类
+ * 在响应对象上就地脱敏。每次调用独立记录已访问的对象，不缓存某个实例是否有值，
+ * 避免同类型的后续响应漏掉空字段或嵌套对象中的敏感内容。
  */
 public class MaskingUtil {
 
     private static final ObjectMapper objectMapper = EncryptionJson.getMapper();
 
     /**
-     * 类是否需要脱敏的缓存
-     * true  = 该类本身或其字段中存在需要脱敏的字段
-     * false = 该类完全不需要脱敏，递归时可直接跳过
-     */
-    private static final Map<Class<?>, Boolean> CLASS_NEED_MASK_CACHE = new ConcurrentReferenceHashMap<>();
-
-    /**
-     * 对响应体进行字段脱敏处理（递归）
+     * 原地处理本次响应，按引用去重以支持共享对象和自引用容器。
+     *
+     * @param object 响应对象，允许为空
+     * @param <T> 响应类型
+     * @return 传入的同一对象，空值原样返回
      */
     public static <T> T maskFields(T object) {
-        if (object == null) {
-            return null;
-        }
-        doMask(object, new IdentityHashMap<>());
+        doMask(object, SetUtil.newIdentityHashSet());
         return object;
     }
 
     /**
-     * 递归脱敏核心方法
+     * 递归遍历集合、映射值、数组和实例字段，静态字段及编译器生成的外部引用不属于响应。
      *
-     * @param object  当前处理对象
-     * @param visited 已访问对象集合，防止循环引用
+     * @param object 当前处理的对象，空值或简单类型直接跳过
+     * @param visited 仅本次调用共享的身份集合
      */
-    private static void doMask(Object object, IdentityHashMap<Object, Boolean> visited) {
-        if (object == null) {
+    private static void doMask(Object object, Set<Object> visited) {
+        if (object == null || isSkippableType(object.getClass()) || !visited.add(object)) {
             return;
         }
-
-        Class<?> clazz = object.getClass();
-
-        // 基础类型、包装类、String 直接跳过（String 本身由上层处理）
-        if (isSkippableType(clazz)) {
+        if (object instanceof Iterable<?> items) {
+            items.forEach(item -> doMask(item, visited));
             return;
         }
-
-        // 处理集合
-        if (object instanceof Iterable<?>) {
-            for (Object item : (Iterable<?>) object) {
+        if (object instanceof Map<?, ?> map) {
+            map.values().forEach(item -> doMask(item, visited));
+            return;
+        }
+        if (object instanceof Object[] array) {
+            for (Object item : array) {
                 doMask(item, visited);
             }
             return;
         }
+        if (object.getClass().isArray()) {
+            return;
+        }
 
-        // 处理 Map
-        if (object instanceof Map<?, ?>) {
-            for (Object value : ((Map<?, ?>) object).values()) {
-                doMask(value, visited);
+        /*
+         * ReflectUtil 已按类型缓存字段。注解是否生效取决于当前实例的值，
+         * 不能以首次调用时 null 或外层未标注字段为由跳过后续实例。
+         */
+        for (Field field : ReflectUtil.getFields(object.getClass())) {
+            if (field.isSynthetic() || Modifier.isStatic(field.getModifiers())) {
+                continue;
             }
-            return;
-        }
-
-        // 处理数组
-        if (clazz.isArray()) {
-            if (!clazz.getComponentType().isPrimitive()) {
-                for (Object item : (Object[]) object) {
-                    doMask(item, visited);
-                }
-            }
-            return;
-        }
-
-        // 防止循环引用
-        if (visited.containsKey(object)) {
-            return;
-        }
-        visited.put(object, Boolean.TRUE);
-
-        // 查缓存：该类确认不需要脱敏则跳过
-        if (Boolean.FALSE.equals(CLASS_NEED_MASK_CACHE.get(clazz))) {
-            return;
-        }
-
-        Field[] fields = ReflectUtil.getFields(clazz);
-        boolean classHasMask = false;
-
-        for (Field field : fields) {
-            Object value = ReflectUtil.getFieldValue(object,field);
+            Object value = ReflectUtil.getFieldValue(object, field);
             MaskField annotation = field.getAnnotation(MaskField.class);
-            if (annotation != null && value instanceof String) {
-                // 对 String 字段进行脱敏
-                String masked = maskString((String) value,
-                        annotation.prefixLength(),
+            if (annotation != null && value instanceof String text) {
+                String masked = maskString(text, annotation.prefixLength(),
                         annotation.suffixLength(), annotation.padding());
-                ReflectUtil.setFieldValue(object,field,masked);
-                classHasMask = true;
-            } else if (value != null && !isSkippableType(field.getType())) {
-                // 递归处理非基础类型字段
+                ReflectUtil.setFieldValue(object, field, masked);
+            } else {
                 doMask(value, visited);
             }
         }
-
-        // 更新缓存：只有当该类本身没有 @MaskField 时才写入 false
-        // 有 @MaskField 的类写入 true，下次仍会进入字段处理
-        CLASS_NEED_MASK_CACHE.putIfAbsent(clazz, classHasMask);
     }
 
     /**
-     * 判断是否为可跳过的类型（不需要递归进去）
-     * 基础类型、包装类型、String、枚举、常见 JDK 值类型
+     * 识别不应继续反射遍历的标量类型。
+     *
+     * @param clazz 实际对象类型，不能为空
+     * @return 简单值和常用时间类型返回 true
      */
     private static boolean isSkippableType(Class<?> clazz) {
         return clazz.isPrimitive()

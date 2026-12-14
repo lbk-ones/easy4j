@@ -316,6 +316,7 @@
                 <groupId>io.github.lbk-ones</groupId>
                 <artifactId>ej-dnspom</artifactId>
                 <version>${revision}</version>
+                <type>pom</type>
             </dependency>
             <dependency>
                 <groupId>io.github.lbk-ones</groupId>
@@ -400,6 +401,11 @@
             <dependency>
                 <groupId>io.github.lbk-ones</groupId>
                 <artifactId>ej-nacos-dubbo3</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.lbk-ones</groupId>
+                <artifactId>ej-seata-dubbo3</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>

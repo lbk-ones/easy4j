@@ -30,13 +30,26 @@ import easy4j.infra.dbaccess.dll.op.meta.TableMetadata;
 import easy4j.infra.dbaccess.helper.JdbcHelper;
 import org.springframework.boot.SpringApplication;
 import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.env.MapPropertySource;
 
 import java.sql.Connection;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 
+/**
+ * 为当前应用选择 Quartz 存储、线程和调度方式。
+ * JDBC 禁用时同时约束 Boot 的初始化脚本和调度器生命周期，不创建临时连接。
+ */
 public class Environment extends AbstractEasy4jEnvironment {
 
+    private static final String JDBC_DISABLED = "easy4j-quartz-jdbc-disabled";
+
+    /**
+     * 标识本模块的低优先级属性源。
+     *
+     * @return Quartz 默认配置源名称
+     */
     @Override
     public String getName() {
         return "easy4j-module-quartz";
@@ -130,10 +143,13 @@ public class Environment extends AbstractEasy4jEnvironment {
         return properties;
     }
 
+    /**
+     * 从当前环境的 JDBC 地址判断调度存储方言，不需要探测数据库表。
+     *
+     * @return 对应数据库的 Quartz 代理类名，其他数据库沿用标准代理
+     */
     private String getDriverDelegateByDatabase() {
         String dbType = getDbType().toLowerCase();
-        // 获取数据库连接元数据
-        // 根据数据库产品名称匹配对应的DriverDelegate
         if (DbType.POSTGRE_SQL.getDb().equals(dbType)) {
             return "org.quartz.impl.jdbcjobstore.PostgreSQLDelegate";
         } else if (DbType.ORACLE.getDb().equals(dbType)) {
@@ -149,8 +165,22 @@ public class Environment extends AbstractEasy4jEnvironment {
     }
 
 
+    /**
+     * Boot 可在框架的任务注册回调之前建表，也可独立启动集群心跳。
+     * 禁用 JDBC 时这两个开关必须覆盖应用原有的 always 和自动启动配置。
+     *
+     * @param environment 已完成配置中心加载的当前环境
+     * @param application 当前启动的应用
+     */
     @Override
     public void handlerEnvironMent(ConfigurableEnvironment environment, SpringApplication application) {
-
+        var sources = environment.getPropertySources();
+        sources.remove(JDBC_DISABLED);
+        if (QzConstant.JDBC.equalsIgnoreCase(environment.getProperty("spring.quartz.job-store-type"))
+                && Easy4j.isDbAutoDdlDisabled(environment)) {
+            sources.addFirst(new MapPropertySource(JDBC_DISABLED, Map.of(
+                    "spring.quartz.auto-startup", false,
+                    "spring.quartz.jdbc.initialize-schema", "never")));
+        }
     }
 }

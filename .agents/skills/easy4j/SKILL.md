@@ -1,6 +1,6 @@
 ---
 name: easy4j
-description: 按项目实际依赖的 Easy4j 版本编写或维护 Java 应用。用于业务包分层、EasyResult 接口、ej-webmvc 全局异常处理与校验、中英文 i18n、Lombok 和 OpenAPI 3 模型、ej-db-access Mapper 与联表查询、MapStruct 对象映射，以及 ej-pure、缓存、RPC 和配置接入。
+description: 按项目实际依赖的 Easy4j 版本编写或维护 Java 应用。用于业务包分层、EasyResult 接口、ej-webmvc 全局异常处理与校验、中英文 i18n、Lombok 和 OpenAPI 3 模型、ej-db-access Mapper 与联表查询、MapStruct 对象映射，以及 ej-pure、缓存、RPC、Dubbo 3、Nacos 配置中心、Sentinel 和 ej-encryption 接口加解密与脱敏。
 ---
 
 # Easy4j 应用开发
@@ -50,6 +50,10 @@ description: 按项目实际依赖的 Easy4j 版本编写或维护 Java 应用�
 | 在业务事务中发布本地消息 | [本地消息表](references/local-message.md) |
 | 读写或失效应用缓存，配置 `RedisCacheWithFallback` 降级查询 | [Redis 缓存](references/cache.md) |
 | 导出接口或调用远端服务 | [RPC](references/rpc.md) |
+| 注册或查询跨模块组件，处理请求线程数据与 TTL 传递 | [ej-context 上下文](../../../ej-modules/ej-context/README.md) |
+| 接入 ej-encryption、配置 RSA、排除接口或使用 `@MaskField` | [接口加解密与字段脱敏](references/encryption.md) |
+| 接入 Dubbo 3、Nacos 注册发现、配置订阅或 Sentinel | [DNS 体系](../../../ej-modules/ej-dns/README.md) · [Dubbo Starter](../../../ej-starter/dubbo3-spring-boot-starter/README.md) |
+| 在 Dubbo 3 调用中接入 Seata、传递 XID 或验证 TCC | [手动引入 ej-seata-dubbo3](../../../ej-modules/ej-dns/ej-seata-dubbo3/README.md) |
 | 注册、配置或排查 Quartz 定时任务 | [Job Skill](../job/SKILL.md) |
 | 新增配置、读取框架配置或调整生效顺序 | [配置](references/configuration.md) |
 
