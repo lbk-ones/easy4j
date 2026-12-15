@@ -15,7 +15,6 @@
 package easy4j.infra.rpc.client;
 
 import io.github.lbkones.pure.text.StrUtil;
-import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.domain.FilterAttributes;
 import easy4j.infra.rpc.domain.RpcCallMetadata;
 import easy4j.infra.rpc.domain.RpcRequest;
@@ -116,6 +115,11 @@ public class RpcClientWrapper extends AbstractRpcWrapper {
 
     /**
      * 使用启动阶段生成的 URL，兼容程序化调用中的引用配置。
+     *
+     * @param request 过滤链处理后的请求
+     * @param attributes 调用者传入的引用和广播选项，可为空
+     * @param explicitHost 直接指定的目标，非空时不再补充配置地址
+     * @return 引用解析结果，无明确地址时返回 null
      */
     private RpcUrl resolveUrl(RpcRequest request, FilterAttributes attributes, Host explicitHost) {
         if (attributes != null && attributes.getRpcUrl() != null) {
@@ -123,10 +127,8 @@ public class RpcClientWrapper extends AbstractRpcWrapper {
         }
         String url = attributes == null ? null : attributes.getUrl();
         if (explicitHost == null && StrUtil.isBlank(url) && StrUtil.isNotBlank(request.getServiceName())) {
-            E4jRpcConfig.ReferenceUrl reference = rpcClient.getRpcConfig().getReference().get(request.getServiceName());
-            if (reference != null) {
-                url = reference.getUrl();
-            }
+            url = rpcClient.getRpcConfig().referenceUrl(
+                    request.getServiceName(), attributes == null || !attributes.isBroadcast());
         }
         return StrUtil.isBlank(url) ? null : RpcUrl.parse(url, rpcClient.getRpcConfig().getClient().getProtocol());
     }

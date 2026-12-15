@@ -224,4 +224,4 @@ Invoke-RestMethod 'http://localhost:9088/example/lock' -Method Post -Headers $he
 Invoke-RestMethod 'http://localhost:9088/example/unlock' -Method Post -Headers $headers
 ```
 
-`ping` 生成请求日志，`order` 同时生成请求日志和操作日志。订单执行约三秒，期间可在幂等页面查看数据库记录，重复提交会被拦截。`lock` 和 `unlock` 分别创建、释放示例数据库锁。Quartz 页面展示每分钟执行一次的示例任务；Redis 页面展示当前连接及指标；启用 `rpc` profile 后可在 RPC 页面查看 JDBC 注册节点。
+`ping` 生成请求日志，`order` 同时生成请求日志和操作日志。订单执行约三秒，期间可在幂等页面查看数据库记录，重复提交会被拦截。`lock` 和 `unlock` 分别创建、释放示例数据库锁。任务调度页面展示每分钟执行一次的示例任务；Redis 页面展示当前连接及指标；启用 `rpc` profile 后可在 RPC 页面查看 JDBC 注册节点。

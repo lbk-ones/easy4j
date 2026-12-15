@@ -3,7 +3,7 @@ package easy4j.infra.dbaccess.dll.op.impl.cc;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.header.CheckUtils;
 import easy4j.infra.dbaccess.dll.DDLFieldInfo;
-import easy4j.infra.dbaccess.dll.KeyModelFieldType;
+import easy4j.infra.dbaccess.dll.FieldType;
 import easy4j.infra.dbaccess.dll.MySQLFieldType;
 import easy4j.infra.dbaccess.dll.op.OpContext;
 import io.github.lbkones.pure.text.StrUtil;
@@ -18,8 +18,8 @@ import java.util.function.Function;
 abstract class AbstractKeyModelOpColumnConstraints extends MysqlOpColumnConstraints {
 
     private final DbType product;
-    private final Function<String, KeyModelFieldType> byName;
-    private final Function<Class<?>, KeyModelFieldType> byClass;
+    private final Function<String, ? extends FieldType> byName;
+    private final Function<Class<?>, ? extends FieldType> byClass;
     private final int varcharLimit;
     private final boolean supportsAutoStart;
 
@@ -33,8 +33,11 @@ abstract class AbstractKeyModelOpColumnConstraints extends MysqlOpColumnConstrai
      * @param supportsAutoStart 产品是否允许设置自增起点
      */
     protected AbstractKeyModelOpColumnConstraints(
-            DbType product, Function<String, KeyModelFieldType> byName,
-            Function<Class<?>, KeyModelFieldType> byClass, int varcharLimit, boolean supportsAutoStart) {
+            DbType product,
+            Function<String, ? extends FieldType> byName,
+            Function<Class<?>, ? extends FieldType> byClass,
+            int varcharLimit,
+            boolean supportsAutoStart) {
         this.product = product;
         this.byName = byName;
         this.byClass = byClass;
@@ -62,8 +65,8 @@ abstract class AbstractKeyModelOpColumnConstraints extends MysqlOpColumnConstrai
      */
     @Override
     public String getDataType(DDLFieldInfo field) {
-        KeyModelFieldType type = resolveType(field);
-        if (type.getParameters() == KeyModelFieldType.Parameters.NONE) {
+        FieldType type = resolveType(field);
+        if (type.getParameters() == FieldType.Parameters.NONE) {
             return type.getFieldType();
         }
 
@@ -71,7 +74,7 @@ abstract class AbstractKeyModelOpColumnConstraints extends MysqlOpColumnConstrai
         String[] attributes = field.getDataTypeAttr();
         boolean explicit = attributes != null && attributes.length > 0;
         int length = explicit ? Integer.parseInt(attributes[0]) : field.getDataLength();
-        if (type.getParameters() == KeyModelFieldType.Parameters.PRECISION_SCALE) {
+        if (type.getParameters() == FieldType.Parameters.PRECISION_SCALE) {
             length = length <= 0 ? config.getNumLengthDefaultLength() : length;
             int scale = explicit && attributes.length > 1 ? Integer.parseInt(attributes[1]) : field.getDataDecimal();
             if (!explicit && scale <= 0) {
@@ -100,7 +103,7 @@ abstract class AbstractKeyModelOpColumnConstraints extends MysqlOpColumnConstrai
      * @return 产品枚举中选中的列类型
      * @throws IllegalArgumentException 显式声明的是产品无法等价映射的 MySQL 类型时抛出
      */
-    private KeyModelFieldType resolveType(DDLFieldInfo field) {
+    private FieldType resolveType(DDLFieldInfo field) {
         if (field.isAutoIncrement()) {
             Class<?> javaType = field.getFieldClass();
             boolean integral = javaType == Long.class || javaType == long.class
@@ -123,7 +126,7 @@ abstract class AbstractKeyModelOpColumnConstraints extends MysqlOpColumnConstrai
             return byName.apply("STRING");
         }
 
-        KeyModelFieldType type = byName.apply(name);
+        FieldType type = byName.apply(name);
         if (type == null) {
             /*
              * 兼容从其他关系库带来的未知名称。已知但无法等价表达的 MySQL 类型显式报错，

@@ -42,9 +42,10 @@
         <module>ej-sactuator</module>
         <module>ej-scache</module>
         <module>ej-xxl-job</module>
-        <module>ej-quartz</module>
+        <module>ej-schedule</module>
         <module>ej-knife4j-nacos-aggregation</module>
         <module>ej-elasticsearch</module>
+        <module>ej-registry</module>
         <module>ej-rpc</module>
         <module>ej-rpc-monitor</module>
         <module>ej-bom</module>

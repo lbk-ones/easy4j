@@ -230,32 +230,37 @@ public class RetryableQueueConsumer<T> {
     }
 
 
-    // 测试示例
+    /**
+     * 在独立进程中演示重试退避，示例参数仅用于观察消费行为，不影响生产调用。
+     *
+     * @param args 命令行参数，本示例不读取
+     * @throws InterruptedException 等待演示结束或关闭队列时线程被中断
+     */
     public static void main(String[] args) throws InterruptedException {
-        // 初始化处理器：最大重试3次，初始退避100ms，最大退避1000ms，2个消费线程，队列容量100
+        final long initialDelayMillis = TimeUnit.SECONDS.toMillis(1);
+        final long maxDelayMillis = TimeUnit.MINUTES.toMillis(1);
+        final int consumerThreads = 1;
+        final int queueCapacity = 100;
+        final int sampleCount = 5;
+        final int maxRetries = 3;
+        final double successProbability = 0.1;
+        final int runMinutes = 10;
+        final int shutdownSeconds = 5;
         RetryableQueueConsumer<String> consumer = new RetryableQueueConsumer<>(
-                1000,
-                1000 * 60,
-                1,
-                100,
-                "test-");
-
-        // 添加测试数据
-        for (int i = 0; i < 5; i++) {
-            consumer.add("测试数据-" + i, 3);
-        }
-
-        // 启动消费（模拟业务处理：随机失败）
-        consumer.startConsume(data -> {
-            // 模拟50%的失败概率
-            if (Math.random() > 0.1) {
-                throw new RuntimeException("业务处理失败（模拟）");
+                initialDelayMillis, maxDelayMillis, consumerThreads, queueCapacity, "test-");
+        try {
+            for (int i = 0; i < sampleCount; i++) {
+                consumer.add("测试数据-" + i, maxRetries);
             }
-            System.out.println("成功处理元素：" + data + "，线程：" + Thread.currentThread().getName());
-        });
-
-        // 运行10秒后关闭
-        TimeUnit.MINUTES.sleep(10);
-        consumer.shutdown(5, TimeUnit.SECONDS);
+            consumer.startConsume(data -> {
+                if (Math.random() > successProbability) {
+                    throw new RuntimeException("业务处理失败（模拟）");
+                }
+                System.out.println("成功处理元素：" + data + "，线程：" + Thread.currentThread().getName());
+            });
+            TimeUnit.MINUTES.sleep(runMinutes);
+        } finally {
+            consumer.shutdown(shutdownSeconds, TimeUnit.SECONDS);
+        }
     }
 }

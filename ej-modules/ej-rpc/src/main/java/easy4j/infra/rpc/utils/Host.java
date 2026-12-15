@@ -16,80 +16,49 @@
  */
 package easy4j.infra.rpc.utils;
 
-import easy4j.infra.rpc.protocol.RpcProtocols;
-import lombok.Getter;
+import easy4j.infra.registry.RegistryAddress;
 import lombok.NonNull;
 
-import java.io.Serializable;
-import java.net.URI;
-import java.util.Objects;
-
-@Getter
-public class Host implements Serializable {
+/**
+ * RPC 调用目标。与服务注册共用地址解析和实例标识，保留原有的构造入口及空地址标记。
+ */
+public class Host extends RegistryAddress {
     public static final Host EMPTY = new Host();
 
-    private String ip;
-    private int port;
-    private String protocol;
-
+    /**
+     * 创建用于表示尚未选定目标的空地址。
+     */
     public Host() {
     }
 
+    /**
+     * 用主机和监听端口创建 RPC 目标。
+     *
+     * @param ip 主机名或 IP 地址，不能为空
+     * @param port 监听端口，绑定前可暂为零
+     */
     public Host(String ip, int port) {
-        this.ip = ip.startsWith("[") && ip.endsWith("]") ? ip.substring(1, ip.length() - 1) : ip;
-        this.port = port;
+        super(ip, port);
     }
 
+    /**
+     * 解析直连目标或从注册中心发现的地址。
+     *
+     * @param address 可选协议前缀以及主机和端口，非空
+     * @throws IllegalArgumentException 地址格式无效
+     */
     public Host(String address) {
-        int scheme = address.indexOf("://");
-        String authority = scheme < 0 ? address : address.substring(scheme + 3);
-        // The registry historically wrote IPv6 addresses without brackets.
-        int colon = authority.lastIndexOf(':');
-        if (colon <= 0) {
-            throw new IllegalArgumentException("Invalid RPC address: " + address);
-        }
-        if (scheme < 0 && authority.indexOf(':') < colon && !authority.startsWith("[")) {
-            authority = "[" + authority.substring(0, colon) + "]" + authority.substring(colon);
-        }
-        URI uri = URI.create((scheme < 0 ? "easy4j" : address.substring(0, scheme)) + "://" + authority);
-        int parsedPort = uri.getPort();
-        if (uri.getHost() == null || parsedPort < 1 || parsedPort > 65535 || uri.getUserInfo() != null
-                || uri.getQuery() != null || uri.getFragment() != null || !uri.getPath().isEmpty()) {
-            throw new IllegalArgumentException("Invalid RPC address: " + address);
-        }
-        String hostname = uri.getHost();
-        ip = hostname.startsWith("[") ? hostname.substring(1, hostname.length() - 1) : hostname;
-        port = parsedPort;
-        protocol = scheme < 0 ? null : RpcProtocols.normalize(uri.getScheme());
+        super(address);
     }
 
-    public String getAddress() {
-        return (ip != null && ip.indexOf(':') >= 0 ? "[" + ip + "]" : ip) + ":" + port;
-    }
-
+    /**
+     * 通过字符串创建 RPC 目标。
+     *
+     * @param address 可选协议前缀以及主机和端口，非空
+     * @return 解析后的调用目标
+     * @throws IllegalArgumentException 地址格式无效
+     */
     public static Host of(@NonNull String address) {
         return new Host(address);
-    }
-
-    @Override
-    public boolean equals(Object value) {
-        if (this == value) {
-            return true;
-        }
-        if (value == null || getClass() != value.getClass()) {
-            return false;
-        }
-        Host host = (Host) value;
-        return port == host.port && Objects.equals(ip, host.ip);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(ip, port);
-    }
-
-    @Override
-    public String toString() {
-        return protocol == null ? getAddress() : protocol + "://" + getAddress();
     }
 }

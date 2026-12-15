@@ -14,6 +14,7 @@
  */
 package easy4j.infra.rpc.integrated.spring.annotations;
 
+import easy4j.infra.rpc.domain.RpcCallMetadata;
 import java.lang.annotation.*;
 
 /**
@@ -52,7 +53,7 @@ public @interface RpcService {
     /**
      * 本次导出的服务版本，按完整版本号匹配。
      */
-    String version() default "1.0.0";
+    String version() default RpcCallMetadata.DEFAULT_VERSION;
 
 
     /**

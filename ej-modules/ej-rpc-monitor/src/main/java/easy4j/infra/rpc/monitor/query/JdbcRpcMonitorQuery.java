@@ -28,6 +28,9 @@ import java.util.List;
 import java.util.Set;
 
 import static easy4j.infra.rpc.monitor.query.RpcMonitorResponses.*;
+import static io.github.lbkones.pure.system.SysConstant.RPC_MONITOR_TIER_FIVE_MINUTES;
+import static io.github.lbkones.pure.system.SysConstant.RPC_MONITOR_TIER_MINUTE;
+import static io.github.lbkones.pure.system.SysConstant.RPC_MONITOR_TIER_RAW;
 
 /**
  * 使用 ej-db-access ORM 读取 RPC 窗口和快照。
@@ -36,6 +39,8 @@ import static easy4j.infra.rpc.monitor.query.RpcMonitorResponses.*;
 final class JdbcRpcMonitorQuery implements RpcMonitorQuery {
     private static final long MINUTE = 60_000;
     private static final long FIVE_MINUTES = 5 * MINUTE;
+    private static final int DEFAULT_RANGE_MINUTES = 60;
+    private static final int MAX_RANGE_MINUTES = 129_600;
     private static final int MAX_POINTS = 1100;
     private final RpcMonitorQueryProperties properties;
     private final IDBAccess database;
@@ -75,7 +80,7 @@ final class JdbcRpcMonitorQuery implements RpcMonitorQuery {
         var snapshots = database.query(WhereBuild.get().eq("environment", environment)
                         .gte("sampledAt", now - properties.getRetention().toMillis())
                         .asc("serviceName", "hostName", "rpcPort").desc("startupAt"), RpcMonitorInstanceView.class);
-        var services = database.query(WhereBuild.get().eq("environment", environment).eq("tier", 2)
+        var services = database.query(WhereBuild.get().eq("environment", environment).eq("tier", RPC_MONITOR_TIER_FIVE_MINUTES)
                         .gte("startAt", align(now - Duration.ofHours(24).toMillis(), FIVE_MINUTES))
                         .select("serviceName").groupBy("serviceName").asc("serviceName"), RpcMonitorWindowView.class);
         return new Instances(true, null, properties.getInterval().toMillis(), now,
@@ -115,13 +120,28 @@ final class JdbcRpcMonitorQuery implements RpcMonitorQuery {
      */
     @Override
     public Trend trend(Integer minutes, String service, String instance, String kind) {
-        long range = Math.min(129_600, Math.max(1, minutes == null ? 60 : minutes)) * MINUTE;
+        int requestedMinutes = minutes == null ? DEFAULT_RANGE_MINUTES : minutes;
+        long range = Math.min(MAX_RANGE_MINUTES, Math.max(1, requestedMinutes)) * MINUTE;
         long raw = properties.getInterval().toMillis();
-        int tier = range <= properties.getRetention().toMillis() && range / raw <= MAX_POINTS ? 0
-                : range <= properties.getMinuteRetention().toMillis() && range / MINUTE <= MAX_POINTS ? 1 : 2;
-        long storedStep = tier == 0 ? raw : tier == 1 ? MINUTE : FIVE_MINUTES;
-        long retention = tier == 0 ? properties.getRetention().toMillis() : tier == 1
-                ? properties.getMinuteRetention().toMillis() : properties.getFiveMinuteRetention().toMillis();
+        /*
+         * 选取同时满足保留期和采样点上限的最细粒度，一次确定层级、步长和保留期。
+         */
+        int tier;
+        long storedStep;
+        long retention;
+        if (range <= properties.getRetention().toMillis() && range / raw <= MAX_POINTS) {
+            tier = RPC_MONITOR_TIER_RAW;
+            storedStep = raw;
+            retention = properties.getRetention().toMillis();
+        } else if (range <= properties.getMinuteRetention().toMillis() && range / MINUTE <= MAX_POINTS) {
+            tier = RPC_MONITOR_TIER_MINUTE;
+            storedStep = MINUTE;
+            retention = properties.getMinuteRetention().toMillis();
+        } else {
+            tier = RPC_MONITOR_TIER_FIVE_MINUTES;
+            storedStep = FIVE_MINUTES;
+            retention = properties.getFiveMinuteRetention().toMillis();
+        }
         long requestedRange = Math.min(range, retention);
         long step = storedStep * Math.max(1, (requestedRange + storedStep * MAX_POINTS - 1) / (storedStep * MAX_POINTS));
         long to = align(System.currentTimeMillis(), step);

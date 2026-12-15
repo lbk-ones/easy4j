@@ -3,7 +3,7 @@ package easy4j.infra.dbaccess.dll.op.impl.tc;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.header.CheckUtils;
 import easy4j.infra.dbaccess.dll.DDLFieldInfo;
-import easy4j.infra.dbaccess.dll.KeyModelFieldType;
+import easy4j.infra.dbaccess.dll.FieldType;
 import easy4j.infra.dbaccess.dll.op.OpContext;
 import easy4j.infra.dbaccess.dll.op.OpSelector;
 import io.github.lbkones.pure.collection.ListTs;
@@ -21,7 +21,7 @@ abstract class AbstractKeyModelOpTableConstraints extends AbstractOpTableConstra
 
     private final DbType product;
     private final String keyedModel;
-    private final Function<String, KeyModelFieldType> fieldType;
+    private final Function<String, ? extends FieldType> fieldType;
 
     /**
      * 绑定表约束使用的模型关键字和类型枚举。
@@ -31,7 +31,9 @@ abstract class AbstractKeyModelOpTableConstraints extends AbstractOpTableConstra
      * @param fieldType 按列类型名称查询产品枚举项
      */
     protected AbstractKeyModelOpTableConstraints(
-            DbType product, String keyedModel, Function<String, KeyModelFieldType> fieldType) {
+            DbType product,
+            String keyedModel,
+            Function<String, ? extends FieldType> fieldType) {
         this.product = product;
         this.keyedModel = keyedModel;
         this.fieldType = fieldType;
@@ -84,7 +86,7 @@ abstract class AbstractKeyModelOpTableConstraints extends AbstractOpTableConstra
      */
     private boolean supportsKey(String type) {
         int parameter = type.indexOf('(');
-        KeyModelFieldType resolved = fieldType.apply(parameter < 0 ? type : type.substring(0, parameter));
+        FieldType resolved = fieldType.apply(parameter < 0 ? type : type.substring(0, parameter));
         return resolved != null && resolved.isKeyAllowed();
     }
 

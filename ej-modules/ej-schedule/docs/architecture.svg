@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="846" viewBox="0 0 1320 846" role="img" aria-labelledby="title desc">
+  <title id="title">Easy4j Schedule 调度和分发架构</title>
+  <desc id="desc">中心从注解和业务表注册任务。Quartz 将触发交给分发中心。分发中心按名称和压力选择 Worker，经 RPC 分发参数。Worker 执行 Handler 后回传结果和日志。一次性计划成功标记和报表在同一业务事务内提交。</desc>
+  <defs>
+    <marker id="blue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#2858bd"/></marker>
+    <marker id="teal" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#08786d"/></marker>
+    <marker id="slate" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#64748b"/></marker>
+    <style>
+      text { font-family: "Segoe UI","Microsoft YaHei","Noto Sans CJK SC","PingFang SC",sans-serif; font-size:17px; fill:#33465e }
+      .title { font-weight:700; font-size:30px; fill:#152744 }
+      .h { font-size:21px; font-weight:700; fill:#152744 }
+      .b { fill:#254fa9; font-weight:650 }
+      .t { fill:#086c61; font-weight:650 }
+      .label { font-size:15px; font-weight:600 }
+      .card { fill:white; stroke:#c5d3e5; stroke-width:1.6 }
+      .blue { stroke:#2858bd; marker-end:url(#blue) }
+      .teal { stroke:#08786d; marker-end:url(#teal) }
+      .slate { stroke:#64748b; marker-end:url(#slate) }
+      .dashed { stroke-dasharray:7 5 }
+      .link { fill:none; stroke-width:2.2; stroke-linejoin:round }
+    </style>
+  </defs>
+  <rect width="1320" height="846" rx="18" fill="#f8fafc"/>
+  <text x="38" y="52" class="title">Easy4j Schedule</text>
+  <text x="294" y="51" class="h">单中心调度 · 多节点执行</text>
+  <g class="link">
+    <path d="M807 43h46" class="blue"/>
+    <path d="M966 43h46" class="teal dashed"/>
+    <path d="M1134 43h46" class="slate"/>
+  </g>
+  <text x="863" y="49">任务流</text>
+  <text x="1022" y="49">异步回传</text>
+  <text x="1190" y="49">注册与治理</text>
+  <rect x="364" y="86" width="516" height="594" rx="18" fill="#e8effe" stroke="#c6d6f8"/>
+  <rect x="936" y="302" width="350" height="378" rx="18" fill="#e1f5ef" stroke="#b3e6d6"/>
+  <text x="40" y="124" class="h">中心应用入口</text>
+  <text x="392" y="124" class="h b">CENTER　调度中心</text>
+  <text x="962" y="340" class="h t">WORKER　执行节点 × N</text>
+  <g class="card">
+    <rect x="36" y="152" width="276" height="128" rx="12"/>
+    <rect x="36" y="343" width="276" height="128" rx="12"/>
+    <rect x="36" y="530" width="276" height="120" rx="12"/>
+    <rect x="392" y="152" width="460" height="104" rx="12"/>
+    <rect x="392" y="324" width="460" height="118" rx="12" stroke="#789de7"/>
+    <rect x="392" y="530" width="195" height="120" rx="12"/>
+    <rect x="653" y="530" width="199" height="120" rx="12"/>
+    <rect x="936" y="152" width="350" height="104" rx="12"/>
+    <rect x="960" y="364" width="302" height="83" rx="12"/>
+    <rect x="960" y="505" width="302" height="145" rx="12"/>
+    <rect x="392" y="726" width="460" height="88" rx="12"/>
+    <rect x="936" y="726" width="350" height="88" rx="12"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="174" y="189" class="h">@Easy4jSchedule</text>
+    <text x="174" y="223">父任务按批次拆分子任务</text>
+    <text x="174" y="251" class="b">scheduleTempJob</text>
+    <text x="174" y="381" class="h">ReportPlanLoader</text>
+    <text x="174" y="414">启动时分页读取业务计划</text>
+    <text x="174" y="443" class="b">每行一个 ONCE 或 CRON</text>
+    <text x="174" y="568" class="h">ej-console</text>
+    <text x="174" y="599">触发任务 · 停发与恢复</text>
+    <text x="174" y="626">执行历史 · 节点压力</text>
+    <text x="622" y="190" class="h">Quartz 调度器</text>
+    <text x="622" y="225">JobKey + 触发器　｜　内存或 JDBC 存储</text>
+    <text x="622" y="361" class="h b">DispatchCenter　任务分发中心</text>
+    <text x="622" y="393">按 Handler 名发现节点，过滤停发节点</text>
+    <text x="622" y="421">比较在途数与心跳负载，等压轮转</text>
+    <text x="489" y="567" class="h">本机执行</text>
+    <text x="489" y="599">同名 Handler</text>
+    <text x="489" y="626">或原调度方法</text>
+    <text x="752" y="567" class="h">执行明细队列</text>
+    <text x="752" y="599">按流水合并状态</text>
+    <text x="752" y="626">记录耗时和日志</text>
+    <text x="1111" y="190" class="h">ej-registry　注册中心</text>
+    <text x="1111" y="225">JDBC 默认　｜　Nacos 可选</text>
+    <text x="1111" y="397" class="h t">RPC 受理与工作池</text>
+    <text x="1111" y="426">有空位才接收新任务</text>
+    <text x="1111" y="546" class="h">@Easy4jTaskHandler</text>
+    <text x="1111" y="580" class="t">report.generate</text>
+    <text x="1111" y="610">TaskContext 读取参数</text>
+    <text x="1111" y="634">JobLog 绑定执行流水</text>
+    <text x="622" y="762" class="h">sys_his_job_detail</text>
+    <text x="622" y="791">执行历史 · 按配置清理</text>
+    <text x="1111" y="762" class="h">示例业务库</text>
+    <text x="1111" y="791">报表结果与 ONCE 成功标记同事务</text>
+  </g>
+  <g class="link">
+    <path d="M312 194H390" class="blue"/>
+    <path d="M312 400H338V231H390" class="blue"/>
+    <path d="M622 256V322" class="blue"/>
+    <path d="M852 345H901V202H934" class="slate"/>
+    <path d="M1111 302V258" class="slate"/>
+    <path d="M852 409H958" class="blue"/>
+    <path d="M1111 447V503" class="blue"/>
+    <path d="M413 442V528" class="blue"/>
+    <path d="M752 442V528" class="teal dashed"/>
+    <path d="M587 589H651" class="teal dashed"/>
+    <path d="M960 589H854" class="teal dashed"/>
+    <path d="M752 650V724" class="teal dashed"/>
+    <path d="M1111 650V724" class="blue"/>
+    <path d="M312 562H350V421H390" class="slate"/>
+    <path d="M392 771H174V652" class="slate"/>
+  </g>
+  <g class="label">
+    <text x="636" y="295" class="label b">RoutingJob 转交触发事件</text>
+    <text x="1124" y="284" class="label">注册、心跳与下线</text>
+    <text x="905" y="396" class="label b" text-anchor="middle">ej-rpc 派发</text>
+    <text x="1124" y="481" class="label t">按唯一名称调用</text>
+    <text x="508" y="478" class="label b" text-anchor="middle">本地任务或允许回退</text>
+    <text x="508" y="502" class="label" text-anchor="middle">workerOnly 禁止回退</text>
+    <text x="763" y="492" class="label t">开始快照</text>
+    <text x="906" y="576" class="label t" text-anchor="middle">ej-rpc 回传</text>
+    <text x="631" y="711" class="label t">ORM 批量写入</text>
+    <text x="1123" y="711" class="label b">业务提交</text>
+    <text x="185" y="751" class="label">历史与统计</text>
+  </g>
+</svg>

@@ -38,6 +38,47 @@ public class SysConstant {
     // 包结构的前缀
     public static final String PACKAGE_PREFIX = PARAM_PREFIX;
 
+    /**
+     * 配置枚举忽略的分隔字符，以及订阅方区分首次加载和后续变更的事件编码。
+     */
+    public static final String CONFIG_ENUM_SEPARATOR_REGEX = "[^a-zA-Z0-9]";
+    public static final String CONFIG_CHANGE_INITIAL = "1";
+    public static final String CONFIG_CHANGE_UPDATE = "2";
+
+    /**
+     * JDBC 注册中心和控制台共同识别的表名与业务节点目录。
+     * 目录之外的记录按原有 RPC 路径处理。
+     */
+    public static final String JDBC_REGISTRY_TABLE = "sys_e4j_jdbc_reg_data";
+    public static final String REGISTRY_NODE_ROOT = "/e4j/registry/";
+
+    /**
+     * RPC 传输协议和调用注解与配置绑定共享的默认超时、重试次数。
+     */
+    public static final String RPC_PROTOCOL_EASY4J = "easy4j";
+    public static final long RPC_DEFAULT_TIMEOUT_MILLIS = 30_000L;
+    public static final int RPC_DEFAULT_RETRY_COUNT = 3;
+
+    /**
+     * RPC 监控采集端和独立查询模块共用的存储协议，层级编号随数据持久化。
+     */
+    public static final String RPC_MONITOR_STORAGE_JDBC = "jdbc";
+    public static final String RPC_MONITOR_WINDOW_TABLE = "rpc_monitor_window";
+    public static final String RPC_MONITOR_INSTANCE_TABLE = "rpc_monitor_instance";
+    public static final int RPC_MONITOR_TIER_RAW = 0;
+    public static final int RPC_MONITOR_TIER_MINUTE = 1;
+    public static final int RPC_MONITOR_TIER_FIVE_MINUTES = 2;
+
+    /**
+     * 浏览器声明当前请求与目标站点的来源关系，供各控制台校验跨站请求。
+     */
+    public static final String SEC_FETCH_SITE = "Sec-Fetch-Site";
+    /**
+     * 控制台在响应中禁止客户端及中间节点缓存动态管理数据。
+     */
+    public static final String CACHE_CONTROL = "Cache-Control";
+    public static final String CACHE_NO_STORE = "no-store";
+
     public static final String X_ACCESS_TOKEN = "X-Access-Token";
     public static final String X_TENANT_ID = "X-Tenant-Id";
     public static final String X_REFRESH_TOKEN = "X-Refresh-Token";
@@ -207,9 +248,8 @@ public class SysConstant {
     public static final String EASY4J_MINIO_URL = PARAM_PREFIX + SP.DOT + "minio-url";
     public static final String EASY4J_MINIO_ACCESS_KEY = PARAM_PREFIX + SP.DOT + "minio-access-key";
     public static final String EASY4J_MINIO_SECRET_KEY = PARAM_PREFIX + SP.DOT + "minio-secret-key";
-    public static final String EASY4J_IS_GLOBAL_PRINT_LOG = PARAM_PREFIX + SP.DOT + "global-quartz-job-print-log";
+    public static final String EASY4J_SCHEDULE_PRINT_LOG = PARAM_PREFIX_DOT + "schedule.print-log";
     public static final String EASY4J_FORCE_REGISTER_TO_REGISTRY = PARAM_PREFIX + SP.DOT + "force-register-to-registry";
-    public static final String EASY4J_QUARTZ_JOB_RESTART_CHECK_DELETE = PARAM_PREFIX + SP.DOT + "quartz-job-restart-check-delete";
     public static final String EASY4J_NACOS_AGGREGATION = PARAM_PREFIX + SP.DOT + "knife4j-nacos-aggregation";
 
     // 如果不使用sca架构那么兼容sentinel中的SentinelResource的话且不使用dashboard的话下面的这些配置用来统一控制流控

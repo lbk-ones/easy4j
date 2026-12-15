@@ -1,0 +1,94 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>io.github.lbk-ones</groupId>
+        <artifactId>ej-modules</artifactId>
+        <version>${revision}</version>
+    </parent>
+
+    <artifactId>ej-schedule</artifactId>
+    <packaging>jar</packaging>
+
+    <name>ej-schedule</name>
+    <url>https://github.com/lbk-ones/easy4j</url>
+    <description>Easy4j task scheduling and dispatch</description>
+
+    <dependencyManagement>
+        <dependencies>
+
+            <dependency>
+                <groupId>io.github.lbk-ones</groupId>
+                <artifactId>ej-bom-springboot</artifactId>
+                <version>${revision}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-config-api</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-base</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-sactuator</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-db-access</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-rpc</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.quartz-scheduler</groupId>
+            <artifactId>quartz</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>jakarta.servlet</groupId>
+            <artifactId>jakarta.servlet-api</artifactId>
+            <scope>provided</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-context-support</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- 真实注册联调需要 Naming 客户端，应用仍按所选注册类型自行引入。 -->
+        <dependency>
+            <groupId>com.alibaba.nacos</groupId>
+            <artifactId>nacos-client</artifactId>
+            <version>3.2.2</version>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
+        
+    </dependencies>
+</project>

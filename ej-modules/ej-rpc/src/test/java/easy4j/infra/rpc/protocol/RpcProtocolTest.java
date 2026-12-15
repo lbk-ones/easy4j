@@ -14,44 +14,114 @@
  */
 package easy4j.infra.rpc.protocol;
 
-import easy4j.infra.rpc.client.RpcUrl;
-import easy4j.infra.rpc.domain.RpcCallMetadata;
+import com.sun.net.httpserver.HttpServer;
+import easy4j.infra.registry.RegisterInfoType;
+import easy4j.infra.registry.RegisterType;
+import easy4j.infra.registry.RetryType;
 import easy4j.infra.rpc.client.RpcClient;
 import easy4j.infra.rpc.client.RpcClientFactory;
+import easy4j.infra.rpc.client.RpcClientWrapper;
 import easy4j.infra.rpc.client.RpcProxyFactory;
+import easy4j.infra.rpc.client.RpcUrl;
 import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.domain.FilterAttributes;
+import easy4j.infra.rpc.domain.RpcCallMetadata;
 import easy4j.infra.rpc.domain.RpcRequest;
-import easy4j.infra.rpc.enums.RegisterType;
-import easy4j.infra.rpc.enums.RetryType;
-import easy4j.infra.rpc.enums.RegisterInfoType;
+import easy4j.infra.rpc.domain.RpcResponse;
 import easy4j.infra.rpc.enums.RpcResponseStatus;
 import easy4j.infra.rpc.enums.SerializableType;
+import easy4j.infra.rpc.exception.RpcException;
+import easy4j.infra.rpc.exception.RpcNotSentException;
+import easy4j.infra.rpc.exception.RpcOutcomeUnknownException;
 import easy4j.infra.rpc.exception.RpcTimeoutException;
+import easy4j.infra.rpc.heart.NodeHeartbeatManager;
 import easy4j.infra.rpc.integrated.IntegratedFactory;
 import easy4j.infra.rpc.integrated.config.AbstractRpcConfig;
+import easy4j.infra.rpc.server.DefaultServerNode;
 import easy4j.infra.rpc.server.RpcServer;
 import easy4j.infra.rpc.utils.Host;
+import io.netty.channel.Channel;
 import org.junit.jupiter.api.Test;
 
 import java.net.InetSocketAddress;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.time.Duration;
 import java.util.UUID;
-import easy4j.infra.rpc.registry.RegistryFactory;
-import easy4j.infra.rpc.server.DefaultServerNode;
-import static org.awaitility.Awaitility.await;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.*;
 
+/**
+ * 通过回环网络验证导出契约、直连地址与服务发现。
+ * 每个测试负责释放自己绑定的端口、网络线程和连接。
+ */
 class RpcProtocolTest {
+
     /**
-     * 验证 V1 调用使用报文中选定的序列化器并按版本分发。
+     * 先启动宿主，再在同一进程启动独立直连端点。
+     * 验证两者都能处理已导出的调用，专用端口不覆盖历史接口，也不接受宿主的命令。
+     *
+     * @throws Exception 获取测试方法或等待连接关闭时失败
      */
+    @Test
+    void isolatesInternalListenerFromHostService() throws Exception {
+        E4jRpcConfig hostConfig = config();
+        hostConfig.setSerializableType(SerializableType.JACKSON);
+        try (RpcServer host = new RpcServer(hostConfig); RpcClient client = new RpcClient(hostConfig)) {
+            host.export("host", Echo.class, new EchoService());
+            int mainPort = host.bind();
+            long startup = RpcServer.getStartTime();
+            Host primary = new Host("easy4j://127.0.0.1:" + mainPort);
+            var ping = Echo.class.getMethod("ping");
+            assertEquals("pong", client.sendRequestSync(RpcRequest.of(ping, null, "host"), primary).getResult());
+            var mainChannel = client.getChannel(primary);
+
+            Channel internalChannel;
+            try (RpcServer internal = RpcServer.isolated(config())) {
+                internal.export("internal", Echo.class, new EchoService());
+                int internalPort = internal.bind();
+                assertNotEquals(mainPort, internalPort);
+                assertEquals(mainPort, NodeHeartbeatManager.port);
+                assertEquals(startup, RpcServer.getStartTime());
+
+                Host direct = new Host("easy4j://127.0.0.1:" + internalPort);
+                assertEquals("pong", client.sendRequestSync(RpcRequest.of(ping, null, "internal"), direct).getResult());
+                internalChannel = client.getChannel(direct);
+                RpcRequest command = new RpcRequest();
+                command.setServiceName("internal");
+                command.serverHandler("unknown-command");
+                assertEquals(RpcResponseStatus.UNSUPPORTED_OPERATION.getCode(),
+                        client.sendRequestSync(command, direct).getCode());
+                assertEquals(RpcResponseStatus.UNSUPPORTED_OPERATION.getCode(), internal.invokeLocal(command).getCode());
+            }
+
+            /*
+             * 专用端口的连接应随它的事件循环释放，宿主已有连接继续工作。
+             */
+            assertTrue(internalChannel.closeFuture().await(5, TimeUnit.SECONDS));
+            assertTrue(mainChannel.isActive());
+            assertEquals(mainPort, NodeHeartbeatManager.port);
+            assertEquals("pong", client.sendRequestSync(RpcRequest.of(ping, null, "host"), primary).getResult());
+        }
+    }
+
+    /**
+     * 专用服务绑定时需要明确使用直连，以免误接管宿主的注册中心。
+     */
+    @Test
+    void requiresDirectModeForIsolatedListener() {
+        E4jRpcConfig config = config();
+        config.setRegisterType(RegisterType.JDBC);
+        try (RpcServer isolated = RpcServer.isolated(config)) {
+            assertThrows(RpcException.class, isolated::bind);
+            assertEquals(0, isolated.getBoundPort());
+        }
+    }
+
     /**
      * 注册表仍保留故障节点时，同一次调用可以切换到备用实例。
      */
@@ -67,7 +137,7 @@ class RpcProtocolTest {
         try (RpcServer server = new RpcServer(config); RpcClient client = new RpcClient(config)) {
             server.export("failover-echo", Echo.class, new EchoService());
             int port = server.bind();
-            var registry = RegistryFactory.get(config);
+            var registry = IntegratedFactory.getRegistry(config);
             String path = "/e4j/node/failover-echo";
             String value = registry.entries(path).values().iterator().next();
             // 使用确定排在存活节点之前的拒绝连接地址，保持两个节点都在快照中。
@@ -80,7 +150,7 @@ class RpcProtocolTest {
             assertEquals("pong", client.sendRequestSync(request).getResult());
             assertTrue(port > 0);
         } finally {
-            RegistryFactory.close();
+            IntegratedFactory.closeRegistry();
         }
     }
 
@@ -226,18 +296,18 @@ class RpcProtocolTest {
             assertEquals("pong", client.sendRequestSync(ping).getResult());
             Host provider = DefaultServerNode.INSTANCE.availableNodes("echo", config, "http").get(0).getHost();
             String policy = RegisterInfoType.SERVICE.wrap("echo", provider);
-            RegistryFactory.get(config).put(policy, "{\"disabled\":true}", false);
+            IntegratedFactory.getRegistry(config).put(policy, "{\"disabled\":true}", false);
             await().atMost(Duration.ofSeconds(5))
                     .until(() -> DefaultServerNode.INSTANCE.availableNodes("echo", config, "http").isEmpty());
 
-            RegistryFactory.get(config).delete(policy);
+            IntegratedFactory.getRegistry(config).delete(policy);
             await().atMost(Duration.ofSeconds(5))
                     .until(() -> DefaultServerNode.INSTANCE.availableNodes("echo", config, "http").size() == 1);
             http.close();
             await().atMost(Duration.ofSeconds(5))
                     .until(() -> DefaultServerNode.INSTANCE.availableNodes("echo", config, "http").isEmpty());
         } finally {
-            RegistryFactory.close();
+            IntegratedFactory.closeRegistry();
         }
     }
 
@@ -257,7 +327,7 @@ class RpcProtocolTest {
         private static final List<Long> budgets = new ArrayList<>();
 
         @Override
-        public easy4j.infra.rpc.domain.RpcResponse invoke(RpcClient client, RpcRequest request, Host host, long timeoutMillis) {
+        public RpcResponse invoke(RpcClient client, RpcRequest request, Host host, long timeoutMillis) {
             if ("simulateUnsent".equals(request.getMethodName())) {
                 budgets.add(timeoutMillis);
                 try {
@@ -266,7 +336,7 @@ class RpcProtocolTest {
                     Thread.currentThread().interrupt();
                     throw new IllegalStateException(e);
                 }
-                throw new easy4j.infra.rpc.exception.RpcNotSentException("simulated connect failure", null);
+                throw new RpcNotSentException("simulated connect failure", null);
             }
             return super.invoke(client, request, host, timeoutMillis);
         }
@@ -279,7 +349,7 @@ class RpcProtocolTest {
 
     @Test
     void doesNotReplayHttpRequestAfterServerClosesWithoutResponse() throws Exception {
-        var server = com.sun.net.httpserver.HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         var calls = new AtomicInteger();
         server.createContext("/rpc", exchange -> {
             exchange.getRequestBody().readAllBytes();
@@ -288,22 +358,22 @@ class RpcProtocolTest {
         });
         server.start();
         try {
-            for (var retry : List.of(easy4j.infra.rpc.enums.RetryType.BLOCK, easy4j.infra.rpc.enums.RetryType.ASYNC)) {
+            for (var retry : List.of(RetryType.BLOCK, RetryType.ASYNC)) {
                 E4jRpcConfig config = config();
                 config.setRetryType(retry);
                 calls.set(0);
                 try (RpcClient client = new RpcClient(config)) {
                     Host host = new Host("http://127.0.0.1:" + server.getAddress().getPort());
                     RpcRequest request = RpcRequest.of(Echo.class.getMethod("ping"), null, "echo");
-                    assertThrows(easy4j.infra.rpc.exception.RpcOutcomeUnknownException.class,
+                    assertThrows(RpcOutcomeUnknownException.class,
                             () -> client.sendRequestSync(request, host));
                     assertEquals(1, calls.get());
                     var sent = client.sendRequestASync(request, host);
                     assertTrue(sent.await(5, TimeUnit.SECONDS));
-                    assertInstanceOf(easy4j.infra.rpc.exception.RpcOutcomeUnknownException.class, sent.cause());
+                    assertInstanceOf(RpcOutcomeUnknownException.class, sent.cause());
                     assertEquals(2, calls.get());
-                    var wrapper = new easy4j.infra.rpc.client.RpcClientWrapper(client);
-                    assertThrows(easy4j.infra.rpc.exception.RpcOutcomeUnknownException.class,
+                    var wrapper = new RpcClientWrapper(client);
+                    assertThrows(RpcOutcomeUnknownException.class,
                             () -> wrapper.sendRequestSync(request, host, new FilterAttributes()));
                     assertEquals(3, calls.get());
                 }

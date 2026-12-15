@@ -14,6 +14,7 @@
  */
 package easy4j.infra.rpc.config;
 
+import io.github.lbkones.pure.system.SysConstant;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.properties.RpcProperties;
 import easy4j.infra.rpc.integrated.IntegratedFactory;
@@ -107,7 +108,7 @@ public class E4jServerConfig {
 
     public String getServerName() {
         if(StrUtil.isBlank(serverName)){
-            return IntegratedFactory.getRpcConfig().get("spring.application.name");
+            return IntegratedFactory.getRpcConfig().get(SysConstant.SPRING_SERVER_NAME);
         }
         return serverName;
     }

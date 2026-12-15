@@ -15,6 +15,7 @@
 package easy4j.infra.rpc.protocol;
 
 import easy4j.infra.rpc.exception.RpcException;
+import io.github.lbkones.pure.system.SysConstant;
 
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -26,7 +27,17 @@ import java.util.ServiceLoader;
  * 名称按小写规范化，重复名称会导致加载失败。
  */
 public final class RpcProtocols {
-    public static final String EASY4J = "easy4j";
+    /**
+     * RPC 地址中分隔协议名与地址的固定字符。
+     */
+    public static final String SCHEME_SEPARATOR = "://";
+
+    /**
+     * 协议名遵守 URI 的 scheme 语法，匹配前统一转为小写。
+     */
+    private static final String SCHEME_PATTERN = "[a-z][a-z0-9+.-]*";
+
+    public static final String EASY4J = SysConstant.RPC_PROTOCOL_EASY4J;
     public static final String HTTP = "http";
 
     private RpcProtocols() {
@@ -45,7 +56,7 @@ public final class RpcProtocols {
 
         private static void add(Map<String, RpcProtocol> protocols, RpcProtocol protocol) {
             String name = normalize(protocol.name());
-            if (!name.matches("[a-z][a-z0-9+.-]*")) {
+            if (!name.matches(SCHEME_PATTERN)) {
                 throw new RpcException("Invalid RPC protocol name: " + name);
             }
             if (protocols.putIfAbsent(name, protocol) != null) {

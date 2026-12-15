@@ -19,8 +19,9 @@ import easy4j.infra.rpc.domain.RpcRequest;
 import easy4j.infra.rpc.domain.RpcResponse;
 import easy4j.infra.rpc.domain.Transport;
 import easy4j.infra.rpc.enums.RpcResponseStatus;
-import easy4j.infra.rpc.registry.ServiceControl;
-import easy4j.infra.rpc.registry.jdbc.ServiceManagement;
+import easy4j.infra.registry.RegisterInfoType;
+import easy4j.infra.rpc.integrated.IntegratedFactory;
+import easy4j.infra.registry.ServiceManagement;
 import easy4j.infra.rpc.server.ServerHandler;
 import easy4j.infra.rpc.utils.Host;
 import lombok.extern.slf4j.Slf4j;
@@ -45,8 +46,8 @@ public class FlushCacheHandlers implements ServerHandler {
             if (parametersIndex != null) {
                 String host = parametersIndex.getHost();
                 int port = parametersIndex.getPort();
-                String key = ServiceControl.INSTANCE.getServiceKey(parametersIndex.getServiceName(), new Host(host, port));
-                ServiceControl.INSTANCE.setCache(key, parametersIndex);
+                String key = RegisterInfoType.SERVICE.wrap(parametersIndex.getServiceName(), new Host(host, port));
+                IntegratedFactory.getServiceControl().setCache(key, parametersIndex);
             }
             return RpcResponse.success(transport.getMsgId());
         } catch (Exception e) {

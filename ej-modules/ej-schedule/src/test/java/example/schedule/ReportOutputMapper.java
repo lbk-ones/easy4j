@@ -1,0 +1,9 @@
+package example.schedule;
+
+import easy4j.infra.dbaccess.orm.IDBAccessBase;
+
+/**
+ * 复用当前业务数据源写入报表结果，与计划表共用事务管理器。
+ */
+public interface ReportOutputMapper extends IDBAccessBase<ReportOutput> {
+}

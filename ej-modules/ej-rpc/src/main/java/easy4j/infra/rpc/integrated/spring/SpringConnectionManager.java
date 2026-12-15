@@ -15,10 +15,8 @@
 package easy4j.infra.rpc.integrated.spring;
 
 import easy4j.infra.rpc.integrated.ConnectionManager;
-import easy4j.infra.rpc.integrated.IntegratedFactory;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.BeanNameAware;
-import org.springframework.beans.factory.InitializingBean;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
 import org.springframework.jdbc.datasource.DataSourceUtils;
@@ -28,7 +26,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 
 /**
- * 获取连接的方式，整合spring实现
+ * 在 Spring 宿主中延迟获取应用数据源，注册库使用独立连接，关闭连接时遵守容器的释放约定。
  */
 public class SpringConnectionManager implements ConnectionManager, ApplicationContextAware, BeanNameAware {
     ApplicationContext context;
@@ -37,17 +35,33 @@ public class SpringConnectionManager implements ConnectionManager, ApplicationCo
 
     volatile DataSource dataSource;
 
+    /**
+     * 保存 Spring 分配的组件名称。
+     *
+     * @param name 当前组件的名称
+     */
     @Override
     public void setBeanName(String name) {
         beanName = name;
     }
 
+    /**
+     * 记录提供应用数据源的容器，待首次访问注册库时解析。
+     *
+     * @param applicationContext 当前应用上下文
+     */
     @Override
     public void setApplicationContext(ApplicationContext applicationContext) throws BeansException {
         context = applicationContext;
     }
 
 
+    /**
+     * 在当前容器中查找数据源，后续访问复用同一实例。
+     *
+     * @return 宿主的注册数据源
+     */
+    @Override
     public DataSource getDataSource() {
         if (dataSource == null) {
             synchronized (SpringConnectionManager.class) {
@@ -59,11 +73,22 @@ public class SpringConnectionManager implements ConnectionManager, ApplicationCo
         return dataSource;
     }
 
+    /**
+     * 借用独立连接，避免注册库建表变更业务事务的提交状态。
+     *
+     * @return 需要显式归还的连接
+     * @throws SQLException 借用失败
+     */
     @Override
     public Connection getConnection() throws SQLException {
         return getDataSource().getConnection();
     }
 
+    /**
+     * 通过 Spring 的数据源工具归还所借用的连接。
+     *
+     * @param connection 待释放的连接
+     */
     @Override
     public void releaseConnection(Connection connection) {
         DataSourceUtils.releaseConnection(connection, getDataSource());

@@ -108,22 +108,27 @@ easy4j.rpc.server.heart-info-report-fix-rate-milli=5000
 
 #### 动态更新实例策略
 
-在已启动注册中心的应用中，通过 `ServiceControl.INSTANCE.control(服务名, 实例地址, 更新回调)` 更新策略。服务名和地址应使用注册中心里的值，地址格式是 `IP:端口`。
+在已启动注册中心的应用中，通过 `IntegratedFactory.getServiceControl()` 取得当前客户端的治理入口，通过 `control(服务名, 实例地址, 更新回调)` 更新策略。服务名和地址应使用注册中心里的值，地址格式是 `IP:端口`。
 
 ```java
+import easy4j.infra.registry.RetryType;
+import easy4j.infra.registry.ServiceControl;
 import easy4j.infra.rpc.enums.LbType;
-import easy4j.infra.rpc.enums.RetryType;
-import easy4j.infra.rpc.registry.ServiceControl;
+import easy4j.infra.rpc.integrated.IntegratedFactory;
 import easy4j.infra.rpc.utils.Host;
 
-ServiceControl governance = ServiceControl.INSTANCE;
+ServiceControl governance = IntegratedFactory.getServiceControl();
 Host provider = Host.of("10.0.0.12:9898");
 
-// 暂停向该实例分配这个服务的新请求。恢复时将 disabled 设为 false。
+/*
+ * 暂停向该实例分配这个服务的新请求。恢复时将 disabled 设为 false。
+ */
 boolean disabled = governance.control("hello", provider,
         policy -> policy.setDisabled(true));
 
-// 将算法和客户端策略应用到这个服务当前发现的全部实例。
+/*
+ * 将算法和客户端策略应用到这个服务当前发现的全部实例。
+ */
 boolean updated = governance.control("hello", null, policy -> {
     policy.setLbType(LbType.WEIGHT_ROUND_BING.name());
     policy.setInvokeTimeOutMillis(3000L);
@@ -167,6 +172,19 @@ easy4j:
 ### 快速开始
 
 在应用中引入 `io.github.lbk-ones:ej-rpc:2.1.7`。下面的默认版本示例可以配合[双协议直连配置](#协议配置)运行。提供者暴露契约，消费者引用同一个接口。
+
+启用 `@EnableEasy4jRpc` 后，服务端和直连客户端共用默认端口 `9898`。已有 Spring 数据源时默认使用 JDBC 注册和发现，提供方与消费方共享注册库即可，注册中心会返回服务端实际端口。未指定注册类型且缺少注册库和宿主数据源时，Spring 应用默认启用直连和本地调用。显式配置 `easy4j.rpc.register-type=jdbc` 仍要求数据库可用。
+
+纯消费端直连同一台机器上的服务时可使用以下配置。
+
+```properties
+easy4j.rpc.server.disabled=true
+easy4j.rpc.client.host=127.0.0.1
+```
+
+同机多个提供端发生端口冲突时，修改冲突实例的 `easy4j.rpc.server.port`，直连它的客户端同步设置 `easy4j.rpc.client.port`。服务端显式使用 `0` 可由系统分配端口。启动日志列出实际地址、服务名以及可复制的客户端配置。跨主机直连请使用客户端可达的地址。
+
+远程单播优先使用注解或调用者传入的地址，其次使用 `easy4j.rpc.reference.<服务名>.url`，最后才使用 `easy4j.rpc.client.host`。统一主机不参与广播和显式 `injvm` 路由。使用服务发现时请留空统一主机。
 
 #### 提供者
 
@@ -256,6 +274,8 @@ easy4j.rpc.reference.hello.url=http://127.0.0.1:9898
 ```
 
 只运行消费端时可设置 `easy4j.rpc.server.disabled=true`。Easy4j 和 HTTP 的普通调用都要求目标方法已导出。Spring 中使用 `@RpcService` 导出契约，独立运行时在 `RpcServer.bind()` 前使用 `server.export("hello", IApiService.class, implementation)` 导出接口。指定版本时使用 `server.export("hello", "2.0.0", IApiService.class, implementation)`。HTTP 服务通过 `POST /rpc` 接收 `application/json`。
+
+同一应用需要额外开启模块专用的直连监听时，使用独立的 `E4jRpcConfig`，设置 `RegisterType.NONE` 后通过 `RpcServer.isolated(config)` 创建服务端。仍需依次导出、绑定，并在模块关闭时调用 `close()`。独立端口只接收本实例的导出方法和内置探活，保留宿主服务的启动时间、全局端口、连接统计和注册中心。
 
 ```http
 POST /rpc HTTP/1.1
@@ -388,27 +408,27 @@ RpcResponse response = RpcClientFactory.getClient()
 
 ### 注册中心
 
+[ej-registry](../ej-registry/README.md) 提供注册工厂、JDBC 轮询、Nacos Naming、订阅快照、策略读写与缓存。`ej-rpc` 依赖该模块，用 `IntegratedFactory` 接入宿主数据源和停机流程。RPC 负责服务导出、心跳、选址与调用。原有配置键、注册路径、表结构和 Nacos 分组继续有效。
+
+直接使用过注册类型或工厂的应用需[更新 Java 导入和调用入口](../ej-registry/README.md#从旧版-rpc-迁移)。启动后可通过 `IntegratedFactory.getRegistry()` 访问当前注册客户端。Spring 和 JVM 停机流程会关闭 RPC 持有的工厂，业务调用不要单独关闭这个共享客户端。
+
 - **JDBC** 是默认后端。使用 `registry-jdbc-url` 指定独立数据库，原来的 `registry-jdbc-username` 和 `registry-jdbc-password` 仍可补齐缺失的凭据。也可以复用 Spring `DataSource`。注册表首次启动时自动创建，已有 `sys_e4j_jdbc_reg_data` 表可以继续使用。
 - **Nacos** 使用 Naming 服务。应用需引入 `com.alibaba.nacos:nacos-client`，本模块以 3.2.2 验证。节点注册为临时实例，治理配置写入独立的持久实例分组。Nacos 用原生订阅接收节点和策略变化，`check-period` 配置连接状态检查间隔，恢复连接后主动补拉。
 - **NONE** 用于直连。提供者仍可启用 Easy4j 或 HTTP 监听。
 
+应用启动已经配置 Nacos 时，切换注册后端只需 `easy4j.rpc.register-type=nacos`。下面的示例让 RPC 和其他模块共用启动连接。
+
 ```yaml
 easy4j:
+  nacos-url: "127.0.0.1:8848@${NACOS_USERNAME}:${NACOS_PASSWORD}"
+  nacos-namespace: "项目的命名空间 ID"
   rpc:
     register-type: nacos
-    registry-nacos:
-      server-addr: "127.0.0.1:8848@${NACOS_USERNAME}:${NACOS_PASSWORD}"
-      namespace: "项目的命名空间 ID"
-      group: EASY4J_RPC
-      check-period: 5000
-    server:
-      port: 9898
-      protocols: [easy4j, http]
-    client:
-      protocol: http
 ```
 
-对应的 Nacos `application.properties`：
+注册连接优先使用 `easy4j.rpc.registry-nacos.*`，缺少的分项从 `easy4j.nacos-discovery-*`、`easy4j.nacos-*` 依次继承。仅配置了 `easy4j.nacos-config-url` 时可复用配置中心连接。分组优先使用模块分组，其次为发现组、公共业务组，公共组为 `DEFAULT_GROUP` 时保留原 `EASY4J_RPC` 分组。切换到不同的独立地址时请同时设置认证信息，避免将启动凭据发送到其他集群。
+
+如需使用独立的 Naming 集群，并启用 HTTP 与 Easy4j 双协议，可单独配置以下属性。
 
 ```properties
 easy4j.rpc.register-type=nacos
@@ -416,13 +436,12 @@ easy4j.rpc.registry-nacos.server-addr=127.0.0.1:8848@${NACOS_USERNAME}:${NACOS_P
 easy4j.rpc.registry-nacos.namespace=项目的命名空间 ID
 easy4j.rpc.registry-nacos.group=EASY4J_RPC
 easy4j.rpc.registry-nacos.check-period=5000
-easy4j.rpc.server.port=9898
 easy4j.rpc.server.protocols[0]=easy4j
 easy4j.rpc.server.protocols[1]=http
 easy4j.rpc.client.protocol=http
 ```
 
-同一个 RPC 应用的提供者和消费者使用相同的 Nacos 命名空间 ID 和分组。治理配置使用 `<group>_POLICY`。运行 `NacosRegistryTest` 时，环境变量 `EASY4J_TEST_NACOS` 也支持相同的连接简写。
+同一个 RPC 应用的提供者和消费者使用相同的 Nacos 命名空间 ID 和分组。治理配置使用 `<group>_POLICY`。运行 `ej-registry` 的 `NacosRegistryTest` 和 `ej-rpc` 的 `NacosRpcIntegrationTest` 时，环境变量 `EASY4J_TEST_NACOS` 也支持相同的连接简写。
 
 使用独立 JDBC 注册库的 `application.properties`：
 
@@ -432,7 +451,7 @@ easy4j.rpc.registry-jdbc-url=jdbc:mysql://127.0.0.1:3306/easy4j_rpc@${RPC_JDBC_U
 easy4j.rpc.registry-jdbc-check-period=10000
 ```
 
-复用 Spring `DataSource` 时，保留 `register-type=jdbc`，使用 `easy4j.data-source-url` 或保留 `spring.datasource.*` 配置应用数据源即可。轮询间隔使用毫秒，默认 `10000`。采用压测中的 1 秒间隔时，配置 `easy4j.rpc.registry-jdbc-check-period=1000`。
+复用 Spring `DataSource` 时，使用 `easy4j.data-source-url` 或保留 `spring.datasource.*` 配置应用数据源即可。轮询间隔使用毫秒，默认 `10000`。采用压测中的 1 秒间隔时，配置 `easy4j.rpc.registry-jdbc-check-period=1000`。
 
 设置 `easy4j.disabled.db.autoddl=true` 后，JDBC 注册中心按 `none` 运行，不建表、不轮询、不上报心跳。跨进程调用可使用直连或 Nacos。内置 JDBC 监控也会停止自动采集和清理，应用自定义的指标存储仍可采集。
 

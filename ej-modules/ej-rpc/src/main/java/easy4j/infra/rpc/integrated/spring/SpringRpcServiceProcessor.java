@@ -61,7 +61,7 @@ public class SpringRpcServiceProcessor implements ImportBeanDefinitionRegistrar,
             return;
         }
         if (null != annotationAttributes) {
-            Object orDefault = annotationAttributes.getOrDefault("basePackage", new String[]{});
+            Object orDefault = annotationAttributes.getOrDefault(BeanImport.BASE_PACKAGE, new String[]{});
             String[] orDefault1 = (String[]) orDefault;
             if (orDefault1 == null || orDefault1.length == 0) {
                 orDefault1 = new String[]{ClassUtils.getPackageName(importingClassMetadata.getClassName())};

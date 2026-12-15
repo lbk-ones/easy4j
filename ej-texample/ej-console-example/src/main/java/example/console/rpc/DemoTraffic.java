@@ -14,16 +14,14 @@
  */
 package example.console.rpc;
 
-import easy4j.infra.quartz.Easy4jQzJob;
+import easy4j.infra.base.properties.EjSysProperties;
+import easy4j.infra.schedule.Easy4jSchedule;
 import easy4j.infra.rpc.client.RpcUrlClient;
-import io.github.lbkones.pure.time.DatePattern;
-import io.github.lbkones.pure.time.DateUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.quartz.JobExecutionContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 import java.util.concurrent.Callable;
@@ -33,7 +31,7 @@ import java.util.concurrent.Callable;
  * 仅在示例模块中运行，调度任务随 Spring 容器关闭。
  */
 @Component
-@org.springframework.context.annotation.Profile("!sauth-demo")
+@Profile("!sauth-demo")
 @Slf4j
 public class DemoTraffic {
     private static final Logger LOG = LoggerFactory.getLogger(DemoTraffic.class);
@@ -46,18 +44,19 @@ public class DemoTraffic {
     /**
      * 保存演示 RPC 端口。代理在监听完成后的第一次调度中创建。
      *
-     * @param port 当前应用用于真实网络调用的固定监听端口
+     * @param properties 当前应用的统一 RPC 配置，未指定端口时使用框架默认值
      */
-    DemoTraffic(@Value("${easy4j.rpc.server.port}") int port) {
-        this.port = port;
+    DemoTraffic(EjSysProperties properties) {
+        this.port = properties.getRpc().getServer().getPort();
     }
 
     /**
      * 生成 Easy4j 和 HTTP 流量。每个请求独立处理异常，以便同时观察另外两条曲线。
+     *
+     * @param context 当前调度触发的上下文
      */
-    @Easy4jQzJob(name = "test-rpc", group = "test-group", fixedRate = 500, printLog = false)
+    @Easy4jSchedule(name = "test-rpc", group = "test-group", fixedRate = 500, printLog = false)
     public void send(JobExecutionContext context) {
-        //log.info("触发--->{}", DateUtil.format(context.getFireTime(), DatePattern.NORM_DATETIME_MS_PATTERN));
         if (orders == null) {
             orders = RpcUrlClient.createProxy(OrderDemoApi.class, "easy4j://127.0.0.1:" + port + "?service=order-demo");
             inventory = RpcUrlClient.createProxy(InventoryDemoApi.class, "easy4j://127.0.0.1:" + port

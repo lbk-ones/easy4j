@@ -62,13 +62,18 @@ public class H2Dialect extends AbstractDialect {
         return fromDataType == H2SqlFieldType.JSON;
     }
 
+    /**
+     * 生成 H2 支持的标准分页子句。Oracle 和 SQL Server 兼容模式会禁用 LIMIT，
+     * 使用偏移行数和读取行数可让同一个 H2 数据源在切换兼容模式后继续分页。
+     *
+     * @param sql 未追加分页的查询语句，结果顺序由调用者指定
+     * @param page 分页条件，页码从 1 开始
+     * @return 保留原有排序和参数位置的分页查询
+     */
     @Override
     public String getPageSql(String sql, Page<?> page) {
-        StringBuilder pageSql = new StringBuilder(sql.length() + 100);
-        pageSql.append(sql);
-        int start = (page.getPageNo() - 1) * page.getPageSize();
-        pageSql.append(" limit ").append(start).append(",").append(page.getPageSize());
-        return pageSql.toString();
+        long offset = (page.getPageNo() - 1L) * page.getPageSize();
+        return sql + " offset " + offset + " rows fetch next " + page.getPageSize() + " rows only";
     }
 
     @Override

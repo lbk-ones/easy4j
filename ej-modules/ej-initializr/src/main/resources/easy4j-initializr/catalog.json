@@ -5,7 +5,7 @@
     "ej-spring-boot-starter": {
       "label": "标准应用",
       "description": "Spring MVC · MyBatis-Plus",
-      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-logback", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-lock", "ej-log", "ej-knife4j", "ej-sactuator", "ej-scache", "ej-quartz", "ej-sauth"],
+      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-logback", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-lock", "ej-log", "ej-knife4j", "ej-sactuator", "ej-scache", "ej-schedule", "ej-rpc", "ej-registry", "ej-sauth"],
       "config": {
         "easy4j.data-source-url": "jdbc:h2:mem:demo@sa:",
         "easy4j.flyway-enable": "false"
@@ -28,14 +28,14 @@
           "selected": ["console", "docs", "codegen"]
         }
       },
-      "features": ["crud", "noDdl", "console", "docs", "mask", "codegen", "redis", "flyway", "actuator", "standaloneNacos", "cloudConfig", "cloudDiscovery", "cloudTc"],
-      "modules": ["ej-spring-cloud-config-nacos", "ej-spring-cloud-registry-nacos", "ej-spring-cloud-openfeign", "ej-spring-cloud-sentinel", "ej-spring-cloud-seata", "ej-spring-cloud-gateway", "ej-spring-cloud-pure-nacos", "ej-initializr", "ej-xxl-job", "ej-jpa", "ej-elasticsearch", "ej-rpc", "ej-nacos-client-3.X"],
+      "features": ["crud", "noDdl", "schedule", "console", "docs", "mask", "codegen", "redis", "flyway", "actuator", "standaloneNacos", "cloudConfig", "cloudDiscovery", "cloudTc"],
+      "modules": ["ej-spring-cloud-config-nacos", "ej-spring-cloud-registry-nacos", "ej-spring-cloud-openfeign", "ej-spring-cloud-sentinel", "ej-spring-cloud-seata", "ej-spring-cloud-gateway", "ej-spring-cloud-pure-nacos", "ej-initializr", "ej-xxl-job", "ej-jpa", "ej-elasticsearch", "ej-nacos-client-3.X"],
       "variant": "jdbc"
     },
     "ej-spring-nd-boot-starter": {
       "label": "轻量应用",
       "description": "Spring MVC · 无数据源",
-      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-logback", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-lock", "ej-log", "ej-knife4j", "ej-sactuator", "ej-scache", "ej-quartz", "ej-sauth"],
+      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-logback", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-lock", "ej-log", "ej-knife4j", "ej-sactuator", "ej-scache", "ej-schedule", "ej-rpc", "ej-registry", "ej-sauth"],
       "templates": {
         "minimal": {
           "label": "轻量骨架",
@@ -48,13 +48,13 @@
         }
       },
       "features": ["crud", "console", "docs", "mask", "redis", "actuator", "standaloneNacos"],
-      "modules": ["ej-initializr", "ej-xxl-job", "ej-rpc", "ej-nacos-client-3.X"],
+      "modules": ["ej-initializr", "ej-xxl-job", "ej-nacos-client-3.X"],
       "applicationAnnotation": "easy4j.infra.base.starter.Easy4JStarterNd"
     },
     "jpa-spring-boot-starter": {
       "label": "JPA 应用",
       "description": "Spring Data JPA · H2",
-      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-logback", "ej-jpa", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-lock", "ej-log", "ej-knife4j", "ej-sactuator", "ej-scache", "ej-quartz", "ej-sauth"],
+      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-logback", "ej-jpa", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-lock", "ej-log", "ej-knife4j", "ej-sactuator", "ej-scache", "ej-schedule", "ej-rpc", "ej-registry", "ej-sauth"],
       "config": {
         "easy4j.data-source-url": "jdbc:h2:mem:demo@sa:",
         "easy4j.flyway-enable": "false",
@@ -76,14 +76,14 @@
           }
         }
       },
-      "features": ["crud", "noDdl", "console", "docs", "mask", "codegen", "redis", "flyway", "actuator", "standaloneNacos"],
-      "modules": ["ej-initializr", "ej-xxl-job", "ej-elasticsearch", "ej-rpc", "ej-nacos-client-3.X"],
+      "features": ["crud", "noDdl", "schedule", "console", "docs", "mask", "codegen", "redis", "flyway", "actuator", "standaloneNacos"],
+      "modules": ["ej-initializr", "ej-xxl-job", "ej-elasticsearch", "ej-nacos-client-3.X"],
       "variant": "jdbc"
     },
     "dubbo3-spring-boot-starter": {
       "label": "Dubbo 3",
       "description": "DNS · Nacos · Sentinel",
-      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-logback", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-lock", "ej-log", "ej-knife4j", "ej-sactuator", "ej-scache", "ej-quartz", "ej-sauth"],
+      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-logback", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-lock", "ej-log", "ej-knife4j", "ej-sactuator", "ej-scache", "ej-schedule", "ej-rpc", "ej-registry", "ej-sauth"],
       "config": {
         "easy4j.data-source-url": "jdbc:h2:mem:demo@sa:",
         "easy4j.flyway-enable": "false",
@@ -118,14 +118,14 @@
         }
       },
       "annotation": "org.apache.dubbo.config.spring.context.annotation.EnableDubbo",
-      "features": ["crud", "noDdl", "console", "docs", "mask", "codegen", "redis", "flyway", "tc", "actuator", "dnsConfig"],
+      "features": ["crud", "noDdl", "schedule", "console", "docs", "mask", "codegen", "redis", "flyway", "tc", "actuator", "dnsConfig"],
       "modules": ["ej-initializr", "ej-xxl-job", "ej-jpa", "ej-elasticsearch", "ej-seata-dubbo3"],
       "variant": "jdbc"
     },
     "sca-spring-boot-starter": {
       "label": "微服务",
       "description": "Spring Cloud Alibaba",
-      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-logback", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-spring-cloud-config-nacos", "ej-spring-cloud-registry-nacos", "ej-spring-cloud-openfeign", "ej-spring-cloud-sentinel", "ej-lock", "ej-log", "ej-sauth", "ej-knife4j", "ej-sactuator", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-scache", "ej-spring-cloud-seata", "ej-xxl-job", "ej-quartz", "ej-elasticsearch"],
+      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-logback", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-spring-cloud-config-nacos", "ej-spring-cloud-registry-nacos", "ej-spring-cloud-openfeign", "ej-spring-cloud-sentinel", "ej-lock", "ej-log", "ej-sauth", "ej-knife4j", "ej-sactuator", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-scache", "ej-spring-cloud-seata", "ej-xxl-job", "ej-schedule", "ej-rpc", "ej-registry", "ej-elasticsearch"],
       "config": {
         "easy4j.data-source-url": "jdbc:h2:mem:demo@sa:",
         "easy4j.flyway-enable": "false",
@@ -156,7 +156,7 @@
           }
         }
       },
-      "features": ["crud", "noDdl", "console", "docs", "mask", "codegen", "redis", "flyway", "nacos", "actuator", "cloudTc"],
+      "features": ["crud", "noDdl", "schedule", "console", "docs", "mask", "codegen", "redis", "flyway", "nacos", "actuator", "cloudTc"],
       "modules": ["ej-initializr", "ej-jpa"],
       "variant": "jdbc"
     },
@@ -299,6 +299,18 @@
       "note": "跳过 Easy4j 系统表与后台轮询",
       "config": {
         "easy4j.disabled.db.autoddl": "true"
+      }
+    },
+    "schedule": {
+      "label": "定时任务示例",
+      "note": "使用内存调度，延时 5 秒首次执行，之后每分钟执行一次。默认本机运行，开启分发前先配置共享注册库和 Worker。",
+      "dependencies": ["ej-schedule", "org.quartz-scheduler:quartz"],
+      "annotation": "easy4j.infra.schedule.EnableEasy4jSchedule",
+      "config": {
+        "spring.quartz.job-store-type": "memory"
+      },
+      "files": {
+        "{{java}}/job/HeartbeatJob.java": "HeartbeatJob.java"
       }
     },
     "console": {
@@ -511,7 +523,7 @@
       "name": "请求幂等",
       "group": "数据与任务"
     },
-    "ej-quartz": {
+    "ej-schedule": {
       "name": "定时任务",
       "group": "数据与任务"
     },
@@ -545,6 +557,10 @@
     },
     "ej-rpc": {
       "name": "Easy4j RPC",
+      "group": "服务治理"
+    },
+    "ej-registry": {
+      "name": "节点注册与发现",
       "group": "服务治理"
     },
     "ej-nacos-client-3.X": {

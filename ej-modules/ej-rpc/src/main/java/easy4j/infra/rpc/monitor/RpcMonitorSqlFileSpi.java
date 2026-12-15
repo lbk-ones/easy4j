@@ -17,6 +17,7 @@ package easy4j.infra.rpc.monitor;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.dbaccess.SqlFileEnums;
 import easy4j.infra.dbaccess.SqlFileSpi;
+import io.github.lbkones.pure.system.SysConstant;
 import io.github.lbkones.pure.text.StrUtil;
 
 import java.util.List;
@@ -37,7 +38,7 @@ public final class RpcMonitorSqlFileSpi implements SqlFileSpi {
         var settings = Easy4j.getEjSysProperties().getRpc().getMonitor();
         var storage = settings.getStorage();
         if (!settings.isEnabled() || !settings.isCollect() || !settings.isInitializeSchema()
-                || !"jdbc".equalsIgnoreCase(storage.getType()) || StrUtil.isNotBlank(storage.getUrl())) {
+                || !SysConstant.RPC_MONITOR_STORAGE_JDBC.equalsIgnoreCase(storage.getType()) || StrUtil.isNotBlank(storage.getUrl())) {
             return List.of();
         }
         var context = Easy4j.currentApplicationContext();

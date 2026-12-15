@@ -1,0 +1,82 @@
+.page.schedule-page { max-width: 1360px; padding-top: 30px; }
+.schedule-monitor { display: grid; gap: 18px; min-width: 0; }
+.schedule-heading, .schedule-title, .schedule-subtitle, .schedule-plan-select, .schedule-plan-rule {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+.schedule-heading { justify-content: space-between; }
+.schedule-title { flex-wrap: nowrap; }
+.schedule-title > span { display: grid; place-items: center; width: 48px; height: 48px; flex: none; border-radius: 14px; background: #ece2fb; color: #6731a3; font-size: 22px; }
+.schedule-title h1 { margin: 0 0 4px; font-size: clamp(24px, 3vw, 34px); }
+.schedule-subtitle { gap: 5px; color: #686078; font-size: 12px; overflow-wrap: anywhere; }
+.schedule-subtitle .ant-tag { margin-inline-end: 0; }
+.schedule-muted { color: #6d6678; font-size: 13px; overflow-wrap: anywhere; }
+.schedule-summary, .schedule-metric-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.schedule-summary button, .schedule-metric-strip > div {
+  text-align: left; color: #2e253d; background: #fff; border: 1px solid #e9e1f3; border-radius: 12px; padding: 14px 16px;
+}
+.schedule-summary button { cursor: pointer; font: inherit; }
+.schedule-summary button:hover { border-color: #b992e8; background: #faf6ff; }
+.schedule-summary button:focus-visible { outline: 2px solid #8756c6; outline-offset: 2px; }
+.schedule-summary span, .schedule-metric-strip span { display: block; color: #685e78; font-size: 13px; }
+.schedule-summary strong, .schedule-metric-strip strong { display: block; margin-top: 5px; color: #392057; font-size: 24px; font-variant-numeric: tabular-nums; }
+.schedule-surface { min-width: 0; }
+.schedule-search { width: min(220px, 42vw); }
+.schedule-key { display: grid; align-content: center; gap: 3px; max-width: 320px; overflow-wrap: anywhere; }
+.schedule-key > strong { font-size: 13px; font-weight: 600; }
+.schedule-key > small { color: #6d6678; font-size: 12px; }
+.schedule-key .ant-btn { justify-self: start; max-width: 100%; height: auto; padding: 0; text-align: start; white-space: normal; }
+.schedule-details, .schedule-dialog-content, .schedule-plan-select + .ant-spin-nested-loading { margin-top: 16px; }
+.schedule-details .ant-descriptions-item-content { overflow-wrap: anywhere; }
+.schedule-dialog-content { display: grid; gap: 12px; }
+.schedule-plan-select { margin-bottom: 14px; }
+.schedule-plan-select .ant-select { width: min(360px, 100%); }
+.schedule-plan-rule { margin-bottom: 12px; }
+.schedule-json { font-family: ui-monospace, Consolas, monospace; }
+.schedule-metric-strip > div { background: #faf7ff; padding: 12px; }
+.schedule-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+.schedule-charts canvas { display: block; width: 100%; height: 142px; }
+.schedule-chart-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 10px; color: #5e566c; font-size: 12px; }
+.schedule-chart-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.schedule-chart-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+.schedule-chart-axis { display: flex; justify-content: space-between; color: #6d6678; font-size: 12px; }
+.schedule-stat-note { margin-top: 12px; color: #6d6678; font-size: 12px; }
+.schedule-loading { padding: 40px; text-align: center; }
+.schedule-ops { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.schedule-toolbar, .schedule-query { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.schedule-toolbar { justify-content: space-between; }
+.schedule-toolbar .ant-select { min-width: 138px; }
+.schedule-query .ant-form-item { margin: 0; min-width: 0; }
+.schedule-query .ant-input-affix-wrapper { width: 158px; }
+.schedule-query .ant-select { min-width: 110px; }
+.schedule-query .ant-picker { max-width: 100%; }
+.schedule-ops .schedule-metric-strip strong { font-size: clamp(18px, 2vw, 24px); overflow-wrap: anywhere; }
+.schedule-band { display: flex; height: 8px; border-radius: 5px; background: #f1ecf6; overflow: hidden; }
+.schedule-band span { background: #8c5acb; }
+.schedule-distribution { padding: 14px; border: 1px solid #eeeaf5; border-radius: 12px; }
+.schedule-distribution .schedule-band { height: 14px; margin-bottom: 12px; }
+.schedule-outcomes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.schedule-outcomes button { cursor: pointer; text-align: left; padding: 8px; border: 0; border-radius: 8px; background: transparent; color: #392057; font: inherit; }
+.schedule-outcomes button:hover, .schedule-outcomes button:focus-visible { background: #f8f4ff; }
+.schedule-outcomes span { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.schedule-outcomes i { width: 9px; height: 9px; border-radius: 50%; }
+.schedule-outcomes strong { font-size: 19px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.schedule-outcomes small { color: #6d6678; }
+.schedule-volume { display: flex; align-items: center; gap: 16px; font-variant-numeric: tabular-nums; }
+.schedule-volume .schedule-band { flex: 1; }
+.schedule-volume strong { min-width: 55px; text-align: right; }
+.schedule-confirm { overflow-wrap: anywhere; }
+.schedule-payload {
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 360px; overflow: auto; padding: 14px;
+  background: #f8f6fb; border-radius: 10px; color: #392057; font-size: 13px;
+}
+@media (max-width: 760px) {
+  .schedule-summary, .schedule-metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .schedule-charts { grid-template-columns: 1fr; }
+  .schedule-surface .ant-tabs-nav { flex-wrap: wrap; }
+  .schedule-surface .ant-tabs-extra-content { order: 1; width: 100%; padding-top: 6px; }
+  .schedule-search { width: min(100%, 290px); }
+  .schedule-outcomes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .schedule-query .ant-input-affix-wrapper { width: min(158px, 100%); }
+  .schedule-query .ant-picker { width: 100%; }
+  .schedule-query .ant-picker-input input { font-size: 12px; }
+}

@@ -24,6 +24,7 @@ import easy4j.infra.dbaccess.orm.conditions.IWhereBuild;
 import easy4j.infra.dbaccess.orm.conditions.WhereBuild;
 import easy4j.infra.rpc.monitor.RpcMetricBatch.Instance;
 import io.github.lbkones.pure.math.NumberUtil;
+import io.github.lbkones.pure.system.SysConstant;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy;
@@ -45,6 +46,39 @@ import java.util.stream.Collectors;
  * 每次上报在一个独立事务内替换原始窗口、重算汇总并更新实例快照。
  */
 public final class JdbcRpcMetricStore implements RpcMetricStore {
+    /**
+     * 单次批量写入或清理的事务超时上限，单位为秒。
+     */
+    private static final int TRANSACTION_TIMEOUT_SECONDS = 8;
+    /**
+     * 隔离不同采集环境的 ORM 属性名。
+     */
+    private static final String ENVIRONMENT = "environment";
+    /**
+     * 限定上报进程的 ORM 属性名。
+     */
+    private static final String REPORTER = "reporter";
+    /**
+     * 区分原始、分钟和五分钟窗口的 ORM 属性名。
+     */
+    private static final String TIER = "tier";
+    /**
+     * 窗口起点对应的 ORM 属性名。
+     */
+    private static final String START_AT = "startAt";
+    /**
+     * 定位服务实例时的服务名属性。
+     */
+    private static final String SERVICE_NAME = "serviceName";
+    /**
+     * 定位服务实例时的实例标识属性。
+     */
+    private static final String INSTANCE_ID = "instanceId";
+    /**
+     * 按保留期清理快照的采样时刻属性。
+     */
+    private static final String SAMPLED_AT = "sampledAt";
+
     private static final long MINUTE = 60_000;
     private static final long FIVE_MINUTES = 5 * MINUTE;
     private final DataSource source;
@@ -96,7 +130,7 @@ public final class JdbcRpcMetricStore implements RpcMetricStore {
         database = OrmFactory.get(config, null, false);
         transaction = new TransactionTemplate(new DataSourceTransactionManager(source));
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        transaction.setTimeout(8);
+        transaction.setTimeout(TRANSACTION_TIMEOUT_SECONDS);
     }
 
     /**
@@ -130,15 +164,17 @@ public final class JdbcRpcMetricStore implements RpcMetricStore {
             if (!batch.windows().isEmpty()) {
                 String environment = batch.environment();
                 String reporter = batch.reporter();
-                database.delete(reportedWindows(environment, reporter, 0)
-                        .in("startAt", batch.windows().keySet()), RpcMonitorWindowRow.class);
+                database.delete(reportedWindows(environment, reporter, SysConstant.RPC_MONITOR_TIER_RAW)
+                        .in(START_AT, batch.windows().keySet()), RpcMonitorWindowRow.class);
                 List<RpcMonitorWindowRow> rows = new ArrayList<>();
                 batch.windows().forEach((start, series) -> series.forEach((key, counters) ->
                         rows.add(RpcMonitorWindowRow.from(environment, reporter, start, key, counters))));
                 database.batchSave(rows, RpcMonitorWindowRow.class);
 
-                rollup(environment, reporter, 1, MINUTE, batch.windows().keySet());
-                rollup(environment, reporter, 2, FIVE_MINUTES, batch.windows().keySet());
+                rollup(environment, reporter, SysConstant.RPC_MONITOR_TIER_MINUTE,
+                        MINUTE, batch.windows().keySet());
+                rollup(environment, reporter, SysConstant.RPC_MONITOR_TIER_FIVE_MINUTES,
+                        FIVE_MINUTES, batch.windows().keySet());
             }
             writeInstances(batch.environment(), batch.snapshots());
         });
@@ -156,12 +192,12 @@ public final class JdbcRpcMetricStore implements RpcMetricStore {
     private void rollup(String environment, String reporter, int tier, long width, Set<Long> rawStarts) {
         Set<Long> starts = rawStarts.stream().map(start -> RpcMetricBatch.align(start, width))
                 .collect(Collectors.toSet());
-        database.delete(reportedWindows(environment, reporter, tier).in("startAt", starts), RpcMonitorWindowRow.class);
+        database.delete(reportedWindows(environment, reporter, tier).in(START_AT, starts), RpcMonitorWindowRow.class);
 
         List<RpcMonitorWindowRow> summaries = new ArrayList<>();
         for (long start : starts) {
-            var raw = database.query(reportedWindows(environment, reporter, 0)
-                    .gte("startAt", start).lt("startAt", start + width), RpcMonitorWindowRow.class);
+            var raw = database.query(reportedWindows(environment, reporter, SysConstant.RPC_MONITOR_TIER_RAW)
+                    .gte(START_AT, start).lt(START_AT, start + width), RpcMonitorWindowRow.class);
             Map<SeriesKey, RpcMonitorWindowRow> bySeries = new LinkedHashMap<>();
             for (RpcMonitorWindowRow row : raw) {
                 var key = new SeriesKey(row.serviceName, row.instanceId, row.kind);
@@ -186,7 +222,7 @@ public final class JdbcRpcMetricStore implements RpcMetricStore {
      * @return 固定到环境、上报者和层级的 ORM 条件
      */
     private static IWhereBuild reportedWindows(String environment, String reporter, int tier) {
-        return WhereBuild.get().eq("environment", environment).eq("reporter", reporter).eq("tier", tier);
+        return WhereBuild.get().eq(ENVIRONMENT, environment).eq(REPORTER, reporter).eq(TIER, tier);
     }
 
     /**
@@ -203,8 +239,8 @@ public final class JdbcRpcMetricStore implements RpcMetricStore {
         }
         List<RpcMonitorInstanceRow> rows = new ArrayList<>(snapshots.size());
         for (Instance node : snapshots) {
-            database.delete(WhereBuild.get().eq("environment", environment)
-                    .eq("serviceName", node.serviceName()).eq("instanceId", node.instanceId()), RpcMonitorInstanceRow.class);
+            database.delete(WhereBuild.get().eq(ENVIRONMENT, environment)
+                    .eq(SERVICE_NAME, node.serviceName()).eq(INSTANCE_ID, node.instanceId()), RpcMonitorInstanceRow.class);
 
             RpcMonitorInstanceRow row = new RpcMonitorInstanceRow();
             row.environment = environment;
@@ -223,8 +259,8 @@ public final class JdbcRpcMetricStore implements RpcMetricStore {
             row.memoryPercent = NumberUtil.toBigDecimal(node.memory());
             row.jvmMemoryPercent = NumberUtil.toBigDecimal(node.jvmMemory());
             row.diskPercent = NumberUtil.toBigDecimal(node.disk());
-            row.protocols = join(node.protocols(), 256);
-            row.serviceVersions = join(node.versions(), 512);
+            row.protocols = join(node.protocols(), RpcMonitorInstanceRow.PROTOCOLS_LENGTH);
+            row.serviceVersions = join(node.versions(), RpcMonitorInstanceRow.VERSIONS_LENGTH);
             rows.add(row);
         }
         database.batchSave(rows, RpcMonitorInstanceRow.class);
@@ -243,15 +279,19 @@ public final class JdbcRpcMetricStore implements RpcMetricStore {
             /*
              * 原始数据按五分钟窗口保留完整边界，以便迟到的写入可以重算整组汇总。
              */
-            long[] cutoffs = {RpcMetricBatch.align(now - properties.getRetention().toMillis(), FIVE_MINUTES),
-                    RpcMetricBatch.align(now - properties.getMinuteRetention().toMillis(), MINUTE),
-                    RpcMetricBatch.align(now - properties.getFiveMinuteRetention().toMillis(), FIVE_MINUTES)};
-            for (int tier = 0; tier < cutoffs.length; tier++) {
-                database.delete(WhereBuild.get().eq("environment", environment)
-                        .eq("tier", tier).lt("startAt", cutoffs[tier]), RpcMonitorWindowRow.class);
+            Map<Integer, Long> cutoffs = new LinkedHashMap<>();
+            cutoffs.put(SysConstant.RPC_MONITOR_TIER_RAW,
+                    RpcMetricBatch.align(now - properties.getRetention().toMillis(), FIVE_MINUTES));
+            cutoffs.put(SysConstant.RPC_MONITOR_TIER_MINUTE,
+                    RpcMetricBatch.align(now - properties.getMinuteRetention().toMillis(), MINUTE));
+            cutoffs.put(SysConstant.RPC_MONITOR_TIER_FIVE_MINUTES,
+                    RpcMetricBatch.align(now - properties.getFiveMinuteRetention().toMillis(), FIVE_MINUTES));
+            for (var cutoff : cutoffs.entrySet()) {
+                database.delete(WhereBuild.get().eq(ENVIRONMENT, environment)
+                        .eq(TIER, cutoff.getKey()).lt(START_AT, cutoff.getValue()), RpcMonitorWindowRow.class);
             }
-            database.delete(WhereBuild.get().eq("environment", environment)
-                    .lt("sampledAt", now - properties.getRetention().toMillis()), RpcMonitorInstanceRow.class);
+            database.delete(WhereBuild.get().eq(ENVIRONMENT, environment)
+                    .lt(SAMPLED_AT, now - properties.getRetention().toMillis()), RpcMonitorInstanceRow.class);
         });
     }
 

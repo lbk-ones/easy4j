@@ -86,6 +86,42 @@ class FieldTypeTest {
     }
 
     /**
+     * 仅通过公共接口读取键模型约束，同时验证关系库仍走模板，不会误报分桶能力。
+     */
+    @Test
+    void exposesKeyModelRulesOnFieldType() {
+        FieldType varchar = DorisFieldType.VARCHAR;
+        assertSame(FieldType.Parameters.LENGTH, varchar.getParameters());
+        assertTrue(varchar.isKeyAllowed());
+        FieldType decimal = StarRocksFieldType.DECIMAL;
+        assertSame(FieldType.Parameters.PRECISION_SCALE, decimal.getParameters());
+        assertFalse(decimal.isKeyAllowed());
+        FieldType id = StarRocksFieldType.INT;
+        assertSame(FieldType.Parameters.NONE, id.getParameters());
+        assertTrue(id.isKeyAllowed());
+        assertEquals(StarRocksFieldType.INT.getAliases(), id.aliases());
+
+        FieldType relational = MySQLFieldType.VARCHAR;
+        assertSame(FieldType.Parameters.NONE, relational.getParameters());
+        assertFalse(relational.isKeyAllowed());
+        assertEquals("VARCHAR({0})", relational.sqlTemplate());
+    }
+
+    /**
+     * 候选范围可小于整个产品类型表，查找需遵守传入顺序并拒绝范围外的类型。
+     */
+    @Test
+    void honorsCallerProvidedSubsetAndOrder() {
+        DorisFieldType[] candidates = {DorisFieldType.STRING, DorisFieldType.VARCHAR};
+        assertSame(DorisFieldType.STRING, FieldType.findByClass(candidates, String.class));
+        assertSame(DorisFieldType.STRING, FieldType.findByName(candidates, " LongText "));
+        assertNull(FieldType.findByName(candidates, "INT"));
+        assertNull(FieldType.findByName(candidates, null));
+        assertNull(FieldType.findByClass(candidates, null));
+        assertSame(MySQLFieldType.VARCHAR, FieldType.findByName(MySQLFieldType.values(), "varchar"));
+    }
+
+    /**
      * 覆盖带精度、多词、列修饰符和兼容协议别名，避免一种产品的规则影响其他产品。
      */
     @Test
@@ -101,7 +137,7 @@ class FieldTypeTest {
         assertNull(MySQLFieldType.getFromDataType("varchar(12)"));
         assertNull(OpenGaussFieldType.getFromDataType(" serial "));
         assertSame(DorisFieldType.STRING, DorisFieldType.getFromDataType(" LongText "));
-        assertSame(StarRocksFieldType.INT, KeyModelFieldType.findByName(StarRocksFieldType.values(), " integer "));
+        assertSame(StarRocksFieldType.INT, FieldType.findByName(StarRocksFieldType.values(), " integer "));
     }
 
     /**
@@ -115,7 +151,7 @@ class FieldTypeTest {
         assertSame(PgSQLFieldType.TIME, PgSQLFieldType.getByClass(Time.class));
         assertSame(PgSQLFieldType.TIMESTAMP, PgSQLFieldType.getByClass(java.util.Date.class));
         assertSame(DB2FieldType.INTEGER, DB2FieldType.getByClass(Integer.class));
-        assertSame(DorisFieldType.VARCHAR, KeyModelFieldType.findByClass(DorisFieldType.values(), String.class));
+        assertSame(DorisFieldType.VARCHAR, FieldType.findByClass(DorisFieldType.values(), String.class));
         assertSame(OpenGaussFieldType.BIGSERIAL, OpenGaussFieldType.getByClass(long.class));
     }
 

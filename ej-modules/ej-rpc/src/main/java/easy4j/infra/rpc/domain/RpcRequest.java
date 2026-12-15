@@ -16,10 +16,11 @@ package easy4j.infra.rpc.domain;
 
 import io.github.lbkones.pure.bean.Convert;
 import io.github.lbkones.pure.net.NetUtil;
+import io.github.lbkones.pure.text.SP;
 import io.github.lbkones.pure.text.StrUtil;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import easy4j.infra.rpc.config.CommonConstant;
-import easy4j.infra.rpc.registry.jdbc.ServiceManagement;
+import easy4j.infra.registry.ServiceManagement;
 import lombok.Data;
 
 import java.io.Serializable;
@@ -180,9 +181,9 @@ public class RpcRequest implements Serializable {
      */
     @JsonIgnore
     public void broadCast(boolean isAsync) {
-        patchAttachmentValue(CommonConstant.IS_BROAD_CAST, "true");
+        patchAttachmentValue(CommonConstant.IS_BROAD_CAST, SP.TRUE);
         if (isAsync) {
-            patchAttachmentValue(CommonConstant.IS_BROAD_CAST_ASYNC, "true");
+            patchAttachmentValue(CommonConstant.IS_BROAD_CAST_ASYNC, SP.TRUE);
         }
     }
 

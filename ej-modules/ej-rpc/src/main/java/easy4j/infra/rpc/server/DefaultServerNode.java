@@ -15,29 +15,27 @@
 package easy4j.infra.rpc.server;
 
 import io.github.lbkones.pure.concurrent.Easy4jThreads;
+import io.github.lbkones.pure.text.SP;
 import java.util.Objects;
-import easy4j.infra.rpc.registry.Event;
+import easy4j.infra.registry.Event;
 import io.github.lbkones.pure.concurrent.NamedThreadFactory;
 import io.github.lbkones.pure.text.StrUtil;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.enums.LbType;
-import easy4j.infra.rpc.enums.RegisterInfoType;
-import easy4j.infra.rpc.enums.RegisterType;
+import easy4j.infra.registry.RegisterInfoType;
+import easy4j.infra.registry.RegisterType;
 import easy4j.infra.rpc.enums.SerializableType;
-import easy4j.infra.rpc.registry.RegistrySnapshot;
+import easy4j.infra.registry.RegistrySnapshot;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import easy4j.infra.rpc.heart.NodeHeartbeatInfo;
 import easy4j.infra.rpc.heart.NodeHeartbeatManager;
 import easy4j.infra.rpc.integrated.IntegratedFactory;
 import easy4j.infra.rpc.protocol.RpcProtocols;
-import easy4j.infra.rpc.registry.Registry;
-import easy4j.infra.rpc.registry.RegistryFactory;
-import easy4j.infra.rpc.registry.ServiceControl;
-import easy4j.infra.rpc.registry.SubscribeListener;
-import easy4j.infra.rpc.registry.jdbc.ServiceManagement;
+import easy4j.infra.registry.Registry;
+import easy4j.infra.registry.SubscribeListener;
 import easy4j.infra.rpc.serializable.ISerializable;
 import easy4j.infra.rpc.serializable.SerializableFactory;
 import easy4j.infra.rpc.utils.Host;
@@ -63,6 +61,35 @@ import java.util.stream.Collectors;
 @Slf4j
 public class DefaultServerNode implements ServerNode {
     /**
+     * 服务发现和轮询相关缓存各自保留的最大条目数。
+     */
+    private static final int DISCOVERY_CACHE_LIMIT = 10_000;
+    /**
+     * 服务快照写入后的有效秒数。
+     */
+    private static final int SNAPSHOT_TTL_SECONDS = 30;
+    /**
+     * 长期无请求的服务在此分钟数后清除轮询状态。
+     */
+    private static final int ROUTING_IDLE_MINUTES = 30;
+    /**
+     * 候选为空时允许主动补读的最短间隔秒数。
+     */
+    private static final int EMPTY_READ_INTERVAL_SECONDS = 1;
+    /**
+     * 空快照主动补读在诊断信息中的来源标记。
+     */
+    private static final String EMPTY_READ_SOURCE = "EMPTY_READ";
+    /**
+     * 普通注册库读取在诊断信息中的来源标记。
+     */
+    private static final String READ_SOURCE = "READ";
+    /**
+     * 服务心跳任务线程名前缀。
+     */
+    private static final String HEARTBEAT_THREAD_PREFIX = "e4j-rpc-heartbeat-";
+
+    /**
      * 当前应用共享的发现和注册入口。
      */
     public static final DefaultServerNode INSTANCE = new DefaultServerNode();
@@ -71,22 +98,26 @@ public class DefaultServerNode implements ServerNode {
      * 最近成功加载的服务快照，有效期为 30 秒。
      */
     private final Cache<String, List<Node>> hosts = Caffeine.newBuilder()
-            .maximumSize(10000).expireAfterWrite(30, TimeUnit.SECONDS).build();
+            .maximumSize(DISCOVERY_CACHE_LIMIT)
+            .expireAfterWrite(SNAPSHOT_TTL_SECONDS, TimeUnit.SECONDS).build();
     /**
      * 按服务及协议缓存轮询游标。
      */
     private final Cache<String, AtomicInteger> cursors = Caffeine.newBuilder()
-            .maximumSize(10000).expireAfterAccess(30, TimeUnit.MINUTES).build();
+            .maximumSize(DISCOVERY_CACHE_LIMIT)
+            .expireAfterAccess(ROUTING_IDLE_MINUTES, TimeUnit.MINUTES).build();
     /**
      * 按服务及协议维护加权调度状态。
      */
     private final Cache<String, WeightedRoundRobinScheduler> schedulers = Caffeine.newBuilder()
-            .maximumSize(10000).expireAfterAccess(30, TimeUnit.MINUTES).build();
+            .maximumSize(DISCOVERY_CACHE_LIMIT)
+            .expireAfterAccess(ROUTING_IDLE_MINUTES, TimeUnit.MINUTES).build();
     /**
      * 空候选服务最多每秒主动补读一次 JDBC。
      */
     private final Cache<String, Boolean> emptyReads = Caffeine.newBuilder()
-            .maximumSize(10000).expireAfterWrite(1, TimeUnit.SECONDS).build();
+            .maximumSize(DISCOVERY_CACHE_LIMIT)
+            .expireAfterWrite(EMPTY_READ_INTERVAL_SECONDS, TimeUnit.SECONDS).build();
 
     /**
      * 每个服务路径只安装一次后台快照监听。
@@ -129,7 +160,7 @@ public class DefaultServerNode implements ServerNode {
         if (StrUtil.isBlank(serverName) || config.getRegisterType() == RegisterType.NONE) {
             return Collections.emptyList();
         }
-        Registry registry = RegistryFactory.get(config);
+        Registry registry = IntegratedFactory.getRegistry(config);
         String path = RegisterInfoType.NODE.wrap(serverName, null);
         List<Node> nodes = hosts.get(path, ignored -> loadNodes(registry, path));
         return nodes.stream().filter(node -> node.isEnabled(config))
@@ -151,9 +182,9 @@ public class DefaultServerNode implements ServerNode {
             return Collections.emptyList();
         }
         try {
-            Registry registry = RegistryFactory.get(config);
+            Registry registry = IntegratedFactory.getRegistry(config);
             hosts.asMap().compute(path, (key, old) -> loadNodes(key, registry.entries(key),
-                    registry.getClass().getSimpleName(), "EMPTY_READ"));
+                    registry.getClass().getSimpleName(), EMPTY_READ_SOURCE));
             return availableNodes(service, config, protocol, version, serialization);
         } catch (RuntimeException e) {
             log.warn("loadNodes path={} backend=JdbcRegistry source=EMPTY_READ result=failed", path, e);
@@ -171,7 +202,7 @@ public class DefaultServerNode implements ServerNode {
         registry.subscribe(path, nodeChanged);
         registry.subscribeSnapshot(path, snapshot);
         try {
-            return loadNodes(path, registry.entries(path), backend, "READ");
+            return loadNodes(path, registry.entries(path), backend, READ_SOURCE);
         } catch (RuntimeException e) {
             log.warn("loadNodes path={} backend={} source=READ result=failed", path, backend, e);
             throw e;
@@ -288,11 +319,12 @@ public class DefaultServerNode implements ServerNode {
         if (nodes.isEmpty()) {
             return null;
         }
-        String key = serverName + "/" + protocol;
-        // A service-wide governance update writes the same policy to each instance.
-        String configured = ServiceControl.INSTANCE
-                .lookup(serverName, nodes.get(0).getHost(), config)
-                .map(ServiceManagement::getLbType).orElse(null);
+        String key = serverName + SP.SLASH + protocol;
+        /*
+         * 全服务策略会写入每个实例，选址时取第一个可用实例的治理配置。
+         */
+        String configured = IntegratedFactory.getServiceManagement(serverName, nodes.get(0).getHost(), config)
+                .getLbType();
         switch (StrUtil.isBlank(configured) ? lbType : LbType.of(configured)) {
             case WEIGHT_ROUND_BING:
             case PERFORMANCE_BASED:
@@ -325,7 +357,7 @@ public class DefaultServerNode implements ServerNode {
         if (heartbeat == null || StrUtil.isBlank(serviceName) || config.getRegisterType() == RegisterType.NONE) {
             return;
         }
-        Registry registry = RegistryFactory.get(config);
+        Registry registry = IntegratedFactory.getRegistry(config);
         Map<String, Registration> services = registrations.computeIfAbsent(heartbeat, ignored -> new HashMap<>());
         services.computeIfAbsent(serviceName, ignored -> new Registration(registry, heartbeat, serviceName, config));
     }
@@ -387,7 +419,7 @@ public class DefaultServerNode implements ServerNode {
         Registration(Registry registry, NodeHeartbeatManager heartbeat, String service, E4jRpcConfig config) {
             this.registry = registry;
             executor = Easy4jThreads.newSingleThreadScheduledExecutor(
-                    "e4j-rpc-heartbeat-", new NamedThreadFactory("e4j-rpc-heartbeat-", true));
+                    HEARTBEAT_THREAD_PREFIX, new NamedThreadFactory(HEARTBEAT_THREAD_PREFIX, true));
             // 端口已就绪，先尝试写入注册中心，再调度周期心跳。
             report(heartbeat, service);
             long period = config.getServer().getHeartInfoReportFixRateMilli();

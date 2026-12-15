@@ -23,6 +23,11 @@ import java.io.InputStream;
 import java.util.Properties;
 
 public class DefaultRpcConfig extends AbstractRpcConfig {
+    /**
+     * 独立运行时使用的类路径配置文件。
+     */
+    private static final String CONFIG_RESOURCE = "easy4j.properties";
+
     public static final Properties fileProperties = new Properties();
 
     public static DefaultRpcConfig INSTANCE = new DefaultRpcConfig();
@@ -31,7 +36,7 @@ public class DefaultRpcConfig extends AbstractRpcConfig {
 
     static {
         try {
-            InputStream resourceAsStream = DefaultRpcConfig.class.getClassLoader().getResourceAsStream("easy4j.properties");
+            InputStream resourceAsStream = DefaultRpcConfig.class.getClassLoader().getResourceAsStream(CONFIG_RESOURCE);
             fileProperties.load(resourceAsStream);
         } catch (Exception ignored) {
 

@@ -18,7 +18,7 @@ import easy4j.infra.rpc.enums.SerializableType;
 import io.github.lbkones.pure.time.SystemClock;
 import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.config.E4jServerConfig;
-import easy4j.infra.rpc.enums.RegisterType;
+import easy4j.infra.registry.RegisterType;
 import easy4j.infra.rpc.heart.NodeHeartbeatInfo;
 import easy4j.infra.rpc.protocol.RpcProtocols;
 import easy4j.infra.rpc.integrated.IntegratedFactory;
@@ -29,6 +29,15 @@ import lombok.experimental.Accessors;
 @Data
 @Accessors(chain = true)
 public class Node implements Cloneable {
+    /**
+     * 非轮询注册中心容忍的心跳周期数。
+     */
+    private static final int HEARTBEAT_PERIODS = 3;
+    /**
+     * JDBC 摘除期限另含一次扫表间隔，使用较短的心跳等待窗口。
+     */
+    private static final int JDBC_HEARTBEAT_PERIODS = 2;
+
 
     private Host host;
     private boolean enabled;
@@ -44,6 +53,12 @@ public class Node implements Cloneable {
         return isEnabled(IntegratedFactory.getConfig());
     }
 
+    /**
+     * 结合节点停用状态、最后一次心跳和当前发现配置判定能否接收调用。
+     *
+     * @param config 当前消费者用于服务发现的配置
+     * @return 节点启用且心跳没有过期时为真
+     */
     public boolean isEnabled(E4jRpcConfig config) {
         if (!enabled) {
             return false;
@@ -56,20 +71,17 @@ public class Node implements Cloneable {
             E4jServerConfig server = config.getServer();
             Long heartInfoReportFixRateMilli = server.getHeartInfoReportFixRateMilli();
             if (heartInfoReportFixRateMilli != null) {
-                if (registryJdbcCheckPeriod == 0) {
-                    heartInfoReportFixRateMilli = heartInfoReportFixRateMilli * 3;
-                } else {
-                    // jdbc时间减少，因为还要加上数据库扫表的间隔
-                    heartInfoReportFixRateMilli = heartInfoReportFixRateMilli * 2;
-                }
-                // 超过这个时间就算失效
-                long l = heartInfoReportFixRateMilli + registryJdbcCheckPeriod;
+                /*
+                 * JDBC 路径将一次扫表间隔算入失效时间。显式指定的死亡期限优先于推算值。
+                 */
+                int periods = registryJdbcCheckPeriod == 0 ? HEARTBEAT_PERIODS : JDBC_HEARTBEAT_PERIODS;
+                long expiryMillis = heartInfoReportFixRateMilli * periods + registryJdbcCheckPeriod;
                 Long heartDeathFixRateMilli = server.getHeartDeathFixRateMilli();
                 if (heartDeathFixRateMilli != null) {
-                    l = heartDeathFixRateMilli;
+                    expiryMillis = heartDeathFixRateMilli;
                 }
                 long reportTime = nodeHeartbeatInfo.getReportTime();
-                if (reportTime > 0 && (reportTime + l) < SystemClock.now()) {
+                if (reportTime > 0 && (reportTime + expiryMillis) < SystemClock.now()) {
                     return false;
                 }
             }

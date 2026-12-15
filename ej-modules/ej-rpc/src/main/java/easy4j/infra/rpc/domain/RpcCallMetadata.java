@@ -16,6 +16,7 @@ package easy4j.infra.rpc.domain;
 
 import easy4j.infra.rpc.enums.SerializableType;
 import easy4j.infra.rpc.protocol.RpcProtocols;
+import io.github.lbkones.pure.text.SP;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -27,6 +28,39 @@ import java.util.regex.Pattern;
  * 单次调用的服务版本、框架包版本和序列化配置。
  */
 public final class RpcCallMetadata {
+    /**
+     * 服务版本号允许的最大字符数。
+     */
+    private static final int MAX_VERSION_LENGTH = 64;
+    /**
+     * URL 对外输出的 Hessian 规范名称。
+     */
+    public static final String HESSIAN_NAME = "hessian";
+    /**
+     * 旧配置沿用枚举原有拼写，解析时需兼容。
+     */
+    private static final String LEGACY_HESSION_NAME = "hession";
+    /**
+     * 配置和 URL 中使用的 Kryo 名称。
+     */
+    private static final String KRYO_NAME = "kryo";
+    /**
+     * 配置和 URL 中使用的 Jackson 名称。
+     */
+    private static final String JACKSON_NAME = "jackson";
+    /**
+     * 构建阶段生成的 RPC 包版本文件路径。
+     */
+    private static final String PACKAGE_RESOURCE = "/META-INF/easy4j-rpc.properties";
+    /**
+     * 构建资源中的版本属性名。
+     */
+    private static final String VERSION_PROPERTY = "version";
+    /**
+     * 未打包或缺少版本资源时用于观测的占位值。
+     */
+    private static final String UNKNOWN_VERSION = "unknown";
+
     /**
      * 未显式指定服务版本时的匹配值。
      */
@@ -73,7 +107,7 @@ public final class RpcCallMetadata {
         if (version == null || version.isBlank()) {
             return DEFAULT_VERSION;
         }
-        if (version.length() > 64 || !VERSION_FORMAT.matcher(version).matches()) {
+        if (version.length() > MAX_VERSION_LENGTH || !VERSION_FORMAT.matcher(version).matches()) {
             throw new IllegalArgumentException("Invalid RPC service version: " + version);
         }
         return version;
@@ -84,9 +118,9 @@ public final class RpcCallMetadata {
      */
     public static SerializableType parseSerialization(String value) {
         return switch (value.toLowerCase(Locale.ROOT)) {
-            case "kryo" -> SerializableType.KRYO;
-            case "hessian", "hession" -> SerializableType.HESSION;
-            case "jackson" -> SerializableType.JACKSON;
+            case KRYO_NAME -> SerializableType.KRYO;
+            case HESSIAN_NAME, LEGACY_HESSION_NAME -> SerializableType.HESSION;
+            case JACKSON_NAME -> SerializableType.JACKSON;
             default -> throw new IllegalArgumentException("Unsupported RPC serialization: " + value);
         };
     }
@@ -166,18 +200,20 @@ public final class RpcCallMetadata {
      * 读取专用构建资源，支持 IDE 直接运行时的清晰回退。
      */
     private static String loadPackageVersion() {
-        try (InputStream input = RpcCallMetadata.class.getResourceAsStream("/META-INF/easy4j-rpc.properties")) {
+        try (InputStream input = RpcCallMetadata.class.getResourceAsStream(PACKAGE_RESOURCE)) {
             if (input != null) {
                 Properties properties = new Properties();
                 properties.load(input);
-                String version = properties.getProperty("version");
-                if (version != null && !version.isBlank() && !version.startsWith("${")) {
+                String version = properties.getProperty(VERSION_PROPERTY);
+                if (version != null && !version.isBlank() && !version.startsWith(SP.DOLLAR_LEFT_BRACE)) {
                     return version;
                 }
             }
         } catch (IOException ignored) {
-            // 包版本只用于观测，资源读取错误不阻断 RPC 调用。
+            /*
+             * 包版本只用于观测，资源读取错误不阻断 RPC 调用。
+             */
         }
-        return "unknown";
+        return UNKNOWN_VERSION;
     }
 }

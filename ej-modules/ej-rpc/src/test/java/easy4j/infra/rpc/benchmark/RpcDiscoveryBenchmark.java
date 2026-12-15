@@ -21,15 +21,15 @@ import easy4j.infra.rpc.enums.FrameType;
 import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.domain.RpcRequest;
 import easy4j.infra.rpc.enums.LbType;
-import easy4j.infra.rpc.enums.RegisterInfoType;
-import easy4j.infra.rpc.enums.RegisterType;
-import easy4j.infra.rpc.enums.RetryType;
+import easy4j.infra.registry.RegisterInfoType;
+import easy4j.infra.registry.RegisterType;
+import easy4j.infra.registry.RetryType;
 import easy4j.infra.rpc.enums.SerializableType;
 import easy4j.infra.rpc.exception.RpcTimeoutException;
 import easy4j.infra.rpc.heart.NodeHeartbeatInfo;
-import easy4j.infra.rpc.registry.Registry;
-import easy4j.infra.rpc.registry.RegistryFactory;
-import easy4j.infra.rpc.registry.nacos.NacosRegistry;
+import easy4j.infra.registry.Registry;
+import easy4j.infra.rpc.integrated.IntegratedFactory;
+import easy4j.infra.registry.nacos.NacosRegistry;
 import easy4j.infra.rpc.serializable.SerializableFactory;
 import easy4j.infra.rpc.server.DefaultServerNode;
 import easy4j.infra.rpc.server.Node;
@@ -126,7 +126,7 @@ public final class RpcDiscoveryBenchmark {
             config.getRegistryNacos().setGroup("EJ_RPC_PERF_" + UUID.randomUUID().toString().replace("-", ""));
             config.getRegistryNacos().setCheckPeriod(60_000);
         }
-        Registry consumer = RegistryFactory.get(config);
+        Registry consumer = IntegratedFactory.getRegistry(config);
         Registry publisher = type == RegisterType.NACOS ? new NacosRegistry(config.getRegistryNacos()) : consumer;
         try {
             consumer.start();
@@ -142,7 +142,7 @@ public final class RpcDiscoveryBenchmark {
             if (publisher != consumer) {
                 publisher.close();
             }
-            RegistryFactory.close();
+            IntegratedFactory.closeRegistry();
         }
     }
 
@@ -204,7 +204,7 @@ public final class RpcDiscoveryBenchmark {
             System.out.println("RESPONSE_DROP transmissions=" + silentRequests.get() + " automaticReplays=0");
         } finally {
             sinks.shutdownNow();
-            RegistryFactory.close();
+            IntegratedFactory.closeRegistry();
         }
     }
 
@@ -360,7 +360,7 @@ public final class RpcDiscoveryBenchmark {
      * 注册故障端点但保留其可选状态。
      */
     private static void registerFault(E4jRpcConfig config, String service, Host host) {
-        RegistryFactory.get(config).put(RegisterInfoType.NODE.wrap(service, host), heartbeat(), true);
+        IntegratedFactory.getRegistry(config).put(RegisterInfoType.NODE.wrap(service, host), heartbeat(), true);
     }
 
     /**

@@ -55,7 +55,7 @@ description: 按项目实际依赖的 Easy4j 版本编写或维护 Java 应用�
 | 接入 ej-encryption、配置 RSA、排除接口或使用 `@MaskField` | [接口加解密与字段脱敏](references/encryption.md) |
 | 接入 Dubbo 3、Nacos 注册发现、配置订阅或 Sentinel | [DNS 体系](../../../ej-modules/ej-dns/README.md) · [Dubbo Starter](../../../ej-starter/dubbo3-spring-boot-starter/README.md) |
 | 在 Dubbo 3 调用中接入 Seata、传递 XID 或验证 TCC | [手动引入 ej-seata-dubbo3](../../../ej-modules/ej-dns/ej-seata-dubbo3/README.md) |
-| 注册、配置或排查 Quartz 定时任务 | [Job Skill](../job/SKILL.md) |
+| 配置定时任务初始化延时、动态拆分、启动读表、按 Handler 分发、Worker 节点和任务历史 | [Job Skill](../job/SKILL.md) |
 | 新增配置、读取框架配置或调整生效顺序 | [配置](references/configuration.md) |
 
 ## 验证和交付

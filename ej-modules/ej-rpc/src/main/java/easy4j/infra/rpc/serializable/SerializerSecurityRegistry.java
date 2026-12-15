@@ -23,6 +23,7 @@ import easy4j.infra.rpc.domain.Transport;
 import easy4j.infra.rpc.integrated.spring.BeanImport;
 import easy4j.infra.context.api.rpc.RpcPayloadTypes;
 import io.github.lbkones.pure.system.ServiceLoaderUtil;
+import io.github.lbkones.pure.text.SP;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.File;
@@ -39,13 +40,23 @@ import java.util.*;
  */
 @Slf4j
 public class SerializerSecurityRegistry {
+    /**
+     * 框架内置类型沿用原有包名匹配规则。
+     */
+    private static final String FRAMEWORK_PATTERN = "easy4j.*";
+    /**
+     * 禁止反序列化的类型与包模式，对所有允许列表生效。
+     */
+    private static final List<String> DENIED_PATTERNS = List.of(
+            "javax.naming.InitialContext", "javax.net.ssl.*", "com.unboundid.ldap.*", "java.lang.Runtime");
+
     private static final Set<Class<?>> ALLOW_CLAZZ_SET = new HashSet<>();
 
     private static final Set<String> ALLOW_CLAZZ_PATTERN = new HashSet<>();
 
     private static final Set<String> DENY_CLAZZ_PATTERN = new HashSet<>();
 
-    private static final String CLASS_POSTFIX = ".class";
+    private static final String CLASS_POSTFIX = SP.DOT_CLASS;
 
     private static final String ABSTRACT_CLASS_ID = "Abstract";
 
@@ -73,9 +84,9 @@ public class SerializerSecurityRegistry {
         for (Class<?> clazz : ALLOW_CLAZZ_SET) {
             ALLOW_CLAZZ_PATTERN.add(clazz.getCanonicalName());
         }
-        ALLOW_CLAZZ_PATTERN.add(getSelfClassPattern());
-        BeanImport.getDomainPackages().stream().map(e -> e + ".*").forEach(ALLOW_CLAZZ_PATTERN::add);
-        DENY_CLAZZ_PATTERN.addAll(Arrays.asList(getDenyClassPatternList()));
+        ALLOW_CLAZZ_PATTERN.add(FRAMEWORK_PATTERN);
+        BeanImport.getDomainPackages().stream().map(e -> e + SP.DOT + SP.STAR).forEach(ALLOW_CLAZZ_PATTERN::add);
+        DENY_CLAZZ_PATTERN.addAll(DENIED_PATTERNS);
     }
 
     public static Set<Class<?>> getAllowClassType() {
@@ -100,21 +111,13 @@ public class SerializerSecurityRegistry {
                 LinkedHashSet.class, TreeSet.class, HashMap.class, LinkedHashMap.class, TreeMap.class};
     }
 
-    private static String getSelfClassPattern() {
-        return "easy4j.*";
-    }
-
-    private static String[] getDenyClassPatternList() {
-        return new String[]{"javax.naming.InitialContext", "javax.net.ssl.*", "com.unboundid.ldap.*", "java.lang.Runtime"};
-    }
-
     private static Set<Class<?>> getScanTypes() {
         Set<Class<?>> classNameSet = new HashSet<>();
 
         try {
             List<String> basePackages = BeanImport.getDomainPackages();
             for (String packageName : basePackages) {
-                Enumeration<URL> packageDir = Thread.currentThread().getContextClassLoader().getResources(packageName.replace(".", "/"));
+                Enumeration<URL> packageDir = Thread.currentThread().getContextClassLoader().getResources(packageName.replace(SP.DOT, SP.SLASH));
                 while (packageDir.hasMoreElements()) {
                     String filePath = packageDir.nextElement().getFile();
                     findProtocolClassByPackage(filePath, packageName, classNameSet);
@@ -140,7 +143,7 @@ public class SerializerSecurityRegistry {
             }
             for (File path : files) {
                 if (path.isDirectory()) {
-                    findProtocolClassByPackage(path.getAbsolutePath(), rootPackageName + "." + path.getName(),
+                    findProtocolClassByPackage(path.getAbsolutePath(), rootPackageName + SP.DOT + path.getName(),
                             classNameSet);
                 } else {
                     findProtocolClassByPackage(path.getAbsolutePath(), rootPackageName, classNameSet);

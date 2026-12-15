@@ -14,7 +14,7 @@ import java.util.List;
  * 枚举声明顺序保证普通字符串推断为 VARCHAR，Java Date 推断为 DATETIME。
  */
 @Getter
-public enum DorisFieldType implements KeyModelFieldType {
+public enum DorisFieldType implements FieldType {
     BOOLEAN(Parameters.NONE, true, List.of("BOOL", "BIT"), boolean.class, Boolean.class),
     TINYINT(Parameters.NONE, true, List.of(), byte.class, Byte.class),
     SMALLINT(Parameters.NONE, true, List.of(), short.class, Short.class),
@@ -57,6 +57,36 @@ public enum DorisFieldType implements KeyModelFieldType {
         this.keyAllowed = keyAllowed;
         this.javaTypes = List.of(javaTypes);
         this.aliases = aliases;
+    }
+
+    /**
+     * Doris 列类型直接使用枚举常量名，参数由键模型建表器追加。
+     *
+     * @return 不含长度或精度的原生 SQL 类型名
+     */
+    @Override
+    public String getFieldType() {
+        return name();
+    }
+
+    /**
+     * 共享产品声明的只读类型列表，保持 Java 类型推断的优先级。
+     *
+     * @return 首项用于反向映射的 Java 类型列表
+     */
+    @Override
+    public List<Class<?>> javaTypes() {
+        return javaTypes;
+    }
+
+    /**
+     * 提供 MySQL 兼容协议可能返回的其他名称，供公共索引识别。
+     *
+     * @return 只读的驱动别名列表，没有别名时为空列表
+     */
+    @Override
+    public List<String> aliases() {
+        return aliases;
     }
 
     /**

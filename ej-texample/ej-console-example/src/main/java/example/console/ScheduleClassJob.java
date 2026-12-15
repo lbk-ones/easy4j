@@ -14,25 +14,34 @@
  */
 package example.console;
 
-import easy4j.infra.quartz.AbstractEasyQzJob;
-import easy4j.infra.quartz.Easy4jQzJob;
+import easy4j.infra.schedule.AbstractEasy4jJob;
+import easy4j.infra.schedule.Easy4jSchedule;
+import easy4j.infra.schedule.history.JobLog;
 import org.quartz.JobExecutionContext;
 import org.quartz.JobExecutionException;
 
-// 使用自定义注解标记任务类，配置调度参数
-@Easy4jQzJob(
+/**
+ * 演示使用独立 Quartz 类任务，每十秒由本机调度器触发。
+ */
+@Easy4jSchedule(
     name = "demoJob",
     group = "DEMO_GROUP",
-    cron = "0/10 * * * * ?", // 每10秒执行一次（支持Spring EL：${demo.job.cron}）
+    cron = "0/10 * * * * ?",
     description = "示例定时任务",
     printLog = false
 )
-public class ScheduleClassJob extends AbstractEasyQzJob {
+public class ScheduleClassJob extends AbstractEasy4jJob {
 
 
+    /**
+     * 执行本次示例并记录业务日志。
+     *
+     * @param context 当前触发上下文
+     * @throws JobExecutionException 示例业务执行失败
+     */
     @Override
     public void executeJob(JobExecutionContext context) throws JobExecutionException {
-        //System.out.println("DemoJob执行：" + System.currentTimeMillis());
+        JobLog.log("示例类任务已执行");
     }
 
 }

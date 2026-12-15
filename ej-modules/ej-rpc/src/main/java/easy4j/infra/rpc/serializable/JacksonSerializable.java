@@ -30,6 +30,7 @@ import com.fasterxml.jackson.datatype.jsr310.ser.LocalDateTimeSerializer;
 import com.fasterxml.jackson.datatype.jsr310.ser.LocalTimeSerializer;
 import easy4j.infra.rpc.exception.RpcException;
 import easy4j.infra.rpc.utils.ByteArrayDeserializer;
+import io.github.lbkones.pure.time.DatePattern;
 import lombok.extern.slf4j.Slf4j;
 
 import java.math.BigInteger;
@@ -44,6 +45,11 @@ import java.time.format.DateTimeFormatter;
 import static java.nio.charset.StandardCharsets.UTF_8;
 @Slf4j
 public class JacksonSerializable implements ISerializable {
+    /**
+     * 协议中的时间字段使用二十四小时制并精确到秒。
+     */
+    private static final String TIME_PATTERN = "HH:mm:ss";
+
 
     private final ObjectMapper objectMapper;
 
@@ -62,23 +68,23 @@ public class JacksonSerializable implements ISerializable {
         objectMapper.configure(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS, true);
 
         // 日期时间格式化
-        objectMapper.setDateFormat(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss"));
+        objectMapper.setDateFormat(new SimpleDateFormat(DatePattern.NORM_DATETIME_PATTERN));
 
         // Java 8日期时间支持
         JavaTimeModule timeModule = new JavaTimeModule();
         // 序列化配置
-        timeModule.addSerializer(LocalDateTime.class, new LocalDateTimeSerializer(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
-        timeModule.addSerializer(LocalDate.class, new LocalDateSerializer(DateTimeFormatter.ofPattern("yyyy-MM-dd")));
-        timeModule.addSerializer(LocalTime.class, new LocalTimeSerializer(DateTimeFormatter.ofPattern("HH:mm:ss")));
+        timeModule.addSerializer(LocalDateTime.class, new LocalDateTimeSerializer(DateTimeFormatter.ofPattern(DatePattern.NORM_DATETIME_PATTERN)));
+        timeModule.addSerializer(LocalDate.class, new LocalDateSerializer(DateTimeFormatter.ofPattern(DatePattern.NORM_DATE_PATTERN)));
+        timeModule.addSerializer(LocalTime.class, new LocalTimeSerializer(DateTimeFormatter.ofPattern(TIME_PATTERN)));
         timeModule.addSerializer(long.class, new ToStringSerializer());
         timeModule.addSerializer(Long.class, new ToStringSerializer());
         timeModule.addSerializer(BigInteger.class, new ToStringSerializer());
         timeModule.addSerializer(byte[].class, new ByteArraySerializer());
         // 反序列化配置
         timeModule.addDeserializer(byte[].class, new ByteArrayDeserializer());
-        timeModule.addDeserializer(LocalDateTime.class, new LocalDateTimeDeserializer(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
-        timeModule.addDeserializer(LocalDate.class, new LocalDateDeserializer(DateTimeFormatter.ofPattern("yyyy-MM-dd")));
-        timeModule.addDeserializer(LocalTime.class, new LocalTimeDeserializer(DateTimeFormatter.ofPattern("HH:mm:ss")));
+        timeModule.addDeserializer(LocalDateTime.class, new LocalDateTimeDeserializer(DateTimeFormatter.ofPattern(DatePattern.NORM_DATETIME_PATTERN)));
+        timeModule.addDeserializer(LocalDate.class, new LocalDateDeserializer(DateTimeFormatter.ofPattern(DatePattern.NORM_DATE_PATTERN)));
+        timeModule.addDeserializer(LocalTime.class, new LocalTimeDeserializer(DateTimeFormatter.ofPattern(TIME_PATTERN)));
         objectMapper.registerModule(timeModule);
         objectMapper.configure(SerializationFeature.INDENT_OUTPUT, false);
     }

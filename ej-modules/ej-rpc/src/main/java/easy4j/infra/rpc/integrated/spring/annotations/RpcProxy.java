@@ -14,6 +14,7 @@
  */
 package easy4j.infra.rpc.integrated.spring.annotations;
 
+import io.github.lbkones.pure.system.SysConstant;
 import org.springframework.core.annotation.AliasFor;
 
 import java.lang.annotation.*;
@@ -43,7 +44,7 @@ public @interface RpcProxy {
     /**
      * 超时时间
      */
-    long timeOut() default 30 * 1000L;
+    long timeOut() default SysConstant.RPC_DEFAULT_TIMEOUT_MILLIS;
 
     /**
      * 是否广播
@@ -78,5 +79,5 @@ public @interface RpcProxy {
     /**
      * 最大重试次数 默认三次 服务治理 > 注解配置 > 配置文件
      */
-    int invokeRetryMaxCount() default 3;
+    int invokeRetryMaxCount() default SysConstant.RPC_DEFAULT_RETRY_COUNT;
 }

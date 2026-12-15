@@ -145,7 +145,8 @@ String titleTemplate = title.sqlTemplate();          // VARCHAR({0})
 ```
 
 - `javaTypes()` 按声明顺序返回只读列表，首项是默认反向映射。原有枚举的数组、列表及基本类型和包装类型访问方法继续可用。
-- `sqlTemplate()` 在没有模板时返回 SQL 类型名。实际建表由方言处理长度、精度和键列限制。Doris 与 StarRocks 通过 `KeyModelFieldType` 补充参数规则和键列资格。
+- `sqlTemplate()` 在没有模板时返回 SQL 类型名。Doris 和 StarRocks 的建表器通过 `FieldType.getParameters()` 判断应追加长度还是精度与小数位，通过 `isKeyAllowed()` 判断模型键和分桶列资格。其他方言沿用模板和各自的主键规则。
+- 升级时将旧键模型接口的类型引用替换为 `FieldType`，参数枚举改用 `FieldType.Parameters` 并重新编译。自定义候选范围可使用 `FieldType.findByName(types, name)` 或 `FieldType.findByClass(types, javaType)`，两者均按传入顺序匹配。查找完整产品类型时优先使用枚举的索引入口。
 - 类型名忽略大小写。Oracle 和 Db2 忽略括号参数，同名时按声明顺序取首项。H2 和 SQL Server 先匹配完整名称，再尝试去掉列修饰符。读取带列宽的 JDBC 元数据时使用方言的 `getJavaClassByTypeNameAndDbType`，例如 MySQL 将 `BIT#1` 映射为 `int`，将 `BIT#8` 映射为 `byte[]`。
 
 ## 共享 JDBC 协议的数据库

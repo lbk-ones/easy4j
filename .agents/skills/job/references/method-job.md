@@ -1,9 +1,9 @@
 # 方法级任务
 
-在普通应用类型的方法上声明 `@Easy4jQzJob`。方法任务需要填写 `name`，方法必须接收唯一一个 `org.quartz.JobExecutionContext` 参数。需要业务依赖时，将所在类纳入 Spring 容器。将类任务和方法任务分别声明在不同类型上，扫描器会优先识别类注解。
+在普通应用类型的方法上声明 `@Easy4jSchedule`。方法任务需要填写 `name`，方法必须接收唯一一个 `org.quartz.JobExecutionContext` 参数。需要业务依赖时，将所在类纳入 Spring 容器。将类任务和方法任务分别声明在不同类型上，扫描器会优先识别类注解。
 
 ```java
-import easy4j.infra.quartz.Easy4jQzJob;
+import easy4j.infra.schedule.Easy4jSchedule;
 import org.quartz.JobExecutionContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,7 +21,7 @@ public class ReportRefreshTasks {
      *
      * @param context Quartz 提供的本次触发上下文
      */
-    @Easy4jQzJob(name = "cache", group = "report", fixedRate = 30_000,
+    @Easy4jSchedule(name = "cache", group = "report", fixedRate = 30_000,
             printLog = false, allowConcurrent = false)
     public void refresh(JobExecutionContext context) {
         LOG.info("刷新报表缓存，计划时间 {}", context.getScheduledFireTime());

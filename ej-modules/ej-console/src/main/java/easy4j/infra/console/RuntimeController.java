@@ -14,6 +14,7 @@
  */
 package easy4j.infra.console;
 
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.utils.servletmvc.MethodType;
 import easy4j.infra.common.utils.servletmvc.UMapping;
@@ -39,13 +40,19 @@ import static easy4j.infra.console.ConsoleResponses.*;
 @Slf4j
 public class RuntimeController {
     /**
+     * 模块清单和运行状态均通过 RPC 自身的集成入口识别依赖。
+     * 公共注册中心也可单独供调度节点使用，仅存在其 JDBC 实现不能说明已安装 RPC。
+     */
+    static final String RPC_FACTORY = "easy4j.infra.rpc.integrated.IntegratedFactory";
+
+    /**
      * 读取当前应用的 Quartz 任务及运行数量。
      *
      * @return 调度器快照或不可用原因
      */
-    @UMapping(url = "/api/quartz", method = MethodType.GET)
-    public Snapshot<Job> quartz() {
-        return execute("Quartz", this::readQuartz, RuntimeController::unavailable);
+    @UMapping(url = "/api/schedule", method = MethodType.GET)
+    public Snapshot<Job> schedule() {
+        return execute("Schedule", this::readSchedule, RuntimeController::unavailable);
     }
 
     /**
@@ -53,8 +60,8 @@ public class RuntimeController {
      *
      * @return Quartz 快照或不可用原因
      */
-    private Snapshot<Job> readQuartz() throws Exception {
-        Class<?> type = optionalClass("easy4j.infra.quartz.Easy4jQzScheduler");
+    private Snapshot<Job> readSchedule() throws Exception {
+        Class<?> type = optionalClass("easy4j.infra.schedule.Easy4jScheduler");
         Object scheduler = type == null ? null : Easy4j.currentApplicationContext().getBeanProvider(type).getIfAvailable();
         if (scheduler == null) {
             return unavailable("Quartz 调度器未启用");
@@ -138,12 +145,13 @@ public class RuntimeController {
     }
 
     /**
-     * 读取所属应用已注册的 RPC 集成组件信息。
+     * 从所属应用的 JDBC 注册库读取 RPC 条目。只展示路径、类型和更新时间，查询后归还连接。
      *
      * @return RPC 模块快照或不可用原因
+     * @throws Exception 可选组件反射、连接获取或查询失败，由外层转换为不可用状态
      */
     private Snapshot<RegistryEntry> readRpc() throws Exception {
-        Class<?> factory = optionalClass("easy4j.infra.rpc.integrated.IntegratedFactory");
+        Class<?> factory = optionalClass(RPC_FACTORY);
         if (factory == null) {
             return unavailable("RPC 模块未安装");
         }
@@ -156,15 +164,25 @@ public class RuntimeController {
         if (!"JDBC".equals(String.valueOf(registerType))) {
             return unavailable("当前注册中心不是 JDBC 类型");
         }
-        Class<?> type = ClassUtils.forName("easy4j.infra.rpc.registry.jdbc.JdbcOperate", getClass().getClassLoader());
-        Object jdbc = type.getConstructor().newInstance();
-        Connection connection = (Connection) type.getMethod("getConnection").invoke(jdbc);
+        /*
+         * 交由 RPC 按当前应用配置选择独立注册库或容器数据源。
+         * 通过同一个适配器借还连接，避免控制台绑定注册中心后端的具体类名。
+         */
+        Object jdbc = factory.getMethod("getRegistryJdbc").invoke(null);
+        Class<?> type = jdbc.getClass();
         List<RegistryEntry> records = new ArrayList<>();
         int limit = Math.min(200, Math.max(1, Easy4j.getEjSysProperties().getConsole().getMaxPageSize()));
+        Connection connection = (Connection) type.getMethod("getConnection").invoke(jdbc);
         try (Statement statement = connection.createStatement()) {
             statement.setMaxRows(limit + 1);
             statement.setQueryTimeout(5);
-            try (ResultSet result = statement.executeQuery("select data_key, data_type, last_update_date from sys_e4j_jdbc_reg_data")) {
+            /*
+             * 共用注册表时先排除 ej-registry 的业务节点和停发策略，
+             * 避免 调度工作节点挤占分页额度。保留原 RPC 的自定义注册路径。
+             */
+            String sql = "select data_key, data_type, last_update_date from " + SysConstant.JDBC_REGISTRY_TABLE
+                    + " where data_key not like '" + SysConstant.REGISTRY_NODE_ROOT + "%'";
+            try (ResultSet result = statement.executeQuery(sql)) {
                 while (result.next()) {
                     records.add(new RegistryEntry(result.getString(1), result.getString(2), result.getTimestamp(3)));
                 }

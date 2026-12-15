@@ -148,7 +148,7 @@
 
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
-            <artifactId>ej-quartz</artifactId>
+            <artifactId>ej-schedule</artifactId>
             <version>${revision}</version>
         </dependency>
 

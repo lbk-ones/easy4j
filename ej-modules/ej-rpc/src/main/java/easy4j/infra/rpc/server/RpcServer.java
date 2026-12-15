@@ -14,32 +14,36 @@
  */
 package easy4j.infra.rpc.server;
 
-import io.github.lbkones.pure.concurrent.Easy4jThreads;
-import easy4j.infra.rpc.server.serverhandlers.EchoServerHandler;
-import easy4j.infra.rpc.enums.FrameType;
-import io.github.lbkones.pure.concurrent.NamedThreadFactory;
-import io.github.lbkones.pure.text.StrUtil;
+import easy4j.infra.base.properties.RpcProperties;
+import easy4j.infra.registry.RegisterType;
 import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.config.NettyBootStrap;
 import easy4j.infra.rpc.domain.RpcCallMetadata;
-import easy4j.infra.rpc.utils.RpcShutdown;
 import easy4j.infra.rpc.domain.RpcRequest;
 import easy4j.infra.rpc.domain.RpcResponse;
 import easy4j.infra.rpc.domain.Transport;
-import easy4j.infra.rpc.enums.RegisterType;
+import easy4j.infra.rpc.enums.FrameType;
 import easy4j.infra.rpc.enums.RpcResponseStatus;
 import easy4j.infra.rpc.exception.RpcException;
-import easy4j.infra.rpc.heart.NodeHeartbeatInfo;
-import easy4j.infra.rpc.monitor.RpcObserver;
-import easy4j.infra.rpc.utils.Host;
 import easy4j.infra.rpc.heart.NettyHeartbeatHandler;
+import easy4j.infra.rpc.heart.NodeHeartbeatInfo;
 import easy4j.infra.rpc.heart.NodeHeartbeatManager;
+import easy4j.infra.rpc.integrated.IntegratedFactory;
+import easy4j.infra.rpc.monitor.RpcObserver;
 import easy4j.infra.rpc.protocol.ProtocolDetector;
 import easy4j.infra.rpc.protocol.RpcProtocol;
 import easy4j.infra.rpc.protocol.RpcProtocols;
-import easy4j.infra.rpc.registry.RegistryFactory;
 import easy4j.infra.rpc.server.handlers.ChannelCountHandler;
 import easy4j.infra.rpc.server.handlers.RpcServerHandler;
+import easy4j.infra.rpc.server.serverhandlers.EchoServerHandler;
+import easy4j.infra.rpc.utils.Host;
+import easy4j.infra.rpc.utils.RpcShutdown;
+import io.github.lbkones.pure.concurrent.Easy4jThreads;
+import io.github.lbkones.pure.concurrent.NamedThreadFactory;
+import io.github.lbkones.pure.net.NetUtil;
+import io.github.lbkones.pure.text.SP;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.time.SystemClock;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelInitializer;
@@ -47,14 +51,17 @@ import io.netty.channel.ChannelOption;
 import io.netty.channel.EventLoopGroup;
 import io.netty.channel.WriteBufferWaterMark;
 import io.netty.handler.timeout.ReadTimeoutHandler;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.extern.slf4j.Slf4j;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.net.BindException;
 import java.net.InetSocketAddress;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -68,15 +75,70 @@ import java.util.stream.Collectors;
 
 /**
  * 管理 RPC 端口、协议分流、调用执行线程池和节点上报。
- * 用 bind 启动监听并取得实际端口；用 start 启动后阻塞等待监听结束。服务端关闭时停止上报、注销节点并释放连接和线程资源。
+ * 用 bind 启动监听并取得实际端口，用 start 启动后阻塞等待监听结束。
+ * 普通监听对外发布主服务状态，模块专用直连监听只使用自己的线程组和导出目录。
+ * 关闭时停止上报、注销节点并释放连接和线程资源。
  */
 @Getter
+@Slf4j
 public class RpcServer extends NettyBootStrap implements AutoCloseable {
+    /**
+     * 在解码前失败的传输事件没有可用的耗时样本。
+     */
+    private static final int NO_DURATION_SAMPLE = -1;
+
+    /**
+     * 定位导出方法时，服务名、版本、接口和方法名排在参数类型之前。
+     */
+    private static final int METHOD_KEY_PREFIX_SIZE = 4;
+    /**
+     * 找到第二个服务即可判定无法唯一推断服务名。
+     */
+    private static final int AMBIGUOUS_SERVICE_COUNT = 2;
+    /**
+     * 业务线程数至少保证两个并发执行槽位。
+     */
+    private static final int MIN_INVOKE_THREADS = 2;
+    /**
+     * 业务线程池上限相对核心线程数的倍数。
+     */
+    private static final int MAX_INVOKE_THREAD_FACTOR = 2;
+    /**
+     * 业务线程池中空闲非核心线程的存活秒数。
+     */
+    private static final int INVOKE_KEEP_ALIVE_SECONDS = 60;
+    /**
+     * 任务等待队列的有界容量。
+     */
+    private static final int INVOKE_QUEUE_CAPACITY = 2_048;
+    /**
+     * 监听连接的事件循环线程数。
+     */
+    private static final int ACCEPT_THREADS = 1;
+    /**
+     * 网络读写使用的最大事件循环线程数。
+     */
+    private static final int MAX_IO_THREADS = 8;
+    /**
+     * 端口为零时由操作系统分配，关闭后恢复未绑定状态。
+     */
+    private static final int UNBOUND_PORT = 0;
+    /**
+     * 统一的 RPC 业务线程名前缀。
+     */
+    private static final String INVOKE_THREAD_PREFIX = "e4j-rpc-invoke-";
+
     /**
      * 兼容历史接口使用的服务启动时间。
      */
     @Getter
     private static volatile long startTime;
+
+    /**
+     * 专用直连端点不能覆盖宿主的静态端口、启动时间或复用其自定义命令入口。
+     */
+    @Getter(AccessLevel.NONE)
+    private final boolean isolated;
     /**
      * 服务端传输、注册与治理配置。
      */
@@ -143,11 +205,35 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
     private Runnable removeMonitorInstance = () -> {};
 
     /**
-     * 创建服务端并保存配置，绑定由调用方启动。
+     * 创建常规服务端并保存配置，绑定后继续向历史接口发布全局端口和启动时间。
+     *
+     * @param serverConfig 服务端运行配置，调用方在绑定前完成设置
      */
     public RpcServer(E4jRpcConfig serverConfig) {
+        this(serverConfig, false);
+    }
+
+    /**
+     * 创建独立的模块直连端点。适用于另行管理发现和心跳的内部通信，
+     * 只接收本实例导出的契约和内置探活，不接管宿主的注册、监控实例或 SPI 命令。
+     *
+     * @param serverConfig 该端点独占的配置，绑定时注册类型必须为 NONE
+     * @return 尚未绑定的监听实例，由调用方负责导出、绑定和关闭
+     */
+    public static RpcServer isolated(E4jRpcConfig serverConfig) {
+        return new RpcServer(serverConfig, true);
+    }
+
+    /**
+     * 固定当前实例的监听方式。重复绑定不会改变它与宿主应用的隔离关系。
+     *
+     * @param serverConfig 当前实例的服务配置
+     * @param isolated 是否使用专用直连模式
+     */
+    private RpcServer(E4jRpcConfig serverConfig, boolean isolated) {
         super(false);
         this.serverConfig = serverConfig;
+        this.isolated = isolated;
     }
 
     /**
@@ -164,7 +250,7 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
         if (listener != null) {
             throw new IllegalStateException("Export RPC services before binding the server");
         }
-        if (StrUtil.isBlank(serviceName) || serviceName.contains("/") || !api.isInstance(target)) {
+        if (StrUtil.isBlank(serviceName) || serviceName.contains(SP.SLASH) || !api.isInstance(target)) {
             throw new IllegalArgumentException("RPC export requires a service name and an instance of " + api.getName());
         }
         services.add(serviceName);
@@ -198,12 +284,13 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
      * 构造服务、版本、接口、方法与参数类型完全匹配的分发键。
      */
     private static List<String> methodKey(String service, String version, String api, String method, String[] types) {
-        String[] key = new String[4 + types.length];
-        key[0] = service;
-        key[1] = version;
-        key[2] = api;
-        key[3] = method;
-        System.arraycopy(types, 0, key, 4, types.length);
+        String[] key = new String[METHOD_KEY_PREFIX_SIZE + types.length];
+        int index = 0;
+        key[index++] = service;
+        key[index++] = version;
+        key[index++] = api;
+        key[index] = method;
+        System.arraycopy(types, 0, key, METHOD_KEY_PREFIX_SIZE, types.length);
         return Arrays.asList(key);
     }
 
@@ -221,13 +308,21 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
     }
 
     /**
-     * 按实际解码方式分发二进制请求，保留 JSON 泛型转换。
+     * 按实际解码方式分发二进制请求，保留 JSON 泛型转换。专用端点不处理宿主 SPI 命令。
+     *
+     * @param request 已解码的二进制请求
+     * @param transport 本次请求的报文及响应标识
+     * @param json 是否按导出方法签名转换 JSON 泛型参数
+     * @return 导出契约的调用结果、探活结果或拒绝状态
      */
     public RpcResponse invokeEasy4j(RpcRequest request, Transport transport, boolean json) {
         if (request.matchHandler(RpcCallMetadata.ECHO)) {
             return invokeEcho(request, transport);
         }
         if (request.mayBeHandler()) {
+            if (isolated) {
+                return RpcResponse.error(transport.getMsgId(), RpcResponseStatus.UNSUPPORTED_OPERATION);
+            }
             return new RpcServerWrapper(new ServerMethodInvoke(request, transport))
                     .invoke().setMsgId(transport.getMsgId());
         }
@@ -235,10 +330,16 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
     }
 
     /**
-     * 通过同一导出目录及服务端过滤链执行本地调用。
+     * 通过同一导出目录及服务端过滤链执行本地调用，专用端点与网络调用沿用一致的命令限制。
+     *
+     * @param request 本地请求，无需网络编解码
+     * @return 导出方法或探活响应，专用端点拒绝其他命令
      */
     public RpcResponse invokeLocal(RpcRequest request) {
         Transport transport = Transport.of(FrameType.CALL_REQUEST);
+        if (isolated && request.mayBeHandler() && !request.matchHandler(RpcCallMetadata.ECHO)) {
+            return RpcResponse.error(transport.getMsgId(), RpcResponseStatus.UNSUPPORTED_OPERATION);
+        }
         return request.matchHandler(RpcCallMetadata.ECHO) ? invokeEcho(request, transport)
                 : invokeExported(request, transport, false, RpcObserver.Kind.LOCAL_SERVER);
     }
@@ -258,7 +359,7 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
         if (application != null && exports(application, version, api)) {
             return application;
         }
-        List<String> services = contracts.keySet().stream().filter(service -> exports(service, version, api)).limit(2).toList();
+        List<String> services = contracts.keySet().stream().filter(service -> exports(service, version, api)).limit(AMBIGUOUS_SERVICE_COUNT).toList();
         return services.size() == 1 ? services.get(0) : null;
     }
 
@@ -337,18 +438,26 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
      * @param result 协议拒绝、解码失败或响应写入失败
      */
     public void observeTransportFailure(RpcObserver.Result result) {
-        RpcObserver.publish(serverConfig.getObserver(), null, monitorInstance, RpcObserver.Kind.TRANSPORT, result, -1);
+        RpcObserver.publish(serverConfig.getObserver(), null, monitorInstance, RpcObserver.Kind.TRANSPORT,
+                result, NO_DURATION_SAMPLE);
     }
 
     /**
-     * 启动监听并返回实际端口。配置端口为 0 时由系统分配端口，节点上报使用实际绑定值。
+     * 启动监听。配置端口为 0 时由系统分配端口，普通服务使用实际端口发布心跳。
+     * 专用直连端点保留独立的网络线程和停机登记，跳过全局状态发布。
+     *
+     * @return 实际端口，已绑定时返回上次绑定的端口
+     * @throws RpcException 端口、注册类型或协议配置不合法，或者绑定失败
      */
     public synchronized int bind() {
         if (listener != null) {
             return boundPort;
         }
+        if (isolated && serverConfig.getRegisterType() != RegisterType.NONE) {
+            throw new RpcException("独立直连端点的注册类型必须为 NONE");
+        }
         Integer port = serverConfig.getServer().getPort();
-        if (port == null || port < 0 || port > 65535) {
+        if (port == null || !NetUtil.isValidPort(port)) {
             throw new RpcException("Configure a valid easy4j.rpc.server.port (0-65535)");
         }
         List<RpcProtocol> protocols = serverConfig.getServer().getProtocols().stream()
@@ -364,16 +473,19 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
         try {
             RpcShutdown.track(this, RpcShutdown.Phase.SERVER);
             if (serverConfig.getRegisterType() != RegisterType.NONE) {
-                RegistryFactory.get(serverConfig).start();
+                IntegratedFactory.getRegistry(serverConfig).start();
             }
-            int threads = Math.max(2, Runtime.getRuntime().availableProcessors());
-            executorService = Easy4jThreads.newThreadPool(threads, threads * 2, 60, TimeUnit.SECONDS,
-                    new LinkedBlockingQueue<>(2048),
-                    Easy4jThreads.threadFactory("e4j-rpc-invoke-", new NamedThreadFactory("e4j-rpc-invoke-", true)),
+            int threads = Math.max(MIN_INVOKE_THREADS, Runtime.getRuntime().availableProcessors());
+            executorService = Easy4jThreads.newThreadPool(
+                    threads, threads * MAX_INVOKE_THREAD_FACTOR, INVOKE_KEEP_ALIVE_SECONDS, TimeUnit.SECONDS,
+                    new LinkedBlockingQueue<>(INVOKE_QUEUE_CAPACITY),
+                    Easy4jThreads.threadFactory(INVOKE_THREAD_PREFIX, new NamedThreadFactory(INVOKE_THREAD_PREFIX, true)),
                     new ThreadPoolExecutor.AbortPolicy());
-            bossGroup = getEventLoop(1);
-            workerGroup = getEventLoop(Math.min(threads, 8));
-            // Netty bootstraps are assigned event loops once per bind.
+            bossGroup = getEventLoop(ACCEPT_THREADS);
+            workerGroup = getEventLoop(Math.min(threads, MAX_IO_THREADS));
+            /*
+             * Netty 的引导对象只能绑定一次线程组，重新监听时需要重新创建。
+             */
             ServerBootstrap activeBootstrap = bootstrap.config().group() == null ? bootstrap : new ServerBootstrap();
             activeBootstrap.group(bossGroup, workerGroup)
                     .channel(getMainServerChannel())
@@ -384,9 +496,17 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
                     .childOption(ChannelOption.WRITE_BUFFER_WATER_MARK, new WriteBufferWaterMark(
                             serverConfig.getWriteBufferLowWaterMark(), serverConfig.getWriteBufferHighWaterMark()))
                     .childHandler(new ChannelInitializer<Channel>() {
+                        /**
+                         * 专用端点只由本实例的网络线程组管理连接，不加入全局端口表。
+                         *
+                         * @param channel 新接入的客户端连接
+                         */
                         @Override
                         protected void initChannel(Channel channel) {
-                            channel.pipeline().addLast(channelCountHandler, new ReadTimeoutHandler(45),
+                            if (!isolated) {
+                                channel.pipeline().addLast(channelCountHandler);
+                            }
+                            channel.pipeline().addLast(new ReadTimeoutHandler(READ_IDLE_SECONDS),
                                     new ProtocolDetector(protocols, RpcServer.this));
                         }
                     });
@@ -398,9 +518,17 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
             var binding = StrUtil.isBlank(address) ? activeBootstrap.bind(port) : activeBootstrap.bind(address, port);
             listener = binding.channel();
             binding.sync();
-            boundPort = ((InetSocketAddress) listener.localAddress()).getPort();
+            InetSocketAddress localAddress = (InetSocketAddress) listener.localAddress();
+            boundPort = localAddress.getPort();
+            /*
+             * 内部通信已有独立的节点发现机制。即使宿主使用 NONE，也要保留它通过
+             * 旧版接口公布的端口和启动时间，避免两个监听相互覆盖。
+             */
+            if (isolated) {
+                return boundPort;
+            }
             ServerPortChannelManager.initPortChannelSet(boundPort);
-            startTime = System.currentTimeMillis();
+            startTime = SystemClock.now();
             NodeHeartbeatManager.initPort(boundPort);
             heartbeat = new NodeHeartbeatManager(boundPort, startTime, serverConfig,
                     protocols.stream().map(RpcProtocol::name).map(RpcProtocols::normalize).collect(Collectors.toList()));
@@ -416,7 +544,7 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
                 NodeHeartbeatManager source = heartbeat;
                 Set<String> exportedServices = Set.copyOf(services);
                 monitorInstance = new Host(RpcRequest.CurrentIpHolder.CURRENT_IP, boundPort).getAddress()
-                        + "/" + UUID.randomUUID();
+                        + SP.SLASH + UUID.randomUUID();
                 removeMonitorInstance = serverConfig.getObserver().register(monitorInstance, () -> {
                     Map<String, NodeHeartbeatInfo> snapshots = new HashMap<>();
                     exportedServices.forEach(service -> snapshots.put(service, source.buildHeart(service)));
@@ -426,6 +554,7 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
             for (String service : services) {
                 DefaultServerNode.INSTANCE.registry(heartbeat, service, serverConfig);
             }
+            logClientSettings(localAddress, protocols.get(0).name());
             return boundPort;
         } catch (InterruptedException e) {
             close();
@@ -433,7 +562,40 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
             throw new RpcException("Interrupted while binding RPC server", e);
         } catch (Exception e) {
             close();
+            if (!isolated && e instanceof BindException) {
+                throw new RpcException("RPC 监听失败，请检查绑定地址及端口 " + port
+                        + " 是否被占用。同机多实例可修改 easy4j.rpc.server.port，"
+                        + "直连客户端同步修改 easy4j.rpc.client.port", e);
+            }
             throw new RpcException("Cannot start RPC server on port " + port, e);
+        }
+    }
+
+    /**
+     * 在普通监听器注册成功后给出客户端接入方式。通配监听使用心跳公布的主机，
+     * 限定监听使用实际绑定的地址，系统分配的端口也以绑定结果为准。日志不包含注册中心连接凭据。
+     *
+     * @param localAddress 已经绑定的监听地址及实际端口
+     * @param protocol 首个启用的协议，供直连示例使用
+     */
+    private void logClientSettings(InetSocketAddress localAddress, String protocol) {
+        String host = localAddress.getAddress().isAnyLocalAddress()
+                ? RpcRequest.CurrentIpHolder.CURRENT_IP : localAddress.getAddress().getHostAddress();
+        String endpoint = new Host(host, localAddress.getPort()).getAddress();
+        /*
+         * 心跳集合还可能包括没有导出契约的应用名，直连示例只使用实际导出的服务。
+         */
+        String service = contracts.keySet().stream().sorted().findFirst().orElse("<服务名>");
+        log.info("Easy4j RPC 已启动，监听 {}，注册类型 {}，服务 {}。单服务直连可配置 "
+                        + "easy4j.rpc.reference.{}.url={}://{}",
+                endpoint, serverConfig.getRegisterType(), services, service, protocol, endpoint);
+        if (serverConfig.getRegisterType() != RegisterType.NONE) {
+            log.info("RPC 客户端共享同一注册中心，设置 easy4j.rpc.register-type={} 后按服务名发现，无需配置端口",
+                    serverConfig.getRegisterType());
+        } else {
+            String port = boundPort == RpcProperties.DEFAULT_PORT ? SP.EMPTY : " easy4j.rpc.client.port=" + boundPort;
+            log.info("RPC 统一直连客户端配置 easy4j.rpc.client.host={}{} easy4j.rpc.client.protocol={}",
+                    host, port, protocol);
         }
     }
 
@@ -456,7 +618,8 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
     }
 
     /**
-     * 关闭监听、撤销服务注册并释放线程组。
+     * 关闭监听、撤销服务注册并释放线程组。专用监听的连接随独占的工作线程组关闭，
+     * 不触碰宿主按端口维护的连接集合。允许重复关闭。
      */
     @Override
     public synchronized void close() {
@@ -471,16 +634,18 @@ public class RpcServer extends NettyBootStrap implements AutoCloseable {
             DefaultServerNode.INSTANCE.unRegistry(heartbeat);
             heartbeat = null;
         }
-        if (boundPort != 0) {
-            ServerPortChannelManager.closePort(boundPort);
-            boundPort = 0;
+        if (boundPort != UNBOUND_PORT) {
+            if (!isolated) {
+                ServerPortChannelManager.closePort(boundPort);
+            }
+            boundPort = UNBOUND_PORT;
         }
         if (bossGroup != null) {
-            bossGroup.shutdownGracefully(0, 5, TimeUnit.SECONDS);
+            bossGroup.shutdownGracefully(SHUTDOWN_QUIET_SECONDS, SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS);
             bossGroup = null;
         }
         if (workerGroup != null) {
-            workerGroup.shutdownGracefully(0, 5, TimeUnit.SECONDS);
+            workerGroup.shutdownGracefully(SHUTDOWN_QUIET_SECONDS, SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS);
             workerGroup = null;
         }
         if (executorService != null) {

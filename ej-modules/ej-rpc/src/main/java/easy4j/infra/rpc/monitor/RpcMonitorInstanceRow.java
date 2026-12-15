@@ -16,6 +16,7 @@ package easy4j.infra.rpc.monitor;
 
 import easy4j.infra.dbaccess.dll.DDLField;
 import easy4j.infra.dbaccess.dll.DDLTable;
+import io.github.lbkones.pure.system.SysConstant;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -27,8 +28,29 @@ import java.math.BigDecimal;
  */
 @Getter
 @Setter
-@DDLTable(tableName = "rpc_monitor_instance", ifNotExists = true)
+@DDLTable(tableName = SysConstant.RPC_MONITOR_INSTANCE_TABLE, ifNotExists = true)
 final class RpcMonitorInstanceRow {
+    /**
+     * 服务实例所报告的主机名称长度上限。
+     */
+    private static final int HOST_LENGTH = 128;
+    /**
+     * 节点状态枚举名称的存储长度。
+     */
+    private static final int STATUS_LENGTH = 16;
+    /**
+     * 协议展示文本的最大字符数，写入前按此长度截断。
+     */
+    static final int PROTOCOLS_LENGTH = 256;
+    /**
+     * 服务版本展示文本的最大字符数，写入前按此长度截断。
+     */
+    static final int VERSIONS_LENGTH = 512;
+    /**
+     * 用固定精度十进制保存资源占用率。
+     */
+    private static final String PERCENT_TYPE = "DECIMAL";
+
     /*
      * 为多核 CPU 百分比预留六位整数，并保留常规百分比输入的小数精度。
      */
@@ -38,25 +60,25 @@ final class RpcMonitorInstanceRow {
     /**
      * 监控环境。
      */
-    @DDLField(isPrimary = true, isNotNull = true, dataLength = 64)
+    @DDLField(isPrimary = true, isNotNull = true, dataLength = RpcMonitorWindowRow.ENVIRONMENT_LENGTH)
     String environment;
 
     /**
      * 实例导出的服务名。
      */
-    @DDLField(name = "service_name", isPrimary = true, isNotNull = true, dataLength = 160)
+    @DDLField(name = "service_name", isPrimary = true, isNotNull = true, dataLength = RpcMonitorWindowRow.SERVICE_LENGTH)
     String serviceName;
 
     /**
      * 包含地址和启动标识的实例身份。
      */
-    @DDLField(name = "instance_id", isPrimary = true, isNotNull = true, dataLength = 128)
+    @DDLField(name = "instance_id", isPrimary = true, isNotNull = true, dataLength = RpcMonitorWindowRow.INSTANCE_LENGTH)
     String instanceId;
 
     /**
      * 实例对外地址。
      */
-    @DDLField(name = "host_name", isNotNull = true, dataLength = 128)
+    @DDLField(name = "host_name", isNotNull = true, dataLength = HOST_LENGTH)
     String hostName;
 
     /**
@@ -86,7 +108,7 @@ final class RpcMonitorInstanceRow {
     /**
      * 采样时的实例状态。
      */
-    @DDLField(name = "node_status", isNotNull = true, dataLength = 16)
+    @DDLField(name = "node_status", isNotNull = true, dataLength = STATUS_LENGTH)
     String nodeStatus;
 
     /**
@@ -104,47 +126,47 @@ final class RpcMonitorInstanceRow {
     /**
      * 宿主机 CPU 使用百分比。
      */
-    @DDLField(name = "cpu_percent", dataType = "DECIMAL", dataLength = PERCENT_PRECISION,
+    @DDLField(name = "cpu_percent", dataType = PERCENT_TYPE, dataLength = PERCENT_PRECISION,
             dataDecimal = PERCENT_SCALE, isNotNull = true)
     BigDecimal cpuPercent;
 
     /**
      * JVM CPU 使用百分比。
      */
-    @DDLField(name = "jvm_cpu_percent", dataType = "DECIMAL", dataLength = PERCENT_PRECISION,
+    @DDLField(name = "jvm_cpu_percent", dataType = PERCENT_TYPE, dataLength = PERCENT_PRECISION,
             dataDecimal = PERCENT_SCALE, isNotNull = true)
     BigDecimal jvmCpuPercent;
 
     /**
      * 宿主机内存使用百分比。
      */
-    @DDLField(name = "memory_percent", dataType = "DECIMAL", dataLength = PERCENT_PRECISION,
+    @DDLField(name = "memory_percent", dataType = PERCENT_TYPE, dataLength = PERCENT_PRECISION,
             dataDecimal = PERCENT_SCALE, isNotNull = true)
     BigDecimal memoryPercent;
 
     /**
      * JVM 内存使用百分比。
      */
-    @DDLField(name = "jvm_memory_percent", dataType = "DECIMAL", dataLength = PERCENT_PRECISION,
+    @DDLField(name = "jvm_memory_percent", dataType = PERCENT_TYPE, dataLength = PERCENT_PRECISION,
             dataDecimal = PERCENT_SCALE, isNotNull = true)
     BigDecimal jvmMemoryPercent;
 
     /**
      * 磁盘使用百分比。
      */
-    @DDLField(name = "disk_percent", dataType = "DECIMAL", dataLength = PERCENT_PRECISION,
+    @DDLField(name = "disk_percent", dataType = PERCENT_TYPE, dataLength = PERCENT_PRECISION,
             dataDecimal = PERCENT_SCALE, isNotNull = true)
     BigDecimal diskPercent;
 
     /**
      * 协议列表的显示文本。
      */
-    @DDLField(isNotNull = true, dataLength = 256)
+    @DDLField(isNotNull = true, dataLength = PROTOCOLS_LENGTH)
     String protocols;
 
     /**
      * 导出版本的显示文本。
      */
-    @DDLField(name = "service_versions", isNotNull = true, dataLength = 512)
+    @DDLField(name = "service_versions", isNotNull = true, dataLength = VERSIONS_LENGTH)
     String serviceVersions;
 }

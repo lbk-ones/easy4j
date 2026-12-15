@@ -37,6 +37,39 @@ import java.util.concurrent.TimeUnit;
  * @since 2016-08-18
  */
 public class Sequence {
+    /**
+     * 允许暂时等待时钟恢复的最大回拨毫秒数。
+     */
+    private static final long MAX_CLOCK_ROLLBACK_MILLIS = 5L;
+    /**
+     * 等待时钟恢复时按实际回拨时长加倍等待。
+     */
+    private static final int CLOCK_RECOVERY_FACTOR = 2;
+    /**
+     * 新毫秒内序列号随机起始下界，包含该值。
+     */
+    private static final long SEQUENCE_START_MIN = 1L;
+    /**
+     * 新毫秒内序列号随机起始上界，不包含该值。
+     */
+    private static final long SEQUENCE_START_LIMIT = 3L;
+    /**
+     * 进程号过小时可能处于独立 PID 命名空间，使用随机数代替。
+     */
+    private static final int MIN_PROCESS_ID = 10;
+    /**
+     * 容器回退所采用的随机进程号上界，不含上界。
+     */
+    private static final int PROCESS_ID_LIMIT = 4_194_304;
+    /**
+     * 进程与机房标识的散列只取低十六位。
+     */
+    private static final int WORKER_HASH_MASK = 0xffff;
+    /**
+     * 由 MAC 地址末两字节提取机房标识前需移除的低位数。
+     */
+    private static final int MAC_SHIFT = 6;
+
 
     /**
      * 自动寻找网卡时,默认启动最大时间间隔,超过这个初始化时间打印warn日志
@@ -53,20 +86,20 @@ public class Sequence {
     /**
      * 机器标识位数
      */
-    private final long workerIdBits = 5L;
-    private final long datacenterIdBits = 5L;
+    private static final long workerIdBits = 5L;
+    private static final long datacenterIdBits = 5L;
     private final long maxWorkerId = ~(-1L << workerIdBits);
     private final long maxDatacenterId = ~(-1L << datacenterIdBits);
     /**
      * 毫秒内自增位
      */
-    private final long sequenceBits = 12L;
+    private static final long sequenceBits = 12L;
     private final long workerIdShift = sequenceBits;
     private final long datacenterIdShift = sequenceBits + workerIdBits;
     /**
      * 时间戳左移动位
      */
-    private final long timestampLeftShift = sequenceBits + workerIdBits + datacenterIdBits;
+    private static final long timestampLeftShift = sequenceBits + workerIdBits + datacenterIdBits;
     private final long sequenceMask = -1L ^ (-1L << sequenceBits);
 
     private final long workerId;
@@ -128,7 +161,7 @@ public class Sequence {
      * 反解id的时间戳部分
      */
     public static long parseIdTimestamp(long id) {
-        return (id >> 22) + twepoch;
+        return (id >> timestampLeftShift) + twepoch;
     }
 
     /**
@@ -156,7 +189,9 @@ public class Sequence {
             } else {
                 byte[] mac = network.getHardwareAddress();
                 if (null != mac) {
-                    id = ((0x000000FF & (long) mac[mac.length - 2]) | (0x0000FF00 & (((long) mac[mac.length - 1]) << 8))) >> 6;
+                    int lowByte = Byte.toUnsignedInt(mac[mac.length - Short.BYTES]);
+                    int highByte = Byte.toUnsignedInt(mac[mac.length - 1]);
+                    id = (lowByte | (highByte << Byte.SIZE)) >> MAC_SHIFT;
                     id = id % (maxDatacenterId + 1);
                 }
             }
@@ -173,12 +208,14 @@ public class Sequence {
      */
     public synchronized long nextId() {
         long timestamp = timeGen();
-        //闰秒
+        /*
+         * 小幅回拨允许等待，超过阈值时拒绝发号，避免重复使用已经生成的时间戳。
+         */
         if (timestamp < lastTimestamp) {
             long offset = lastTimestamp - timestamp;
-            if (offset <= 5) {
+            if (offset <= MAX_CLOCK_ROLLBACK_MILLIS) {
                 try {
-                    wait(offset << 1);
+                    wait(offset * CLOCK_RECOVERY_FACTOR);
                     timestamp = timeGen();
                     if (timestamp < lastTimestamp) {
                         throw new RuntimeException(String.format("Clock moved backwards.  Refusing to generate id for %d milliseconds", offset));
@@ -200,7 +237,7 @@ public class Sequence {
             }
         } else {
             // 不同毫秒内，序列号置为 1 - 2 随机数
-            sequence = ThreadLocalRandom.current().nextLong(1, 3);
+            sequence = ThreadLocalRandom.current().nextLong(SEQUENCE_START_MIN, SEQUENCE_START_LIMIT);
         }
 
         lastTimestamp = timestamp;
@@ -233,17 +270,17 @@ public class Sequence {
         String name = ManagementFactory.getRuntimeMXBean().getName();
         if (StrUtil.isNotBlank(name)) {
             /*
-             * GET jvmPid
+             * 容器中不同进程可能获得相同的小进程号，按原有范围取随机数降低冲突概率。
              */
             int pid = Integer.parseInt(name.split(SP.AT)[0]);
-            if (pid < 10) { // 疑似容器环境
-                pid = ThreadLocalRandom.current().nextInt(10, 4194304);
+            if (pid < MIN_PROCESS_ID) {
+                pid = ThreadLocalRandom.current().nextInt(MIN_PROCESS_ID, PROCESS_ID_LIMIT);
             }
             mpid.append(pid);
         }
         /*
          * MAC + PID 的 hashcode 获取16个低位
          */
-        return (mpid.toString().hashCode() & 0xffff) % (maxWorkerId + 1);
+        return (mpid.toString().hashCode() & WORKER_HASH_MASK) % (maxWorkerId + 1);
     }
 }

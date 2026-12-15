@@ -14,6 +14,7 @@
  */
 package easy4j.infra.rpc.monitor.query;
 
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.base.properties.RpcMonitorQueryProperties;
 import easy4j.infra.base.starter.env.Easy4j;
@@ -61,7 +62,7 @@ public class RpcMonitorQueryAutoConfiguration {
         var settings = properties.getDatasource();
         String type = settings.getType().trim().toLowerCase(Locale.ROOT);
         String url = settings.getUrl();
-        if (!"jdbc".equals(type) && !LEGACY_JDBC_TYPES.contains(type)) {
+        if (!SysConstant.RPC_MONITOR_STORAGE_JDBC.equals(type) && !LEGACY_JDBC_TYPES.contains(type)) {
             throw new IllegalArgumentException("不支持的监控查询数据源类型，请使用 JDBC 类型或提供 RpcMonitorQuery 实现");
         }
         /*

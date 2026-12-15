@@ -1,0 +1,45 @@
+/*
+ * Licensed to Apache Software Foundation (ASF) under one or more contributor
+ * license agreements. See the NOTICE file distributed with
+ * this work for additional information regarding copyright
+ * ownership. Apache Software Foundation (ASF) licenses this file to you under
+ * the Apache License, Version 2.0 (the "License"); you may
+ * not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied.  See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+package easy4j.infra.registry;
+
+/**
+ * 注册中心初始化、连接、订阅或访问失败。保留后端异常供调用方诊断。
+ */
+public final class RegistryException extends RuntimeException {
+
+    /**
+     * 包装后端失败，保留异常链。
+     *
+     * @param message 当前操作的失败说明
+     * @param cause 原始异常
+     */
+    public RegistryException(String message, Throwable cause) {
+        super(message, cause);
+    }
+
+    /**
+     * 报告无底层异常的配置或生命周期错误。
+     *
+     * @param message 错误说明
+     */
+    public RegistryException(String message) {
+        super(message);
+    }
+}

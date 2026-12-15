@@ -20,6 +20,12 @@ import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.dbaccess.OrmInternal;
 import easy4j.infra.dbaccess.orm.IDBAccess;
 import easy4j.infra.dbaccess.orm.OrmFactory;
+import easy4j.infra.registry.RegisterType;
+import easy4j.infra.registry.jdbc.JdbcOperate;
+import easy4j.infra.rpc.config.E4jRpcConfig;
+import easy4j.infra.rpc.integrated.IntegratedFactory;
+import easy4j.infra.rpc.integrated.spring.SpringIntegrated;
+import jakarta.servlet.ServletContext;
 import org.h2.jdbcx.JdbcDataSource;
 import org.h2.tools.RunScript;
 import org.junit.jupiter.api.AfterEach;
@@ -209,14 +215,61 @@ class ConsoleDatabaseTest {
         }
     }
 
+    /**
+     * 验证 RPC 依赖存在时首页可以识别模块，空容器内各模块的查询则返回未启用状态。
+     *
+     * @throws Exception 控制台请求或响应解析失败
+     */
     @Test
     void optionalModulesReportUnavailableWithoutBeans() throws Exception {
         try (StaticApplicationContext context = new StaticApplicationContext()) {
             context.refresh();
             Easy4j.applicationContext = context;
-            assertFalse(json(request("GET", "/api/quartz")).get("available").asBoolean());
+            var modules = new OverviewController().modules(new MockHttpServletRequest(mock(ServletContext.class)));
+            assertTrue(modules.getRecords().stream()
+                    .anyMatch(module -> "rpc".equals(module.getId()) && module.isInstalled()));
+            assertEquals("RPC 未启用", json(request("GET", "/api/rpc")).get("message").asText());
+            assertFalse(json(request("GET", "/api/schedule")).get("available").asBoolean());
             assertFalse(json(request("GET", "/api/redis")).get("available").asBoolean());
             assertFalse(json(request("GET", "/api/idempotency")).get("available").asBoolean());
+        }
+    }
+
+    /**
+     * 通过控制台入口读取由 RPC 集成工厂指定的注册库，验证业务节点和停发记录没有混入 RPC 列表。
+     * 令第二次查询遇到缺表错误，确认失败时同样通过原适配器归还连接。
+     *
+     * @throws Exception 测试建表、控制台请求或响应解析失败
+     */
+    @Test
+    void rpcSnapshotUsesIntegratedRegistryAndReleasesConnections() throws Exception {
+        when(Easy4j.applicationContext.getBeanNamesForType(SpringIntegrated.class))
+                .thenReturn(new String[]{"springIntegrated"});
+        E4jRpcConfig config = new E4jRpcConfig();
+        config.setRegisterType(RegisterType.JDBC);
+        JdbcOperate jdbc = mock(JdbcOperate.class);
+        try (MockedStatic<IntegratedFactory> factory = mockStatic(IntegratedFactory.class);
+             Connection connection = dataSource.getConnection();
+             Statement statement = connection.createStatement()) {
+            factory.when(IntegratedFactory::getConfig).thenReturn(config);
+            factory.when(IntegratedFactory::getRegistryJdbc).thenReturn(jdbc);
+            when(jdbc.getConnection()).thenReturn(connection);
+            statement.execute("create table sys_e4j_jdbc_reg_data "
+                    + "(data_key varchar(512), data_type varchar(32), last_update_date timestamp)");
+            statement.execute("insert into sys_e4j_jdbc_reg_data values "
+                    + "('/rpc/custom/demo', 'service', CURRENT_TIMESTAMP), "
+                    + "('/e4j/registry/jobs/live/worker', 'worker', CURRENT_TIMESTAMP), "
+                    + "('/e4j/registry/jobs/disabled/worker', 'disabled', CURRENT_TIMESTAMP)");
+
+            JsonNode result = json(request("GET", "/api/rpc"));
+            assertTrue(result.get("available").asBoolean(), result.toString());
+            assertEquals(1, result.get("records").size());
+            assertEquals("/rpc/custom/demo", result.get("records").get(0).get("key").asText());
+            verify(jdbc).releaseConnection(connection);
+
+            statement.execute("drop table sys_e4j_jdbc_reg_data");
+            assertFalse(json(request("GET", "/api/rpc")).get("available").asBoolean());
+            verify(jdbc, times(2)).releaseConnection(connection);
         }
     }
 

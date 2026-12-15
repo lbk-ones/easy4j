@@ -53,8 +53,7 @@ public final class ContextRpcClient implements AutoRegisterContext, Easy4jRpcCli
             throw new IllegalArgumentException("必须指定 RPC 服务名和接口类型");
         }
         var config = IntegratedFactory.getConfig();
-        var reference = config.getReference().get(serviceName);
-        var url = RpcUrl.resolve(reference == null ? null : reference.getUrl(), "",
+        var url = RpcUrl.resolve(config.referenceUrl(serviceName, true), "",
                 config.getClient().getProtocol(), serviceName, null, null, 0, null, false, false);
         if (url.broadcast()) {
             throw new IllegalArgumentException("上下文单播调用不允许配置广播");

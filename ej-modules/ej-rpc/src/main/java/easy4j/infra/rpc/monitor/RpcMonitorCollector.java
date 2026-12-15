@@ -21,6 +21,7 @@ import easy4j.infra.rpc.monitor.RpcMetricBatch.Instance;
 import easy4j.infra.rpc.monitor.RpcMetricBatch.InstanceStatus;
 import easy4j.infra.rpc.monitor.RpcMetricBatch.Series;
 import io.github.lbkones.pure.concurrent.Easy4jThreads;
+import io.github.lbkones.pure.text.SP;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -44,6 +45,31 @@ import java.util.function.Supplier;
  * Spring 容器负责关闭内置采集器，程序化部署由创建方关闭。
  */
 public final class RpcMonitorCollector implements RpcObserver, AutoCloseable {
+    /**
+     * 应用名未配置时用于区分消费进程的默认名称。
+     */
+    static final String DEFAULT_APPLICATION = "rpc-client";
+    /**
+     * 应用名截断后需为上报者 UUID 和分隔符保留足够空间。
+     */
+    private static final int APPLICATION_LENGTH = 88;
+    /**
+     * 后台清理到期数据的间隔，单位为毫秒。
+     */
+    private static final long CLEANUP_INTERVAL_MILLIS = Duration.ofMinutes(15).toMillis();
+    /**
+     * 多进程首次清理按上报者散列错开，最多一分钟。
+     */
+    private static final int CLEANUP_JITTER_MILLIS = 60_000;
+    /**
+     * 单轮写入的随机错峰上限，单位为毫秒，并限制在采集周期的一半以内。
+     */
+    private static final int COLLECTION_JITTER_MILLIS = 1_000;
+    /**
+     * 连续未收到新样本后将实例标为过期的采集周期数。
+     */
+    private static final int STALE_INTERVALS = 3;
+
     private static final Logger LOG = LoggerFactory.getLogger(RpcMonitorCollector.class);
     private static final int BUFFER_SIZE = 16;
     private static final int SERIES_LIMIT = 2048;
@@ -91,13 +117,18 @@ public final class RpcMonitorCollector implements RpcObserver, AutoCloseable {
         environment = properties.getEnvironment();
         cleanupEnabled = properties.isCleanup();
         interval = properties.getInterval().toMillis();
-        clientInstance = limit(application, 88, "rpc-client") + "/" + reporter;
+        clientInstance = limit(application, APPLICATION_LENGTH, DEFAULT_APPLICATION) + SP.SLASH + reporter;
         long now = System.currentTimeMillis();
         lastSealed = RpcMetricBatch.align(now, interval) - interval;
-        nextCleanup = now + Duration.ofMinutes(15).toMillis() + Math.floorMod(reporter.hashCode(), 60_000);
+        nextCleanup = now + CLEANUP_INTERVAL_MILLIS + Math.floorMod(reporter.hashCode(), CLEANUP_JITTER_MILLIS);
         executor = Easy4jThreads.newSingleThreadScheduledExecutor("e4j-rpc-monitor-", true);
-        long offset = Math.floorMod(reporter.hashCode(), Math.min(1000, interval / 2));
-        executor.scheduleAtFixedRate(this::collect, lastSealed + 2 * interval - now + offset, interval, TimeUnit.MILLISECONDS);
+        long offset = Math.floorMod(reporter.hashCode(), Math.min(COLLECTION_JITTER_MILLIS, interval / 2));
+        /*
+         * 上一窗口起点加一个周期为当前窗口起点，首次采集安排在当前窗口结束之后。
+         */
+        long currentWindow = lastSealed + interval;
+        long initialDelay = currentWindow + interval - now + offset;
+        executor.scheduleAtFixedRate(this::collect, initialDelay, interval, TimeUnit.MILLISECONDS);
     }
 
     /**
@@ -114,8 +145,8 @@ public final class RpcMonitorCollector implements RpcObserver, AutoCloseable {
         if (closed) {
             return;
         }
-        String name = limit(service, 160, UNATTRIBUTED);
-        String identity = limit(instance, 128, clientInstance);
+        String name = limit(service, RpcMonitorWindowRow.SERVICE_LENGTH, UNATTRIBUTED);
+        String identity = limit(instance, RpcMonitorWindowRow.INSTANCE_LENGTH, clientInstance);
         synchronized (lock) {
             long start = Math.max(lastSealed + interval, RpcMetricBatch.align(System.currentTimeMillis(), interval));
             Map<Series, WindowCounters> series = open.computeIfAbsent(start, ignored -> new HashMap<>());
@@ -194,7 +225,7 @@ public final class RpcMonitorCollector implements RpcObserver, AutoCloseable {
             }
             if (cleanupEnabled && now >= nextCleanup) {
                 store.cleanup(environment, now);
-                nextCleanup = now + Duration.ofMinutes(15).toMillis();
+                nextCleanup = now + CLEANUP_INTERVAL_MILLIS;
             }
         } catch (Exception e) {
             if (!writeFailed) {
@@ -220,9 +251,9 @@ public final class RpcMonitorCollector implements RpcObserver, AutoCloseable {
             try {
                 for (var service : provider.getValue().get().entrySet()) {
                     NodeHeartbeatInfo node = service.getValue();
-                    String name = limit(service.getKey(), 160, UNATTRIBUTED);
+                    String name = limit(service.getKey(), RpcMonitorWindowRow.SERVICE_LENGTH, UNATTRIBUTED);
                     snapshots.add(new Instance(name, identity, node.getHost(), node.getPort(), node.getStartupTime(),
-                            now, now + 3 * interval, node.isDisabled() ? InstanceStatus.DISABLED
+                            now, now + STALE_INTERVALS * interval, node.isDisabled() ? InstanceStatus.DISABLED
                                     : InstanceStatus.valueOf(node.getServerStatus().name()),
                             node.getWeight(), node.getConn(), node.getCpuUsage(), node.getJvmCpuUsage(),
                             node.getMemoryUsage(), node.getJvmMemoryUsage(), node.getDiskUsage(),

@@ -22,6 +22,15 @@ import easy4j.infra.rpc.serializable.SerializerSecurityRegistry;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class KryoSerializerFactory {
+    /**
+     * 自定义类型的起始编号，避开 Kryo 自带的内置类型。
+     */
+    private static final int FIRST_CUSTOM_ID = 64;
+    /**
+     * 自定义类型的编号仅使用类名散列的低二十九位。
+     */
+    private static final int TYPE_HASH_MASK = 0x1fffffff;
+
     private static final KryoSerializerFactory FACTORY = new KryoSerializerFactory();
     private final Pool<Kryo> pool = new Pool<Kryo>(true, true, IntegratedFactory.getConfig().getKryoPoolMaxNum()) {
         protected Kryo create() {
@@ -45,8 +54,7 @@ public class KryoSerializerFactory {
         if (kryo.getClassResolver().getRegistration(type) != null) {
             return;
         }
-        // Keep IDs stable across JVMs and independently of the other DTOs on each classpath.
-        int id = 64 + (type.getName().hashCode() & 0x1fffffff);
+        int id = FIRST_CUSTOM_ID + (type.getName().hashCode() & TYPE_HASH_MASK);
         Registration existing = kryo.getRegistration(id);
         if (existing != null) {
             throw new IllegalStateException("Kryo registration ID collision between " + type.getName()

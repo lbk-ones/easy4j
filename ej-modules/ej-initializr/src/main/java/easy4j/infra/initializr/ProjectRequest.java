@@ -1,5 +1,7 @@
 package easy4j.infra.initializr;
 
+import io.github.lbkones.pure.collection.ListTs;
+
 import javax.lang.model.SourceVersion;
 import java.util.List;
 
@@ -54,11 +56,19 @@ record ProjectRequest(String starter, String template, String group, String arti
         if (port < 1 || port > 65535 || !("properties".equals(format) || "yaml".equals(format))) {
             throw new IllegalArgumentException("请检查服务端口和配置格式");
         }
-        if (modules == null || features == null || modules.size() > entry.modules.size()
+        /*
+         * 旧目录允许显式勾选 ej-rpc。兼容已打开页面提交的原选项，前提是该 Starter
+         * 已经通过 ej-schedule 引入 RPC。生成器仍只从当前目录中的附加模块构建 POM。
+         */
+        var allowedModules = ListTs.newArrayList(entry.modules);
+        if (entry.includes.contains("ej-rpc")) {
+            allowedModules.add("ej-rpc");
+        }
+        if (modules == null || features == null || modules.size() > allowedModules.size()
                 || features.size() > entry.features.size()
                 || modules.stream().anyMatch(java.util.Objects::isNull)
                 || features.stream().anyMatch(java.util.Objects::isNull)
-                || !entry.modules.containsAll(modules)
+                || !allowedModules.containsAll(modules)
                 || !entry.features.containsAll(features)) {
             throw new IllegalArgumentException("所选模块或功能与 Starter 不兼容");
         }

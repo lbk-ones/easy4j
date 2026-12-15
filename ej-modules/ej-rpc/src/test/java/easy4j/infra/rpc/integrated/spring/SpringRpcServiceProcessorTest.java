@@ -14,33 +14,125 @@
  */
 package easy4j.infra.rpc.integrated.spring;
 
+import easy4j.infra.registry.RegisterType;
+import easy4j.infra.rpc.client.RpcClientFactory;
 import easy4j.infra.rpc.client.RpcProxyFactory;
+import easy4j.infra.rpc.client.RpcUrlClient;
+import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.domain.FilterAttributes;
+import easy4j.infra.rpc.domain.RpcRequest;
+import easy4j.infra.rpc.enums.RpcResponseStatus;
 import easy4j.infra.rpc.integrated.spring.annotations.EnableEasy4jRpc;
-import easy4j.infra.rpc.server.RpcServer;
-import org.springframework.context.annotation.AnnotationConfigApplicationContext;
-import org.springframework.core.env.MapPropertySource;
-import org.springframework.test.util.ReflectionTestUtils;
-import java.lang.reflect.Proxy;
-import java.util.Map;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import easy4j.infra.rpc.integrated.spring.annotations.RpcProxy;
 import easy4j.infra.rpc.integrated.spring.annotations.RpcService;
+import easy4j.infra.rpc.server.RpcServer;
+import easy4j.infra.rpc.utils.Host;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.boot.env.YamlPropertySourceLoader;
-import org.springframework.core.io.ByteArrayResource;
-import org.springframework.core.env.StandardEnvironment;
-import org.springframework.core.type.AnnotationMetadata;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.type.AnnotationMetadata;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * 验证服务扫描、缺省注册选择及注入代理的实际路由。测试独立启动和关闭容器，
+ * 网络用例申请临时端口，避免占用运行中的业务端口。
+ */
 class SpringRpcServiceProcessorTest {
+    /**
+     * 没有数据源且没有声明注册类型时可直接启动。使用系统分配的监听端口，
+     * 避免和开发机上已启动的默认 RPC 服务冲突。
+     */
+    @Test
+    void startsWithoutARegistryWhenNoDatabaseIsConfigured() {
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("rpc", Map.of(
+                    "easy4j.rpc.server.port", "0")));
+            context.register(RpcTestConfig.class);
+            context.registerBean(LocalConsumer.class);
+            context.refresh();
+            assertEquals(RegisterType.NONE, context.getBean(E4jRpcConfigSpring.class).getRegisterType());
+            assertEquals("local", context.getBean(LocalConsumer.class).echo.echo("local"));
+        }
+    }
+
+    /**
+     * 显式指定 JDBC 时即使没有数据库也必须保留原来的启动失败行为，
+     * 这里在构建注册中心前直接验证从 Spring 环境读取的运行配置。
+     */
+    @Test
+    void retainsExplicitJdbcChoiceWithoutDataSource() {
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("rpc", Map.of(
+                    "easy4j.rpc.register-type", "jdbc")));
+            context.refresh();
+            var integration = new SpringIntegrated();
+            integration.setApplicationContext(context);
+            var config = integration.rpcRuntimeConfiguration(context.getEnvironment());
+            assertEquals(RegisterType.JDBC, config.getRegisterType());
+        }
+    }
+
+    /**
+     * 注册了自定义 DataSource 且没有单独配置连接串时仍应按缺省 JDBC 模式运行。
+     * 数据源故意不提供 URL，验证配置探测只检查 Bean 定义，不提前建立连接。
+     */
+    @Test
+    void keepsJdbcDiscoveryForApplicationDataSource() {
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.registerBean(DriverManagerDataSource.class);
+            context.refresh();
+            var integration = new SpringIntegrated();
+            integration.setApplicationContext(context);
+            assertEquals(RegisterType.JDBC,
+                    integration.rpcRuntimeConfiguration(context.getEnvironment()).getRegisterType());
+        }
+    }
+
+    /**
+     * 纯客户端只配置统一直连地址，通过字段和上下文两种方式访问独立 Netty 监听器。
+     * 监听器不接管宿主注册中心，测试结束后由本方法关闭。
+     */
+    @Test
+    void connectsToSharedHostThroughSpringAndContextClients() {
+        var config = new E4jRpcConfig();
+        config.setRegisterType(RegisterType.NONE);
+        config.getServer().setPort(0);
+        config.getServer().setBindAddress("127.0.0.1");
+        try (var server = RpcServer.isolated(config);
+             var context = new AnnotationConfigApplicationContext()) {
+            server.export("spring-echo", EchoContract.class, new EchoProvider());
+            int port = server.bind();
+            context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("rpc", Map.of(
+                    "easy4j.rpc.server.disabled", "true",
+                    "easy4j.rpc.client.host", "127.0.0.1",
+                    "easy4j.rpc.client.port", Integer.toString(port))));
+            context.register(RpcTestConfig.class);
+            context.registerBean(LocalConsumer.class);
+            context.refresh();
+            assertEquals("field", context.getBean(LocalConsumer.class).echo.echo("field"));
+            var proxy = context.getBean(ContextRpcClient.class).reference("spring-echo", EchoContract.class);
+            assertEquals("context", proxy.echo("context"));
+        }
+    }
+
     @Test
     void registrarReadsDisabledServerFromActiveProfileProperties() throws Exception {
         // 模拟 Spring 已加载 application-rpc.yml 后进入 Bean 定义注册阶段。
@@ -81,22 +173,22 @@ class SpringRpcServiceProcessorTest {
             EchoContract echo = RpcProxyFactory.getProxy(EchoContract.class, new FilterAttributes()
                     .setServiceName("spring-echo").setUrl("http://127.0.0.1:" + server.getBoundPort()));
             assertEquals("Spring", echo.echo("Spring"));
-            var binary = new easy4j.infra.rpc.utils.Host("easy4j://127.0.0.1:" + server.getBoundPort());
+            var binary = new Host("easy4j://127.0.0.1:" + server.getBoundPort());
             EchoContract binaryEcho = RpcProxyFactory.getProxy(EchoContract.class, new FilterAttributes()
                     .setServiceName("spring-echo").setUrl(binary.toString()));
             assertEquals("Spring", binaryEcho.echo("Spring"));
 
-            var client = easy4j.infra.rpc.client.RpcClientFactory.getClient();
-            var unexported = easy4j.infra.rpc.domain.RpcRequest.of(
+            var client = RpcClientFactory.getClient();
+            var unexported = RpcRequest.of(
                     InternalService.class.getMethod("read"), null, "application");
-            assertEquals(easy4j.infra.rpc.enums.RpcResponseStatus.RESOURCE_NOT_FOUND.getCode(),
+            assertEquals(RpcResponseStatus.RESOURCE_NOT_FOUND.getCode(),
                     client.sendRequestSync(unexported, binary).getCode());
-            org.junit.jupiter.api.Assertions.assertFalse(context.getBean(InternalService.class).called);
+            assertFalse(context.getBean(InternalService.class).called);
 
             unexported.serverHandler("missing-handler");
-            assertEquals(easy4j.infra.rpc.enums.RpcResponseStatus.SERVER_HANDLER_NOT_FOUND_ERROR.getCode(),
+            assertEquals(RpcResponseStatus.SERVER_HANDLER_NOT_FOUND_ERROR.getCode(),
                     client.sendRequestSync(unexported, binary).getCode());
-            org.junit.jupiter.api.Assertions.assertFalse(context.getBean(InternalService.class).called);
+            assertFalse(context.getBean(InternalService.class).called);
         }
     }
 
@@ -139,7 +231,7 @@ class SpringRpcServiceProcessorTest {
             assertTrue(Proxy.isProxyClass(proxy.getClass()));
             assertEquals("local", proxy.echo("local"));
             assertEquals("easy4j.echo:spring-echo:1.0.0",
-                    easy4j.infra.rpc.client.RpcUrlClient.echo("injvm:///spring-echo").getResult());
+                    RpcUrlClient.echo("injvm:///spring-echo").getResult());
         }
     }
 
@@ -153,7 +245,7 @@ class SpringRpcServiceProcessorTest {
                     "easy4j.rpc.register-type", "none", "easy4j.rpc.server.disabled", "true")));
             context.register(RpcTestConfig.class);
             context.registerBean(ConflictingConsumer.class);
-            var failure = org.junit.jupiter.api.Assertions.assertThrows(org.springframework.beans.BeansException.class, context::refresh);
+            var failure = assertThrows(BeansException.class, context::refresh);
             assertTrue(failure.getMostSpecificCause().getMessage().contains("protocol and URL scheme"));
         }
     }
@@ -165,7 +257,7 @@ class SpringRpcServiceProcessorTest {
         /**
          * 本地 RPC 引用。
          */
-        @easy4j.infra.rpc.integrated.spring.annotations.RpcProxy("spring-echo")
+        @RpcProxy("spring-echo")
         private EchoContract echo;
     }
 
@@ -176,7 +268,7 @@ class SpringRpcServiceProcessorTest {
         /**
          * 同时声明协议和 URL scheme 的非法引用。
          */
-        @easy4j.infra.rpc.integrated.spring.annotations.RpcProxy(protocol = "http", url = "http://127.0.0.1:9898")
+        @RpcProxy(protocol = "http", url = "http://127.0.0.1:9898")
         private EchoContract echo;
     }
 

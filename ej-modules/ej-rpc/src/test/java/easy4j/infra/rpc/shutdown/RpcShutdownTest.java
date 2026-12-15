@@ -16,9 +16,9 @@ package easy4j.infra.rpc.shutdown;
 
 import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.integrated.spring.annotations.EnableEasy4jRpc;
-import easy4j.infra.rpc.registry.RegistryFactory;
-import easy4j.infra.rpc.registry.jdbc.JdbcOperate;
-import easy4j.infra.rpc.registry.jdbc.JdbcRegistry;
+import easy4j.infra.rpc.integrated.IntegratedFactory;
+import easy4j.infra.registry.jdbc.JdbcOperate;
+import easy4j.infra.registry.jdbc.JdbcRegistry;
 import easy4j.infra.rpc.server.RpcServer;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -113,7 +113,7 @@ class RpcShutdownTest {
                 config.getServer().setPort(0);
                 new RpcServer(config).bind();
             }
-            String key = RegistryFactory.get().entries("/e4j/node/" + SERVICE).keySet().iterator().next();
+            String key = IntegratedFactory.getRegistry().entries("/e4j/node/" + SERVICE).keySet().iterator().next();
             Files.writeString(Path.of(args[2]), key);
             System.exit(0);
         }

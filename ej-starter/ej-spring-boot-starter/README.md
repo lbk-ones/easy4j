@@ -993,11 +993,11 @@ B10001=请求参数不能为空
 | `easy4j.xxl-job-admin-url` | XXL-JOB 调度中心地址列表，可追加 `@令牌` | - | string |
 | `easy4j.xxl-job-access-token` | XXL-Job AccessToken | default_token | string |
 
-### 11.2 Quartz本地任务调度
+### 11.2 任务调度
 | 参数 | 说明 | 默认值 | 类型 |
 |------|------|--------|------|
-| `easy4j.global-quartz-job-print-log` | Quartz全局日志打印 | false | boolean |
-| `easy4j.quartz-job-restart-check-delete` | 任务删除后重启是否删除触发器，默认删除 | true | boolean |
+| `easy4j.schedule.print-log` | 任务全局日志打印 | true | boolean |
+| `easy4j.schedule.restart-check-delete` | 任务删除后重启是否删除触发器，默认删除 | true | boolean |
 
 ---
 

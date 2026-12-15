@@ -14,6 +14,7 @@
  */
 package easy4j.infra.rpc.monitor.query;
 
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.dbaccess.dll.DDLTable;
 import lombok.Getter;
 import lombok.Setter;
@@ -26,7 +27,7 @@ import java.math.BigDecimal;
  */
 @Getter
 @Setter
-@DDLTable(tableName = "rpc_monitor_instance")
+@DDLTable(tableName = SysConstant.RPC_MONITOR_INSTANCE_TABLE)
 final class RpcMonitorInstanceView {
     /**
      * 实例导出的服务名。

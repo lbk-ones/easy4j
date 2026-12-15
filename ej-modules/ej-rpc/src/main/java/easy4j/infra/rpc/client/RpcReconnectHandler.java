@@ -26,6 +26,15 @@ import java.util.concurrent.TimeUnit;
  * 按指数退避安排尝试，达到配置次数或客户端关闭时结束。
  */
 public class RpcReconnectHandler extends ChannelInboundHandlerAdapter {
+    /**
+     * 首次重连等待秒数，后续每次翻倍。
+     */
+    private static final long INITIAL_DELAY_SECONDS = 2L;
+    /**
+     * 指数退避的最大位移，重试次数上限仍取自客户端配置。
+     */
+    private static final int MAX_BACKOFF_SHIFT = 5;
+
     private final RpcClient client;
 
     public RpcReconnectHandler(RpcClient client) {
@@ -45,11 +54,17 @@ public class RpcReconnectHandler extends ChannelInboundHandlerAdapter {
         reconnect(host, 0);
     }
 
+    /**
+     * 用有上限的指数退避安排下一次连接，关闭客户端后不再调度。
+     *
+     * @param host 断开的远程地址
+     * @param attempt 从零开始的重连次数
+     */
     private void reconnect(Host host, int attempt) {
         if (client.isClosed() || attempt >= client.getRpcConfig().getClient().getReconnectMaxRetryCount()) {
             return;
         }
-        long seconds = 2L << Math.min(attempt, 5);
+        long seconds = INITIAL_DELAY_SECONDS << Math.min(attempt, MAX_BACKOFF_SHIFT);
         client.getWorkerGroup().schedule(() -> {
             if (!client.isClosed()) {
                 client.connect(host).addListener(future -> {

@@ -37,6 +37,11 @@ import java.util.List;
 @Data
 public class NacosPropetiesParse extends StandAbstractEasy4jResolve {
 
+    /**
+     * Nacos 公共缺省组。业务模块在没有指定发现组或公共业务组时保留自己的分组。
+     */
+    static final String DEFAULT_GROUP = "DEFAULT_GROUP";
+
     private String nacosUrl;
     private String nacosUsername;
     private String nacosPassword;
@@ -103,6 +108,51 @@ public class NacosPropetiesParse extends StandAbstractEasy4jResolve {
                 .orElse(List.of());
         String group = StrUtil.firstNonBlank(settings.getNacosConfigGroup(), settings.getNacosGroup());
         return parse(settings, entries.stream().filter(StrUtil::isNotBlank).map(String::strip).toList(), group, true);
+    }
+
+    /**
+     * 为 RPC 和任务调度生成独立的 Naming 客户端配置，读取启动连接无需订阅配置文档。
+     * 模块分项优先于服务发现及公共连接，仅配置了配置中心时复用它的连接。
+     * 当模块指定不同的服务器时不向该地址发送启动账号和密码，避免向独立集群泄露凭据。
+     *
+     * @param settings 当前应用启动时绑定的全局配置，非空
+     * @param overrides 模块自身的注册连接、分组和超时配置，非空
+     * @return 本次创建客户端使用的快照，修改快照不会影响启动配置及其他模块
+     * @throws IllegalArgumentException 连接简写只包含认证信息而缺少地址
+     */
+    public static RpcProperties.Nacos forRegistry(EjSysProperties settings, RpcProperties.Nacos overrides) {
+        var startup = parse(settings, List.of(), settings.getNacosGroup(), false);
+        boolean configOnly = StrUtil.isBlank(startup.getNacosDiscoveryUrl())
+                && StrUtil.isNotBlank(startup.getNacosConfigUrl());
+        String address = configOnly ? startup.getNacosConfigUrl() : startup.getNacosDiscoveryUrl();
+        String namespace = configOnly ? startup.getNacosConfigNameSpace() : startup.getNacosDiscoveryNameSpace();
+        String group = configOnly ? settings.getNacosConfigGroup() : settings.getNacosDiscoveryGroup();
+        if (StrUtil.isBlank(group) && !DEFAULT_GROUP.equals(settings.getNacosGroup())) {
+            group = settings.getNacosGroup();
+        }
+
+        /*
+         * 保留模块地址中的原始简写，使后续程序化切换地址时不会沿用老地址的内联密码。
+         * 上层凭据仅用来填充缺少的分项，显式空密码也有意义。
+         */
+        var module = ConnectionString.parse(overrides.getServerAddr());
+        var result = new RpcProperties.Nacos(overrides.getGroup());
+        result.setServerAddr(StrUtil.blankToDefault(overrides.getServerAddr(), address));
+        result.setNamespace(StrUtil.blankToDefault(overrides.getNamespace(), namespace));
+        result.setGroup(overrides.resolveGroup(group));
+        result.setCheckPeriod(overrides.getCheckPeriod());
+        result.setConnectTimeout(overrides.getConnectTimeout());
+        result.setUsername(overrides.getUsername());
+        result.setPassword(overrides.getPassword());
+        if (module.url() == null || module.url().equals(address)) {
+            if (result.getUsername() == null) {
+                result.setUsername(configOnly ? startup.getNacosConfigUsername() : startup.getNacosDiscoveryUsername());
+            }
+            if (result.getPassword() == null) {
+                result.setPassword(configOnly ? startup.getNacosConfigPassword() : startup.getNacosDiscoveryPassword());
+            }
+        }
+        return result;
     }
 
     /**

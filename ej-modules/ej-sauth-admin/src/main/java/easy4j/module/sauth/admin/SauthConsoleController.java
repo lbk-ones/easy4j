@@ -14,6 +14,7 @@
  */
 package easy4j.module.sauth.admin;
 
+import io.github.lbkones.pure.system.SysConstant;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.exception.EasyException;
@@ -40,7 +41,7 @@ public class SauthConsoleController {
      */
     @UMapping(url = "/api/sauth", method = MethodType.GET)
     public Object snapshot(HttpServletRequest request, HttpServletResponse response) {
-        response.setHeader("Cache-Control", "no-store");
+        response.setHeader(SysConstant.CACHE_CONTROL, SysConstant.CACHE_NO_STORE);
         var service = Easy4j.currentApplicationContext().getBeanProvider(AccessManagement.class).getIfAvailable();
         if (service == null) {
             response.setStatus(404);
@@ -68,9 +69,9 @@ public class SauthConsoleController {
      */
     @UMapping(url = "/api/sauth", method = MethodType.POST)
     public Object change(HttpServletRequest request, HttpServletResponse response) {
-        response.setHeader("Cache-Control", "no-store");
+        response.setHeader(SysConstant.CACHE_CONTROL, SysConstant.CACHE_NO_STORE);
         var service = Easy4j.currentApplicationContext().getBeanProvider(AccessManagement.class).getIfAvailable();
-        String site = request.getHeader("Sec-Fetch-Site");
+        String site = request.getHeader(SysConstant.SEC_FETCH_SITE);
         if (service == null || !"1".equals(request.getHeader("X-Sauth-Admin"))
                 || (site != null && !"same-origin".equals(site))
                 || request.getContentType() == null

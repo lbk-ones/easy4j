@@ -22,7 +22,7 @@ import org.springframework.mock.env.MockEnvironment;
 import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.domain.RpcCallMetadata;
 import easy4j.infra.rpc.domain.RpcRequest;
-import easy4j.infra.rpc.enums.RegisterType;
+import easy4j.infra.registry.RegisterType;
 import easy4j.infra.rpc.enums.RpcResponseStatus;
 import easy4j.infra.rpc.server.RpcServer;
 import easy4j.infra.rpc.utils.Host;

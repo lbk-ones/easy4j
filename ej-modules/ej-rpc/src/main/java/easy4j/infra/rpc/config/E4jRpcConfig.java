@@ -14,17 +14,22 @@
  */
 package easy4j.infra.rpc.config;
 
-import io.github.lbkones.pure.net.ConnectionString;
+import easy4j.infra.registry.RegistryConfig;
+import io.github.lbkones.pure.system.SysConstant;
+import io.github.lbkones.pure.text.SP;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.properties.RpcProperties;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.rpc.enums.LbType;
-import easy4j.infra.rpc.enums.RegisterType;
-import easy4j.infra.rpc.enums.RetryType;
+import easy4j.infra.registry.RegisterType;
+import easy4j.infra.registry.RetryType;
 import easy4j.infra.rpc.enums.SerializableType;
 import easy4j.infra.rpc.integrated.IntegratedFactory;
 import easy4j.infra.rpc.monitor.RpcObserver;
+import easy4j.infra.rpc.utils.Host;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 import org.springframework.boot.context.properties.NestedConfigurationProperty;
 
 import java.io.Serializable;
@@ -32,8 +37,12 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
+/**
+ * RPC 运行参数。在共享注册配置上增加协议、客户端、服务端及监控设置。
+ */
 @Data
-public class E4jRpcConfig {
+@EqualsAndHashCode(callSuper = true)
+public class E4jRpcConfig extends RegistryConfig {
 
     /**
      * 创建独立启动所用的默认 RPC 配置。
@@ -60,10 +69,10 @@ public class E4jRpcConfig {
      * @throws IllegalArgumentException 选择了 RPC 不支持的枚举值
      */
     protected E4jRpcConfig(RpcProperties properties, boolean autoDdlDisabled) {
+        super(properties);
         serializableType = enumValue(SerializableType.class, properties.getSerializableType());
-        registerType = enumValue(RegisterType.class, properties.getRegisterType());
-        if (autoDdlDisabled && registerType == RegisterType.JDBC) {
-            registerType = RegisterType.NONE;
+        if (autoDdlDisabled && getRegisterType() == RegisterType.JDBC) {
+            setRegisterType(RegisterType.NONE);
         }
         lbType = enumValue(LbType.class, properties.getLbType());
         retryType = enumValue(RetryType.class, properties.getRetryType());
@@ -74,13 +83,8 @@ public class E4jRpcConfig {
         soRcvBuf = properties.getSoRcvBuf();
         writeBufferHighWaterMark = properties.getWriteBufferHighWaterMark();
         writeBufferLowWaterMark = properties.getWriteBufferLowWaterMark();
-        setRegistryJdbcUrl(properties.getRegistryJdbcUrl());
-        registryJdbcUsername = properties.getRegistryJdbcUsername();
-        registryJdbcPassword = properties.getRegistryJdbcPassword();
-        registryJdbcCheckPeriod = properties.getRegistryJdbcCheckPeriod();
         kryoPoolMaxNum = properties.getKryoPoolMaxNum();
         invokeRetryMaxCount = properties.getInvokeRetryMaxCount();
-        registryNacos = new NacosRegistryConfig(properties.getRegistryNacos());
         server = new E4jServerConfig(properties.getServer());
         client = new E4jClientConfig(properties.getClient());
         properties.getReference().forEach((service, ref) -> {
@@ -103,9 +107,9 @@ public class E4jRpcConfig {
         if (StrUtil.isBlank(value)) {
             return null;
         }
-        String token = value.replaceAll("[^a-zA-Z0-9]", "").toUpperCase(Locale.ROOT);
+        String token = value.replaceAll(SysConstant.CONFIG_ENUM_SEPARATOR_REGEX, SP.EMPTY).toUpperCase(Locale.ROOT);
         for (T constant : type.getEnumConstants()) {
-            if (constant.name().replace("_", "").equalsIgnoreCase(token)) {
+            if (constant.name().replace(SP.UNDERSCORE, SP.EMPTY).equalsIgnoreCase(token)) {
                 return constant;
             }
         }
@@ -117,11 +121,6 @@ public class E4jRpcConfig {
      *
      */
     private SerializableType serializableType;
-
-    /**
-     * 注册中心类型 默认为jdbc
-     */
-    private RegisterType registerType;
 
     /**
      * 负载均衡的方式
@@ -172,34 +171,6 @@ public class E4jRpcConfig {
 
 
     /**
-     * 设置地址时一次性解析简写。单独保留旧版分项，切换地址时不会沿用前一条简写的凭据。
-     */
-    @lombok.Getter(lombok.AccessLevel.NONE)
-    @lombok.Setter(lombok.AccessLevel.NONE)
-    private ConnectionString registryJdbcConnection;
-
-    /**
-     * 注册中心jdbc 用户名
-     */
-    private String registryJdbcUsername;
-
-    /**
-     * 注册中心jdbc 密码
-     */
-    private String registryJdbcPassword;
-
-    /**
-     * 注册中心jdbc 扫描间隔时间 单位 milliseconds 默认10秒
-     */
-    private long registryJdbcCheckPeriod;
-
-    /**
-     * 选择 Nacos 注册中心时使用的连接和轮询配置。
-     */
-    @NestedConfigurationProperty
-    private NacosRegistryConfig registryNacos;
-
-    /**
      * kryo池最大数量
      */
     private Integer kryoPoolMaxNum;
@@ -229,71 +200,41 @@ public class E4jRpcConfig {
     /**
      * 当前应用的观测器，独立运行时可显式设置，默认不启用采集。
      */
-    @lombok.EqualsAndHashCode.Exclude
-    @lombok.ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @ToString.Exclude
     private RpcObserver observer = RpcObserver.NONE;
 
 
-    private Map<String,ReferenceUrl> reference = new HashMap<>();
-
-
-    /**
-     * 更新独立注册库连接，空白地址恢复为沿用应用数据源。
-     *
-     * @param registryJdbcUrl JDBC 地址或带凭据的简写，可为空
-     * @throws IllegalArgumentException 简写只有凭据而没有地址
-     */
-    public void setRegistryJdbcUrl(String registryJdbcUrl) {
-        this.registryJdbcConnection = ConnectionString.parse(registryJdbcUrl);
-    }
+    private Map<String, ReferenceUrl> reference = new HashMap<>();
 
     /**
-     * 判断是否单独指定了注册库，供注册中心选择连接管理器。
+     * 为字段代理、上下文代理及程序化调用选择同一套直连地址。调用方已指定 URL 时无需调用。
+     * 单个服务的引用优先于统一主机，广播和显式本地调用不使用统一主机。
      *
-     * @return 已配置独立地址时为 true
+     * @param service 逻辑服务名
+     * @param allowDirect 是否允许未单独配置引用的请求走统一主机
+     * @return 引用地址或不带协议的主机和端口，返回 null 表示继续本地匹配或服务发现
      */
-    public boolean hasExplicitRegistryJdbcUrl() {
-        return registryJdbcConnection.url() != null;
-    }
-
-    /**
-     * 读取注册库地址，未配置独立注册库时沿用应用数据源。
-     *
-     * @return 不包含简写凭据的 JDBC 地址
-     */
-    public String getRegistryJdbcUrl() {
-        if (!hasExplicitRegistryJdbcUrl()) {
-            return IntegratedFactory.getRpcConfig().get("spring.datasource.url");
+    public String referenceUrl(String service, boolean allowDirect) {
+        ReferenceUrl configured = reference.get(service);
+        if (configured != null && StrUtil.isNotBlank(configured.getUrl())) {
+            return configured.getUrl();
         }
-        return registryJdbcConnection.url();
+        if (allowDirect && StrUtil.isNotBlank(client.getHost())) {
+            return new Host(client.getHost(), client.getPort()).getAddress();
+        }
+        return null;
     }
 
     /**
-     * 根据当前配置读取用户名，兼容绑定后通过 setter 修改独立注册库的用法。
+     * 未设置独立注册库时保留宿主的主库回退规则，按需从当前集成读取。
      *
-     * @return 注册库用户名，独立地址缺少凭据时不会借用主库账号
+     * @param key 主库的配置键
+     * @return 当前主库的配置值，未配置时为 null
      */
-    public String getRegistryJdbcUsername() {
-        if (hasExplicitRegistryJdbcUrl()) {
-            return registryJdbcConnection.username() == null
-                    ? registryJdbcUsername : registryJdbcConnection.username();
-        }
-        return registryJdbcUsername == null
-                ? IntegratedFactory.getRpcConfig().get("spring.datasource.username") : registryJdbcUsername;
-    }
-
-    /**
-     * 读取简写中的注册库密码，显式空密码优先于分项和主库配置。
-     *
-     * @return 注册库密码，独立注册库未配置密码时返回 null
-     */
-    public String getRegistryJdbcPassword() {
-        if (hasExplicitRegistryJdbcUrl()) {
-            return registryJdbcConnection.password() == null
-                    ? registryJdbcPassword : registryJdbcConnection.password();
-        }
-        return registryJdbcPassword == null
-                ? IntegratedFactory.getRpcConfig().get("spring.datasource.password") : registryJdbcPassword;
+    @Override
+    protected String dataSourceProperty(String key) {
+        return IntegratedFactory.getRpcConfig().get(key);
     }
 
     @Data

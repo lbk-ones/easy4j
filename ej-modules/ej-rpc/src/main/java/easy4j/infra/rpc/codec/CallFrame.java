@@ -27,6 +27,27 @@ import java.nio.charset.StandardCharsets;
  */
 public final class CallFrame {
     /**
+     * 线上使用固定编号标识 Kryo，枚举声明顺序不影响协议。
+     */
+    private static final byte KRYO_ID = 1;
+    /**
+     * Hessian 使用历史协议中的 HESSION 编号。
+     */
+    private static final byte HESSION_ID = 2;
+    /**
+     * Jackson 对应的序列化编号。
+     */
+    private static final byte JACKSON_ID = 3;
+    /**
+     * 响应仅包含一个固定的序列化编号，紧跟业务负载。
+     */
+    private static final int RESPONSE_PREFIX_BYTES = Byte.BYTES;
+    /**
+     * 请求还要分别写入服务版本与客户端版本的单字节长度。
+     */
+    private static final int REQUEST_PREFIX_BYTES = Byte.BYTES + Byte.BYTES + Byte.BYTES;
+
+    /**
      * 支持的元数据字段长度，单位为 UTF-8 字节。
      */
     private static final int MAX_TEXT_BYTES = 128;
@@ -40,7 +61,7 @@ public final class CallFrame {
     public static byte[] request(RpcRequest request, SerializableType type, byte[] payload) {
         byte[] version = text(RpcCallMetadata.version(request));
         byte[] clientVersion = text(RpcCallMetadata.packageVersion());
-        return ByteBuffer.allocate(3 + version.length + clientVersion.length + payload.length)
+        return ByteBuffer.allocate(REQUEST_PREFIX_BYTES + version.length + clientVersion.length + payload.length)
                 .put(id(type)).put((byte) version.length).put(version)
                 .put((byte) clientVersion.length).put(clientVersion).put(payload).array();
     }
@@ -58,7 +79,7 @@ public final class CallFrame {
      * 将序列化 ID 放在响应体首字节，允许同一连接并发使用不同方式。
      */
     public static byte[] response(SerializableType type, byte[] payload) {
-        return ByteBuffer.allocate(1 + payload.length).put(id(type)).put(payload).array();
+        return ByteBuffer.allocate(RESPONSE_PREFIX_BYTES + payload.length).put(id(type)).put(payload).array();
     }
 
     /**
@@ -72,7 +93,7 @@ public final class CallFrame {
      * 取去除固定前缀后的响应负载。
      */
     public static byte[] responsePayload(byte[] frame) {
-        return remaining(ByteBuffer.wrap(frame, 1, frame.length - 1));
+        return remaining(ByteBuffer.wrap(frame, RESPONSE_PREFIX_BYTES, frame.length - RESPONSE_PREFIX_BYTES));
     }
 
     /**
@@ -80,9 +101,9 @@ public final class CallFrame {
      */
     private static byte id(SerializableType type) {
         return switch (type) {
-            case KRYO -> 1;
-            case HESSION -> 2;
-            case JACKSON -> 3;
+            case KRYO -> KRYO_ID;
+            case HESSION -> HESSION_ID;
+            case JACKSON -> JACKSON_ID;
             default -> throw new IllegalArgumentException("Unsupported RPC serialization: " + type);
         };
     }
@@ -92,9 +113,9 @@ public final class CallFrame {
      */
     private static SerializableType type(byte id) {
         return switch (id) {
-            case 1 -> SerializableType.KRYO;
-            case 2 -> SerializableType.HESSION;
-            case 3 -> SerializableType.JACKSON;
+            case KRYO_ID -> SerializableType.KRYO;
+            case HESSION_ID -> SerializableType.HESSION;
+            case JACKSON_ID -> SerializableType.JACKSON;
             default -> null;
         };
     }

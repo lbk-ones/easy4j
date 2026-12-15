@@ -5,7 +5,9 @@
 - 配置改动测试实际绑定、缺省值和文件或环境覆盖，涉及配置中心时确认是否支持运行时刷新。密钥和凭证使用应用已配置的秘密来源。
 - Servlet 应用使用 `ej-webmvc` 时，`easy4j.default-i18n` 默认值为 `zh_CN`。应用模板默认只维护 `zh_CN`、`en_US` 两套文案，语言选择和资源文件见[中英文国际化](application.md#中英文国际化)。
 
-参考源码的 `@Easy4jQzJob` 支持 `allowConcurrent = false`，使同一个 Quartz `JobKey` 的多次触发串行执行。该约束在单节点内生效，在共享 JDBC JobStore 的同名 Quartz 集群内也跨节点生效。默认 `true` 沿用 Quartz 原有策略。修改已持久化的任务后，通过默认的 `restartRefresh` 在重启时同步并发策略。
+参考源码的 `@Easy4jSchedule` 支持 `allowConcurrent = false`，使同一个 Quartz `JobKey` 的多次触发串行执行。该约束在单节点内生效，在共享 JDBC JobStore 的同名 Quartz 集群内也跨节点生效。默认 `true` 沿用 Quartz 原有策略。修改已持久化的任务后，通过默认的 `restartRefresh` 在重启时同步并发策略。
+
+调度分发由 `easy4j.schedule` 配置，默认角色为 `CENTER`。固定间隔任务的 `delay` 只延迟首次执行。使用 `easy4j.schedule.print-log` 控制全局起止日志，使用 `easy4j.schedule.restart-check-delete` 控制重启时清理旧注解触发器，默认均为 true。开启 `dispatch` 后，Worker 通过 `easy4j.schedule.register-type` 选择共享 JDBC 注册库（默认）或 `NACOS`。Nacos 自动继承 Easy4j 的注册连接、命名空间、分组及凭据，`easy4j.schedule.registry-nacos.*` 可覆盖。Worker 可不配置数据源。中心与 Worker 的调度端口默认 19010，同机冲突时只改一端的 `easy4j.schedule.port`。没有数据源地址的中心默认内存调度。Handler 从 `TaskContext.getParameters()` 读取本次业务参数，中心通过 ORM 按命名空间隔离执行历史。关闭自动建表时内置历史与 JDBC 节点注册停用。动态任务可通过 `JobInfo.setDispatch(true).setHandler(name).setWorkerOnly(true)` 限定仅在 Worker 执行，默认允许本机回退。启动读表时可逐行创建一次性或 Cron 任务，已完成行由业务事务标记，参见[启动加载示例](../../../../ej-modules/ej-schedule/README.md#启动读表并按行分发)。角色、回传超时和控制台操作见 [Job Skill](../../job/SKILL.md)。
 
 参考源码的 Quartz 默认工作池使用 `Easy4jThreads` 创建平台线程，每个调度器默认 25 个。调整工作线程数继续使用 `spring.quartz.properties.org.quartz.threadPool.threadCount`。线程名称前缀、优先级和守护属性沿用 Quartz 配置。
 

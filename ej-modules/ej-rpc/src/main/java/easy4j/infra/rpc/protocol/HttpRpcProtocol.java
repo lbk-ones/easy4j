@@ -61,6 +61,11 @@ import java.util.concurrent.RejectedExecutionException;
  */
 @Slf4j
 public class HttpRpcProtocol implements RpcProtocol {
+    /**
+     * HTTP 帧采用扩展调用元数据格式时，客户端和服务端交换的标记值。
+     */
+    private static final String CALL_METADATA_V1 = "1";
+
     public static final String PATH = "/rpc";
     private static final String JSON = "application/json";
 
@@ -130,7 +135,7 @@ public class HttpRpcProtocol implements RpcProtocol {
                     reply(ctx, null, HttpResponseStatus.BAD_REQUEST, null);
                 } else {
                     byte[] body = ByteBufUtil.getBytes(message.content());
-                    boolean extended = "1".equals(message.headers().get(CALL_HEADER));
+                    boolean extended = CALL_METADATA_V1.equals(message.headers().get(CALL_HEADER));
                     try {
                         server.getExecutorService().execute(() -> process(ctx, server, body, extended));
                     } catch (RejectedExecutionException e) {
@@ -336,7 +341,7 @@ public class HttpRpcProtocol implements RpcProtocol {
             message.headers().set(HttpHeaderNames.HOST, host.getAddress())
                     .set(HttpHeaderNames.CONTENT_TYPE, JSON).set(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE);
             if (extended) {
-                message.headers().set(CALL_HEADER, "1");
+                message.headers().set(CALL_HEADER, CALL_METADATA_V1);
             }
             HttpUtil.setContentLength(message, body.length);
             channel.writeAndFlush(message).addListener(write -> {

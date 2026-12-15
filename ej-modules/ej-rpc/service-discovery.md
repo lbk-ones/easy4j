@@ -1,6 +1,6 @@
 # ej-rpc 服务发现
 
-`ej-rpc` 按**服务名**发现实例。提供方绑定端口后，把实例地址和心跳写入注册中心。消费方按服务名加载并缓存实例列表，每次调用从心跳未过期、未禁用且支持当前协议的实例中选址。
+`ej-rpc` 通过 [ej-registry](../ej-registry/README.md) 按**服务名**发现实例。提供方绑定端口后，把实例地址和心跳写入注册中心。消费方按服务名加载并缓存实例列表，每次调用从心跳未过期、未禁用且支持当前协议的实例中选址。
 
 ```mermaid
 flowchart LR
@@ -32,7 +32,7 @@ Netty 绑定成功后，以实际绑定端口注册 `/e4j/node/<服务名>/<IP:�
 | Nacos 3.2.2 | 订阅 Naming 服务的实例推送，重连时补拉 | 5 秒，仅检查连接状态 | 15 秒，即三倍心跳间隔 |
 | `NONE` | 关闭服务发现，远程调用使用显式地址 | — | — |
 
-过期判断使用消费者本地配置，可以通过 `easy4j.rpc.server.heart-death-fix-rate-milli` 覆盖。JDBC 提供方异常退出后，即使数据库中仍有节点记录，消费者也会在选址时排除心跳已过期的实例。 [注册中心配置](readme.md#注册中心) · [JDBC 快照](src/main/java/easy4j/infra/rpc/registry/jdbc/JdbcRegistry.java#L151) · [Nacos 快照](src/main/java/easy4j/infra/rpc/registry/nacos/NacosRegistry.java#L513) · [心跳过期判断](src/main/java/easy4j/infra/rpc/server/Node.java#L33)
+过期判断使用消费者本地配置，可以通过 `easy4j.rpc.server.heart-death-fix-rate-milli` 覆盖。JDBC 提供方异常退出后，即使数据库中仍有节点记录，消费者也会在选址时排除心跳已过期的实例。 [注册中心配置](readme.md#注册中心) · [JDBC 快照](../ej-registry/src/main/java/easy4j/infra/registry/jdbc/JdbcRegistryStore.java) · [Nacos 快照](../ej-registry/src/main/java/easy4j/infra/registry/nacos/NacosRegistry.java) · [心跳过期判断](src/main/java/easy4j/infra/rpc/server/Node.java#L33)
 
 ## 调用选址
 

@@ -14,6 +14,7 @@
  */
 package easy4j.infra.rpc.integrated.spring;
 
+import easy4j.infra.context.Config;
 import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.context.ThreadEasy4jContext;
 import easy4j.infra.context.api.rpc.Easy4jRpcClient;
@@ -40,7 +41,7 @@ class Easy4jRpcClientTest {
             app.getEnvironment().getPropertySources().addFirst(new MapPropertySource("rpc", Map.of(
                     "easy4j.rpc.server.disabled", "true",
                     "easy4j.rpc.register-type", "none")));
-            app.register(easy4j.infra.context.Config.class, SpringIntegrated.class);
+            app.register(Config.class, SpringIntegrated.class);
             app.refresh();
             var context = app.getBean(Easy4jContext.class);
             var client = context.get(Easy4jRpcClient.class);

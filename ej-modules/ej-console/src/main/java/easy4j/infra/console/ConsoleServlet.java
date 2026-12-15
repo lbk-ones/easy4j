@@ -51,12 +51,12 @@ public class ConsoleServlet extends Easy4jServlet {
                 OverviewController.class, ManagementController.class, RpcMonitorController.class,
                 RedisMonitorController.class));
         /*
-         * 调度控制器随 ej-quartz 提供，独立使用控制台时只有已安装的模块参与路由注册。
+         * 调度控制器随 ej-schedule 提供，独立使用控制台时只有已安装的模块参与路由注册。
          */
         ClassLoader loader = getClass().getClassLoader();
-        String quartzController = "easy4j.infra.quartz.QuartzConsoleController";
-        if (ClassUtils.isPresent("org.quartz.Scheduler", loader) && ClassUtils.isPresent(quartzController, loader)) {
-            controllers.add(ClassUtils.resolveClassName(quartzController, loader));
+        String scheduleController = "easy4j.infra.schedule.ScheduleConsoleController";
+        if (ClassUtils.isPresent("org.quartz.Scheduler", loader) && ClassUtils.isPresent(scheduleController, loader)) {
+            controllers.add(ClassUtils.resolveClassName(scheduleController, loader));
         }
         String accessController = "easy4j.module.sauth.admin.SauthConsoleController";
         if (ClassUtils.isPresent(accessController, loader)) {

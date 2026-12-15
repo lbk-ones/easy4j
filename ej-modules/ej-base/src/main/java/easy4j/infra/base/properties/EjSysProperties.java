@@ -338,7 +338,7 @@ public class EjSysProperties {
     @SpringVs(
             desc = "nacos配置中心group，如果设置了这个 则配置中心和注册中心可以不用填group"
     )
-    private String nacosGroup = "DEFAULT_GROUP";
+    private String nacosGroup = NacosPropetiesParse.DEFAULT_GROUP;
 
     /**
      * nacos配置中心namespace，如果设置了这个 则配置中心和注册中心可以不用填namespace
@@ -638,24 +638,10 @@ public class EjSysProperties {
     private String minioSecretKey = "minioSecretKey";
 
     /**
-     * quartz全局日志打印
-     */
-    @SpringVs(desc = "quartz全局日志打印")
-    private boolean globalQuartzJobPrintLog = true;
-
-
-    /**
      * 强制将本机服务注册到注册中心
      */
     @SpringVs(desc = "强制将本机服务注册到注册中心,本机启动的服务默认不会注册到中心了")
     private boolean forceRegisterToRegistry = false;
-
-    /**
-     * 针对quartz任务，如果任务被从代码层面删除，那么重启服务之后是否删除所有触发器和任务明细，默认true会删除
-     */
-    @SpringVs(desc = "针对quartz任务，如果任务被从代码层面删除，那么重启服务之后是否删除所有触发器和任务明细，默认true会删除", valueEnums = {"true", "false"})
-    private boolean quartzJobRestartCheckDelete = true;
-
 
     /**
      * knife4j通过nacos进行聚合，默认不聚合
@@ -704,6 +690,12 @@ public class EjSysProperties {
      */
     @NestedConfigurationProperty
     private RedisMonitorProperties redisMonitor = new RedisMonitorProperties();
+
+    /**
+     * 任务调度角色、节点租约、分发和执行明细配置。
+     */
+    @NestedConfigurationProperty
+    private ScheduleProperties schedule = new ScheduleProperties();
 
     /**
      * RPC 运行参数和监控采集配置。

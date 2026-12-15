@@ -14,6 +14,7 @@
  */
 package easy4j.infra.base.properties;
 
+import io.github.lbkones.pure.system.SysConstant;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -145,7 +146,7 @@ public final class RpcMonitorQueryProperties {
          * @return 保存的类型值，未设置时返回 {@code jdbc}
          */
         public String getType() {
-            return type == null ? "jdbc" : type;
+            return type == null ? SysConstant.RPC_MONITOR_STORAGE_JDBC : type;
         }
     }
 }

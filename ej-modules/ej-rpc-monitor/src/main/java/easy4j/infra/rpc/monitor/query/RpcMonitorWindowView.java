@@ -14,6 +14,7 @@
  */
 package easy4j.infra.rpc.monitor.query;
 
+import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.dbaccess.dll.DDLTable;
 import lombok.Getter;
 import lombok.Setter;
@@ -24,7 +25,7 @@ import lombok.Setter;
  */
 @Getter
 @Setter
-@DDLTable(tableName = "rpc_monitor_window")
+@DDLTable(tableName = SysConstant.RPC_MONITOR_WINDOW_TABLE)
 final class RpcMonitorWindowView {
     /**
      * 窗口开始时间，单位为纪元毫秒。

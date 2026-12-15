@@ -16,8 +16,10 @@ package easy4j.infra.rpc.client;
 
 import easy4j.infra.rpc.domain.RpcCallMetadata;
 import easy4j.infra.rpc.enums.SerializableType;
+import easy4j.infra.rpc.protocol.HttpRpcProtocol;
 import easy4j.infra.rpc.protocol.RpcProtocols;
 import easy4j.infra.rpc.utils.Host;
+import io.github.lbkones.pure.text.SP;
 
 import java.net.URI;
 import java.net.URLDecoder;
@@ -45,6 +47,39 @@ import java.util.StringJoiner;
 public record RpcUrl(String protocol, Host host, String service, String version, SerializableType serialization,
                      long timeoutMillis, Integer retryMaxCount, boolean broadcast, boolean broadcastAsync) {
     /**
+     * 发现服务或直接调用时的服务名。
+     */
+    private static final String SERVICE = "service";
+    /**
+     * 精确匹配的服务版本。
+     */
+    private static final String VERSION = "version";
+    /**
+     * 调用的序列化方式。
+     */
+    private static final String SERIALIZATION = "serialization";
+    /**
+     * 单次调用的超时时间，单位为毫秒。
+     */
+    private static final String TIMEOUT_MILLIS = "timeoutMillis";
+    /**
+     * 发送失败时的重试次数上限。
+     */
+    private static final String RETRY_MAX_COUNT = "retryMaxCount";
+    /**
+     * 请求是否发送至所有可用实例。
+     */
+    private static final String BROADCAST = "broadcast";
+    /**
+     * 广播是否采用异步提交方式。
+     */
+    private static final String BROADCAST_ASYNC = "broadcastAsync";
+    /**
+     * URI 中对空格的百分号编码。
+     */
+    private static final String ENCODED_SPACE = "%20";
+
+    /**
      * 本地进程的调用协议。
      */
     public static final String INJVM = "injvm";
@@ -53,7 +88,7 @@ public record RpcUrl(String protocol, Host host, String service, String version,
      * 支持的查询参数白名单。
      */
     private static final Set<String> PARAMETERS = Set.of(
-            "service", "version", "serialization", "timeoutMillis", "retryMaxCount", "broadcast", "broadcastAsync");
+            SERVICE, VERSION, SERIALIZATION, TIMEOUT_MILLIS, RETRY_MAX_COUNT, BROADCAST, BROADCAST_ASYNC);
 
     /**
      * 解析工具入口使用的 URL。
@@ -72,7 +107,7 @@ public record RpcUrl(String protocol, Host host, String service, String version,
                                  String version, String serialization, long timeout, Integer retries,
                                  boolean broadcast, boolean async) {
         String raw = url == null ? "" : url.trim();
-        int scheme = raw.indexOf("://");
+        int scheme = raw.indexOf(RpcProtocols.SCHEME_SEPARATOR);
         int query = raw.indexOf('?');
         boolean hasScheme = scheme >= 0 && (query < 0 || scheme < query);
         if (hasScheme && explicitProtocol != null && !explicitProtocol.isBlank()) {
@@ -82,11 +117,13 @@ public record RpcUrl(String protocol, Host host, String service, String version,
         Host host = null;
         Map<String, String> parameters = Map.of();
         if (!raw.isEmpty()) {
-            if (!hasScheme && !raw.contains("?") && !raw.contains("/")) {
-                // 保留旧版裸地址，包括旧注册数据采用的未加方括号 IPv6。
+            if (!hasScheme && !raw.contains(SP.QUESTION_MARK) && !raw.contains(SP.SLASH)) {
+                /*
+                 * 保留旧版裸地址，包括旧注册数据采用的未加方括号 IPv6。
+                 */
                 host = new Host(raw);
             } else {
-                URI uri = URI.create(hasScheme ? raw : protocol + "://" + raw);
+                URI uri = URI.create(hasScheme ? raw : protocol + RpcProtocols.SCHEME_SEPARATOR + raw);
                 protocol = RpcProtocols.normalize(uri.getScheme());
                 if (uri.getRawUserInfo() != null || uri.getRawFragment() != null) {
                     throw new IllegalArgumentException("RPC URL cannot contain user info or a fragment");
@@ -94,28 +131,28 @@ public record RpcUrl(String protocol, Host host, String service, String version,
                 parameters = parseParameters(uri.getRawQuery());
                 String path = uri.getPath();
                 if (uri.getRawAuthority() != null) {
-                    if (!path.isEmpty() && !(RpcProtocols.HTTP.equals(protocol) && "/rpc".equals(path))) {
+                    if (!path.isEmpty() && !(RpcProtocols.HTTP.equals(protocol) && HttpRpcProtocol.PATH.equals(path))) {
                         throw new IllegalArgumentException("Invalid direct RPC URL path: " + path);
                     }
                     host = new Host(uri.getRawAuthority());
                 } else {
-                    if (path == null || path.length() < 2 || parameters.containsKey("service")) {
+                    if (path == null || path.length() <= SP.SLASH.length() || parameters.containsKey(SERVICE)) {
                         throw new IllegalArgumentException("RPC discovery URL requires a service path");
                     }
-                    service = path.substring(1);
+                    service = path.substring(SP.SLASH.length());
                 }
             }
         }
         if (!INJVM.equals(protocol)) {
             RpcProtocols.get(protocol);
         }
-        service = parameters.getOrDefault("service", service);
+        service = parameters.getOrDefault(SERVICE, service);
         if (((service == null || service.isBlank()) && host == null)
-                || (service != null && service.contains("/"))) {
+                || (service != null && service.contains(SP.SLASH))) {
             throw new IllegalArgumentException("RPC URL requires a valid service name");
         }
-        version = RpcCallMetadata.normalizeVersion(parameters.getOrDefault("version", version));
-        serialization = parameters.getOrDefault("serialization", serialization);
+        version = RpcCallMetadata.normalizeVersion(parameters.getOrDefault(VERSION, version));
+        serialization = parameters.getOrDefault(SERIALIZATION, serialization);
         SerializableType type = serialization == null || serialization.isBlank()
                 ? null : RpcCallMetadata.parseSerialization(serialization);
         if (RpcProtocols.HTTP.equals(protocol) && type != null && type != SerializableType.JACKSON) {
@@ -124,23 +161,23 @@ public record RpcUrl(String protocol, Host host, String service, String version,
         if (INJVM.equals(protocol) && (host != null || type != null)) {
             throw new IllegalArgumentException("injvm requires a local service and does not use serialization");
         }
-        timeout = parameters.containsKey("timeoutMillis") ? Long.parseLong(parameters.get("timeoutMillis")) : timeout;
-        if (timeout < 0 || (timeout == 0 && parameters.containsKey("timeoutMillis"))) {
+        timeout = parameters.containsKey(TIMEOUT_MILLIS) ? Long.parseLong(parameters.get(TIMEOUT_MILLIS)) : timeout;
+        if (timeout < 0 || (timeout == 0 && parameters.containsKey(TIMEOUT_MILLIS))) {
             throw new IllegalArgumentException("RPC timeoutMillis must be positive");
         }
-        if (parameters.containsKey("retryMaxCount")) {
-            retries = Integer.valueOf(parameters.get("retryMaxCount"));
+        if (parameters.containsKey(RETRY_MAX_COUNT)) {
+            retries = Integer.valueOf(parameters.get(RETRY_MAX_COUNT));
         }
         if (retries != null && retries < 0) {
             throw new IllegalArgumentException("RPC retryMaxCount must be nonnegative");
         }
-        broadcast = flag(parameters, "broadcast", broadcast);
-        async = flag(parameters, "broadcastAsync", async);
+        broadcast = flag(parameters, BROADCAST, broadcast);
+        async = flag(parameters, BROADCAST_ASYNC, async);
         if ((async && !broadcast) || (broadcast && (host != null || INJVM.equals(protocol)))) {
             throw new IllegalArgumentException("RPC broadcast requires service discovery");
         }
         if (host != null) {
-            host = new Host(protocol + "://" + host.getAddress());
+            host = new Host(protocol + RpcProtocols.SCHEME_SEPARATOR + host.getAddress());
         }
         return new RpcUrl(protocol, host, service, version, type, timeout, retries, broadcast, async);
     }
@@ -153,7 +190,7 @@ public record RpcUrl(String protocol, Host host, String service, String version,
         if (query == null) {
             return result;
         }
-        for (String pair : query.split("&", -1)) {
+        for (String pair : query.split(SP.AMPERSAND, -1)) {
             int separator = pair.indexOf('=');
             if (separator <= 0) {
                 throw new IllegalArgumentException("Invalid RPC URL query parameter");
@@ -172,8 +209,8 @@ public record RpcUrl(String protocol, Host host, String service, String version,
      */
     private static boolean flag(Map<String, String> parameters, String key, boolean fallback) {
         return switch (parameters.getOrDefault(key, Boolean.toString(fallback))) {
-            case "true" -> true;
-            case "false" -> false;
+            case SP.TRUE -> true;
+            case SP.FALSE -> false;
             default -> throw new IllegalArgumentException("Invalid RPC boolean parameter: " + key);
         };
     }
@@ -201,32 +238,33 @@ public record RpcUrl(String protocol, Host host, String service, String version,
      */
     @Override
     public String toString() {
-        StringJoiner query = new StringJoiner("&");
+        StringJoiner query = new StringJoiner(SP.AMPERSAND);
         if (host != null && service != null && !service.isBlank()) {
-            query.add("service=" + encode(service));
+            query.add(SERVICE + SP.EQUALS + encode(service));
         }
-        query.add("version=" + encode(version));
+        query.add(VERSION + SP.EQUALS + encode(version));
         if (serialization != null) {
-            query.add("serialization=" + (serialization == SerializableType.HESSION
-                    ? "hessian" : serialization.name().toLowerCase(Locale.ROOT)));
+            query.add(SERIALIZATION + SP.EQUALS + (serialization == SerializableType.HESSION
+                    ? RpcCallMetadata.HESSIAN_NAME : serialization.name().toLowerCase(Locale.ROOT)));
         }
         if (timeoutMillis > 0) {
-            query.add("timeoutMillis=" + timeoutMillis);
+            query.add(TIMEOUT_MILLIS + SP.EQUALS + timeoutMillis);
         }
         if (retryMaxCount != null) {
-            query.add("retryMaxCount=" + retryMaxCount);
+            query.add(RETRY_MAX_COUNT + SP.EQUALS + retryMaxCount);
         }
         if (broadcast) {
-            query.add("broadcast=true").add("broadcastAsync=" + broadcastAsync);
+            query.add(BROADCAST + SP.EQUALS + SP.TRUE)
+                    .add(BROADCAST_ASYNC + SP.EQUALS + broadcastAsync);
         }
-        return protocol + "://" + (host == null ? "/" + encode(service) : host.getAddress()) + "?" + query;
+        return protocol + RpcProtocols.SCHEME_SEPARATOR + (host == null ? SP.SLASH + encode(service) : host.getAddress()) + SP.QUESTION_MARK + query;
     }
 
     /**
      * 统一编码路径段及查询值，使用百分号表示空格。
      */
     private static String encode(String value) {
-        return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
+        return URLEncoder.encode(value, StandardCharsets.UTF_8).replace(SP.PLUS, ENCODED_SPACE);
     }
 
     /**

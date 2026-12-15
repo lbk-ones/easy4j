@@ -14,6 +14,7 @@
  */
 package io.github.lbkones.config.api;
 
+import io.github.lbkones.pure.system.SysConstant;
 import io.github.lbkones.pure.concurrent.Easy4jThreads;
 import io.github.lbkones.pure.collection.TupleUtil.Tuple;
 import io.github.lbkones.pure.math.RandomUtil;
@@ -154,7 +155,8 @@ public abstract class AbstractConfigCenter implements ConfigCenter {
             if (subscriptions != null) {
                 for (String subscription : subscriptions) {
                     // 回调通过队列执行，避免订阅者阻塞配置写入。
-                    queue.add(new Tuple(subscription, value, init ? "2" : "1", key));
+                    String changeType = init ? SysConstant.CONFIG_CHANGE_UPDATE : SysConstant.CONFIG_CHANGE_INITIAL;
+                    queue.add(new Tuple(subscription, value, changeType, key));
                 }
             }
         }

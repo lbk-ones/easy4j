@@ -30,6 +30,15 @@ import java.util.stream.Collectors;
  * @since 2.0.1
  */
 public class BeanImport implements ImportSelector {
+    /**
+     * 启动注解中声明服务扫描范围的属性名。
+     */
+    static final String BASE_PACKAGE = "basePackage";
+    /**
+     * 启动注解中声明可序列化业务模型范围的属性名。
+     */
+    private static final String DOMAIN_PACKAGE = "domainPackage";
+
 
     private static final List<String> basePackages = new ArrayList<>();
     private static final List<String> domainPackages = new ArrayList<>();
@@ -45,8 +54,8 @@ public class BeanImport implements ImportSelector {
     public String[] selectImports(AnnotationMetadata importingClassMetadata) {
         Map<String, Object> annotationAttributes = importingClassMetadata.getAnnotationAttributes(EnableEasy4jRpc.class.getName());
         if (annotationAttributes != null) {
-            Object o = annotationAttributes.getOrDefault("basePackage", new String[]{});
-            Object o2 = annotationAttributes.getOrDefault("domainPackage", new String[]{});
+            Object o = annotationAttributes.getOrDefault(BASE_PACKAGE, new String[]{});
+            Object o2 = annotationAttributes.getOrDefault(DOMAIN_PACKAGE, new String[]{});
             String[] o1 = (String[]) o;
             String[] o22 = (String[]) o2;
             if (o1 != null && o1.length > 0) {

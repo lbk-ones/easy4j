@@ -19,6 +19,7 @@ import easy4j.infra.base.properties.RpcCollectionProperties;
 import easy4j.infra.base.properties.RpcProperties;
 import easy4j.infra.base.starter.env.Easy4j;
 import io.github.lbkones.pure.system.SysConstant;
+import io.github.lbkones.pure.text.SP;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -39,8 +40,22 @@ import javax.sql.DataSource;
  * Spring 管理后台任务和自定义存储的生命周期。
  */
 @AutoConfiguration(after = DataSourceAutoConfiguration.class)
-@ConditionalOnProperty(prefix = RpcProperties.PREFIX + ".monitor", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(prefix = RpcMonitorCollectionAutoConfiguration.MONITOR_PREFIX,
+        name = RpcMonitorCollectionAutoConfiguration.ENABLED, havingValue = SP.TRUE)
 public class RpcMonitorCollectionAutoConfiguration {
+    /**
+     * 监控模块开关与采集开关共用的配置前缀。
+     */
+    static final String MONITOR_PREFIX = RpcProperties.PREFIX + ".monitor";
+    /**
+     * 监控模块总开关。
+     */
+    static final String ENABLED = "enabled";
+    /**
+     * 仅控制当前实例是否上报指标。
+     */
+    private static final String COLLECT = "collect";
+
     private static final Logger LOG = LoggerFactory.getLogger(RpcMonitorCollectionAutoConfiguration.class);
 
     /**
@@ -58,7 +73,7 @@ public class RpcMonitorCollectionAutoConfiguration {
         /**
          * 默认允许框架创建并维护指标表。
          */
-        @ConditionalOnProperty(name = SysConstant.DISABLED_DB_AUTO_DDL, havingValue = "false", matchIfMissing = true)
+        @ConditionalOnProperty(name = SysConstant.DISABLED_DB_AUTO_DDL, havingValue = SP.FALSE, matchIfMissing = true)
         static class AutomaticSchema {
         }
 
@@ -84,14 +99,14 @@ public class RpcMonitorCollectionAutoConfiguration {
     @Bean(destroyMethod = "close")
     @Conditional(CollectionAllowed.class)
     @ConditionalOnMissingBean(RpcObserver.class)
-    @ConditionalOnProperty(prefix = RpcProperties.PREFIX + ".monitor", name = "collect", matchIfMissing = true, havingValue = "true")
+    @ConditionalOnProperty(prefix = MONITOR_PREFIX, name = COLLECT, matchIfMissing = true, havingValue = SP.TRUE)
     RpcMonitorCollector rpcMonitorCollector(ObjectProvider<RpcMetricStore> stores,
                                             ObjectProvider<DataSource> dataSources, Environment environment) {
         RpcCollectionProperties properties = Easy4j.getEjSysPropertiesFromEnv(environment).getRpc().getMonitor();
         RpcMetricStore store = stores.getIfAvailable();
         if (store == null) {
             var settings = properties.getStorage();
-            if (!"jdbc".equalsIgnoreCase(settings.getType())) {
+            if (!SysConstant.RPC_MONITOR_STORAGE_JDBC.equalsIgnoreCase(settings.getType())) {
                 throw new IllegalStateException("配置的 RPC 指标存储类型需要提供 RpcMetricStore 实现");
             }
             String url = settings.getUrl();
@@ -112,7 +127,8 @@ public class RpcMonitorCollectionAutoConfiguration {
             }
             store = jdbcStore;
         }
-        String application = environment.getProperty("spring.application.name", "rpc-client");
+        String application = environment.getProperty(SysConstant.SPRING_SERVER_NAME,
+                RpcMonitorCollector.DEFAULT_APPLICATION);
         return new RpcMonitorCollector(store, properties, application);
     }
 }

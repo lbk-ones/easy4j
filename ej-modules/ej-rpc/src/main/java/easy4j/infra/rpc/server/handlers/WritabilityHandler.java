@@ -36,9 +36,38 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 @ChannelHandler.Sharable
 public class WritabilityHandler extends ChannelInboundHandlerAdapter {
+    /**
+     * 通道背压控制在独立的业务线程中执行，避免阻塞网络事件循环。
+     */
+    private static final int BUSINESS_THREADS = 8;
+    /**
+     * 恢复写入时单个批次的最大缓冲区数量。
+     */
+    private static final int MAX_BATCH_SIZE = 100;
+    /**
+     * 通道发送失败后允许回队的最大次数。
+     */
+    private static final int MAX_SEND_RETRIES = 3;
+    /**
+     * 等待发送队列出现可用位置的最长时间，单位为秒。
+     */
+    private static final int OFFER_TIMEOUT_SECONDS = 1;
+    /**
+     * 通道拥塞时暂停发送的状态标识。
+     */
+    private static final AttributeKey<Boolean> CONGESTION = AttributeKey.valueOf("CONGESTION");
+    /**
+     * 通道的重试次数属性，沿用已存在的 Netty 属性名。
+     */
+    private static final AttributeKey<Integer> RETRY_COUNT = AttributeKey.valueOf("RETRY_COUNT");
+    /**
+     * 对接外部数据源时拼接通道标识的前缀。
+     */
+    private static final String DATA_SOURCE_PREFIX = "DATA_SOURCE_";
+
     private static final Logger log = LoggerFactory.getLogger(WritabilityHandler.class);
     // 业务线程池：用于处理数据生产/发送，避免阻塞 Netty IO 线程
-    private static final EventExecutorGroup BUSINESS_EXECUTOR = new DefaultEventExecutorGroup(8,
+    private static final EventExecutorGroup BUSINESS_EXECUTOR = new DefaultEventExecutorGroup(BUSINESS_THREADS,
             Easy4jThreads.threadFactory("defaultEventExecutorGroup-", new DefaultThreadFactory(DefaultEventExecutorGroup.class)));
     // 待发送数据的缓冲队列（限制容量，避免 OOM）
     private static final int QUEUE_CAPACITY = 10000;
@@ -97,7 +126,7 @@ public class WritabilityHandler extends ChannelInboundHandlerAdapter {
             // 示例逻辑1：停止外部数据源的读取（如 MQ 消费、数据库查询等）
             stopExternalDataSource(channel);
             // 示例逻辑2：标记当前 Channel 为拥塞状态，业务层停止提交新数据
-            channel.attr(AttributeKey.valueOf("CONGESTION")).set(true);
+            channel.attr(CONGESTION).set(true);
             log.info("Channel {} 已暂停数据生产，仅缓冲数据到队列", channel.id().asShortText());
         } catch (Exception e) {
             log.error("Channel {} 暂停数据生产失败", channel.id().asShortText(), e);
@@ -116,13 +145,12 @@ public class WritabilityHandler extends ChannelInboundHandlerAdapter {
             // 步骤1：重启外部数据源读取
             resumeExternalDataSource(channel);
             // 步骤2：标记 Channel 恢复正常
-            channel.attr(AttributeKey.valueOf("CONGESTION")).set(false);
+            channel.attr(CONGESTION).set(false);
 
             // 步骤3：消费缓冲队列中的数据（批量发送，避免频繁写操作）
             LinkedBlockingQueue<ByteBuf> queue = getSendQueue(channel);
             ByteBuf batchBuf = Unpooled.buffer();
             int batchSize = 0;
-            final int MAX_BATCH_SIZE = 100; // 单次批量发送最大条数
 
             while (!queue.isEmpty() && batchSize < MAX_BATCH_SIZE) {
                 ByteBuf data = queue.poll();
@@ -168,12 +196,14 @@ public class WritabilityHandler extends ChannelInboundHandlerAdapter {
                         log.debug("Channel {} 数据发送成功", channel.id().asShortText());
                     } else {
                         log.error("Channel {} 数据发送失败", channel.id().asShortText(), future.cause());
-                        // 发送失败：将数据重新放入队列（最多重试3次）
+                        /*
+                         * 发送失败时复制数据，后续按该通道的重试上限决定回队或释放。
+                         */
                         ByteBuf retryData = Unpooled.copiedBuffer(data);
-                        Attribute<Integer> retryCount1 = channel.attr(AttributeKey.valueOf("RETRY_COUNT"));
+                        Attribute<Integer> retryCount1 = channel.attr(RETRY_COUNT);
                         Integer o = retryCount1.get();
                         int retryCount = o == null ? 0 : o;
-                        if (retryCount < 3) {
+                        if (retryCount < MAX_SEND_RETRIES) {
                             getSendQueue(channel).offer(retryData);
                             retryCount1.set(retryCount + 1);
                         } else {
@@ -187,7 +217,7 @@ public class WritabilityHandler extends ChannelInboundHandlerAdapter {
     // ==================== 模拟：停止外部数据源（如 MQ 消费、HTTP 推送等） ====================
     private void stopExternalDataSource(Channel channel) {
         // 实际业务中：暂停 MQ 消费者、关闭定时任务、停止从上游拉取数据等
-        String dataSourceKey = "DATA_SOURCE_" + channel.id().asShortText();
+        String dataSourceKey = DATA_SOURCE_PREFIX + channel.id().asShortText();
         // 示例：关闭对应的数据源连接/消费者
         // MQConsumer consumer = consumerMap.get(dataSourceKey);
         // if (consumer != null) consumer.pause();
@@ -197,7 +227,7 @@ public class WritabilityHandler extends ChannelInboundHandlerAdapter {
     // ==================== 模拟：恢复外部数据源 ====================
     private void resumeExternalDataSource(Channel channel) {
         // 实际业务中：恢复 MQ 消费者、重启定时任务、恢复上游数据拉取等
-        String dataSourceKey = "DATA_SOURCE_" + channel.id().asShortText();
+        String dataSourceKey = DATA_SOURCE_PREFIX + channel.id().asShortText();
         // 示例：恢复对应的数据源连接/消费者
         // MQConsumer consumer = consumerMap.get(dataSourceKey);
         // if (consumer != null) consumer.resume();
@@ -244,7 +274,7 @@ public class WritabilityHandler extends ChannelInboundHandlerAdapter {
         if (isPaused.get() || !channel.isWritable()) {
             try {
                 // 队列满时阻塞/丢弃（根据业务选择，此处选择阻塞1秒后丢弃）
-                boolean offerSuccess = getSendQueue(channel).offer(data, 1, TimeUnit.SECONDS);
+                boolean offerSuccess = getSendQueue(channel).offer(data, OFFER_TIMEOUT_SECONDS, TimeUnit.SECONDS);
                 if (!offerSuccess) {
                     data.release();
                     log.error("Channel {} 缓冲队列已满，丢弃数据", channel.id().asShortText());

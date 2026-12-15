@@ -22,6 +22,7 @@ import easy4j.infra.rpc.filter.Activate;
 import easy4j.infra.rpc.filter.RpcFilter;
 import easy4j.infra.rpc.filter.RpcFilterChain;
 import easy4j.infra.rpc.filter.RpcFilterContext;
+import io.github.lbkones.pure.text.SP;
 
 import java.util.Map;
 
@@ -36,13 +37,13 @@ public class RpcAttachmentsFilter implements RpcFilter {
         FilterAttributes filterAttributes = context.getFilterAttributes();
         if (filterAttributes != null) {
             if (filterAttributes.isGeneralizedInvoke()) {
-                context.setAttachment(CommonConstant.IS_GENERALIZED_INVOKE, "true");
+                context.setAttachment(CommonConstant.IS_GENERALIZED_INVOKE, SP.TRUE);
             }
             if (filterAttributes.isBroadcast()) {
-                context.setAttachment(CommonConstant.IS_BROAD_CAST, "true");
+                context.setAttachment(CommonConstant.IS_BROAD_CAST, SP.TRUE);
             }
             if (filterAttributes.isBroadcastAsync()) {
-                context.setAttachment(CommonConstant.IS_BROAD_CAST_ASYNC, "true");
+                context.setAttachment(CommonConstant.IS_BROAD_CAST_ASYNC, SP.TRUE);
             }
         }
         Map<String, Object> attachment = context.getAttachment();

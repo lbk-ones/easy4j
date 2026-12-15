@@ -94,9 +94,9 @@
 - **easy4j.minio-url**: MinIO 端点，可追加 `@访问键:密钥`
 - **easy4j.minio-access-key**: minio访问key
 - **easy4j.minio-secret-key**: minio访问密钥
-- **easy4j.global-quartz-job-print-log**: quartz全局日志打印 (true|false)
+- **easy4j.schedule.print-log**: 调度任务全局日志打印 (true|false)
 - **easy4j.force-register-to-registry**: 强制将本机服务注册到注册中心,本机启动的服务默认不会注册到中心了 (true|false)
-- **easy4j.quartz-job-restart-check-delete**: 针对quartz任务，如果任务被从代码层面删除，那么重启服务之后是否删除所有触发器和任务明细，默认true会删除 (true|false)
+- **easy4j.schedule.restart-check-delete**: 针对调度任务，如果任务被从代码层面删除，那么重启服务之后是否删除所有触发器和任务明细，默认true会删除 (true|false)
 - **easy4j.knife4j-nacos-aggregation**: knife4j通过nacos进行聚合，默认不聚合 (true|false)
 - **easy4j.knife4j-nacos-routers**: knife4j要聚合的路由信息，和nacos整合
 - **easy4j.dynamic-data-source**: 动态数据源

@@ -18,6 +18,7 @@ import easy4j.infra.rpc.codec.Codec;
 import easy4j.infra.rpc.utils.RpcShutdown;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Cache;
+import io.github.lbkones.pure.text.SP;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.rpc.codec.CallFrame;
 import easy4j.infra.rpc.domain.RpcCallMetadata;
@@ -34,8 +35,8 @@ import easy4j.infra.rpc.domain.RpcRequest;
 import easy4j.infra.rpc.domain.RpcResponse;
 import easy4j.infra.rpc.domain.Transport;
 import easy4j.infra.rpc.enums.FrameType;
-import easy4j.infra.rpc.enums.RegisterType;
-import easy4j.infra.rpc.enums.RetryType;
+import easy4j.infra.registry.RegisterType;
+import easy4j.infra.registry.RetryType;
 import easy4j.infra.rpc.enums.RpcResponseStatus;
 import easy4j.infra.rpc.exception.RpcException;
 import easy4j.infra.rpc.exception.RpcTimeoutException;
@@ -43,7 +44,8 @@ import easy4j.infra.rpc.heart.NettyHeartbeatHandler;
 import easy4j.infra.rpc.protocol.Easy4jProtocol;
 import easy4j.infra.rpc.protocol.RpcProtocol;
 import easy4j.infra.rpc.protocol.RpcProtocols;
-import easy4j.infra.rpc.registry.jdbc.ServiceManagement;
+import easy4j.infra.registry.ServiceManagement;
+import easy4j.infra.rpc.integrated.IntegratedFactory;
 import easy4j.infra.rpc.exception.RpcNotSentException;
 import easy4j.infra.rpc.exception.RpcNoProviderException;
 import easy4j.infra.rpc.monitor.RpcObserver;
@@ -78,6 +80,39 @@ import java.util.concurrent.TimeUnit;
  */
 @Slf4j
 public class RpcClient extends NettyBootStrap implements AutoCloseable {
+    /**
+     * 客户端共用一个事件循环管理所有连接。
+     */
+    private static final int CLIENT_IO_THREADS = 1;
+    /**
+     * 连接处于写空闲状态达到此秒数后发送心跳。
+     */
+    private static final int HEARTBEAT_IDLE_SECONDS = 10;
+    /**
+     * 冷却和响应超时计数分别允许保留的最大实例数。
+     */
+    private static final int INSTANCE_CACHE_LIMIT = 10_000;
+    /**
+     * 已过期的冷却记录最迟在写入多少分钟后淘汰。
+     */
+    private static final int SUSPENSION_RETENTION_MINUTES = 1;
+    /**
+     * 超过此秒数未再次超时，重置实例连续超时次数。
+     */
+    private static final int RESPONSE_TIMEOUT_WINDOW_SECONDS = 30;
+    /**
+     * 连续超时达到该次数才会暂停选择此实例。
+     */
+    private static final int RESPONSE_TIMEOUT_THRESHOLD = 2;
+    /**
+     * 服务发现路径中单次调用允许的最大额外重试次数。
+     */
+    private static final int DISCOVERY_RETRY_LIMIT = 1;
+    /**
+     * 探测调用最多占用的毫秒数，同时受调用剩余期限约束。
+     */
+    private static final int ECHO_TIMEOUT_MILLIS = 500;
+
     /**
      * 记录 Easy4j 通道对应的远端地址，供断线处理使用。
      */
@@ -114,15 +149,15 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
      * 消费者本地冷却状态，按服务、协议、地址和进程启动时间隔离。
      */
     private final Cache<InstanceKey, Long> suspended =
-            Caffeine.newBuilder().maximumSize(10000)
-                    .expireAfterWrite(1, TimeUnit.MINUTES).build();
+            Caffeine.newBuilder().maximumSize(INSTANCE_CACHE_LIMIT)
+                    .expireAfterWrite(SUSPENSION_RETENTION_MINUTES, TimeUnit.MINUTES).build();
 
     /**
      * 短期记录连续响应超时，避免一次慢调用直接导致实例摘除。
      */
     private final Cache<InstanceKey, Integer> responseTimeouts =
-            Caffeine.newBuilder().maximumSize(10000)
-                    .expireAfterWrite(30, TimeUnit.SECONDS).build();
+            Caffeine.newBuilder().maximumSize(INSTANCE_CACHE_LIMIT)
+                    .expireAfterWrite(RESPONSE_TIMEOUT_WINDOW_SECONDS, TimeUnit.SECONDS).build();
 
     /**
      * 单个实例暂时从候选列表摘除的时间。
@@ -142,7 +177,7 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
         }
         WriteBufferWaterMark watermark = new WriteBufferWaterMark(
                 rpcConfig.getWriteBufferLowWaterMark(), rpcConfig.getWriteBufferHighWaterMark());
-        workerGroup = getEventLoop(1);
+        workerGroup = getEventLoop(CLIENT_IO_THREADS);
         RpcClientHandler handler = new RpcClientHandler();
         NettyHeartbeatHandler heartbeat = new NettyHeartbeatHandler(false);
         bootstrap = new Bootstrap().group(workerGroup).channel(getMainClientChannel())
@@ -155,7 +190,8 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
                 .handler(new ChannelInitializer<Channel>() {
                     @Override
                     protected void initChannel(Channel channel) {
-                        channel.pipeline().addLast(new IdleStateHandler(45, 10, 0, TimeUnit.SECONDS));
+                        channel.pipeline().addLast(new IdleStateHandler(
+                                READ_IDLE_SECONDS, HEARTBEAT_IDLE_SECONDS, 0, TimeUnit.SECONDS));
                         Easy4jProtocol.configureCodec(channel.pipeline());
                         channel.pipeline().addLast(heartbeat, handler, new RpcReconnectHandler(RpcClient.this));
                     }
@@ -281,7 +317,7 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
         }
         closed = true;
         closeAllChannels();
-        workerGroup.shutdownGracefully(0, 5, TimeUnit.SECONDS);
+        workerGroup.shutdownGracefully(SHUTDOWN_QUIET_SECONDS, SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         RpcShutdown.untrack(this);
     }
 
@@ -374,13 +410,13 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
                 throw new RpcNoProviderException("No available " + protocol + " provider for " + service
                         + " version=" + version + " serialization=" + serialization);
             }
-            Host host = new Host(protocol + "://" + node.getHost().getAddress());
+            Host host = new Host(protocol + RpcProtocols.SCHEME_SEPARATOR + node.getHost().getAddress());
             InstanceKey key = key(service, protocol, node);
             if (deadline == null) {
-                ServiceManagement policy = ServiceManagement.getServiceManagement(service, host, rpcConfig);
+                ServiceManagement policy = IntegratedFactory.getServiceManagement(service, host, rpcConfig);
                 deadline = new InvocationDeadline(timeout(policy, attributes, url), host);
                 if (policy.get(ServiceManagement::getRetryType, rpcConfig, E4jRpcConfig::getRetryType) == RetryType.BLOCK) {
-                    retries = Math.min(1, maxRetries(policy, attributes, url));
+                    retries = Math.min(DISCOVERY_RETRY_LIMIT, maxRetries(policy, attributes, url));
                 }
             }
             if (!probeIfNeeded(request, protocol, host, key, deadline)) {
@@ -405,7 +441,7 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
                 previous = host;
                 failure = e;
             } catch (RpcTimeoutException e) {
-                if (responseTimeouts.asMap().merge(key, 1, Integer::sum) >= 2) {
+                if (responseTimeouts.asMap().merge(key, 1, Integer::sum) >= RESPONSE_TIMEOUT_THRESHOLD) {
                     suspend(key);
                 }
                 throw e;
@@ -422,7 +458,7 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
      */
     private RpcResponse invoke(RpcRequest request, Host host, FilterAttributes attributes, RpcUrl url) {
         RpcProtocol protocol = protocol(host);
-        ServiceManagement policy = ServiceManagement.getServiceManagement(request.getServiceName(), host, rpcConfig);
+        ServiceManagement policy = IntegratedFactory.getServiceManagement(request.getServiceName(), host, rpcConfig);
         long timeout = timeout(policy, attributes, url);
         int maxRetries = maxRetries(policy, attributes, url);
         RetryType retryType = policy.get(ServiceManagement::getRetryType, rpcConfig, E4jRpcConfig::getRetryType);
@@ -485,7 +521,7 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
             echo.setServiceName(request.getServiceName());
             echo.serverHandler(RpcCallMetadata.ECHO);
             RpcCallMetadata.apply(echo, RpcCallMetadata.version(request), RpcCallMetadata.serialization(request));
-            RpcResponse response = RpcProtocols.get(protocol).invoke(this, echo, host, Math.min(500, deadline.remainingMillis()));
+            RpcResponse response = RpcProtocols.get(protocol).invoke(this, echo, host, Math.min(ECHO_TIMEOUT_MILLIS, deadline.remainingMillis()));
             if (response.getResult() instanceof String result && result.startsWith(EchoServerHandler.ACK)) {
                 suspended.asMap().remove(key, Long.MAX_VALUE);
                 return true;
@@ -657,7 +693,7 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
      */
     private ChannelFuture sendRequestASync(RpcRequest request, Host host, FilterAttributes attributes, RpcUrl url) {
         RpcCallMetadata.ensure(request);
-        ServiceManagement policy = ServiceManagement.getServiceManagement(request.getServiceName(), host, rpcConfig);
+        ServiceManagement policy = IntegratedFactory.getServiceManagement(request.getServiceName(), host, rpcConfig);
         RpcProtocol protocol = protocol(host);
         long timeout = timeout(policy, attributes, url);
         RpcObserver observer = rpcConfig.getObserver();
@@ -697,11 +733,11 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
      * 广播使用引用的协议、版本和序列化条件筛选所有实例。
      */
     boolean sendRequestBroadCast(RpcRequest request, FilterAttributes attributes, RpcUrl url) {
-        boolean broadcast = url == null ? request.matchAttachment(CommonConstant.IS_BROAD_CAST, "true") : url.broadcast();
+        boolean broadcast = url == null ? request.matchAttachment(CommonConstant.IS_BROAD_CAST, SP.TRUE) : url.broadcast();
         if (!broadcast || rpcConfig.getRegisterType() == RegisterType.NONE) {
             return false;
         }
-        boolean async = url == null ? request.matchAttachment(CommonConstant.IS_BROAD_CAST_ASYNC, "true") : url.broadcastAsync();
+        boolean async = url == null ? request.matchAttachment(CommonConstant.IS_BROAD_CAST_ASYNC, SP.TRUE) : url.broadcastAsync();
         String protocol = RpcProtocols.normalize(url == null ? rpcConfig.getClient().getProtocol() : url.protocol());
         List<Node> nodes = DefaultServerNode.INSTANCE.availableNodes(request.getServiceName(), rpcConfig, protocol,
                 RpcCallMetadata.version(request), RpcCallMetadata.effectiveSerialization(
@@ -710,7 +746,7 @@ public class RpcClient extends NettyBootStrap implements AutoCloseable {
             if (!canSelect(key(request.getServiceName(), protocol, node), System.nanoTime())) {
                 continue;
             }
-            Host host = new Host(protocol + "://" + node.getHost().getAddress());
+            Host host = new Host(protocol + RpcProtocols.SCHEME_SEPARATOR + node.getHost().getAddress());
             try {
                 if (async) {
                     sendRequestASync(request, host, attributes, url).addListener(future -> {

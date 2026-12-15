@@ -16,11 +16,28 @@ package easy4j.infra.rpc.utils;
 
 import io.github.lbkones.pure.text.StrUtil;
 
+/**
+ * 依据容器启动时注入的服务主机和端口判断是否启用 Kubernetes 主机名解析。
+ */
 public class KubernetesUtils {
+    /**
+     * Kubernetes 在容器中注入的服务主机环境变量。
+     */
+    static final String SERVICE_HOST_ENV = "KUBERNETES_SERVICE_HOST";
+    /**
+     * Kubernetes 在容器中注入的服务端口环境变量。
+     */
+    private static final String SERVICE_PORT_ENV = "KUBERNETES_SERVICE_PORT";
 
-    public static final Boolean KUBERNETES_MODE = !StrUtil.isEmpty(System.getenv("KUBERNETES_SERVICE_HOST"))
-            && !StrUtil.isEmpty(System.getenv("KUBERNETES_SERVICE_PORT"));
 
+    public static final Boolean KUBERNETES_MODE = !StrUtil.isEmpty(System.getenv(SERVICE_HOST_ENV))
+            && !StrUtil.isEmpty(System.getenv(SERVICE_PORT_ENV));
+
+    /**
+     * 读取当前进程启动后首次检测到的 Kubernetes 标志。
+     *
+     * @return 主机和端口均非空时返回真
+     */
     public static boolean isKubernetesMode() {
         return KUBERNETES_MODE;
     }

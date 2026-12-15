@@ -15,6 +15,8 @@
 package easy4j.infra.rpc.heart;
 
 import easy4j.infra.rpc.domain.RpcCallMetadata;
+import easy4j.infra.rpc.protocol.RpcProtocols;
+import io.github.lbkones.pure.text.SP;
 import java.util.Set;
 import java.util.function.Function;
 import io.github.lbkones.pure.time.SystemClock;
@@ -22,7 +24,7 @@ import io.github.lbkones.pure.net.NetUtil;
 import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.enums.LbType;
 import easy4j.infra.rpc.enums.ServerStatus;
-import easy4j.infra.rpc.registry.jdbc.ServiceManagement;
+import easy4j.infra.registry.ServiceManagement;
 import easy4j.infra.rpc.server.RpcServer;
 import easy4j.infra.rpc.server.ServerPortChannelManager;
 import easy4j.infra.rpc.utils.MetricsCollector;
@@ -39,6 +41,31 @@ import easy4j.infra.rpc.domain.RpcRequest;
 
 @Slf4j
 public class NodeHeartbeatManager {
+    /**
+     * CPU、内存和磁盘繁忙判定的初始百分比阈值。
+     */
+    private static final int DEFAULT_OVERLOAD_PERCENT = 90;
+    /**
+     * 性能路由将超过该百分比的 CPU 负载判定为高负载。
+     */
+    private static final int HIGH_CPU_PERCENT = 70;
+    /**
+     * CPU 低于该百分比时允许增加权重。
+     */
+    private static final int LOW_CPU_PERCENT = 30;
+    /**
+     * 基础权重按两倍扩大，便于高负载时对整数权重减半。
+     */
+    private static final int WEIGHT_FACTOR = 2;
+    /**
+     * 严重过载时基础权重降至四分之一。
+     */
+    private static final int OVERLOAD_DIVISOR = 4;
+    /**
+     * 可参与调度的最小权重。
+     */
+    private static final int MIN_WEIGHT = 1;
+
 
     public static int port;
     private final Integer boundPort;
@@ -61,13 +88,13 @@ public class NodeHeartbeatManager {
     private SystemMetrics lastMetrics;
     private long lastRefresh;
     private static final long METRICS_REFRESH_MILLIS = 2_000L;
-    protected double maxSystemCpuUsagePercentageThresholds = 90;
-    protected double maxJvmCpuUsagePercentageThresholds = 90;
-    protected double maxSystemMemoryUsagePercentageThresholds = 90;
-    protected double maxDiskUsagePercentageThresholds = 90;
+    protected double maxSystemCpuUsagePercentageThresholds = DEFAULT_OVERLOAD_PERCENT;
+    protected double maxJvmCpuUsagePercentageThresholds = DEFAULT_OVERLOAD_PERCENT;
+    protected double maxSystemMemoryUsagePercentageThresholds = DEFAULT_OVERLOAD_PERCENT;
+    protected double maxDiskUsagePercentageThresholds = DEFAULT_OVERLOAD_PERCENT;
 
     public NodeHeartbeatManager() {
-        this(null, null, IntegratedFactory.getConfig(), Collections.singletonList("easy4j"));
+        this(null, null, IntegratedFactory.getConfig(), Collections.singletonList(RpcProtocols.EASY4J));
     }
 
     public NodeHeartbeatManager(Integer boundPort, Long startupTime, E4jRpcConfig config, List<String> protocols) {
@@ -124,11 +151,11 @@ public class NodeHeartbeatManager {
         SystemMetrics systemMetrics = lastMetrics;
 
         int actualPort = boundPort == null ? port : boundPort;
-        ServiceManagement currentServiceManagement = ServiceManagement.getServiceManagement(
+        ServiceManagement currentServiceManagement = IntegratedFactory.getServiceManagement(
                 serviceName, new Host(RpcRequest.CurrentIpHolder.CURRENT_IP, actualPort), rpcConfig);
         int weight = currentServiceManagement.get(ServiceManagement::getWeight, rpcConfig, e -> e.getServer().getWeight());
-        weight = dynamicWeight(currentServiceManagement, systemMetrics, Math.max(weight, 1));
-        boolean disabled = currentServiceManagement.get(ServiceManagement::getDisabled, (e) -> false);
+        weight = dynamicWeight(currentServiceManagement, systemMetrics, Math.max(weight, MIN_WEIGHT));
+        boolean disabled = Boolean.TRUE.equals(currentServiceManagement.getDisabled());
         int processID = getProcessID();
         return new NodeHeartbeatInfo()
                 .setProcessId(processID)
@@ -150,19 +177,27 @@ public class NodeHeartbeatManager {
                 .setSerializations(rpcConfig.getServer().getSerializations());
     }
 
+    /**
+     * 按系统 CPU 百分比推算下一轮上报权重，其他负载均衡策略保留配置值。
+     *
+     * @param config 服务维度的路由策略
+     * @param systemMetrics 最近采集的节点资源数据
+     * @param weight 已经校验为正数的节点权重
+     * @return 本次心跳携带的动态权重
+     */
     private int dynamicWeight(ServiceManagement config, SystemMetrics systemMetrics, int weight) {
         LbType lbType = config.get(e -> e.getLbType() == null ? null : LbType.of(e.getLbType()), rpcConfig, E4jRpcConfig::getLbType);
         if (lbType == LbType.PERFORMANCE_BASED) {
-            int baseWeight = weight * 2;
+            int baseWeight = weight * WEIGHT_FACTOR;
             int dynamicWeight;
-            if (systemMetrics.getSystemCpuUsagePercentage() > 90) {
-                dynamicWeight = Math.max(1, baseWeight / 4);
-            } else if (systemMetrics.getSystemCpuUsagePercentage() > 70) {
-                dynamicWeight = baseWeight / 2; // 高负载，权重减半
-            } else if (systemMetrics.getSystemCpuUsagePercentage() < 30) {
-                dynamicWeight = baseWeight * 2; // 低负载，权重翻倍
+            if (systemMetrics.getSystemCpuUsagePercentage() > DEFAULT_OVERLOAD_PERCENT) {
+                dynamicWeight = Math.max(MIN_WEIGHT, baseWeight / OVERLOAD_DIVISOR);
+            } else if (systemMetrics.getSystemCpuUsagePercentage() > HIGH_CPU_PERCENT) {
+                dynamicWeight = baseWeight / WEIGHT_FACTOR;
+            } else if (systemMetrics.getSystemCpuUsagePercentage() < LOW_CPU_PERCENT) {
+                dynamicWeight = baseWeight * WEIGHT_FACTOR;
             } else {
-                dynamicWeight = baseWeight; // 正常负载，用基础权重
+                dynamicWeight = baseWeight;
             }
             return dynamicWeight;
         }
@@ -172,7 +207,7 @@ public class NodeHeartbeatManager {
 
     public static int getProcessID() {
         RuntimeMXBean runtimeMXBean = ManagementFactory.getRuntimeMXBean();
-        return Integer.parseInt(runtimeMXBean.getName().split("@")[0]);
+        return Integer.parseInt(runtimeMXBean.getName().split(SP.AT)[0]);
     }
 
 }

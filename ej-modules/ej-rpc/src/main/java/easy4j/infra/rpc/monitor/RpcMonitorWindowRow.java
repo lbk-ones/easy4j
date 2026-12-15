@@ -16,6 +16,7 @@ package easy4j.infra.rpc.monitor;
 
 import easy4j.infra.dbaccess.dll.DDLField;
 import easy4j.infra.dbaccess.dll.DDLTable;
+import io.github.lbkones.pure.system.SysConstant;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -25,12 +26,33 @@ import lombok.Setter;
  */
 @Getter
 @Setter
-@DDLTable(tableName = "rpc_monitor_window", ifNotExists = true)
+@DDLTable(tableName = SysConstant.RPC_MONITOR_WINDOW_TABLE, ifNotExists = true)
 final class RpcMonitorWindowRow {
+    /**
+     * 采集环境字段长度，窗口行和实例行共用。
+     */
+    static final int ENVIRONMENT_LENGTH = 64;
+    /**
+     * 采集进程使用标准 UUID 文本。
+     */
+    private static final int REPORTER_LENGTH = 36;
+    /**
+     * 服务维度在采集和建表时使用一致的最大长度。
+     */
+    static final int SERVICE_LENGTH = 160;
+    /**
+     * 实例维度在采集和建表时使用一致的最大长度。
+     */
+    static final int INSTANCE_LENGTH = 128;
+    /**
+     * 观测类型名称的存储长度。
+     */
+    private static final int KIND_LENGTH = 20;
+
     /**
      * 监控环境。
      */
-    @DDLField(isPrimary = true, isNotNull = true, dataLength = 64)
+    @DDLField(isPrimary = true, isNotNull = true, dataLength = ENVIRONMENT_LENGTH)
     String environment;
 
     /**
@@ -48,25 +70,25 @@ final class RpcMonitorWindowRow {
     /**
      * 采集进程标识。
      */
-    @DDLField(isPrimary = true, isNotNull = true, dataLength = 36)
+    @DDLField(isPrimary = true, isNotNull = true, dataLength = REPORTER_LENGTH)
     String reporter;
 
     /**
      * 调用目标的服务名。
      */
-    @DDLField(name = "service_name", isPrimary = true, isNotNull = true, dataLength = 160)
+    @DDLField(name = "service_name", isPrimary = true, isNotNull = true, dataLength = SERVICE_LENGTH)
     String serviceName;
 
     /**
      * 调用观测实例标识。
      */
-    @DDLField(name = "instance_id", isPrimary = true, isNotNull = true, dataLength = 128)
+    @DDLField(name = "instance_id", isPrimary = true, isNotNull = true, dataLength = INSTANCE_LENGTH)
     String instanceId;
 
     /**
      * 调用观测口径。
      */
-    @DDLField(isPrimary = true, isNotNull = true, dataLength = 20)
+    @DDLField(isPrimary = true, isNotNull = true, dataLength = KIND_LENGTH)
     String kind;
 
     /**
@@ -149,7 +171,7 @@ final class RpcMonitorWindowRow {
                                    RpcMetricBatch.Series series, RpcMetricBatch.Counters counters) {
         RpcMonitorWindowRow row = new RpcMonitorWindowRow();
         row.environment = environment;
-        row.tier = 0;
+        row.tier = SysConstant.RPC_MONITOR_TIER_RAW;
         row.startAt = startAt;
         row.reporter = reporter;
         row.serviceName = series.service();

@@ -71,6 +71,9 @@ class ProjectGeneratorTest {
                     assertEquals(1, catalog.starters.keySet().stream()
                             .filter(id -> pom.contains("<artifactId>" + id + "</artifactId>")).count());
                     assertFalse(pom.contains("ej-initializr"));
+                    assertFalse(pom.contains("<artifactId>quartz</artifactId>"));
+                    assertFalse(files.get("src/main/java/com/example/demo/AppApplication.java")
+                            .contains("@EnableEasy4jSchedule"));
                     assertTrue(pom.contains("<artifactId>spring-boot-starter-parent</artifactId>"));
                     assertFalse(pom.contains("<dependencyManagement>"));
                     assertTrue(pom.contains("<artifactId>lombok-mapstruct-binding</artifactId>"));
@@ -208,6 +211,62 @@ class ProjectGeneratorTest {
             }
             String app = files.get("src/main/java/org/demo/AppApplication.java");
             assertEquals(id.equals("ej-spring-nd-boot-starter"), app.contains("@Easy4JStarterNd"));
+        }
+    }
+
+    /**
+     * 检查四个带主库的应用均可选择内存调度，启用示例只额外引入 Quartz 运行时。
+     * 两种配置格式都保留禁止内部建表的选择，避免生成项目为了运行示例创建系统表。
+     *
+     * @throws Exception 初始化目录、生成工程或解析配置失败
+     */
+    @Test
+    void scheduleAddsRuntimeAndSampleOnlyWhenSelected() throws Exception {
+        var generator = new ProjectGenerator(mapper);
+        var standard = generator.catalog.starters.get("ej-spring-boot-starter");
+        assertTrue(standard.includes.containsAll(List.of("ej-schedule", "ej-registry", "ej-rpc")));
+        assertFalse(generator.catalog.starters.get("ej-spring-nd-boot-starter").features.contains("schedule"));
+        /*
+         * 旧页面提交的显式 RPC 选择仍应通过校验，但不再产生重复 Maven 依赖。
+         */
+        var legacy = generator.render(new ProjectRequest("ej-spring-boot-starter", "minimal",
+                "org.demo", "pulse", "1.0", "org.demo", 8080, "yaml", List.of("ej-rpc"), List.of()));
+        assertFalse(legacy.get("pom.xml").contains("<artifactId>ej-rpc</artifactId>"));
+        for (String id : List.of("ej-spring-boot-starter", "jpa-spring-boot-starter",
+                "dubbo3-spring-boot-starter", "sca-spring-boot-starter")) {
+            var starter = generator.catalog.starters.get(id);
+            for (String format : List.of("yaml", "properties")) {
+                var files = generator.render(new ProjectRequest(id, starter.templates.keySet().iterator().next(),
+                        "org.demo", "pulse", "1.0", "org.demo", 8080, format,
+                        List.of(), List.of("noDdl", "schedule")));
+                String pom = files.get("pom.xml");
+                assertFalse(pom.contains("spring-boot-starter-quartz"));
+                assertTrue(pom.contains("<groupId>org.quartz-scheduler</groupId>"));
+                assertEquals(2, pom.split("<artifactId>quartz</artifactId>").length);
+                for (String provided : List.of("ej-schedule", "ej-rpc", "ej-registry")) {
+                    assertFalse(pom.contains("<artifactId>" + provided + "</artifactId>"));
+                }
+                /*
+                 * 入口注解由目录生成，任务类来自独立模板。两处都要引用调度模块当前的包名。
+                 */
+                String application = files.get("src/main/java/org/demo/AppApplication.java");
+                assertTrue(application.contains("import easy4j.infra.schedule.EnableEasy4jSchedule;"));
+                assertTrue(application.contains("@EnableEasy4jSchedule"));
+                String job = files.get("src/main/java/org/demo/job/HeartbeatJob.java");
+                assertTrue(job.contains("import easy4j.infra.schedule.Easy4jSchedule;"));
+                assertTrue(job.contains("import easy4j.infra.schedule.Easy4jTaskHandler;"));
+                assertTrue(job.contains("import easy4j.infra.schedule.history.JobLog;"));
+                assertTrue(job.contains("@Easy4jSchedule("));
+                assertTrue(job.contains("@Easy4jTaskHandler(\"sample.heartbeat\")"));
+                assertTrue(job.contains("JobLog.log("));
+                var source = new ByteArrayResource(files.get("src/main/resources/application." + format)
+                        .getBytes(StandardCharsets.UTF_8));
+                var settings = "yaml".equals(format)
+                        ? new YamlPropertySourceLoader().load("test", source).get(0)
+                        : new PropertiesPropertySourceLoader().load("test", source).get(0);
+                assertEquals("memory", settings.getProperty("spring.quartz.job-store-type"));
+                assertEquals("true", String.valueOf(settings.getProperty("easy4j.disabled.db.autoddl")));
+            }
         }
     }
 

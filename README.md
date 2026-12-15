@@ -57,7 +57,7 @@ java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.
 <details>
 <summary>查看完整运维工作台，了解各模块的入口</summary>
 
-工作台读取当前应用的模块和配置。灰色卡片会显示未启用的原因。需要实时数据的 Redis、Quartz 和 RPC 示例见[开发与运维实景](#开发与运维实景)。
+工作台读取当前应用的模块和配置。灰色卡片会显示未启用的原因。需要实时数据的 Redis、任务调度和 RPC 示例见[开发与运维实景](#开发与运维实景)。
 
 ![Easy4j 运维工作台全页，包含运维管理与开发工具](img/readme/home.png)
 
@@ -333,13 +333,13 @@ java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.
 ![库存查询的客户端调用趋势，包含平均耗时、成功率和响应超时分布](img/readme/rpc-latency.png)
 
 <details>
-<summary>查看 RPC 监控总览与 Quartz 任务调度</summary>
+<summary>查看 RPC 监控总览与 任务调度</summary>
 
 监控总览展示服务实例状态、已完成的调用和近 15 分钟服务端 QPS。可从服务列表进入单个服务的趋势页。
 
 ![RPC 总览中的实例状态、QPS 和订单、库存、支付服务](img/readme/rpc-overview.png)
 
-在 [QRTZ 任务调度](http://127.0.0.1:9089/e4j/console/index.html#/quartz)找到 `DemoTraffic`。它每 500 毫秒发起一轮订单、库存和支付调用。切换到「触发器定义」可核对固定间隔与 Cron，点击「查看计划」检查后续触发时间。
+在 [任务调度](http://127.0.0.1:9089/e4j/console/index.html#/schedule)找到 `DemoTraffic`。它每 500 毫秒发起一轮订单、库存和支付调用。切换到「触发器定义」可核对固定间隔与 Cron，点击「查看计划」检查后续触发时间。
 
 | 任务定义和执行入口 | 触发器和下次执行时间 |
 | --- | --- |
@@ -390,7 +390,7 @@ java -jar ej-texample/ej-ltl-example/target/ej-ltl-example.jar
 | 服务调用与治理 | [Easy4j RPC](ej-modules/ej-rpc/readme.md) · [服务发现](ej-modules/ej-rpc/service-discovery.md) · [DNS（Dubbo 3、Nacos、Sentinel）](ej-modules/ej-dns/README.md) · [Dubbo Starter](ej-starter/dubbo3-spring-boot-starter/README.md) · [Spring Cloud、OpenFeign、Gateway、Sentinel 与 Seata](ej-modules/ej-spring-cloud/readme.md) |
 | 一致性与并发 | [本地消息表](ej-modules/ej-ltl-transactional/README.md) · [幂等](ej-modules/ej-idempotent/readme.md) · [分布式锁](ej-modules/ej-lock/readme.md) · [分布式 ID](ej-modules/ej-seed) |
 | 缓存、存储与检索 | [Redis 与降级缓存](ej-modules/ej-redis/README.md) · [MinIO](ej-modules/ej-common/src/main/java/easy4j/infra/common/utils/minio/EasyMinio.md) · [Elasticsearch](ej-modules/ej-elasticsearch) |
-| 任务与可观测性 | [Quartz](ej-modules/ej-quartz/src/main/resources/readme.md) · [XXL-JOB](ej-modules/ej-xxl-job) · [运维工作台](ej-modules/ej-console/README.md) · [RPC 监控](ej-modules/ej-rpc-monitor/README.md) · [请求和操作日志](ej-modules/ej-log/README.md) · [Jaeger](ej-modules/ej-jaeger) |
+| 任务与可观测性 | [任务调度与分发](ej-modules/ej-schedule/README.md) · [共享注册中心](ej-modules/ej-registry/README.md) · [XXL-JOB](ej-modules/ej-xxl-job) · [运维工作台](ej-modules/ej-console/README.md) · [RPC 监控](ej-modules/ej-rpc-monitor/README.md) · [请求和操作日志](ej-modules/ej-log/README.md) · [Jaeger](ej-modules/ej-jaeger) |
 
 ## 开发与贡献
 

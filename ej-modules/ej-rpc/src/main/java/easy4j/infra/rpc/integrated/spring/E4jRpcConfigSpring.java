@@ -15,9 +15,19 @@
 package easy4j.infra.rpc.integrated.spring;
 
 import easy4j.infra.base.properties.EjSysProperties;
+import easy4j.infra.base.properties.NacosPropetiesParse;
+import easy4j.infra.registry.RegisterType;
+import easy4j.infra.registry.nacos.NacosRegistryConfig;
 import easy4j.infra.rpc.config.E4jRpcConfig;
+import easy4j.infra.rpc.integrated.DefaultConnectionManager;
+import easy4j.infra.rpc.integrated.IntegratedFactory;
+import io.github.lbkones.pure.system.SysConstant;
+import io.github.lbkones.pure.text.StrUtil;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import org.springframework.context.ApplicationContext;
+
+import javax.sql.DataSource;
 
 /**
  * 保留 Spring 应用可注入的 RPC 运行时配置类型。配置来源为统一属性模型。
@@ -37,8 +47,27 @@ public class E4jRpcConfigSpring extends E4jRpcConfig {
      * 一并跳过 JDBC 建表、订阅轮询和服务端定时心跳，保留直连和 Nacos。
      *
      * @param properties 当前应用绑定的全局配置和 RPC 属性
+     * @param context 当前应用的 Spring 容器，脱离容器只验证属性时可为空
+     * @throws IllegalArgumentException 注册类型或地址简写无效
      */
-    E4jRpcConfigSpring(EjSysProperties properties) {
+    E4jRpcConfigSpring(EjSysProperties properties, ApplicationContext context) {
         super(properties.getRpc(), properties.getDisabled().getDb().isAutoddl());
+        if (getRegisterType() == RegisterType.NACOS) {
+            setRegistryNacos(new NacosRegistryConfig(
+                    NacosPropetiesParse.forRegistry(properties, properties.getRpc().getRegistryNacos())));
+        }
+        /*
+         * 仅缺省注册类型且没有任何注册库来源时使用直连。显式选择 JDBC 的应用仍保留
+         * 启动校验，连接异常不能被误判为未配置。只检查 Bean 定义，避免提前初始化数据源。
+         */
+        if (context != null && getRegisterType() == RegisterType.JDBC
+                && !properties.getRpc().hasExplicitRegisterType() && !hasExplicitRegistryJdbcUrl()
+                && StrUtil.isBlank(properties.getDataSourceUrl())
+                && StrUtil.isBlank(context.getEnvironment().getProperty(SysConstant.DB_URL_STR))
+                && context.getBeanNamesForType(DataSource.class, true, false).length == 0
+                && IntegratedFactory.getConnectionManager() == DefaultConnectionManager.INSTANCE
+                && StrUtil.isBlank(getRegistryJdbcUrl())) {
+            setRegisterType(RegisterType.NONE);
+        }
     }
 }

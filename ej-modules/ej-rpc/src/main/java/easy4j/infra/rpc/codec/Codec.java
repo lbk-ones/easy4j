@@ -25,6 +25,27 @@ import java.util.zip.CRC32;
  * @since 2.0.1
  */
 public class Codec {
+    /**
+     * 帧头先写入一个长整型消息编号，其后的整型魔术字用于协议探测。
+     */
+    public static final int MAGIC_OFFSET = Long.BYTES;
+    /**
+     * 探测完整魔术字所需的最少字节数。
+     */
+    public static final int PROBE_LENGTH = MAGIC_OFFSET + Integer.BYTES;
+    /**
+     * 协议版本和帧类型各占一个字节，随后写入正文长度。
+     */
+    public static final int BODY_LENGTH_OFFSET = PROBE_LENGTH + Byte.BYTES + Byte.BYTES;
+    /**
+     * 长度字段以字节计数，校验和不计入正文长度。
+     */
+    public static final int BODY_LENGTH_BYTES = Integer.BYTES;
+    /**
+     * 校验和保存 CRC32 的低十六位。
+     */
+    public static final int CHECKSUM_BYTES = Short.BYTES;
+
 
     /**
      * 魔术字
@@ -39,12 +60,12 @@ public class Codec {
     /**
      * 头部总长度（不含数据）
      */
-    public static final int HEADER_LENGTH = 20;
+    public static final int HEADER_LENGTH = BODY_LENGTH_OFFSET + BODY_LENGTH_BYTES + CHECKSUM_BYTES;
 
     /**
-     * 最大有效数据长度
+     * 最大有效数据长度为 10 MiB
      */
-    public static final int MAX_BODY_LENGTH = 10 * 1024 * 1024; // 10MB
+    public static final int MAX_BODY_LENGTH = 10 * 1024 * 1024;
 
     /**
      * 最大包长度
@@ -67,17 +88,11 @@ public class Codec {
     public static short getCheckSum(long msgId, int magic, byte version, byte frameType, int dataLength, byte[] body) {
         CRC32 crc32 = new CRC32();
         crc32.update(Convert.longToBytes(msgId, ByteOrder.BIG_ENDIAN));
-        // 写入 magic（4字节）
         crc32.update(Convert.intToBytes(magic, ByteOrder.BIG_ENDIAN));
-        // 写入 version（1字节）
         crc32.update(version);
-        // 写入 frameType（1字节）
         crc32.update(frameType);
-        // 写入 dataLength（4字节）
         crc32.update(Convert.intToBytes(dataLength, ByteOrder.BIG_ENDIAN));
-        // 写入 body
         crc32.update(body);
-        // 转为 16 位 CRC
-        return (short) (crc32.getValue() & 0xFFFF);
+        return (short) crc32.getValue();
     }
 }

@@ -15,7 +15,7 @@
 package easy4j.infra.rpc.utils;
 
 import io.github.lbkones.pure.concurrent.Easy4jThreads;
-import easy4j.infra.rpc.registry.RegistryFactory;
+import easy4j.infra.rpc.integrated.IntegratedFactory;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.IdentityHashMap;
@@ -95,9 +95,11 @@ public final class RpcShutdown {
                     .toList();
             RESOURCES.clear();
         }
-        // 锁外执行关闭，允许正在关闭的组件撤销登记。
+        /*
+         * 锁外执行关闭，允许正在关闭的组件撤销登记，最后由 RPC 集成层释放所属注册客户端。
+         */
         resources.forEach(RpcShutdown::close);
-        close(RegistryFactory::close);
+        close(IntegratedFactory::closeRegistry);
     }
 
     /**

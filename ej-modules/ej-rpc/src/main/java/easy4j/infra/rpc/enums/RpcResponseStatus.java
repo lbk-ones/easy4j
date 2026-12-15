@@ -75,6 +75,19 @@ public enum RpcResponseStatus {
     SERVER_ERROR(false, 510, "服务端出现未知异常", "Unknown exception occurred on the server"),
     SERVER_HANDLER_NOT_FOUND_ERROR(false, 511, "未找到handler或者出现异常", "Not found handler or handler appear exception!"),
     REGISTRY_IS_NONE(false, 512, "注册中心未开启，不能调用注册中心", "The registry is disabled!");
+    /**
+     * 三位业务状态码的起点。
+     */
+    private static final int BUSINESS_ERROR_START = 400;
+    /**
+     * 三位系统状态码的起点，也是业务状态码的上界。
+     */
+    private static final int SYSTEM_ERROR_START = 500;
+    /**
+     * 系统状态码的排他上界，四位扩展错误码不参与范围判定。
+     */
+    private static final int SYSTEM_ERROR_LIMIT = 600;
+
 
     /**
      * 是否成功（true=成功，false=失败）
@@ -138,7 +151,7 @@ public enum RpcResponseStatus {
      * @return true=业务异常，false=其他
      */
     public static boolean isBusinessError(int code) {
-        return code >= 400 && code < 500;
+        return code >= BUSINESS_ERROR_START && code < SYSTEM_ERROR_START;
     }
 
     /**
@@ -148,7 +161,7 @@ public enum RpcResponseStatus {
      * @return true=系统异常，false=其他
      */
     public static boolean isSystemError(int code) {
-        return code >= 500 && code < 600;
+        return code >= SYSTEM_ERROR_START && code < SYSTEM_ERROR_LIMIT;
     }
 
     public String getMsg() {

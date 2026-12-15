@@ -18,6 +18,7 @@
 package easy4j.infra.rpc.utils;
 
 import easy4j.infra.rpc.domain.RpcRequest;
+import io.github.lbkones.pure.text.SP;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.util.AttributeKey;
@@ -28,10 +29,23 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 
 /**
- * channel utils
+ * 为 RPC 通道解析地址和管理重连标识。
  */
 @Slf4j
 public class ChannelUtils {
+    /**
+     * 旧版 Kubernetes 主机名按六段解析，保留前两段作为访问地址。
+     */
+    private static final int SERVICE_HOST_PARTS = 6;
+    /**
+     * Kubernetes 服务域标识在主机名中的下标。
+     */
+    private static final int SERVICE_DOMAIN_INDEX = 3;
+    /**
+     * 只有服务域标识匹配时才缩短主机名。
+     */
+    private static final String SERVICE_DOMAIN = "svc";
+
 
     public static final AttributeKey<Boolean> IS_RECONNECT = AttributeKey.newInstance("easy4j.is.reconnect");
 
@@ -51,16 +65,18 @@ public class ChannelUtils {
     }
 
     /**
-     * get host
-     * @return host
+     * 容器中尝试还原服务域名，其他环境直接使用 IP 地址。
+     *
+     * @param inetAddress 待解析的网络地址，可为空
+     * @return 通道使用的主机名，地址为空则返回空值
      */
     public static String getHost(InetAddress inetAddress) {
         if (inetAddress != null) {
             if (KubernetesUtils.isKubernetesMode()) {
                 String canonicalHost = inetAddress.getCanonicalHostName();
                 String[] items = canonicalHost.split("\\.");
-                if (items.length == 6 && "svc".equals(items[3])) {
-                    return String.format("%s.%s", items[0], items[1]);
+                if (items.length == SERVICE_HOST_PARTS && SERVICE_DOMAIN.equals(items[SERVICE_DOMAIN_INDEX])) {
+                    return items[0] + SP.DOT + items[1];
                 }
                 return canonicalHost;
             }

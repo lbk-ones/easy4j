@@ -1,0 +1,87 @@
+package easy4j.infra.schedule;
+
+import easy4j.infra.base.properties.ScheduleProperties;
+import easy4j.infra.base.starter.env.Easy4j;
+import easy4j.infra.schedule.dispatchfixture.DispatchFixtures;
+import org.junit.jupiter.api.Test;
+import org.quartz.Scheduler;
+import org.springframework.boot.autoconfigure.quartz.QuartzAutoConfiguration;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.core.env.PropertiesPropertySource;
+import org.springframework.mock.env.MockEnvironment;
+
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * 从环境处理器到容器刷新验证调度缺省配置，防止改名造成扫描与装配角色不一致。
+ */
+class ScheduleDefaultsTest {
+
+    /**
+     * 无数据源、无注册中心、无调度参数的单机应用直接使用内存调度，
+     * 分发任务也可以通过本地同名处理器执行。
+     *
+     * @throws Exception 容器启动、调度或等待处理器执行出错
+     */
+    @Test
+    void runsLocalHandlerWithoutAnySettings() throws Exception {
+        var environment = new MockEnvironment();
+        try (var ignored = Easy4j.useEnvironment(environment);
+             var application = new AnnotationConfigApplicationContext()) {
+            var processor = new Environment();
+            processor.configEnvironment = environment;
+            environment.getPropertySources().addLast(
+                    new PropertiesPropertySource(processor.getName(), processor.getProperties()));
+            processor.handlerEnvironMent(environment, null);
+            application.setEnvironment(environment);
+            application.register(DispatchFixtures.class, QuartzAutoConfiguration.class, Config.class);
+            application.refresh();
+
+            var options = application.getBean(ScheduleProperties.class);
+            assertThat(options.getRole()).isEqualTo(ScheduleProperties.Role.CENTER);
+            assertThat(options.getPort()).isEqualTo(19010);
+            assertThat(options.getNamespace()).isEqualTo("easy4j-schedule");
+            assertThat(options.getRegistryNacos().getGroup()).isEqualTo("EASY4J_SCHEDULE");
+            assertThat(options.getRegisterType()).isEqualTo("JDBC");
+            Scheduler scheduler = application.getBean(Scheduler.class);
+            assertThat(scheduler.isStarted()).isTrue();
+            assertThat(scheduler.getMetaData().isJobStoreSupportsPersistence()).isFalse();
+            scheduler.triggerJob(DispatchIntegrationTest.KEY);
+            String executionId = application.getBean(DispatchFixtures.class).received.poll(5, TimeUnit.SECONDS);
+            assertThat(executionId).isNotBlank().isNotEqualTo("original");
+        }
+    }
+
+    /**
+     * 验证调度角色、命名空间、日志及清理开关的绑定，并拒绝非法端口。
+     */
+    @Test
+    void bindsScheduleOptionsAndValidatesPort() {
+        var environment = new MockEnvironment()
+                .withProperty("easy4j.schedule.role", "worker")
+                .withProperty("easy4j.schedule.namespace", "billing")
+                .withProperty("easy4j.schedule.print-log", "false")
+                .withProperty("easy4j.schedule.restart-check-delete", "false");
+        Config config = new Config();
+        assertThat(Config.worker(environment)).isTrue();
+        assertThat(config.scheduleOptions(environment).getPort()).isEqualTo(19010);
+        assertThat(config.scheduleOptions(environment).isPrintLog()).isFalse();
+        assertThat(config.scheduleOptions(environment).isRestartCheckDelete()).isFalse();
+        environment.setProperty("easy4j.schedule.print-log", "true");
+        environment.setProperty("easy4j.schedule.restart-check-delete", "true");
+        environment.setProperty("easy4j.schedule.role", "CENTER");
+        environment.setProperty("easy4j.schedule.port", "19011");
+        var options = config.scheduleOptions(environment);
+        assertThat(options.getRole()).isEqualTo(ScheduleProperties.Role.CENTER);
+        assertThat(options.isPrintLog()).isTrue();
+        assertThat(options.isRestartCheckDelete()).isTrue();
+        assertThat(options.getNamespace()).isEqualTo("billing");
+        assertThat(options.getPort()).isEqualTo(19011);
+        environment.setProperty("easy4j.schedule.port", "65536");
+        assertThatThrownBy(() -> config.scheduleOptions(environment))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("easy4j.schedule.port");
+    }
+}

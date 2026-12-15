@@ -29,6 +29,19 @@ import io.netty.util.concurrent.DefaultThreadFactory;
 import io.github.lbkones.pure.concurrent.Easy4jThreads;
 
 public abstract class NettyBootStrap {
+    /**
+     * 客户端和服务端均按此读空闲时间判定连接失联，单位为秒。
+     */
+    protected static final int READ_IDLE_SECONDS = 45;
+    /**
+     * 停止事件循环时立即拒绝无关的新任务，不额外等待静默期。
+     */
+    protected static final int SHUTDOWN_QUIET_SECONDS = 0;
+    /**
+     * 网络事件循环组优雅关闭的最长等待秒数。
+     */
+    protected static final int SHUTDOWN_TIMEOUT_SECONDS = 5;
+
 
     public boolean isClient = false;
 

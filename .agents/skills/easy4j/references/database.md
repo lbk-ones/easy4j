@@ -215,6 +215,7 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 - Doris 和 StarRocks 有主键时分别生成 `UNIQUE KEY`、`PRIMARY KEY`，无主键时生成允许重复数据的 `DUPLICATE KEY`。自动建表会前置键列并按键哈希分桶。单列普通索引分别使用倒排和位图索引。独立唯一约束、检查约束、复合二级索引需要单独迁移。Doris 可生成 `AUTO_INCREMENT(起点)`，StarRocks 使用默认起点。分布式自增键不回填，需要立即使用 ID 时由应用赋值。
 - openGauss 的整数自增主键使用序列类型。清表后序列继续递增。启动脚本缺少 `opengauss.sql` 时可复用 `postgresql.sql`，两种分析库只查找各自的初始化脚本。
 - 核对实体的显式字段类型时查看对应构件的 `DorisFieldType` 或 `StarRocksFieldType`。openGauss 的自增类型由 `OpenGaussFieldType` 维护，兼容的普通字段沿用 `PgSQLFieldType`。
+- 当目标构件的 `FieldType` 已包含 `getParameters()` 和 `isKeyAllowed()` 时，Doris 和 StarRocks 统一从该接口读取列参数规则与模型键资格，参数枚举使用 `FieldType.Parameters`。关系库的主键约束继续按对应方言处理。
 - 扩展其他变种使用 `DatabaseVariant` SPI，可单独覆盖识别、方言或 DDL 操作，见[模块接入说明](../../../../ej-modules/ej-db-access/readme.md#接入新的数据库变种)。
 
 ## 框架表初始化和 DDL

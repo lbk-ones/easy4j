@@ -15,6 +15,7 @@
 package easy4j.infra.rpc.integrated.spring;
 
 import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.SP;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.properties.RpcProperties;
 import easy4j.infra.base.starter.env.Easy4j;
@@ -25,14 +26,13 @@ import easy4j.infra.rpc.client.RpcUrl;
 import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.domain.FilterAttributes;
 import easy4j.infra.rpc.domain.RpcCallMetadata;
-import easy4j.infra.rpc.enums.RegisterType;
+import easy4j.infra.registry.RegisterType;
 import easy4j.infra.rpc.exception.RpcException;
 import easy4j.infra.rpc.integrated.IntegratedFactory;
 import easy4j.infra.rpc.integrated.ServerInstanceInit;
 import easy4j.infra.rpc.integrated.spring.annotations.RpcProxy;
 import easy4j.infra.rpc.integrated.spring.annotations.RpcService;
 import easy4j.infra.rpc.protocol.RpcProtocols;
-import easy4j.infra.rpc.registry.RegistryFactory;
 import easy4j.infra.rpc.server.DefaultServerNode;
 import easy4j.infra.rpc.server.RpcServer;
 import easy4j.infra.rpc.utils.RpcShutdown;
@@ -70,6 +70,28 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public class SpringIntegrated implements ApplicationListener<ContextRefreshedEvent>, ApplicationContextAware,
         BeanPostProcessor, DisposableBean {
     /**
+     * 连接管理器在当前容器中的约定名称。
+     */
+    private static final String CONNECTION_MANAGER_BEAN = "springConnectionManager";
+    /**
+     * RPC 配置适配器的约定名称。
+     */
+    private static final String CONFIG_BEAN = "springRpcConfig";
+    /**
+     * 服务实例工厂的约定名称。
+     */
+    private static final String SERVER_INSTANCE_BEAN = "springServerInstanceInit";
+    /**
+     * RPC 运行时配置的历史 Bean 名称，保留应用通过名称注入的行为。
+     */
+    private static final String RUNTIME_CONFIG_BEAN =
+            RpcProperties.PREFIX + "-easy4j.infra.rpc.integrated.spring.E4jRpcConfigSpring";
+    /**
+     * 排除代理附带的 Spring 接口，防止暴露框架内部方法。
+     */
+    private static final String SPRING_PACKAGE = "org.springframework.";
+
+    /**
      * 已注入的代理引用，导出完成后按引用校验并选择本地路由。
      */
     private final List<Reference> references = new CopyOnWriteArrayList<>();
@@ -103,7 +125,7 @@ public class SpringIntegrated implements ApplicationListener<ContextRefreshedEve
     /**
      * 创建 Spring 管理的服务实例访问入口。
      */
-    @Bean
+    @Bean(name = SERVER_INSTANCE_BEAN)
     public ServerInstanceInit springServerInstanceInit() {
         return new SpringServerInstanceInit();
     }
@@ -111,7 +133,7 @@ public class SpringIntegrated implements ApplicationListener<ContextRefreshedEve
     /**
      * 使用应用的数据源作为 JDBC 注册中心的默认连接。
      */
-    @Bean
+    @Bean(name = CONNECTION_MANAGER_BEAN)
     @ConditionalOnBean(DataSource.class)
     public SpringConnectionManager springConnectionManager() {
         return new SpringConnectionManager();
@@ -120,7 +142,7 @@ public class SpringIntegrated implements ApplicationListener<ContextRefreshedEve
     /**
      * 提供从 Spring 环境解析的 RPC 配置。
      */
-    @Bean
+    @Bean(name = CONFIG_BEAN)
     public SpringE4jRpcConfig springRpcConfig() {
         return new SpringE4jRpcConfig();
     }
@@ -131,9 +153,9 @@ public class SpringIntegrated implements ApplicationListener<ContextRefreshedEve
      * @param environment 当前应用环境
      * @return 可供既有 Spring 调用方注入的配置
      */
-    @Bean(name = RpcProperties.PREFIX + "-easy4j.infra.rpc.integrated.spring.E4jRpcConfigSpring")
+    @Bean(name = RUNTIME_CONFIG_BEAN)
     public E4jRpcConfigSpring rpcRuntimeConfiguration(Environment environment) {
-        return new E4jRpcConfigSpring(Easy4j.getEjSysPropertiesFromEnv(environment));
+        return new E4jRpcConfigSpring(Easy4j.getEjSysPropertiesFromEnv(environment), springContext);
     }
 
     /**
@@ -155,7 +177,11 @@ public class SpringIntegrated implements ApplicationListener<ContextRefreshedEve
     }
 
     /**
-     * 导出服务、确定本地引用并完成远端引用启动检查。
+     * 根容器完成刷新后初始化注册中心，导出服务并完成远端引用启动检查。
+     * 仅处理所属根容器的首次事件，启动失败时释放已经登记的资源。
+     *
+     * @param event 应用上下文已刷新事件
+     * @throws RuntimeException 注册、监听或远程引用校验失败
      */
     @Override
     public synchronized void onApplicationEvent(ContextRefreshedEvent event) {
@@ -168,7 +194,7 @@ public class SpringIntegrated implements ApplicationListener<ContextRefreshedEve
                 shutdownContext = context::close;
                 RpcShutdown.track(shutdownContext, RpcShutdown.Phase.CONTEXT);
             }
-            for (String name : List.of("springConnectionManager", "springRpcConfig", "springServerInstanceInit")) {
+            for (String name : List.of(CONNECTION_MANAGER_BEAN, CONFIG_BEAN, SERVER_INSTANCE_BEAN)) {
                 if (springContext.containsBean(name)) {
                     Object integration = springContext.getBean(name);
                     IntegratedFactory.register(integration);
@@ -178,7 +204,10 @@ public class SpringIntegrated implements ApplicationListener<ContextRefreshedEve
             E4jRpcConfig config = IntegratedFactory.getConfig();
             RpcProtocols.get(config.getClient().getProtocol());
             if (config.getRegisterType() != RegisterType.NONE) {
-                RegistryFactory.get(config).start();
+                IntegratedFactory.getRegistry(config).start();
+            } else {
+                log.info("Easy4j RPC 未启用注册中心。未指定注册类型且无可用数据源时默认直连，"
+                        + "远程单播可设置 easy4j.rpc.client.host 或 easy4j.rpc.reference.<服务名>.url");
             }
             if (!config.getServer().isDisabled()) {
                 server = new RpcServer(config);
@@ -214,7 +243,7 @@ public class SpringIntegrated implements ApplicationListener<ContextRefreshedEve
                 export(targetClass, target, implementation, implementation.version(), application);
             }
             for (Class<?> api : interfaces) {
-                if (!api.isInstance(target) || api.getName().startsWith("org.springframework.")) {
+                if (!api.isInstance(target) || api.getName().startsWith(SPRING_PACKAGE)) {
                     continue;
                 }
                 RpcService contract = api.getAnnotation(RpcService.class);
@@ -297,7 +326,7 @@ public class SpringIntegrated implements ApplicationListener<ContextRefreshedEve
                     && DefaultServerNode.INSTANCE.availableNodes(url.service(), config, url.protocol(),
                     url.version(), RpcCallMetadata.effectiveSerialization(
                             url.protocol(), url.serialization(), config.getSerializableType())).isEmpty()) {
-                missing.add(reference.location() + "=" + url);
+                missing.add(reference.location() + SP.EQUALS + url);
             }
         }
         if (!missing.isEmpty()) {
@@ -314,12 +343,18 @@ public class SpringIntegrated implements ApplicationListener<ContextRefreshedEve
     }
 
     /**
-     * 校验并注入字段代理，记录导出后需要确认的引用。
+     * 在扫描范围内解析代理字段的协议、版本和直连选项，记录导出后需要确认的引用。
+     * 若目标服务已经就绪，在注入前直接确认路由。
+     *
+     * @param bean 初始化完成的容器对象
+     * @param beanName 容器对象名称，用于标记代理声明的位置
+     * @return 原对象，符合条件的字段已注入代理
+     * @throws IllegalArgumentException 引用目标不是接口或调用配置无效
      */
     @Override
     public Object postProcessAfterInitialization(Object bean, String beanName) {
         Class<?> type = ClassUtils.getUserClass(bean);
-        if (BeanImport.getBasePackages().stream().noneMatch(pkg -> pkg.isEmpty() || type.getName().startsWith(pkg + "."))) {
+        if (BeanImport.getBasePackages().stream().noneMatch(pkg -> pkg.isEmpty() || type.getName().startsWith(pkg + SP.DOT))) {
             return bean;
         }
         for (Field field : ReflectUtil.getFields(type)) {
@@ -341,19 +376,20 @@ public class SpringIntegrated implements ApplicationListener<ContextRefreshedEve
             String protocol = springContext.getEnvironment().resolvePlaceholders(annotation.protocol());
             String version = springContext.getEnvironment().resolvePlaceholders(annotation.version());
             String serialization = springContext.getEnvironment().resolvePlaceholders(annotation.serialization());
-            E4jRpcConfig config = new E4jRpcConfigSpring(Easy4j.getEjSysPropertiesFromEnv(springContext.getEnvironment()));
+            E4jRpcConfig config = new E4jRpcConfigSpring(
+                    Easy4j.getEjSysPropertiesFromEnv(springContext.getEnvironment()), springContext);
             if (StrUtil.isBlank(rawUrl) && StrUtil.isNotBlank(service)) {
-                E4jRpcConfig.ReferenceUrl reference = config.getReference().get(service);
-                if (reference != null) {
-                    rawUrl = reference.getUrl();
-                }
+                boolean allowDirect = !annotation.broadcast() && !RpcUrl.INJVM.equalsIgnoreCase(protocol);
+                rawUrl = config.referenceUrl(service, allowDirect);
             }
-            String location = beanName + "." + field.getName();
+            String location = beanName + SP.DOT + field.getName();
             boolean inferService = StrUtil.isBlank(service) && StrUtil.isBlank(rawUrl)
                     && (StrUtil.isBlank(protocol) || RpcUrl.INJVM.equalsIgnoreCase(protocol));
             RpcUrl parsed;
             try {
-                // 暂用契约名称构造引用，待导出目录就绪后补全实际本地服务名。
+                /*
+                 * 暂用契约名称构造引用，待导出目录就绪后补全实际本地服务名。
+                 */
                 parsed = RpcUrl.resolve(rawUrl, protocol, config.getClient().getProtocol(),
                         inferService ? api.getName() : service,
                         version, serialization, annotation.timeOut(), annotation.invokeRetryMaxCount(),
@@ -416,7 +452,7 @@ public class SpringIntegrated implements ApplicationListener<ContextRefreshedEve
         RpcClientFactory.close();
         DefaultServerNode.INSTANCE.unRegistry();
         try {
-            RegistryFactory.close();
+            IntegratedFactory.closeRegistry();
         } catch (IOException e) {
             log.warn("Cannot close RPC registry", e);
         } finally {

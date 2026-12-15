@@ -23,6 +23,7 @@ import easy4j.infra.rpc.enums.ExecutorPhase;
 import easy4j.infra.rpc.enums.ExecutorSide;
 import easy4j.infra.rpc.enums.RpcResponseStatus;
 import easy4j.infra.rpc.filter.*;
+import io.github.lbkones.pure.text.SP;
 
 /**
  * 在服务端调用前后运行过滤链，统一普通契约和内置处理器的响应流程。
@@ -80,7 +81,7 @@ public class RpcServerWrapper extends AbstractRpcWrapper {
         rpcContext.setRpcRequest(request);
         FilterAttributes filterAttributes = new FilterAttributes();
         filterAttributes.setServiceName(request.getServiceName());
-        boolean generalizedInvoke = "true".equals(request.getAttachment().get(CommonConstant.IS_GENERALIZED_INVOKE));
+        boolean generalizedInvoke = SP.TRUE.equals(request.getAttachment().get(CommonConstant.IS_GENERALIZED_INVOKE));
         filterAttributes.setGeneralizedInvoke(generalizedInvoke);
         filterAttributes.setTransport(transport);
         rpcContext.setFilterAttributes(filterAttributes);

@@ -14,35 +14,43 @@
  */
 package easy4j.infra.rpc.integrated;
 
+import easy4j.infra.registry.jdbc.RegistryConnections;
+
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
 
 /**
- * 连接管理
+ * RPC 宿主提供的连接管理器，同时遵守共享注册存储的连接借用和归还约定。
  *
  * @author bokun
  * @since 2.0.1
  */
-public interface ConnectionManager {
+public interface ConnectionManager extends RegistryConnections {
 
     /**
-     * getDataSource
+     * 解析宿主提供的数据源，在注册存储的生命周期中保持相同实例。
      *
-     * @return DataSource
+     * @return 注册数据源
      */
+    @Override
     DataSource getDataSource();
 
     /**
-     * getConnection
+     * 从当前数据源借用初始化或查询连接。
      *
-     * @return Connection
+     * @return 需归还的连接
+     * @throws SQLException 数据库连接失败
      */
+    @Override
     Connection getConnection() throws SQLException;
 
     /**
-     * releaseConnection
+     * 通过原宿主的连接管理规则归还连接。
+     *
+     * @param connection 已借用的连接
      */
+    @Override
     void releaseConnection(Connection connection);
 
 
