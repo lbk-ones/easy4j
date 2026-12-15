@@ -66,6 +66,20 @@ public class JobInfo {
     private boolean workerOnly;
 
     /**
+     * 动态处理器默认允许同一任务键的多次触发重叠。关闭后由 Quartz 按任务键串行执行批次，
+     * 同一批次内的远程分片仍可并行。直接指定原生任务类时以类上的 Quartz 注解为准。
+     */
+    @Schema(description = "是否允许同键的动态处理器任务并发触发，默认允许")
+    private boolean allowConcurrent = true;
+
+    /**
+     * 动态任务只有通过处理器名注册时才支持分片，编号从零开始。
+     * 查询注解任务时，返回 Quartz 持久化定义在查询时的分片总数。
+     */
+    @Schema(description = "任务分片总数，默认 1 表示不分片")
+    private int shardCount = 1;
+
+    /**
      * 任务开始时间
      */
     @Schema(description = "任务开始时间")

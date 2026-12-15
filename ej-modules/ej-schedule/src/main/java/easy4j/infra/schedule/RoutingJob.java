@@ -43,6 +43,7 @@ public class RoutingJob implements InterruptableJob, ApplicationContextAware {
 
     private ApplicationContext applicationContext;
     private volatile Job delegate;
+    private volatile boolean interrupted;
 
     /**
      * 接收 Spring 创建当前任务时使用的容器，供委托任务使用同一容器进行注入。
@@ -80,6 +81,8 @@ public class RoutingJob implements InterruptableJob, ApplicationContextAware {
         try (var scope = Easy4j.useApplicationContext(applicationContext)) {
             if (service instanceof DispatchCenter center) {
                 center.execute(context, hasDelegate ? this::executeLocal : null);
+            } else if (ShardInfo.count(context.getJobDetail()) > 1) {
+                throw new JobExecutionException("分片任务需要启用分发中心");
             } else if (hasDelegate) {
                 executeLocal(context);
             } else {
@@ -138,9 +141,20 @@ public class RoutingJob implements InterruptableJob, ApplicationContextAware {
     public void interrupt() throws UnableToInterruptJobException {
         if (delegate instanceof InterruptableJob interruptableJob) {
             interruptableJob.interrupt();
+            interrupted = true;
         } else {
             throw new UnableToInterruptJobException("当前 Quartz 任务未提供可中断的执行实例");
         }
+    }
+
+    /**
+     * 分片之间检查本次触发是否已接受取消。方法任务会清除复用线程的中断标志，
+     * 因此还需在委托外保存本次触发的取消状态。
+     *
+     * @return 原任务已接收中断请求时返回真
+     */
+    public boolean isInterrupted() {
+        return interrupted;
     }
 
     /**

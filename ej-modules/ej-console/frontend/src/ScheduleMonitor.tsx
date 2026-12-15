@@ -4,14 +4,14 @@ import type { TableColumnsType } from 'antd';
 import { ClockCircleOutlined, EditOutlined, PlayCircleOutlined, ReloadOutlined, StopOutlined } from '@ant-design/icons';
 import ScheduleCharts, { type Sample } from './ScheduleCharts';
 import { date, number, request, type LongValue } from './schedule-api';
-import { ExecutionDashboard, ExecutionHistory, WorkerList, type HistoryFilter } from './ScheduleOperations';
+import { ExecutionDashboard, ExecutionHistory, ShardBatches, WorkerList, type HistoryFilter } from './ScheduleOperations';
 import './schedule-monitor.less';
 
 type Key = { name: string; group: string };
 type Definition = {
   key: Key; description: string | null; className: string; method: string | null;
   durable: boolean; serial: boolean; recovery: boolean; persistData: boolean;
-  dispatch: boolean; handler: string | null;
+  dispatch: boolean; handler: string | null; shardCount: number; shardEditable: boolean;
 };
 type Schedule = {
   key: Key; job: Key; type: string; state: string; description: string | null; cron: string | null; zone: string | null;
@@ -32,7 +32,14 @@ type Dashboard = {
 type Plan = { available: boolean; message: string | null; state: string | null; times: LongValue[] };
 type WireSample = Omit<Sample, 'sampledAt' | 'timed'> & { sampledAt: LongValue; timed: LongValue | null };
 type Dialog = { kind: 'trigger'; job: Definition } | { kind: 'cron'; job: Definition }
-  | { kind: 'cancel'; run: Execution; instanceId: string };
+  | { kind: 'shards'; job: Definition } | { kind: 'cancel'; run: Execution; instanceId: string };
+const dialogLabels = {
+  trigger: { title: '手动触发任务', ok: '提交触发' },
+  cron: { title: '修改 Cron 表达式', ok: '应用 Cron' },
+  shards: { title: '设置分片数', ok: '应用分片设置' },
+  cancel: { title: '取消本次执行', ok: '发送取消请求' },
+};
+const maxShardCount = 16_777_216;
 
 const identity = ({ group, name }: Key) => JSON.stringify([group, name]);
 const display = ({ group, name }: Key) => group + ' / ' + name;
@@ -72,6 +79,11 @@ function matches(query: string, ...values: (string | null)[]) {
   return values.some(value => value?.toLowerCase().includes(query));
 }
 
+/**
+ * 监控当前中心的调度状态，并在操作弹窗中保留打开时的任务快照。
+ *
+ * @returns 任务定义、触发计划、执行历史和节点管理界面
+ */
 export default function ScheduleMonitor() {
   const [data, setData] = useState<Dashboard>();
   const [error, setError] = useState('');
@@ -89,6 +101,9 @@ export default function ScheduleMonitor() {
   const [detail, setDetail] = useState<Definition | Schedule>();
   const [dialog, setDialog] = useState<Dialog>();
   const [parameters, setParameters] = useState('{}');
+  const [shardCount, setShardCount] = useState('');
+  const [shardScope, setShardScope] = useState<'all' | 'one'>('all');
+  const [shardIndex, setShardIndex] = useState('');
   const [expression, setExpression] = useState('');
   const [triggerChoice, setTriggerChoice] = useState<string>();
   const [actionError, setActionError] = useState('');
@@ -184,9 +199,17 @@ export default function ScheduleMonitor() {
   }, [data?.triggers]);
   const cronChoices = dialog?.kind === 'cron' ? (schedulesByJob.get(identity(dialog.job.key)) || []).filter(editable) : [];
 
+  /**
+   * 每次打开弹窗都从当前任务重新初始化表单，避免将上一次的补跑编号带入其他任务。
+   *
+   * @param action 操作类型及用户选中的任务或执行实例
+   */
   function openAction(action: Dialog) {
     setActionError('');
     setParameters('{}');
+    setShardCount(action.kind === 'shards' ? String(action.job.shardCount) : '');
+    setShardScope('all');
+    setShardIndex('');
     const current = action.kind === 'cron' ? schedulesByJob.get(identity(action.job.key))?.find(editable) : undefined;
     setTriggerChoice(current && identity(current.key));
     setExpression(current?.cron || '');
@@ -208,6 +231,10 @@ export default function ScheduleMonitor() {
     setTab('history');
   }
 
+  /**
+   * 校验本次操作后提交。调整分片数或单片补跑时携带原分片数，供服务端识别过期的操作。
+   * 服务端拒绝时保留原始输入并在弹窗内显示错误。
+   */
   async function submit() {
     if (!dialog || submitting) return;
     setActionError('');
@@ -220,6 +247,23 @@ export default function ScheduleMonitor() {
         catch { throw new Error('请输入有效的 JSON 对象'); }
         if (values == null || typeof values !== 'object' || Array.isArray(values)) throw new Error('参数必须是 JSON 对象');
         body = { job: dialog.job.key, parameters: values };
+        /*
+         * 分片数可能达到千万级，仅校验输入的一个编号。空字符串不能当作 0，
+         * 也不能在单片编号无效时静默改成全量触发。
+         */
+        if (shardScope === 'one') {
+          const index = Number(shardIndex);
+          if (!/^(0|[1-9]\d*)$/.test(shardIndex) || index >= dialog.job.shardCount) {
+            throw new Error('请输入 0 至 ' + (dialog.job.shardCount - 1) + ' 之间的整数编号');
+          }
+          body = { ...body, shardIndex: index, expectedShardCount: dialog.job.shardCount };
+        }
+      } else if (dialog.kind === 'shards') {
+        const count = Number(shardCount);
+        if (!/^[1-9]\d*$/.test(shardCount) || count > maxShardCount) {
+          throw new Error('请输入 1 至 ' + maxShardCount + ' 之间的整数');
+        }
+        body = { job: dialog.job.key, shardCount: count, expectedShardCount: dialog.job.shardCount };
       } else if (dialog.kind === 'cron') {
         const trigger = cronChoices.find(item => identity(item.key) === triggerChoice);
         if (!trigger || !expression.trim()) throw new Error('请选择触发器并填写 Cron 表达式');
@@ -245,6 +289,11 @@ export default function ScheduleMonitor() {
       <strong>{item.dispatch ? item.handler || '未配置 Handler' : item.className.split('.').at(-1)}</strong>
       <small>{item.dispatch ? '按名称分发' : item.method ? item.method + '(JobExecutionContext)' : '类任务'}</small></div> },
     { title: '并发', render: (_, item) => <Tag color={item.serial ? 'purple' : 'default'}>{item.serial ? '同键串行' : '允许重叠'}</Tag> },
+    { title: '分片数', width: 125, render: (_, job) => job.shardEditable
+      ? <Button type="link" size="small" icon={<EditOutlined />} disabled={data?.shutdown}
+          aria-label={'设置分片数，当前 ' + job.shardCount + ' 片'} title="设置分片数"
+          onClick={() => openAction({ kind: 'shards', job })}>{number(job.shardCount)}</Button>
+      : <span className="schedule-muted" title="该任务不支持在线调整分片数">{number(job.shardCount)}</span> },
     { title: '描述', dataIndex: 'description', ellipsis: true, render: value => value || '—' },
     { title: '操作', width: 275, render: (_, job) => <Space size={4}>
       <Button type="link" size="small" icon={<PlayCircleOutlined />} disabled={data?.shutdown}
@@ -318,7 +367,7 @@ export default function ScheduleMonitor() {
               onChange={event => setSearch(event.target.value)} className="schedule-search" /> : null}
           items={[
             { key: 'jobs', label: '任务定义', children: <Table size="middle" columns={jobColumns} rowKey={item => identity(item.key)}
-              dataSource={jobs} pagination={{ pageSize: 10, hideOnSinglePage: true }} scroll={{ x: 770 }} /> },
+              dataSource={jobs} pagination={{ pageSize: 10, hideOnSinglePage: true }} scroll={{ x: 910 }} /> },
             { key: 'triggers', label: '触发器定义', children: <Table size="middle" columns={triggerColumns} rowKey={item => identity(item.key)}
               dataSource={triggers} pagination={{ pageSize: 10, hideOnSinglePage: true }} scroll={{ x: 910 }} /> },
             { key: 'plan', label: '触发计划', children: <>
@@ -346,6 +395,8 @@ export default function ScheduleMonitor() {
               <Table size="middle" columns={runColumns} rowKey="id" dataSource={data.running} scroll={{ x: 780 }}
                 pagination={{ pageSize: 10, hideOnSinglePage: true }} locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前实例没有运行中的任务" /> }} />
             </> },
+            { key: 'batches', label: '分片批次', children: tab === 'batches' &&
+              <ShardBatches revision={revision} openHistory={openHistory} /> },
             { key: 'analytics', label: '执行仪表盘', children: tab === 'analytics' &&
               <ExecutionDashboard revision={revision} openHistory={openHistory} /> },
             { key: 'history', label: '执行历史', children: tab === 'history' &&
@@ -374,6 +425,8 @@ export default function ScheduleMonitor() {
           { key: 'method', label: '目标方法', children: detail.method || '—' },
           { key: 'dispatch', label: '启用分发', children: yesNo(detail.dispatch) },
           { key: 'handler', label: 'Handler', children: detail.handler || '—' },
+          { key: 'shards', label: '分片数', children: detail.shardCount > 1
+            ? detail.shardCount + ' 片，编号 0 至 ' + (detail.shardCount - 1) : '不分片' },
           { key: 'description', label: '任务描述', children: detail.description || '—' },
           { key: 'serial', label: '同键串行', children: yesNo(detail.serial) },
           { key: 'durable', label: '无触发器时保留', children: yesNo(detail.durable) },
@@ -396,14 +449,39 @@ export default function ScheduleMonitor() {
       } /></>}
     </Drawer>
 
-    <Modal title={dialog?.kind === 'cancel' ? '取消本次执行' : dialog?.kind === 'cron' ? '修改 Cron 表达式' : '手动触发任务'}
+    <Modal title={dialog && dialogLabels[dialog.kind].title}
       open={dialog != null} confirmLoading={submitting} onCancel={() => { if (!submitting) setDialog(undefined); }}
-      okText={dialog?.kind === 'cancel' ? '发送取消请求' : dialog?.kind === 'cron' ? '应用 Cron' : '提交触发'}
-      cancelText="关闭" okButtonProps={{ danger: dialog?.kind === 'cancel' }} onOk={() => void submit()}>
+      okText={dialog && dialogLabels[dialog.kind].ok} cancelText="关闭"
+      okButtonProps={{ danger: dialog?.kind === 'cancel',
+        disabled: dialog?.kind === 'shards' && shardCount === String(dialog.job.shardCount) }}
+      onOk={() => void submit()}>
       {actionError && <Alert showIcon type="error" message={actionError} />}
       {dialog && <div className="schedule-dialog-content">
         <ResourceKey value={dialog.kind === 'cancel' ? dialog.run.job : dialog.job.key} />
+        {dialog.kind === 'shards' && <Form layout="vertical">
+          <Form.Item label={'分片数（当前 ' + dialog.job.shardCount + '）'} htmlFor="schedule-shard-count"
+            extra={'填写 1 至 ' + maxShardCount + ' 的整数。设为 1 关闭分片。'}>
+            <Input id="schedule-shard-count" inputMode="numeric" value={shardCount}
+              onChange={event => { setShardCount(event.target.value); setActionError(''); }} />
+          </Form.Item>
+          <Alert showIcon type="warning" message="每个分片都会单独调用业务代码"
+            description="请按从 0 开始的分片编号和总数划分数据，避免重复处理。默认逐片记录历史，大批次请评估节点负载和存储空间，可配置成功分片采样。" />
+          <p className="schedule-muted">调整对后续触发生效。重启刷新任务时可能覆盖此设置。</p>
+        </Form>}
         {dialog.kind === 'trigger' && <Form layout="vertical">
+          {dialog.job.shardCount > 1 && <>
+            <Form.Item label={'执行范围（共 ' + number(dialog.job.shardCount) + ' 片）'} htmlFor="schedule-shard-choice"
+              extra={shardScope === 'all' ? '大批次可能长时间占用执行资源，请先确认节点容量。'
+                : '补跑会创建新批次。请核对原分片数和业务参数，确认业务支持幂等后提交。'}>
+              <Select<'all' | 'one'> id="schedule-shard-choice" value={shardScope}
+                onChange={scope => { setShardScope(scope); setActionError(''); }}
+                options={[{ value: 'all', label: '全部分片' }, { value: 'one', label: '仅补跑单片' }]} />
+            </Form.Item>
+            {shardScope === 'one' && <Form.Item label="分片编号" required htmlFor="schedule-shard-index">
+              <Input id="schedule-shard-index" inputMode="numeric" placeholder={'0 至 ' + (dialog.job.shardCount - 1)}
+                value={shardIndex} onChange={event => { setShardIndex(event.target.value); setActionError(''); }} />
+            </Form.Item>}
+          </>}
           <Form.Item label="本次运行参数（JSON 对象）" extra="留空等同于空对象，参数仅传给本次执行。" htmlFor="schedule-parameters">
             <Input.TextArea id="schedule-parameters" className="schedule-json" rows={6} value={parameters}
               onChange={event => setParameters(event.target.value)} spellCheck={false} maxLength={30_000} />

@@ -24,6 +24,8 @@ import easy4j.infra.common.utils.servletmvc.UMapping;
 import easy4j.infra.common.utils.servletmvc.UParam;
 import easy4j.infra.schedule.console.HistoryCleanupRequest;
 import easy4j.infra.schedule.console.HistoryListing;
+import easy4j.infra.schedule.console.ShardCountRequest;
+import easy4j.infra.schedule.console.ShardStopRequest;
 import easy4j.infra.schedule.console.WorkerDispatchRequest;
 import easy4j.infra.schedule.dispatch.DispatchCenter;
 import easy4j.infra.schedule.history.JobHistory;
@@ -169,6 +171,24 @@ public class ScheduleConsoleController {
     }
 
     /**
+     * 保留原有的历史查询入口，不限定分片批次。
+     *
+     * @param jobId 可空的完整任务键
+     * @param handler 可空的处理器名称
+     * @param workerId 可空的节点标识
+     * @param status 可空的执行结果
+     * @param from 可空的分发时间下界，包含，单位毫秒
+     * @param to 可空的分发时间上界，不包含，单位毫秒
+     * @param page 页号，从 1 开始，缺省取第一页
+     * @param response 接收查询状态
+     * @return 历史摘要或可公开的错误
+     */
+    public Object history(String jobId, String handler, String workerId, String status,
+                          Long from, Long to, Integer page, HttpServletResponse response) {
+        return history(jobId, handler, workerId, status, from, to, page, null, response);
+    }
+
+    /**
      * 分页查询当前中心的执行流水，只读取列表展示需要的元数据。
      *
      * @param jobId 完整任务键，可空
@@ -178,6 +198,7 @@ public class ScheduleConsoleController {
      * @param from 分发时间下界，包含该纪元毫秒，可空
      * @param to 分发时间上界，不含该纪元毫秒，可空
      * @param page 从 1 开始的页号，默认为 1
+     * @param batchId 分片批次号，非空时只查询本批次
      * @param response 用于设置不可用或查询失败状态
      * @return 分页摘要与当前保留天数，失败时返回可公开的错误
      */
@@ -189,6 +210,7 @@ public class ScheduleConsoleController {
                           @UParam(FROM_PARAM) Long from,
                           @UParam(TO_PARAM) Long to,
                           @UParam("page") Integer page,
+                          @UParam("batchId") String batchId,
                           HttpServletResponse response) {
         if ((page != null && page < 1) || (from != null && to != null && from >= to)) {
             return failure(response, SC_BAD_REQUEST, "页码必须为正数，开始时间必须早于结束时间");
@@ -196,7 +218,8 @@ public class ScheduleConsoleController {
         return readHistory(response, history -> {
             int limit = Easy4j.getEjSysProperties().getConsole().getMaxPageSize();
             int size = Math.max(1, Math.min(HISTORY_PAGE_SIZE, limit));
-            var result = history.page(jobId, handler, workerId, status, from, to, page == null ? 1 : page, size);
+            var result = history.page(jobId, handler, workerId, status, from, to,
+                    page == null ? 1 : page, size, batchId);
             return new HistoryListing(result, history.getRetentionDays());
         });
     }
@@ -279,6 +302,43 @@ public class ScheduleConsoleController {
     }
 
     /**
+     * 直接读取本中心正在执行和近期结束的批次。进度统计不依赖历史数据库，也不受采样影响。
+     *
+     * @param response 用于禁止缓存或标记当前应用未启用中心
+     * @return 批次统计列表或可公开的错误
+     */
+    @UMapping(url = API_PREFIX + "/shard-batches", method = MethodType.GET)
+    public Object shardBatches(HttpServletResponse response) {
+        response.setHeader(SysConstant.CACHE_CONTROL, SysConstant.CACHE_NO_STORE);
+        DispatchCenter center = bean(DispatchCenter.class);
+        return center == null ? failure(response, SC_SERVICE_UNAVAILABLE, "当前应用未启用任务分发中心")
+                : center.shardBatches();
+    }
+
+    /**
+     * 仅停止指定批次后续派发，已受理的业务和该任务后续触发器均保持原状。
+     *
+     * @param request 含唯一批次号的同源 JSON 请求
+     * @param response 接收输入校验和批次状态对应的 HTTP 状态
+     * @return 是否成功发出停止请求
+     */
+    @UMapping(url = API_PREFIX + "/shard-stop", method = MethodType.POST)
+    public Action stopShardBatch(HttpServletRequest request, HttpServletResponse response) {
+        return mutate(request, response, ShardStopRequest.class, (api, input) -> {
+            if (StrUtil.isBlank(input.getBatchId())) {
+                throw new IllegalArgumentException("请指定要停止的分片批次");
+            }
+            DispatchCenter center = bean(DispatchCenter.class);
+            if (center == null) {
+                return failure(response, SC_SERVICE_UNAVAILABLE, "当前应用未启用任务分发中心");
+            }
+            return center.stopShardBatch(input.getBatchId())
+                    ? new Action(true, "已停止后续派发，已受理分片继续执行")
+                    : failure(response, SC_CONFLICT, "本中心已无该批次待派发的分片，请刷新列表");
+        });
+    }
+
+    /**
      * 读取当前中心可见的工作节点，包括已暂停分发且心跳仍有效的节点。
      *
      * @param response 用于设置分发服务不可用或注册中心访问失败状态
@@ -333,7 +393,8 @@ public class ScheduleConsoleController {
     public Action trigger(HttpServletRequest request, HttpServletResponse response) {
         return mutate(request, response, TriggerRequest.class, (api, input) -> {
             JobKey key = jobKey(input.job());
-            if (!api.checkJobExists(key)) {
+            JobDetail detail = api.getScheduler().getJobDetail(key);
+            if (detail == null) {
                 return failure(response, SC_NOT_FOUND, "任务已不存在");
             }
             JobDataMap parameters = new JobDataMap();
@@ -346,8 +407,51 @@ public class ScheduleConsoleController {
                     parameters.put(name, value);
                 });
             }
+            /*
+             * 单片补跑必须显式携带原总数。将编号写入本次触发器，不能污染周期任务定义。
+             * 执行时还会校验一次，覆盖提交与取得 Quartz 工作线程之间的配置变更。
+             */
+            if (input.shardIndex() != null || input.expectedShardCount() != null) {
+                if (input.shardIndex() == null || input.expectedShardCount() == null) {
+                    throw new IllegalArgumentException("单片补跑需要同时提供分片编号和原分片数");
+                }
+                int count = ShardInfo.count(detail);
+                if (count == 1 || count != input.expectedShardCount()) {
+                    return failure(response, SC_CONFLICT, "分片配置已变化或未开启分片，请刷新任务");
+                }
+                if (input.shardIndex() < 0 || input.shardIndex() >= count) {
+                    throw new IllegalArgumentException("分片编号应在 0 到 " + (count - 1) + " 之间");
+                }
+                parameters.put(ScheduleConstants.SHARD_INDEX, input.shardIndex());
+                parameters.put(ScheduleConstants.EXPECTED_SHARD_COUNT, count);
+            }
             api.startJob(key, parameters);
             return new Action(true, "已提交手动触发");
+        });
+    }
+
+    /**
+     * 修改可保留的受管任务定义，触发时间与已经启动的分片批次保持不变。
+     *
+     * @param request 包含任务键、原分片数及新分片数的同源 JSON 请求
+     * @param response 接收输入校验、定义冲突及写入结果状态
+     * @return 是否已变更任务定义
+     */
+    @UMapping(url = API_PREFIX + "/shards", method = MethodType.POST)
+    public Action shards(HttpServletRequest request, HttpServletResponse response) {
+        return mutate(request, response, ShardCountRequest.class, (api, input) -> {
+            JobKey key = jobKey(input.getJob());
+            if (input.getExpectedShardCount() == null || input.getShardCount() == null) {
+                throw new IllegalArgumentException("请提供原分片数和新分片数");
+            }
+            if (!api.checkJobExists(key)) {
+                return failure(response, SC_NOT_FOUND, "任务已不存在");
+            }
+            if (bean(DispatchCenter.class) == null
+                    || !api.updateShardCount(key, input.getShardCount(), input.getExpectedShardCount())) {
+                return failure(response, SC_CONFLICT, "任务不支持修改分片或原分片数已变化，请刷新任务");
+            }
+            return new Action(true, "分片设置已保存，从下次触发生效");
         });
     }
 
@@ -445,6 +549,7 @@ public class ScheduleConsoleController {
                 return failure(response, SC_REQUEST_ENTITY_TOO_LARGE, "请求参数不能超过 " + BODY_LIMIT_KB + " KB");
             }
             T input = JacksonUtil.getMapper().readerFor(inputType)
+                    .without(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
                     .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readValue(body);
             Easy4jScheduler api = bean(Easy4jScheduler.class);
             if (api == null || api.getScheduler().isShutdown()) {
@@ -497,7 +602,8 @@ public class ScheduleConsoleController {
                 job.isDurable(), job.isConcurrentExecutionDisallowed(), job.requestsRecovery(),
                 job.isPersistJobDataAfterExecution(),
                 registered ? center.isDispatch(job.getKey()) : Boolean.TRUE.equals(data.get(ScheduleConstants.DISPATCH)),
-                registered ? center.handler(job.getKey()) : data.getString(ScheduleConstants.HANDLER));
+                registered ? center.handler(job.getKey()) : data.getString(ScheduleConstants.HANDLER),
+                ShardInfo.count(job), center != null && ShardInfo.editable(job));
     }
 
     /**
@@ -667,10 +773,31 @@ public class ScheduleConsoleController {
      * @param persistData 是否保存执行后的任务数据
      * @param dispatch 本次采样是否启用分发
      * @param handler 当前路由的处理器名称，可空
+     * @param shardCount 任务定义的分片数，1 表示单次执行
+     * @param shardEditable 当前应用是否允许在线修改该任务的分片数
      */
     public record Definition(Key key, String description, String className, String method, boolean durable,
                              boolean serial, boolean recovery, boolean persistData,
-                             boolean dispatch, String handler) {
+                             boolean dispatch, String handler, int shardCount, boolean shardEditable) {
+        /**
+         * 兼容已提供分发路由但未提供分片信息的调用方。
+         *
+         * @param key 任务键
+         * @param description 任务描述，可空
+         * @param className 业务执行类
+         * @param method 目标方法，可空
+         * @param durable 是否持久保留任务
+         * @param serial 是否同键串行
+         * @param recovery 是否请求恢复执行
+         * @param persistData 是否保存执行数据
+         * @param dispatch 是否开启远程分发
+         * @param handler 处理器名，可空
+         */
+        public Definition(Key key, String description, String className, String method, boolean durable,
+                          boolean serial, boolean recovery, boolean persistData, boolean dispatch, String handler) {
+            this(key, description, className, method, durable, serial, recovery, persistData, dispatch, handler, 1, false);
+        }
+
         /**
          * 保留原控制台任务定义构造入口，未提供路由信息时展示为本地执行。
          *
@@ -813,8 +940,20 @@ public class ScheduleConsoleController {
      *
      * @param job 任务键
      * @param parameters 本次执行的业务参数，可空
+     * @param shardIndex 从 0 开始的补跑编号，为空时执行所有分片
+     * @param expectedShardCount 单片补跑时必填的原分片数
      */
-    public record TriggerRequest(Key job, Map<String, Object> parameters) {}
+    public record TriggerRequest(Key job, Map<String, Object> parameters, Integer shardIndex, Integer expectedShardCount) {
+        /**
+         * 保留原手动触发入口，默认执行当前任务的所有分片。
+         *
+         * @param job 非空的任务键
+         * @param parameters 单次触发的业务参数，可空
+         */
+        public TriggerRequest(Key job, Map<String, Object> parameters) {
+            this(job, parameters, null, null);
+        }
+    }
 
     /**
      * 修改 Cron 的输入。

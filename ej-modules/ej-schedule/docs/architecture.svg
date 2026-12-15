@@ -1,117 +1,146 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="846" viewBox="0 0 1320 846" role="img" aria-labelledby="title desc">
-  <title id="title">Easy4j Schedule 调度和分发架构</title>
-  <desc id="desc">中心从注解和业务表注册任务。Quartz 将触发交给分发中心。分发中心按名称和压力选择 Worker，经 RPC 分发参数。Worker 执行 Handler 后回传结果和日志。一次性计划成功标记和报表在同一业务事务内提交。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="614" viewBox="0 0 960 614"
+     role="img" aria-labelledby="title desc" lang="zh-CN">
+  <title id="title">Easy4j Schedule 分片调度架构</title>
+  <desc id="desc">Quartz 触发一次任务，调度中心按需生成 6 个逻辑分片，根据可用容量分给两个 Worker。
+    示例中节点 A 执行 0、2、3、5 号分片，节点 B 执行 1、4 号分片。每片单独回传结果。
+    控制台可调整分片数、补跑单片、停止后续派发并查看批次进度和历史。</desc>
   <defs>
-    <marker id="blue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#2858bd"/></marker>
-    <marker id="teal" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#08786d"/></marker>
-    <marker id="slate" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#64748b"/></marker>
     <style>
-      text { font-family: "Segoe UI","Microsoft YaHei","Noto Sans CJK SC","PingFang SC",sans-serif; font-size:17px; fill:#33465e }
-      .title { font-weight:700; font-size:30px; fill:#152744 }
-      .h { font-size:21px; font-weight:700; fill:#152744 }
-      .b { fill:#254fa9; font-weight:650 }
-      .t { fill:#086c61; font-weight:650 }
-      .label { font-size:15px; font-weight:600 }
-      .card { fill:white; stroke:#c5d3e5; stroke-width:1.6 }
-      .blue { stroke:#2858bd; marker-end:url(#blue) }
-      .teal { stroke:#08786d; marker-end:url(#teal) }
-      .slate { stroke:#64748b; marker-end:url(#slate) }
-      .dashed { stroke-dasharray:7 5 }
-      .link { fill:none; stroke-width:2.2; stroke-linejoin:round }
+      text { font: 17px "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif; fill: #263955 }
+      .title { font-size: 27px; font-weight: 700; fill: #132640 }
+      .heading { font-size: 20px; font-weight: 700 }
+      .note { font-size: 16px; fill: #475b74 }
+      .blue { fill: #214fae }
+      .teal { fill: #096758 }
+      .card { fill: #fff; stroke: #c7d7f3 }
+      .worker { fill: #effaf6; stroke: #a5d8ca }
+      .wire { fill: none; stroke-width: 2.4 }
+      .send { stroke: #315ecb; marker-end: url(#blue-arrow) }
+      .reply { stroke: #0c806e; stroke-dasharray: 6 5; marker-end: url(#green-arrow) }
+      .control { stroke: #6c7e98; marker-end: url(#slate-arrow) }
+      .index { font-size: 19px; font-weight: 700; fill: #fff; text-anchor: middle }
     </style>
+    <marker id="blue-arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+      <path d="M0 0 6 3 0 6Z" fill="#315ecb"/>
+    </marker>
+    <marker id="green-arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+      <path d="M0 0 6 3 0 6Z" fill="#0c806e"/>
+    </marker>
+    <marker id="slate-arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+      <path d="M0 0 6 3 0 6Z" fill="#6c7e98"/>
+    </marker>
+    <!-- 同一编号在批次和执行节点中复用，颜色仅用于跟踪本次分配示例。 -->
+    <rect id="chip" width="42" height="34" rx="8"/>
+    <g id="s0">
+      <use href="#chip" fill="#315ecb"/>
+      <text class="index" x="21" y="24">0</text>
+    </g>
+    <g id="s1">
+      <use href="#chip" fill="#087966"/>
+      <text class="index" x="21" y="24">1</text>
+    </g>
+    <g id="s2">
+      <use href="#chip" fill="#315ecb"/>
+      <text class="index" x="21" y="24">2</text>
+    </g>
+    <g id="s3">
+      <use href="#chip" fill="#315ecb"/>
+      <text class="index" x="21" y="24">3</text>
+    </g>
+    <g id="s4">
+      <use href="#chip" fill="#087966"/>
+      <text class="index" x="21" y="24">4</text>
+    </g>
+    <g id="s5">
+      <use href="#chip" fill="#315ecb"/>
+      <text class="index" x="21" y="24">5</text>
+    </g>
   </defs>
-  <rect width="1320" height="846" rx="18" fill="#f8fafc"/>
-  <text x="38" y="52" class="title">Easy4j Schedule</text>
-  <text x="294" y="51" class="h">单中心调度 · 多节点执行</text>
-  <g class="link">
-    <path d="M807 43h46" class="blue"/>
-    <path d="M966 43h46" class="teal dashed"/>
-    <path d="M1134 43h46" class="slate"/>
+
+  <rect width="960" height="614" rx="16" fill="#f8fafd"/>
+  <text x="24" y="43" class="title">分片调度示例</text>
+  <text x="216" y="42">一次触发，6 个逻辑分片按可用容量分给 2 个 Worker</text>
+  <text x="936" y="42" text-anchor="end" class="note">Easy4j Schedule</text>
+
+  <!-- 一次触发只产生一个批次，中心按需领取编号并控制在途分片数。 -->
+  <g id="center">
+    <rect x="24" y="68" width="416" height="402" rx="16" fill="#eaf1ff" stroke="#c7d7f3"/>
+    <text x="46" y="105" class="heading blue">调度中心</text>
+    <text x="418" y="104" text-anchor="end" class="note blue">CENTER</text>
+    <rect class="card" x="44" y="126" width="376" height="76" rx="10"/>
+    <g transform="translate(80 164)" fill="none" stroke="#315ecb" stroke-width="2.5" stroke-linecap="round">
+      <circle r="17"/>
+      <path d="M0 -10V0L8 5"/>
+    </g>
+    <text x="114" y="159" class="heading">Quartz 触发任务</text>
+    <text x="114" y="184" class="note">定时或手动触发 · shardCount = 6</text>
+    <path class="wire send" d="M232 202V228"/>
+    <rect class="card" x="44" y="232" width="376" height="218" rx="10"/>
+    <text x="66" y="266" class="heading blue">DispatchCenter</text>
+    <text x="66" y="295">创建一个批次，按需生成分片</text>
+    <g transform="translate(66 311)">
+      <use href="#s0"/>
+      <use href="#s1" x="58"/>
+      <use href="#s2" x="116"/>
+      <use href="#s3" x="174"/>
+      <use href="#s4" x="232"/>
+      <use href="#s5" x="290"/>
+    </g>
+    <path d="M66 364H398" stroke="#dce4f3"/>
+    <text x="66" y="397">根据节点负载调整在途分片上限</text>
+    <text x="66" y="427">逐片汇总结果，更新批次进度</text>
   </g>
-  <text x="863" y="49">任务流</text>
-  <text x="1022" y="49">异步回传</text>
-  <text x="1190" y="49">注册与治理</text>
-  <rect x="364" y="86" width="516" height="594" rx="18" fill="#e8effe" stroke="#c6d6f8"/>
-  <rect x="936" y="302" width="350" height="378" rx="18" fill="#e1f5ef" stroke="#b3e6d6"/>
-  <text x="40" y="124" class="h">中心应用入口</text>
-  <text x="392" y="124" class="h b">CENTER　调度中心</text>
-  <text x="962" y="340" class="h t">WORKER　执行节点 × N</text>
-  <g class="card">
-    <rect x="36" y="152" width="276" height="128" rx="12"/>
-    <rect x="36" y="343" width="276" height="128" rx="12"/>
-    <rect x="36" y="530" width="276" height="120" rx="12"/>
-    <rect x="392" y="152" width="460" height="104" rx="12"/>
-    <rect x="392" y="324" width="460" height="118" rx="12" stroke="#789de7"/>
-    <rect x="392" y="530" width="195" height="120" rx="12"/>
-    <rect x="653" y="530" width="199" height="120" rx="12"/>
-    <rect x="936" y="152" width="350" height="104" rx="12"/>
-    <rect x="960" y="364" width="302" height="83" rx="12"/>
-    <rect x="960" y="505" width="302" height="145" rx="12"/>
-    <rect x="392" y="726" width="460" height="88" rx="12"/>
-    <rect x="936" y="726" width="350" height="88" rx="12"/>
+
+  <!-- 注册中心提供节点发现和容量信息，分片及结果由中心和 Worker 直接传递。 -->
+  <g id="registry">
+    <rect x="612" y="68" width="324" height="70" rx="12" fill="#fff" stroke="#c8d3e2"/>
+    <text x="634" y="110" class="heading">注册中心</text>
+    <text x="914" y="109" text-anchor="end" class="note">JDBC 或 Nacos</text>
+    <path class="wire control" d="M440 109H608"/>
+    <text x="526" y="96" text-anchor="middle" class="note">按 Handler 查找</text>
+    <path class="wire control" d="M674 200V142"/>
+    <text x="696" y="176" class="note">注册、心跳与容量上报</text>
   </g>
-  <g text-anchor="middle">
-    <text x="174" y="189" class="h">@Easy4jSchedule</text>
-    <text x="174" y="223">父任务按批次拆分子任务</text>
-    <text x="174" y="251" class="b">scheduleTempJob</text>
-    <text x="174" y="381" class="h">ReportPlanLoader</text>
-    <text x="174" y="414">启动时分页读取业务计划</text>
-    <text x="174" y="443" class="b">每行一个 ONCE 或 CRON</text>
-    <text x="174" y="568" class="h">ej-console</text>
-    <text x="174" y="599">触发任务 · 停发与恢复</text>
-    <text x="174" y="626">执行历史 · 节点压力</text>
-    <text x="622" y="190" class="h">Quartz 调度器</text>
-    <text x="622" y="225">JobKey + 触发器　｜　内存或 JDBC 存储</text>
-    <text x="622" y="361" class="h b">DispatchCenter　任务分发中心</text>
-    <text x="622" y="393">按 Handler 名发现节点，过滤停发节点</text>
-    <text x="622" y="421">比较在途数与心跳负载，等压轮转</text>
-    <text x="489" y="567" class="h">本机执行</text>
-    <text x="489" y="599">同名 Handler</text>
-    <text x="489" y="626">或原调度方法</text>
-    <text x="752" y="567" class="h">执行明细队列</text>
-    <text x="752" y="599">按流水合并状态</text>
-    <text x="752" y="626">记录耗时和日志</text>
-    <text x="1111" y="190" class="h">ej-registry　注册中心</text>
-    <text x="1111" y="225">JDBC 默认　｜　Nacos 可选</text>
-    <text x="1111" y="397" class="h t">RPC 受理与工作池</text>
-    <text x="1111" y="426">有空位才接收新任务</text>
-    <text x="1111" y="546" class="h">@Easy4jTaskHandler</text>
-    <text x="1111" y="580" class="t">report.generate</text>
-    <text x="1111" y="610">TaskContext 读取参数</text>
-    <text x="1111" y="634">JobLog 绑定执行流水</text>
-    <text x="622" y="762" class="h">sys_his_job_detail</text>
-    <text x="622" y="791">执行历史 · 按配置清理</text>
-    <text x="1111" y="762" class="h">示例业务库</text>
-    <text x="1111" y="791">报表结果与 ONCE 成功标记同事务</text>
+
+  <!-- 这是同一批次在两台机器上的一种分配结果，编号与节点没有固定映射。 -->
+  <g id="workers">
+    <rect class="worker" x="612" y="200" width="324" height="270" rx="16"/>
+    <text x="634" y="235" class="heading teal">执行节点</text>
+    <text x="914" y="234" text-anchor="end" class="note teal">WORKER</text>
+    <rect x="632" y="252" width="284" height="72" rx="10" fill="#fff" stroke="#b2ded2"/>
+    <rect x="632" y="344" width="284" height="72" rx="10" fill="#fff" stroke="#b2ded2"/>
+    <text x="648" y="294" class="blue">节点 A</text>
+    <text x="648" y="386" class="teal">节点 B</text>
+    <g transform="translate(712 271)">
+      <use href="#s0"/>
+      <use href="#s2" x="49"/>
+      <use href="#s3" x="98"/>
+      <use href="#s5" x="147"/>
+    </g>
+    <g transform="translate(712 363)">
+      <use href="#s1"/>
+      <use href="#s4" x="49"/>
+    </g>
+    <text x="774" y="450" text-anchor="middle" class="teal">Handler 按分片编号处理业务数据</text>
   </g>
-  <g class="link">
-    <path d="M312 194H390" class="blue"/>
-    <path d="M312 400H338V231H390" class="blue"/>
-    <path d="M622 256V322" class="blue"/>
-    <path d="M852 345H901V202H934" class="slate"/>
-    <path d="M1111 302V258" class="slate"/>
-    <path d="M852 409H958" class="blue"/>
-    <path d="M1111 447V503" class="blue"/>
-    <path d="M413 442V528" class="blue"/>
-    <path d="M752 442V528" class="teal dashed"/>
-    <path d="M587 589H651" class="teal dashed"/>
-    <path d="M960 589H854" class="teal dashed"/>
-    <path d="M752 650V724" class="teal dashed"/>
-    <path d="M1111 650V724" class="blue"/>
-    <path d="M312 562H350V421H390" class="slate"/>
-    <path d="M392 771H174V652" class="slate"/>
+  <g id="rpc" text-anchor="middle">
+    <path class="wire send" d="M420 271H628"/>
+    <path class="wire reply" d="M632 305H424"/>
+    <text x="526" y="260" class="note blue">ej-rpc 派发分片</text>
+    <text x="526" y="328" class="note teal">逐片回传结果</text>
+    <path class="wire send" d="M420 363H628"/>
+    <path class="wire reply" d="M632 397H424"/>
+    <text x="526" y="353" class="note blue">ej-rpc 派发分片</text>
+    <text x="526" y="420" class="note teal">逐片回传结果</text>
   </g>
-  <g class="label">
-    <text x="636" y="295" class="label b">RoutingJob 转交触发事件</text>
-    <text x="1124" y="284" class="label">注册、心跳与下线</text>
-    <text x="905" y="396" class="label b" text-anchor="middle">ej-rpc 派发</text>
-    <text x="1124" y="481" class="label t">按唯一名称调用</text>
-    <text x="508" y="478" class="label b" text-anchor="middle">本地任务或允许回退</text>
-    <text x="508" y="502" class="label" text-anchor="middle">workerOnly 禁止回退</text>
-    <text x="763" y="492" class="label t">开始快照</text>
-    <text x="906" y="576" class="label t" text-anchor="middle">ej-rpc 回传</text>
-    <text x="631" y="711" class="label t">ORM 批量写入</text>
-    <text x="1123" y="711" class="label b">业务提交</text>
-    <text x="185" y="751" class="label">历史与统计</text>
+
+  <g id="console">
+    <path class="wire control" d="M232 503V474"/>
+    <rect x="24" y="503" width="912" height="62" rx="12" fill="#f3effe" stroke="#d7c8f5"/>
+    <text x="46" y="541" class="heading" style="fill:#633ca9">ej-console</text>
+    <path d="M170 518V550" stroke="#d1bff2"/>
+    <text x="194" y="540">调整分片数 · 单片补跑 · 停止后续派发</text>
+    <text x="914" y="540" text-anchor="end">查看批次进度、吞吐和执行历史</text>
   </g>
+  <text x="24" y="596" class="note">关闭分发，或无可用节点且允许回退时，调度中心在本机按分片编号依次执行。</text>
 </svg>

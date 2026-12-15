@@ -6,6 +6,8 @@ import easy4j.infra.context.api.lock.DbLock;
 import easy4j.infra.schedule.fixture.ScheduleFixtures;
 import org.junit.jupiter.api.Test;
 import org.quartz.CronTrigger;
+import org.quartz.JobBuilder;
+import org.quartz.JobDataMap;
 import org.quartz.JobDetail;
 import org.quartz.JobExecutionContext;
 import org.quartz.JobExecutionException;
@@ -93,20 +95,109 @@ class ScheduleRegistrationTest {
     }
 
     /**
-     * 验证启动刷新采用已解析的 Cron 配置，恢复曾启动过的待机调度器，并保留暂停的触发器。
+     * 在内存调度器中注册本机处理器和仅限远端的一次性任务。
+     * 业务参数不能伪造单片补跑或覆盖分片总数，编辑持久任务也不能改写旧快照和业务参数。
+     *
+     * @throws Exception 注册、读取或关闭调度器失败
+     */
+    @Test
+    void managesOnlyDurableRoutedDefinitionsAndKeepsBusinessData() throws Exception {
+        var factory = newScheduler();
+        try {
+            Scheduler scheduler = factory.getScheduler();
+            var api = new Easy4jScheduler(scheduler);
+            JobKey key = JobKey.jobKey("daily", "report");
+            var data = new JobDataMap();
+            data.put("tenant", "north");
+            data.put(ScheduleConstants.SHARD_COUNT, 7);
+            data.put(ScheduleConstants.SHARD_INDEX, 2);
+            data.put(ScheduleConstants.EXPECTED_SHARD_COUNT, 7);
+            var job = new JobInfo()
+                    .setJobGroup(key.getGroup())
+                    .setJobName(key.getName())
+                    .setCronTab("0 0 8 * * ?")
+                    .setHandler("report.daily")
+                    .setJobDataMap(data)
+                    .setShardCount(4);
+            api.scheduleJob(job);
+            JobDetail snapshot = scheduler.getJobDetail(key);
+            assertThat(data.getInt(ScheduleConstants.SHARD_COUNT)).isEqualTo(7);
+            assertThat(snapshot.getJobDataMap())
+                    .doesNotContainKeys(ScheduleConstants.SHARD_INDEX, ScheduleConstants.EXPECTED_SHARD_COUNT);
+            assertThat(api.updateShardCount(key, 256, 4)).isTrue();
+            assertThat(api.updateShardCount(key, 1, 4)).isFalse();
+            assertThat(ShardInfo.count(snapshot)).isEqualTo(4);
+            assertThat(api.getAllJobs()).extracting(JobInfo::getShardCount).containsExactly(256);
+            assertThat(scheduler.getJobDetail(key).getJobDataMap())
+                    .containsEntry("tenant", "north")
+                    .containsEntry(ScheduleConstants.HANDLER, "report.daily");
+
+            /*
+             * 一次性任务的执行范围在提交时确定，拒绝修改以免误将临时定义改成永久任务。
+             */
+            JobKey once = JobKey.jobKey("once", key.getGroup());
+            api.scheduleTempJob(job.setJobName(once.getName()).setWorkerOnly(true).setDispatch(true));
+            assertThat(ShardInfo.count(scheduler.getJobDetail(once))).isEqualTo(4);
+            assertThat(api.updateShardCount(once, 2, 4)).isFalse();
+
+            /*
+             * 模拟升级前没有分片字段的持久任务，以及绕过路由代理的原生 Quartz 任务。
+             */
+            var legacy = JobBuilder.newJob(RoutingJob.class)
+                    .withIdentity("legacy")
+                    .usingJobData(ScheduleConstants.HANDLER, "report.daily")
+                    .storeDurably()
+                    .build();
+            scheduler.addJob(legacy, false);
+            assertThat(api.updateShardCount(legacy.getKey(), 3, 1)).isTrue();
+            var plain = JobBuilder.newJob(ScheduleFixtures.First.class).withIdentity("plain").storeDurably().build();
+            scheduler.addJob(plain, false);
+            assertThat(api.updateShardCount(plain.getKey(), 3, 1)).isFalse();
+            api.deleteJob(key);
+            assertThat(api.updateShardCount(key, 3, 256)).isFalse();
+        } finally {
+            factory.destroy();
+        }
+    }
+
+    /**
+     * 非法注解和动态定义在 Quartz 写入前失败，直接注册原生执行类也不能要求分片。
+     */
+    @Test
+    void rejectsInvalidCountsBeforeWritingToQuartz() {
+        Scheduler scheduler = mock(Scheduler.class);
+        var api = new Easy4jScheduler(scheduler);
+        var job = new JobInfo().setJobGroup("report").setJobName("daily").setHandler("report.daily");
+        assertThat(job.getShardCount()).isEqualTo(1);
+        assertThrows(IllegalArgumentException.class, () -> api.scheduleJob(job.setShardCount(0)));
+        assertThrows(IllegalArgumentException.class, () ->
+                api.scheduleTempJob(job.setShardCount(ScheduleConstants.MAX_SHARD_COUNT + 1)));
+        job.setJobClass(ScheduleFixtures.First.class).setHandler(null).setShardCount(2);
+        assertThrows(IllegalArgumentException.class, () -> api.scheduleTempJob(job));
+        assertThrows(IllegalArgumentException.class, () -> api.updateShardCount(JobKey.jobKey("daily"), -1, 1));
+        assertThrows(IllegalArgumentException.class, () -> api.updateShardCount(JobKey.jobKey("daily"), 2, 0));
+        verifyNoInteractions(scheduler);
+        var policy = InvalidShards.class.getAnnotation(Easy4jSchedule.class);
+        assertThrows(IllegalArgumentException.class, () ->
+                ScheduleJobProcessor.getJobDetail(ScheduleFixtures.First.class, policy, "bad-shards"));
+    }
+
+    /**
+     * 只提供非法注解值，避免在其他扫描测试中注册此类型。
+     */
+    @Easy4jSchedule(shardCount = 0)
+    private static class InvalidShards {
+    }
+
+    /**
+     * 验证启动刷新采用已解析的 Cron 配置和注解分片数，恢复待机的调度器，并保留暂停的触发器。
      *
      * @throws Exception 内存调度器初始化、更新或关闭失败
      */
     @Test
     void resumesStandbySchedulerAndKeepsPausedTriggerDuringRefresh() throws Exception {
         try (var application = context("0 0 8 * * ?")) {
-            var factory = new SchedulerFactoryBean();
-            factory.setSchedulerName("schedule-registration-" + UUID.randomUUID());
-            var settings = new Properties();
-            settings.setProperty("org.quartz.threadPool.threadCount", "1");
-            factory.setQuartzProperties(settings);
-            factory.setWaitForJobsToCompleteOnShutdown(true);
-            factory.afterPropertiesSet();
+            var factory = newScheduler();
             try {
                 Scheduler scheduler = factory.getScheduler();
                 var api = new Easy4jScheduler(scheduler);
@@ -115,6 +206,9 @@ class ScheduleRegistrationTest {
                 scheduler.scheduleJob(job, desired);
                 api.updateCronTrigger(desired.getKey().getName(), desired.getKey().getGroup(), "0 0 7 * * ?");
                 scheduler.pauseTrigger(desired.getKey());
+                assertThat(api.updateShardCount(job.getKey(), 5, 3)).isTrue();
+                assertThat(scheduler.getTriggerState(desired.getKey())).isEqualTo(Trigger.TriggerState.PAUSED);
+                assertThat(ShardInfo.count(scheduler.getJobDetail(job.getKey()))).isEqualTo(5);
                 scheduler.start();
                 scheduler.standby();
 
@@ -123,6 +217,7 @@ class ScheduleRegistrationTest {
                 listener.onApplicationEvent(new ContextRefreshedEvent(application));
 
                 assertThat(scheduler.isInStandbyMode()).isFalse();
+                assertThat(ShardInfo.count(scheduler.getJobDetail(job.getKey()))).isEqualTo(3);
                 assertThat(scheduler.getTriggerState(desired.getKey())).isEqualTo(Trigger.TriggerState.PAUSED);
                 assertThat(((CronTrigger) scheduler.getTrigger(desired.getKey())).getCronExpression())
                         .isEqualTo("0 0 8 * * ?");
@@ -159,6 +254,23 @@ class ScheduleRegistrationTest {
 
             verify(scheduler).start();
         }
+    }
+
+    /**
+     * 创建独立的内存调度器，先在待机状态检查任务定义，按需启动。
+     *
+     * @return 已初始化的调度器工厂，调用方在测试结束时销毁
+     * @throws Exception Quartz 工厂初始化失败
+     */
+    private static SchedulerFactoryBean newScheduler() throws Exception {
+        var factory = new SchedulerFactoryBean();
+        factory.setSchedulerName("schedule-registration-" + UUID.randomUUID());
+        var settings = new Properties();
+        settings.setProperty("org.quartz.threadPool.threadCount", "1");
+        factory.setQuartzProperties(settings);
+        factory.setWaitForJobsToCompleteOnShutdown(true);
+        factory.afterPropertiesSet();
+        return factory;
     }
 
     /**

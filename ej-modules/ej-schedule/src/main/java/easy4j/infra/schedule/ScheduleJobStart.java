@@ -236,7 +236,8 @@ public class ScheduleJobStart implements ApplicationContextAware, ApplicationLis
     }
 
     /**
-     * 同步已有任务的执行类、方法路由和日志配置，保留应用存储在任务中的其他数据及恢复设置。
+     * 同步已有任务的执行类、方法路由、分片总数和日志配置，保留业务数据及恢复设置。
+     * 单片补跑参数只属于触发器，即使旧定义中存有同名字段也不能延续到后续周期。
      *
      * @param scheduler 管理当前任务的 Quartz 调度器
      * @param desired 根据当前注解生成的持久任务定义
@@ -253,6 +254,8 @@ public class ScheduleJobStart implements ApplicationContextAware, ApplicationLis
             if (desired.getJobDataMap().containsKey(key)) {
                 data.put(key, desired.getJobDataMap().get(key));
             } else if (key.equals(RoutingJob.DELEGATE_CLASS)
+                    || key.equals(ScheduleConstants.SHARD_INDEX)
+                    || key.equals(ScheduleConstants.EXPECTED_SHARD_COUNT)
                     || existing.getJobDataMap().containsKey(ScheduleConstants.JOB_CLASS_METHOD)) {
                 data.remove(key);
             }

@@ -116,6 +116,7 @@ public final class TaskWorker implements SmartInitializingSingleton, AutoCloseab
                         ScheduleConstants.META_ACTIVE, Integer.toString(active.size()),
                         ScheduleConstants.META_COMPLETED, Long.toString(completed.sum()),
                         ScheduleConstants.META_FAILED, Long.toString(failed.sum()),
+                        ScheduleConstants.META_SHARDING, Boolean.TRUE.toString(),
                         ScheduleConstants.META_SESSION, rpc.session())));
     }
 
@@ -146,7 +147,8 @@ public final class TaskWorker implements SmartInitializingSingleton, AutoCloseab
     }
 
     /**
-     * 在工作池中执行一次处理器。接收和结束快照均异步传回发起中心，异常只影响本次流水。
+     * 在工作池中执行一次处理器。接收和结束快照通过队列回传，分片终态遇到队列满载时
+     * 由当前线程同步上报，避免因回传积压长期占用中心的等待额度。
      *
      * @param event 此工作线程独占的执行快照
      */

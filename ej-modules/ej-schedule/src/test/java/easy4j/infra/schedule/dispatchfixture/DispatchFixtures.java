@@ -3,9 +3,11 @@ package easy4j.infra.schedule.dispatchfixture;
 import easy4j.infra.schedule.Easy4jSchedule;
 import easy4j.infra.schedule.Easy4jTaskHandler;
 import easy4j.infra.schedule.EnableEasy4jSchedule;
+import easy4j.infra.schedule.ShardInfo;
 import easy4j.infra.schedule.handler.TaskContext;
 import easy4j.infra.schedule.history.JobLog;
 import org.quartz.JobExecutionContext;
+import org.quartz.JobExecutionException;
 
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.CountDownLatch;
@@ -19,6 +21,43 @@ public class DispatchFixtures {
 
     public final CountDownLatch release = new CountDownLatch(1);
     public final LinkedBlockingQueue<String> received = new LinkedBlockingQueue<>();
+    public final LinkedBlockingQueue<TaskContext> shards = new LinkedBlockingQueue<>();
+    public final LinkedBlockingQueue<ShardInfo> localShards = new LinkedBlockingQueue<>();
+
+    /**
+     * 仅由测试手动触发。中间一片要求立即重试时，验证其余分片继续执行且不会重放整批。
+     *
+     * @param context 由 Quartz 管理的同一批次上下文
+     * @throws JobExecutionException 编号为 1 且要求模拟失败时发出重试指令
+     */
+    @Easy4jSchedule(name = "parts", group = "test", cron = "0 0 8 1 1 ? 2099",
+            shardCount = 3, allowConcurrent = false)
+    public void partition(JobExecutionContext context) throws JobExecutionException {
+        ShardInfo shard = ShardInfo.current(context);
+        localShards.add(shard);
+        JobLog.log("本机分片 " + shard.shardIndex());
+        if (shard.shardIndex() == 1 && context.getMergedJobDataMap().containsKey("fail")) {
+            throw new JobExecutionException("测试单片失败", true);
+        }
+    }
+
+    /**
+     * 记录每个处理器看到的分片及参数。首轮并发执行时用闩锁占满 Worker，以验证后续片的派发顺序。
+     *
+     * @param task 当前节点独有的分片快照
+     * @throws InterruptedException 关闭应用时中断等待
+     */
+    @Easy4jTaskHandler("order.partition")
+    public void handleShard(TaskContext task) throws InterruptedException {
+        shards.add(task);
+        JobLog.log("处理分片 " + task.getShardIndex());
+        if (task.getParameters().containsKey("hold")) {
+            release.await(15, TimeUnit.SECONDS);
+        }
+        if (task.getParameters().containsKey("fail") && task.getShardIndex() == 1) {
+            throw new IllegalArgumentException("第二片处理失败");
+        }
+    }
 
     /**
      * 以较长初始化延时避免定时与手动触发竞争。

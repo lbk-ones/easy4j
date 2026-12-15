@@ -84,4 +84,30 @@ class ScheduleDefaultsTest {
         assertThatThrownBy(() -> config.scheduleOptions(environment))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("easy4j.schedule.port");
     }
+
+    /**
+     * 从统一属性绑定并校验并发、退避、连续失败及历史采样边界。
+     * 零次重试和关闭连续失败保护均有效，队列或采样步长为零则必须拒绝启动。
+     */
+    @Test
+    void validatesShardBudgetsBeforeStartingTheCenter() {
+        var environment = new MockEnvironment()
+                .withProperty("easy4j.schedule.shard-max-in-flight", "12")
+                .withProperty("easy4j.schedule.shard-retry-limit", "0")
+                .withProperty("easy4j.schedule.shard-retry-delay-millis", "250")
+                .withProperty("easy4j.schedule.shard-failure-threshold", "0")
+                .withProperty("easy4j.schedule.shard-history-sample", "100");
+        Config config = new Config();
+        var options = config.scheduleOptions(environment);
+        assertThat(options.getShardMaxInFlight()).isEqualTo(12);
+        assertThat(options.getShardRetryLimit()).isZero();
+        assertThat(options.getShardRetryDelayMillis()).isEqualTo(250);
+        assertThat(options.getShardFailureThreshold()).isZero();
+        assertThat(options.getShardHistorySample()).isEqualTo(100);
+        for (String key : java.util.List.of("max-in-flight", "history-sample", "retry-delay-millis")) {
+            var invalid = new MockEnvironment().withProperty("easy4j.schedule.shard-" + key, "0");
+            assertThatThrownBy(() -> config.scheduleOptions(invalid))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining(key);
+        }
+    }
 }

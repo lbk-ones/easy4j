@@ -15,7 +15,7 @@ import java.util.concurrent.locks.LockSupport;
 import java.util.function.Consumer;
 
 /**
- * 中心和 Worker 共用的有界异步事件队列。生产者只预留容量、复制快照和唤醒消费者。
+ * 中心和 Worker 共用的有界异步事件队列。满载时仅允许 Worker 分片终态同步回传。
  * 中心单线程按批落库，Worker 可多线程独立上报，由中心处理乱序。
  * 每个实例独占守护线程，随所属 JobHistory 一起关闭。
  */
@@ -63,25 +63,50 @@ final class HistoryQueue implements AutoCloseable {
      * @param detail 调用线程正在维护的执行信息，提交后允许继续更新
      */
     void offer(JobExecutionDetail detail) {
+        offer(detail, false);
+    }
+
+    /**
+     * 提交一次执行快照。Worker 分片终态在队列满载时直接回传，避免中心因丢失完成信号
+     * 而长期占用槽位。同步调用仅限原本就支持并行发送的 Worker，不在中心生产者线程写库。
+     *
+     * @param detail 业务线程持有的非空流水
+     * @param directOnFull 是否允许在队列满载时占用当前 Worker 工作线程执行回传
+     */
+    void offer(JobExecutionDetail detail, boolean directOnFull) {
         int count = pending.getAndIncrement();
         if (closed || count >= capacity) {
             pending.decrementAndGet();
+            if (!closed && directOnFull) {
+                try {
+                    sink.accept(List.of(snapshot(detail)));
+                    return;
+                } catch (RuntimeException failure) {
+                    log.warn("Worker 分片终态同步回传失败，流水={}", detail.getExecutionId(), failure);
+                }
+            }
             dropped.incrementAndGet();
             return;
         }
-        /*
-         * 只复制不可变的字符串和标量。大字段先限长，再交给队列持有，避免积压时保留超大引用。
-         */
-        JobExecutionDetail snapshot = detail.toBuilder()
-                .parameters(limit(detail.getParameters(), MAX_PARAMETER_LENGTH))
-                .executionLog(limit(detail.getExecutionLog(), JobLog.MAX_LENGTH))
-                .build();
-        queue.offer(snapshot);
+        queue.offer(snapshot(detail));
         /*
          * 队列深度为零时也可能有阻塞中的 RPC，轮转唤醒空闲线程，避免总是选到同一消费者。
          */
         int index = consumers.length == 1 ? 0 : Math.floorMod(cursor.getAndIncrement(), consumers.length);
         LockSupport.unpark(consumers[index]);
+    }
+
+    /**
+     * 异步队列和满载回传共用同一份字段长度预算，避免积压时长期保留大对象。
+     *
+     * @param detail 仍可能由业务线程修改的执行信息
+     * @return 只复制不可变字符串与标量的独立快照
+     */
+    private static JobExecutionDetail snapshot(JobExecutionDetail detail) {
+        return detail.toBuilder()
+                .parameters(limit(detail.getParameters(), MAX_PARAMETER_LENGTH))
+                .executionLog(limit(detail.getExecutionLog(), JobLog.MAX_LENGTH))
+                .build();
     }
 
     /**
@@ -100,7 +125,7 @@ final class HistoryQueue implements AutoCloseable {
     }
 
     /**
-     * 仅在后台进行数据库或 RPC 调用，失败后释放本批并继续消费。
+     * 在后台写库或回传事件，失败后释放本批并继续消费。满载时的分片终态同步回传不进入此队列。
      * 队列为空时限时休眠，生产者可提前唤醒，关闭时尝试处理已预留的事件。
      */
     private void consume() {

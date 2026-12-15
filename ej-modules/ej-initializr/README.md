@@ -58,8 +58,19 @@ easy4j:
 - 注册发现、文档聚合需提供可用的 Nacos。独立 RPC 监控使用 `MONITOR_DB_URL` 连接已有指标库，还需设置 `CONSOLE_PASSWORD`。选择 Redis 等功能后按预览配置提供环境变量。生成过程不会读取宿主应用的凭据。
 - Dubbo 3、JPA、SCA 应用已内置标准 Starter 的通用模块。勾选控制台、加密、Redis 等功能会生成对应的配置与注解，POM 省略已内置的依赖。Dubbo 3 的 Seata 仍需单独选择。
 - 标准、JPA、Dubbo 3、SCA 和轻量应用均经 `ej-schedule → ej-rpc → ej-registry` 引入调度、通信和注册模块，无需在 POM 重复添加。默认模板不会启用任务调度。
-- 标准、JPA、Dubbo 3、SCA 可勾选「定时任务示例」。该选项添加 `org.quartz-scheduler:quartz` 和 `@EnableEasy4jSchedule`，生成 `job/HeartbeatJob.java`。示例使用内存调度，`@Easy4jSchedule` 延时 5 秒后首次执行，之后每分钟执行一次。重启后调度状态重置。需要从控制台查阅 `JobLog` 日志时，请勾选「运维控制台」并取消「关闭内部建表」。启用远程分发前，按[任务调度指南](../../.agents/skills/job/SKILL.md)配置双方共用的 JDBC 注册库或 Nacos 注册中心，并在 Worker 上注册 `@Easy4jTaskHandler("sample.heartbeat")`。
+- 标准、JPA、Dubbo 3、SCA 可勾选「定时任务示例」。该选项添加 `org.quartz-scheduler:quartz` 和 `@EnableEasy4jSchedule`，生成 `job/HeartbeatJob.java`。示例使用内存调度，延时 5 秒后首次触发，之后每分钟触发一次，默认在本机执行一片。
 - [轻量应用](../../ej-starter/ej-spring-nd-boot-starter/README.md)使用 `@Easy4JStarterNd`，不引入 `ej-datasource`、Spring JDBC 和 H2 驱动。已内置的模块仍受各自的运行条件限制，数据库相关功能请使用带主库的 Starter。
+
+## 在控制台验证任务分片
+
+1. 生成工程时勾选「定时任务示例」和「运维控制台」，取消「关闭内部建表」以启用执行历史。设置 `CONSOLE_PASSWORD` 后启动应用。
+2. 打开「任务调度」的「任务定义」，找到 `HeartbeatJob_scheduleheartbeat`，点击「分片数」列将其改为 3。手动触发全部分片，或等待下一次定时触发。
+3. 在「分片批次」中检查本中心最近一批的计划数和成功数均为 3。长任务可在这里停止后续派发，已受理的片继续收尾。批次统计无需数据库，重启后清空。
+4. 在「执行历史」中选择「查看同批」，默认采样配置下应能看到编号 0、1、2 的三条流水。打开「明细与日志」查看各片的心跳。将分片数设回 1 即可恢复单次执行。示例使用内存调度，应用重启后也会恢复默认值。
+
+大批量处理可参考[分片算法](../ej-schedule/docs/shard-algorithms.md)和[S3 全桶分片与断点续扫](../ej-schedule/docs/s3-scan.md)。初始化器生成的心跳任务保持单次执行，不会默认发起远程扫描。
+
+本机入口通过 `ShardInfo.current(context)` 获取分片，具名处理器通过 `task.getShardInfo()` 获取同样的快照。接入真实业务时，可用 `shard.matches(id)` 按数值主键筛选本片数据，避免各片重复处理。启用远程分发前，按[任务调度指南](../../.agents/skills/job/SKILL.md)配置双方共用的 JDBC 注册库或 Nacos 注册中心，并在 Worker 上注册接收 `TaskContext` 的 `@Easy4jTaskHandler("sample.heartbeat")`。请使用包含分片 API 的对应版本构件。
 
 ## 生成的应用配置
 

@@ -19,7 +19,8 @@ import lombok.Setter;
 import java.io.Serializable;
 
 /**
- * 描述一次触发的执行流水，中心和 Worker 使用同一流水号关联分发、接收与完成事件。
+ * 描述一次执行的流水，中心和 Worker 使用同一流水号关联分发、接收与完成事件。
+ * 分片任务每片独立记录，同一次触发的各片共享批次号，便于控制台追踪整批进度。
  * 调用方在当前任务线程内填充，可在提交后继续修改，异步队列持有独立快照。
  * 时间点为 Unix 纪元毫秒，执行耗时由实际执行端测量，避免跨主机时钟偏差。
  */
@@ -39,6 +40,9 @@ import java.io.Serializable;
                         JobExecutionDetail.Fields.STARTED_AT}),
         @DDLIndex(name = "idx_his_job_finish",
                 keys = {JobExecutionDetail.Fields.NAMESPACE_ID, JobExecutionDetail.Fields.FINISHED_AT}),
+        @DDLIndex(name = "idx_his_job_batch",
+                keys = {JobExecutionDetail.Fields.NAMESPACE_ID, JobExecutionDetail.Fields.BATCH_ID,
+                        JobExecutionDetail.Fields.SHARD_INDEX}),
         @DDLIndex(name = "idx_his_job_handler",
                 keys = {JobExecutionDetail.Fields.NAMESPACE_ID, JobExecutionDetail.Fields.HANDLER,
                         JobExecutionDetail.Fields.STARTED_AT})
@@ -68,6 +72,9 @@ public class JobExecutionDetail implements Serializable {
     static final class Fields {
         static final String NAMESPACE_ID = "namespaceId";
         static final String EXECUTION_ID = "executionId";
+        static final String BATCH_ID = "batchId";
+        static final String SHARD_INDEX = "shardIndex";
+        static final String SHARD_COUNT = "shardCount";
         static final String JOB_ID = "jobId";
         static final String WORKER_ID = "workerId";
         static final String HANDLER = "handler";
@@ -96,6 +103,21 @@ public class JobExecutionDetail implements Serializable {
     @JdbcColumn(isPrimaryKey = true)
     @DDLField(name = "execution_id", isPrimary = true, isNotNull = true, dataLength = EXECUTION_ID_LENGTH)
     private String executionId;
+
+    /*
+     * 分片信息来自触发时的快照。允许旧版流水保留空值，不能用当前任务的分片配置反推历史。
+     */
+    @Schema(description = "同一次触发的各分片共享的批次号，旧版流水可为空")
+    @DDLField(name = "batch_id", dataLength = EXECUTION_ID_LENGTH)
+    private String batchId;
+
+    @Schema(description = "本次执行的分片序号，从 0 开始，小于分片总数，旧版流水可为空")
+    @DDLField(name = "shard_index")
+    private Integer shardIndex;
+
+    @Schema(description = "本次触发时的分片总数，单片补跑仍保留总数，旧版流水可为空")
+    @DDLField(name = "shard_count")
+    private Integer shardCount;
 
     @Schema(description = "任务定义标识，含分组和任务名")
     @DDLField(name = "job_id", isNotNull = true, dataLength = JOB_ID_LENGTH)
@@ -145,4 +167,12 @@ public class JobExecutionDetail implements Serializable {
     @Schema(hidden = true)
     @JdbcIgnore
     private String centerAddress;
+
+    /**
+     * 仅中心在派发前决定本片是否跳过常规历史，失败事件始终尝试写入。
+     * 不允许通过业务参数或 RPC 回传改变中心采样决定。
+     */
+    @JsonIgnore
+    @JdbcIgnore
+    private boolean sampledOut;
 }

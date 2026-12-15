@@ -78,6 +78,14 @@ public @interface Easy4jSchedule {
     String handler() default SP.EMPTY;
 
     /**
+     * 指定一次触发需要处理的分片总数。本机任务和远端处理器均需按从零开始的分片编号
+     * 自行划分业务数据，避免不同分片重复处理同一条记录。
+     *
+     * @return 取值为 1 到 {@value ScheduleConstants#MAX_SHARD_COUNT}，默认 1 表示不分片
+     */
+    int shardCount() default 1;
+
+    /**
      * 是否允许同一个 Quartz JobKey（任务名和分组）的不同触发重叠执行，默认 true。
      * 设为 false 时，单节点内同一任务串行执行。在共享同一 JDBC JobStore 的同名 Quartz 集群中，
      * 同一个 JobKey 在所有节点上合计最多执行一个实例。不同 JobKey 和独立调度器各自调度。

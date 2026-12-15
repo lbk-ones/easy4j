@@ -18,8 +18,10 @@ import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.dbaccess.Page;
 import easy4j.infra.dbaccess.dialect.AbstractDialect;
 import easy4j.infra.dbaccess.dll.H2SqlFieldType;
+import org.h2.jdbc.JdbcConnection;
 
 import java.sql.Connection;
+import java.sql.SQLException;
 
 /**
  * 处理 H2 的分页查询、列类型识别与 JDBC 元数据反向映射。
@@ -63,8 +65,8 @@ public class H2Dialect extends AbstractDialect {
     }
 
     /**
-     * 生成 H2 支持的标准分页子句。Oracle 和 SQL Server 兼容模式会禁用 LIMIT，
-     * 使用偏移行数和读取行数可让同一个 H2 数据源在切换兼容模式后继续分页。
+     * 依据当前连接的兼容模式生成分页子句。常规模式使用 Druid 能解析的 LIMIT，
+     * Oracle、SQL Server 等禁用 LIMIT 的模式保留标准分页语法。
      *
      * @param sql 未追加分页的查询语句，结果顺序由调用者指定
      * @param page 分页条件，页码从 1 开始
@@ -73,6 +75,21 @@ public class H2Dialect extends AbstractDialect {
     @Override
     public String getPageSql(String sql, Page<?> page) {
         long offset = (page.getPageNo() - 1L) * page.getPageSize();
+        /*
+         * Druid 1.2.27 的 H2 防火墙无法解析 OFFSET ... ROWS FETCH NEXT。
+         * JDBC 元数据中的 URL 可能丢失 MODE，且会话可以切换模式，因此读取实际驱动能力。
+         * 解包取得的连接仍归调用者持有，不能在这里关闭。
+         */
+        try {
+            if (connection != null && connection.isWrapperFor(JdbcConnection.class)
+                    && connection.unwrap(JdbcConnection.class).getMode().limit) {
+                return sql + " limit " + page.getPageSize() + " offset " + offset;
+            }
+        } catch (SQLException | UnsupportedOperationException ignored) {
+            /*
+             * 部分连接代理不允许解包，无法确认 LIMIT 可用时沿用原有标准语法。
+             */
+        }
         return sql + " offset " + offset + " rows fetch next " + page.getPageSize() + " rows only";
     }
 

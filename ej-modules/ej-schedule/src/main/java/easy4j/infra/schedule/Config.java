@@ -102,6 +102,16 @@ public class Config {
                         && options.getRpcTimeoutMillis() > 0 && options.getTimeoutMillis() > 0
                         && options.getQueueCapacity() > 0 && options.getMaxPending() > 0,
                 "easy4j.schedule 的心跳周期、并发数、超时和队列容量必须为正数");
+        Assert.isTrue(options.getShardMaxInFlight() >= 1 && options.getShardMaxInFlight() <= 4096,
+                "easy4j.schedule.shard-max-in-flight 必须在 1 到 4096 之间");
+        Assert.isTrue(options.getShardRetryLimit() >= 0 && options.getShardRetryLimit() <= 10,
+                "easy4j.schedule.shard-retry-limit 必须在 0 到 10 之间");
+        Assert.isTrue(options.getShardRetryDelayMillis() >= 1 && options.getShardRetryDelayMillis() <= 5000,
+                "easy4j.schedule.shard-retry-delay-millis 必须在 1 到 5000 之间");
+        Assert.isTrue(options.getShardFailureThreshold() >= 0,
+                "easy4j.schedule.shard-failure-threshold 不能小于 0");
+        Assert.isTrue(options.getShardHistorySample() > 0,
+                "easy4j.schedule.shard-history-sample 必须为正数");
         return options;
     }
 

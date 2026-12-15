@@ -91,6 +91,32 @@ public class ScheduleProperties {
     private int maxPending = 65536;
 
     /**
+     * 单个远程分片批次允许同时等待结果的最大片数。实际并发还受 Worker 容量和中心总额度限制。
+     */
+    private int shardMaxInFlight = 128;
+
+    /**
+     * 所有节点都明确未受理时，重新发现节点并重试当前片的次数。零表示不重试。
+     * 已受理、结果不明、执行失败或等待超时的片均不自动重发。
+     */
+    private int shardRetryLimit = 3;
+
+    /**
+     * 明确拒绝后的首次退避基数，单位毫秒。后续按指数增长并叠加随机抖动，最长五秒。
+     */
+    private int shardRetryDelayMillis = 100;
+
+    /**
+     * 一个批次内连续出现多少次失败、超时或最终拒绝后停止派发新片，零表示关闭。
+     */
+    private int shardFailureThreshold = 32;
+
+    /**
+     * 每隔多少个逻辑编号保留一片的普通执行明细。默认逐片记录，失败终态不参与采样。
+     */
+    private int shardHistorySample = 1;
+
+    /**
      * 等待远程完成的时限，单位毫秒。超时后只标记，不强杀业务线程。
      */
     private long timeoutMillis = 1800000;

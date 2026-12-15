@@ -36,8 +36,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * 管理任务执行流水。中心异步批量写库并提供全局查询，Worker 只异步回调中心。
- * 生产者不访问外部资源，持久化失败或拥塞允许丢弃事件。每个 Spring 容器持有一个实例，
+ * 管理任务执行流水。中心异步批量写库并提供全局查询，Worker 优先异步回调中心。
+ * 队列满时仅分片终态由 Worker 工作线程同步上报。持久化故障可能丢失明细。每个 Spring 容器持有一个实例，
  * 由容器关闭后台任务，外部注入的数据源及 RPC 客户端仍由提供方管理。
  */
 @Slf4j
@@ -66,7 +66,8 @@ public final class JobHistory implements AutoCloseable {
             JobExecutionDetail.FAILED, JobExecutionDetail.TIMEOUT, JobExecutionDetail.REJECTED);
     private static final Class<JobExecutionDetail> ROW = JobExecutionDetail.class;
     private static final String[] SUMMARY = {
-            Fields.EXECUTION_ID, Fields.JOB_ID, Fields.HANDLER, Fields.WORKER_ID, Fields.DISPATCHED, Fields.STATUS,
+            Fields.EXECUTION_ID, Fields.BATCH_ID, Fields.SHARD_INDEX, Fields.SHARD_COUNT,
+            Fields.JOB_ID, Fields.HANDLER, Fields.WORKER_ID, Fields.DISPATCHED, Fields.STATUS,
             Fields.STARTED_AT, Fields.RECEIVED_AT, Fields.FINISHED_AT, Fields.DURATION_MS
     };
 
@@ -153,9 +154,9 @@ public final class JobHistory implements AutoCloseable {
     }
 
     /**
-     * 创建 Worker 端实例。四个独立消费者并行发送，单个回调超时不阻塞业务线程。
+     * 创建 Worker 端实例。四个独立消费者并行发送，分片终态在队列满时由原业务线程同步回传。
      *
-     * @param reporter 上报单条流水的 RPC 回调，负责设置客户端超时
+     * @param reporter 支持并发调用的单条流水上报入口，负责设置客户端超时
      * @param queueCapacity 待上报事件的最大数量，至少为 1
      */
     public JobHistory(Consumer<JobExecutionDetail> reporter, int queueCapacity) {
@@ -179,7 +180,8 @@ public final class JobHistory implements AutoCloseable {
     }
 
     /**
-     * 提交开始、接收或结束事件。故障、过载及无效输入均不会将写入异常传回任务线程。
+     * 提交开始、接收或结束事件。中心可跳过未采样的开始及成功流水，保留所有异常终态。
+     * Worker 的分片终态直接影响中心调度，异步队列已满时由业务线程同步回传。
      *
      * @param detail 单次执行的完整快照，须携带流水号、任务标识和状态，结束事件还须有结束时间
      */
@@ -190,14 +192,17 @@ public final class JobHistory implements AutoCloseable {
             return;
         }
         boolean running = JobExecutionDetail.RUNNING.equals(detail.getStatus());
+        if (database != null && detail.isSampledOut() && (running || JobExecutionDetail.SUCCESS.equals(detail.getStatus()))) {
+            return;
+        }
         if (running == (detail.getFinishedAt() == null)) {
-            writer.offer(detail);
+            writer.offer(detail, database == null && detail.getShardCount() != null && !running);
         }
     }
 
     /**
      * 按需初始化实体及索引。只有查询、维护和后台消费者首次竞争建表，业务提交不会进入此路径。
-     * 初始化失败时保持未就绪，后续访问可以重试。
+     * 旧表通过 DynamicDDL 补齐可空的分片列，保留已有数据。初始化失败时保持未就绪，后续访问可以重试。
      *
      * @throws IllegalStateException 当前不是启用了持久化的中心节点
      */
@@ -260,7 +265,7 @@ public final class JobHistory implements AutoCloseable {
         }
         /*
          * 批量补建后按原顺序更新。接收时间只取第一个非空值，状态条件让并发超时和回调只认首个终态。
-         * 显式选择待更新字段，避免回调携带的原始参数和执行端地址覆盖中心记录。
+         * 显式选择待更新字段，避免回调携带的分片信息、原始参数和执行端地址覆盖中心记录。
          */
         for (JobExecutionDetail event : updates) {
             var change = UpdateBuild.get()
@@ -293,6 +298,27 @@ public final class JobHistory implements AutoCloseable {
      */
     public JobHistoryPage page(String jobId, String handler, String workerId, String status,
                                Long from, Long to, int page, int size) {
+        return page(jobId, handler, workerId, status, from, to, page, size, null);
+    }
+
+    /**
+     * 分页查询当前命名空间内的执行摘要。指定批次时按分片序号排列，便于查看缺失或失败的分片。
+     * 未指定批次时沿用全局历史的时间倒序，普通任务和旧版流水也参与查询。
+     *
+     * @param jobId 任务定义标识，空白表示不限
+     * @param handler 唯一处理器名称，空白表示不限
+     * @param workerId 执行节点标识，空白表示不限
+     * @param status 执行状态，空白表示不限
+     * @param from 起始分发时间戳，毫秒，包含边界，可空
+     * @param to 结束分发时间戳，毫秒，不包含边界，可空
+     * @param page 页码，从 1 开始，越界时限制为可计算的页码
+     * @param size 每页记录数，限制到 1 至 100
+     * @param batchId 精确匹配的触发批次号，空白表示不限
+     * @return 总数、分页信息和当前页的执行摘要，不含业务参数和日志
+     * @throws IllegalStateException 未启用中心存储
+     */
+    public JobHistoryPage page(String jobId, String handler, String workerId, String status,
+                               Long from, Long to, int page, int size, String batchId) {
         ensureSchema();
         IWhereBuild filter = WhereBuild.get()
                 .select(SUMMARY)
@@ -302,8 +328,12 @@ public final class JobHistory implements AutoCloseable {
                 .eq(StrUtil.isNotBlank(workerId), Fields.WORKER_ID, workerId)
                 .eq(StrUtil.isNotBlank(status), Fields.STATUS, status)
                 .gte(from != null, Fields.STARTED_AT, from)
-                .lt(to != null, Fields.STARTED_AT, to)
-                .desc(Fields.STARTED_AT, Fields.EXECUTION_ID);
+                .lt(to != null, Fields.STARTED_AT, to);
+        if (StrUtil.isNotBlank(batchId)) {
+            filter.eq(Fields.BATCH_ID, batchId).asc(Fields.SHARD_INDEX, Fields.EXECUTION_ID);
+        } else {
+            filter.desc(Fields.STARTED_AT, Fields.EXECUTION_ID);
+        }
         JobHistoryPage result = new JobHistoryPage();
         result.setSize(Math.max(1, Math.min(size, MAX_PAGE_SIZE)));
         result.setPage(Math.max(1, Math.min(page, Integer.MAX_VALUE / result.getSize())));

@@ -303,7 +303,7 @@
     },
     "schedule": {
       "label": "定时任务示例",
-      "note": "使用内存调度，延时 5 秒首次执行，之后每分钟执行一次。默认本机运行，开启分发前先配置共享注册库和 Worker。",
+      "note": "使用内存调度，延时 5 秒后首次触发，之后每分钟触发一次。默认本机执行一片，可在运维控制台调整分片数。启用内部建表后可按批次查看各片日志。开启分发前先配置共享注册中心和 Worker。",
       "dependencies": ["ej-schedule", "org.quartz-scheduler:quartz"],
       "annotation": "easy4j.infra.schedule.EnableEasy4jSchedule",
       "config": {

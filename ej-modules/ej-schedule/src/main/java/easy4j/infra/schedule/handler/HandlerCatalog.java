@@ -52,6 +52,12 @@ public final class HandlerCatalog {
                 add(tag, task -> {
                     try {
                         if (target.getParameterCount() == 0) {
+                            /*
+                             * 无参入口无法区分各片，拒绝执行以免把整批业务重复运行多次。
+                             */
+                            if (task.getShardCount() > 1) {
+                                throw new IllegalArgumentException("分片处理器必须接收 TaskContext " + method);
+                            }
                             target.invoke(bean);
                         } else {
                             target.invoke(bean, task);

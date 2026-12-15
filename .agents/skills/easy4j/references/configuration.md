@@ -7,6 +7,8 @@
 
 参考源码的 `@Easy4jSchedule` 支持 `allowConcurrent = false`，使同一个 Quartz `JobKey` 的多次触发串行执行。该约束在单节点内生效，在共享 JDBC JobStore 的同名 Quartz 集群内也跨节点生效。默认 `true` 沿用 Quartz 原有策略。修改已持久化的任务后，通过默认的 `restartRefresh` 在重启时同步并发策略。
 
+在提供分片能力的参考源码中，注解和动态处理器的 `shardCount` 默认 1，最多 16,777,216。动态处理器可设 `JobInfo.setAllowConcurrent(false)` 串行执行同键批次。中心的 `easy4j.schedule.shard-max-in-flight` 默认 128，`shard-retry-limit` 默认 3，`shard-retry-delay-millis` 默认 100，`shard-failure-threshold` 默认 32，`shard-history-sample` 默认 1。后四项也使用 `easy4j.schedule.` 前缀。请按目标构件确认支持的上限和配置，参见[分片调度与单片补跑](../../job/SKILL.md#分片调度与单片补跑)。
+
 调度分发由 `easy4j.schedule` 配置，默认角色为 `CENTER`。固定间隔任务的 `delay` 只延迟首次执行。使用 `easy4j.schedule.print-log` 控制全局起止日志，使用 `easy4j.schedule.restart-check-delete` 控制重启时清理旧注解触发器，默认均为 true。开启 `dispatch` 后，Worker 通过 `easy4j.schedule.register-type` 选择共享 JDBC 注册库（默认）或 `NACOS`。Nacos 自动继承 Easy4j 的注册连接、命名空间、分组及凭据，`easy4j.schedule.registry-nacos.*` 可覆盖。Worker 可不配置数据源。中心与 Worker 的调度端口默认 19010，同机冲突时只改一端的 `easy4j.schedule.port`。没有数据源地址的中心默认内存调度。Handler 从 `TaskContext.getParameters()` 读取本次业务参数，中心通过 ORM 按命名空间隔离执行历史。关闭自动建表时内置历史与 JDBC 节点注册停用。动态任务可通过 `JobInfo.setDispatch(true).setHandler(name).setWorkerOnly(true)` 限定仅在 Worker 执行，默认允许本机回退。启动读表时可逐行创建一次性或 Cron 任务，已完成行由业务事务标记，参见[启动加载示例](../../../../ej-modules/ej-schedule/README.md#启动读表并按行分发)。角色、回传超时和控制台操作见 [Job Skill](../../job/SKILL.md)。
 
 参考源码的 Quartz 默认工作池使用 `Easy4jThreads` 创建平台线程，每个调度器默认 25 个。调整工作线程数继续使用 `spring.quartz.properties.org.quartz.threadPool.threadCount`。线程名称前缀、优先级和守护属性沿用 Quartz 配置。

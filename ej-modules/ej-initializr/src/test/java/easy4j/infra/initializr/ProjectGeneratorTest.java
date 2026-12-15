@@ -217,6 +217,7 @@ class ProjectGeneratorTest {
     /**
      * 检查四个带主库的应用均可选择内存调度，启用示例只额外引入 Quartz 运行时。
      * 两种配置格式都保留禁止内部建表的选择，避免生成项目为了运行示例创建系统表。
+     * 验证示例保留默认的一片，且本机与远程两条入口都能识别控制台后续调整的分片。
      *
      * @throws Exception 初始化目录、生成工程或解析配置失败
      */
@@ -255,10 +256,19 @@ class ProjectGeneratorTest {
                 String job = files.get("src/main/java/org/demo/job/HeartbeatJob.java");
                 assertTrue(job.contains("import easy4j.infra.schedule.Easy4jSchedule;"));
                 assertTrue(job.contains("import easy4j.infra.schedule.Easy4jTaskHandler;"));
+                assertTrue(job.contains("import easy4j.infra.schedule.ShardInfo;"));
+                assertTrue(job.contains("import easy4j.infra.schedule.handler.TaskContext;"));
                 assertTrue(job.contains("import easy4j.infra.schedule.history.JobLog;"));
                 assertTrue(job.contains("@Easy4jSchedule("));
+                assertFalse(job.contains("shardCount ="));
+                assertTrue(job.contains("recordHeartbeat(ShardInfo.current(context))"));
                 assertTrue(job.contains("@Easy4jTaskHandler(\"sample.heartbeat\")"));
+                assertTrue(job.contains("heartbeat(TaskContext task)"));
+                assertTrue(job.contains("recordHeartbeat(task.getShardInfo())"));
+                assertTrue(job.contains("shard.shardIndex()"));
+                assertTrue(job.contains("shard.shardCount()"));
                 assertTrue(job.contains("JobLog.log("));
+                assertTrue(files.get("README.md").contains("调整分片数"));
                 var source = new ByteArrayResource(files.get("src/main/resources/application." + format)
                         .getBytes(StandardCharsets.UTF_8));
                 var settings = "yaml".equals(format)

@@ -27,6 +27,20 @@ public class ScheduleConstants {
     public static final String WAIT_SINCE = "easy4jScheduleWaitSince";
     public static final String HANDLER = "easy4jScheduleHandler";
     public static final String DELAY = "easy4jScheduleDelay";
+    public static final String SHARD_COUNT = "easy4jScheduleShardCount";
+
+    /*
+     * 单片补跑只在本次触发器上记录编号和提交时的分片总数。
+     * 等待调度期间若总数变化，不能继续按旧编号处理已变化的数据范围。
+     */
+    public static final String SHARD_INDEX = "easy4jScheduleShardIndex";
+    public static final String EXPECTED_SHARD_COUNT = "easy4jScheduleExpectedShardCount";
+
+    /*
+     * 单批最多覆盖六位十六进制前缀，对应 16 的六次方个逻辑分片。
+     * 分片总数描述数据范围，实际同时执行的任务量仍受调度器和节点容量限制。
+     */
+    public static final int MAX_SHARD_COUNT = 16_777_216;
 
     public static final String PRINT_LOG = "printLog";
     public static final String METRIC_COUNT_NAME = "metricCountName";
@@ -53,6 +67,7 @@ public class ScheduleConstants {
     public static final String META_COMPLETED = "completed";
     public static final String META_FAILED = "failed";
     public static final String META_SESSION = "session";
+    public static final String META_SHARDING = "sharding";
 
     /*
      * 注册和动态更新的长度限制应与执行明细字段保持一致。

@@ -49,12 +49,13 @@ public class ScheduleFixtures {
         }
 
         /**
-         * 记录代理调用次数，并模拟业务任务请求 Quartz 立即重试。
+         * 提供三片的初始定义用于重启刷新。直接调用代理时记录次数，并模拟请求 Quartz 立即重试。
          *
          * @param context Quartz 本次触发的上下文
          * @throws JobExecutionException 测试任务请求立即重试
          */
-        @Easy4jSchedule(name = "method", group = "report.north", cron = "${report.cron}", printLog = false)
+        @Easy4jSchedule(name = "method", group = "report.north", cron = "${report.cron}",
+                shardCount = 3, printLog = false)
         public void tick(JobExecutionContext context) throws JobExecutionException {
             calls++;
             throw new JobExecutionException("测试任务要求重试", true);

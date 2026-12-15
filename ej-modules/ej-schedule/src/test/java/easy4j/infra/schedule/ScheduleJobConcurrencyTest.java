@@ -86,6 +86,16 @@ class ScheduleJobConcurrencyTest {
                 assertTrue(persisted.isConcurrentExecutionDisallowed());
                 assertEquals(!methodJob, persisted.isPersistJobDataAfterExecution());
                 assertEquals("keep", persisted.getJobDataMap().getString("saved"));
+                /*
+                 * 从另一节点读取分片数，确认控制台编辑保留 JDBC 中的串行包装和业务参数。
+                 * 带有执行后状态回写的任务不能编辑，避免随后被运行中的快照覆盖。
+                 */
+                var api = new Easy4jScheduler(first);
+                assertEquals(methodJob, api.updateShardCount(desired.getKey(), 3, 1));
+                JobDetail edited = second.getJobDetail(desired.getKey());
+                assertEquals(methodJob ? 3 : 1, ShardInfo.count(edited));
+                assertTrue(edited.isConcurrentExecutionDisallowed());
+                assertEquals("keep", edited.getJobDataMap().getString("saved"));
                 ScheduleJobStart.refreshJobConcurrency(first, oldJob);
                 assertFalse(second.getJobDetail(desired.getKey()).isConcurrentExecutionDisallowed());
                 ScheduleJobStart.refreshJobConcurrency(first, desired);

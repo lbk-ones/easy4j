@@ -72,14 +72,15 @@ public class ScheduleJobProcessor implements ImportBeanDefinitionRegistrar, Envi
     private static final int CRON_LOCK_MINUTES = 5;
     private static final String REGISTRATION_ATTRIBUTE = RegisteredJob.class.getName();
     /**
-     * 重启刷新时由框架同步的任务数据键，业务任务的其他数据由 Quartz 保留。
+     * 框架保留的任务定义和触发参数，重启时同步定义，分发时从业务参数中剔除。
      */
     public static final List<String> MANAGED_JOB_DATA_KEYS = List.of(
             RoutingJob.DELEGATE_CLASS, ScheduleConstants.JOB_CLASS, ScheduleConstants.JOB_CLASS_METHOD,
             ScheduleConstants.PRINT_LOG, ScheduleConstants.METRIC_COUNT_NAME, ScheduleConstants.METRIC_TIME_NAME,
             ScheduleConstants.METRIC_COUNT_DESC, ScheduleConstants.METRIC_TIME_DESC,
             ScheduleConstants.DISPATCH, ScheduleConstants.HANDLER,
-            ScheduleConstants.WORKER_ONLY, ScheduleConstants.WAIT_SINCE
+            ScheduleConstants.WORKER_ONLY, ScheduleConstants.WAIT_SINCE,
+            ScheduleConstants.SHARD_COUNT, ScheduleConstants.SHARD_INDEX, ScheduleConstants.EXPECTED_SHARD_COUNT
     );
 
     /**
@@ -131,7 +132,11 @@ public class ScheduleJobProcessor implements ImportBeanDefinitionRegistrar, Envi
                     methods.add(new Pair<>(job.targetClass(), job.method()));
                 }
                 JobKey key = job.key();
-                jobs.add(new JobInfo().setJobName(key.getName()).setJobGroup(key.getGroup())
+                jobs.add(new JobInfo()
+                        .setJobName(key.getName())
+                        .setJobGroup(key.getGroup())
+                        .setAllowConcurrent(job.annotation().allowConcurrent())
+                        .setShardCount(job.annotation().shardCount())
                         .setTriggerKey(TriggerKey.triggerKey(getTriggerName(key.getName()), key.getGroup())));
             }
         }
@@ -389,6 +394,7 @@ public class ScheduleJobProcessor implements ImportBeanDefinitionRegistrar, Envi
      * @param scheduleJob 定义任务标识、描述和并发策略的注解
      * @param jobName 已解析的任务名称，和注解中的组名共同标识任务
      * @return 用于注册到 Quartz 的持久任务定义
+     * @throws IllegalArgumentException 分片总数超出允许范围
      */
     public static JobDetail getJobDetail(Class<? extends Job> jobClass, Easy4jSchedule scheduleJob, String jobName) {
         JobDetail detail = JobBuilder.newJob(jobClass)
@@ -406,6 +412,7 @@ public class ScheduleJobProcessor implements ImportBeanDefinitionRegistrar, Envi
                 .usingJobData(RoutingJob.DELEGATE_CLASS, jobClass.getName())
                 .usingJobData(ScheduleConstants.DISPATCH, scheduleJob.dispatch())
                 .usingJobData(ScheduleConstants.HANDLER, scheduleJob.handler())
+                .usingJobData(ScheduleConstants.SHARD_COUNT, ShardInfo.validateCount(scheduleJob.shardCount()))
                 .build();
     }
 

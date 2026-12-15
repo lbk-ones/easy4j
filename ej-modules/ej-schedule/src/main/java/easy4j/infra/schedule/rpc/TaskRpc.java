@@ -164,12 +164,24 @@ public final class TaskRpc implements AutoCloseable {
     }
 
     /**
-     * 在 Worker 的异步写入线程回传执行快照，丢失回调时由中心执行超时收尾。
+     * 回传执行快照。分片终态遇到通信异常时仅重发一次同一流水的结果，
+     * 中心只消费一次终态，不重新调用业务。普通任务和接收事件仍按原约定上报。
      *
      * @param event 绑定原始中心地址的执行流水
+     * @throws RuntimeException 结果无法送达，由历史队列记录丢弃
      */
     public void report(JobExecutionDetail event) {
-        invoke(CENTER, new Host(event.getCenterAddress()), session, event);
+        Host host = new Host(event.getCenterAddress());
+        try {
+            invoke(CENTER, host, session, event);
+        } catch (RuntimeException failure) {
+            if (event.getShardCount() == null || event.getFinishedAt() == null
+                    || Thread.currentThread().isInterrupted()) {
+                throw failure;
+            }
+            log.debug("重传分片终态，流水={}", event.getExecutionId(), failure);
+            invoke(CENTER, host, session, event);
+        }
     }
 
     /**

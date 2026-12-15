@@ -1,5 +1,6 @@
 package easy4j.infra.schedule.history;
 
+import easy4j.infra.dbaccess.dll.op.DynamicDDL;
 import io.github.lbkones.pure.concurrent.Easy4jThreads;
 import io.github.lbkones.pure.time.SystemClock;
 import org.h2.jdbcx.JdbcDataSource;
@@ -121,6 +122,79 @@ class JobHistoryTest {
     }
 
     /**
+     * 在独立内存库复现已有历史表升级。旧流水无分片信息，补列后应保持可读，
+     * 新流水可按批次和状态精确筛选，并按分片序号分页，不受回传先后影响。
+     */
+    @Test
+    void upgradesExistingHistoryAndListsShardsByBatch() {
+        JdbcDataSource source = dataSource();
+        try (JobHistory previous = new JobHistory(source, true, 0, 16, 0)) {
+            previous.submit(start("legacy", 90).toBuilder().finishedAt(91L).status(SUCCESS).build());
+            await().untilAsserted(() -> assertNotNull(previous.detail("legacy")));
+        }
+        /*
+         * 从本用例的临时表移除新索引及三列，还原旧表，避免在测试中重复维护整套历史表定义。
+         */
+        try (DynamicDDL ddl = new DynamicDDL(source)) {
+            ddl.exeDDLStr("""
+                    DROP INDEX "idx_his_job_batch";
+                    ALTER TABLE sys_his_job_detail DROP COLUMN batch_id;
+                    ALTER TABLE sys_his_job_detail DROP COLUMN shard_index;
+                    ALTER TABLE sys_his_job_detail DROP COLUMN shard_count;
+                    """);
+        }
+        try (JobHistory history = new JobHistory(source, true, 0, 16, 0)) {
+            JobExecutionDetail legacy = history.detail("legacy");
+            assertEquals(SUCCESS, legacy.getStatus());
+            assertNull(legacy.getBatchId());
+            assertNull(legacy.getShardIndex());
+            assertNull(legacy.getShardCount());
+
+            JobExecutionDetail first = start("first", 100).toBuilder()
+                    .batchId("batch-1")
+                    .shardIndex(0)
+                    .shardCount(2)
+                    .build();
+            history.submit(first);
+            history.submit(first.toBuilder()
+                    .executionId("second")
+                    .shardIndex(1)
+                    .startedAt(101)
+                    .status(FAILED)
+                    .finishedAt(102L)
+                    .build());
+            history.submit(first.toBuilder().executionId("other").batchId("batch-10").build());
+            /*
+             * 回调只能推进状态。即使携带了不同的分片信息，也不能改动中心首次写入的快照。
+             */
+            history.submit(first.toBuilder()
+                    .batchId("wrong")
+                    .shardIndex(1)
+                    .shardCount(3)
+                    .finishedAt(103L)
+                    .status(SUCCESS)
+                    .build());
+            await().untilAsserted(() -> {
+                JobExecutionDetail stored = history.detail("first");
+                assertNotNull(stored);
+                assertEquals(SUCCESS, stored.getStatus());
+            });
+
+            JobHistoryPage batch = history.page(null, null, null, null, null, null, 1, 1, "batch-1");
+            assertEquals(2, batch.getTotal());
+            JobExecutionDetail summary = batch.getRecords().get(0);
+            assertEquals("first", summary.getExecutionId());
+            assertEquals("batch-1", summary.getBatchId());
+            assertEquals(0, summary.getShardIndex());
+            assertEquals(2, summary.getShardCount());
+            assertNull(summary.getParameters());
+            assertEquals(1, history.detail("second").getShardIndex());
+            assertEquals(1, history.page(null, null, null, FAILED, null, null, 1, 10, "batch-1").getTotal());
+            assertEquals(4, history.page(null, null, null, null, null, null, 1, 10, " ").getTotal());
+        }
+    }
+
+    /**
      * 让数据库以不同的语法兼容模式执行真实的建表、回写、分页和聚合语句，
      * 避免将依赖单一数据库扩展的表达式引入调度层。实际分页方言仍由 H2 驱动决定。
      *
@@ -132,7 +206,11 @@ class JobHistoryTest {
         JdbcDataSource source = dataSource();
         source.setURL(source.getURL() + ";MODE=" + mode);
         try (JobHistory history = new JobHistory(source, true, 1, 64, 0)) {
-            JobExecutionDetail event = start("portable", 100);
+            JobExecutionDetail event = start("portable", 100).toBuilder()
+                    .batchId("batch")
+                    .shardIndex(2)
+                    .shardCount(4)
+                    .build();
             history.submit(event);
             history.submit(event.toBuilder()
                     .status(SUCCESS)
@@ -143,8 +221,10 @@ class JobHistoryTest {
                     .build());
             await().untilAsserted(() -> assertEquals(1, history.stats(null, null).getSuccess()));
             JobHistoryPage page = history.page("demo.daily", "daily", null, SUCCESS,
-                    100L, 111L, 1, 10);
+                    100L, 111L, 1, 10, "batch");
             assertEquals("portable", page.getRecords().get(0).getExecutionId());
+            assertEquals(2, page.getRecords().get(0).getShardIndex());
+            assertEquals(4, history.detail("portable").getShardCount());
             assertEquals("执行完成", history.detail("portable").getExecutionLog());
             assertEquals(1, history.cleanup());
         }

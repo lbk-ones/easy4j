@@ -67,14 +67,14 @@ public final class Easy4jScheduler implements DisposableBean {
      * 注册或替换指定任务的 Cron 调度。支持处理器名或原有执行类。
      *
      * @param jobInfo 包含任务键、执行类或处理器名、时间范围和 Cron 的任务信息
-     * @throws IllegalArgumentException 执行目标冲突、名称过长或仅限 Worker 的任务配置不全
+     * @throws IllegalArgumentException 执行目标冲突、名称过长、分片设置无效或仅限 Worker 的任务配置不全
      * @throws SchedulerException Quartz 无法保存任务或触发器
      * @throws UnrecognizedTimeZoneException 配置的时区无效
      */
     public void scheduleJob(JobInfo jobInfo) throws SchedulerException, UnrecognizedTimeZoneException {
         Date startDate = jobInfo.getStartDate();
         Date endDate = jobInfo.getEndDate();
-        validateWorkerOnly(jobInfo);
+        validateRuntimeJob(jobInfo);
         String jobName = jobInfo.getJobName();
         String jobGroup = jobInfo.getJobGroup();
         String cronTab = jobInfo.getCronTab();
@@ -100,18 +100,23 @@ public final class Easy4jScheduler implements DisposableBean {
                                 .inTimeZone(DateUtil.getTimeZone(timeZone)))
                 .build();
         JobDetail jobDetail = runtimeJob(jobInfo, jobKey, true);
-        scheduler.scheduleJob(jobDetail, SetUtil.newHashSet(cronTrigger), true);
+        /*
+         * 替换定义和删除任务均与本实例的分片编辑互斥，避免分片编辑把刚替换或删除的任务写回。
+         */
+        synchronized (this) {
+            scheduler.scheduleJob(jobDetail, SetUtil.newHashSet(cronTrigger), true);
+        }
     }
 
     /**
      * 调度一次性任务，省略任务参数时使用空参数表。
      *
      * @param jobInfo 包含任务名、分组、执行类和可选参数的任务信息
-     * @throws IllegalArgumentException 执行目标冲突、名称过长或仅限 Worker 的任务配置不全
+     * @throws IllegalArgumentException 执行目标冲突、名称过长、分片设置无效或仅限 Worker 的任务配置不全
      * @throws SchedulerException Quartz 无法保存任务或触发器
      */
     public void scheduleTempJob(JobInfo jobInfo) throws SchedulerException {
-        validateWorkerOnly(jobInfo);
+        validateRuntimeJob(jobInfo);
         String jobName = jobInfo.getJobName();
         String jobGroup = jobInfo.getJobGroup();
         if (StrUtil.isBlank(jobName) || StrUtil.isBlank(jobGroup)
@@ -131,12 +136,16 @@ public final class Easy4jScheduler implements DisposableBean {
 
 
     /**
-     * 在检查普通任务的可选字段之前校验强制分发条件，避免缺失处理器时静默跳过。
+     * 在跳过不完整定义之前校验分片和强制分发设置。
+     * 原生 Quartz 类任务绕过分发中心，无法按分片运行，配置多片时必须明确报错。
      *
      * @param info 待注册的周期或一次性定义
-     * @throws IllegalArgumentException 强制远端执行却未开启分发、未提供处理器或缺失任务键
+     * @throws IllegalArgumentException 分片总数越界、多片任务未指定处理器或强制远端执行的条件不完整
      */
-    private static void validateWorkerOnly(JobInfo info) {
+    private static void validateRuntimeJob(JobInfo info) {
+        if (ShardInfo.validateCount(info.getShardCount()) > 1 && StrUtil.isBlank(info.getHandler())) {
+            throw new IllegalArgumentException("动态任务分片需要指定 handler，不能直接使用 Quartz 任务类");
+        }
         if (info.isWorkerOnly() && (!info.isDispatch() || StrUtil.isBlank(info.getHandler())
                 || StrUtil.isBlank(info.getJobName()) || StrUtil.isBlank(info.getJobGroup()))) {
             throw new IllegalArgumentException("workerOnly 需要启用 dispatch 并指定 handler、jobGroup 和 jobName");
@@ -161,17 +170,50 @@ public final class Easy4jScheduler implements DisposableBean {
                 throw new IllegalArgumentException("动态任务只能指定处理器名称，长度不超过 "
                         + ScheduleConstants.MAX_HANDLER_LENGTH + " 个字符");
             }
-            type = RoutingJob.class;
+            /*
+             * 复用注解任务的 Quartz 同键互斥机制，使长时间盘点的后续触发排队。
+             * 分片在本次触发内部派发，无需为每个编号创建重复的 Quartz 定义。
+             */
+            type = info.isAllowConcurrent() ? RoutingJob.class : NonConcurrentJob.class;
             ScheduleJobProcessor.MANAGED_JOB_DATA_KEYS.forEach(data::remove);
             data.put(ScheduleConstants.HANDLER, info.getHandler().trim());
             data.put(ScheduleConstants.DISPATCH, info.isDispatch());
             data.put(ScheduleConstants.WORKER_ONLY, info.isWorkerOnly());
+            data.put(ScheduleConstants.SHARD_COUNT, info.getShardCount());
         }
         return JobBuilder.newJob(type)
                 .withIdentity(key)
                 .setJobData(data)
                 .storeDurably(durable)
                 .build();
+    }
+
+    /**
+     * 仅修改持久任务定义的分片总数，保留已有触发器及其暂停状态。已取得执行快照的批次不受影响。
+     * 当前实例内串行校验和更新，Quartz 未提供跨节点的条件替换，集群中应避免在多节点同时修改同一任务。
+     *
+     * @param key 非空的任务键，按名称及分组精确匹配
+     * @param shardCount 新的分片总数，取值为 1 到 {@value ScheduleConstants#MAX_SHARD_COUNT}
+     * @param expectedShardCount 调用方读取的原分片总数，取值范围与新总数相同
+     * @return 定义已更新或无需变更时为真，任务不存在、不可编辑或原总数已变化时为假
+     * @throws IllegalArgumentException 新旧分片总数越界
+     * @throws SchedulerException Quartz 无法读取或写入任务定义
+     */
+    public synchronized boolean updateShardCount(JobKey key, int shardCount, int expectedShardCount)
+            throws SchedulerException {
+        ShardInfo.validateCount(shardCount);
+        ShardInfo.validateCount(expectedShardCount);
+        JobDetail current = scheduler.getJobDetail(key);
+        if (current == null || !ShardInfo.editable(current) || ShardInfo.count(current) != expectedShardCount) {
+            return false;
+        }
+        if (shardCount != expectedShardCount) {
+            JobDetail updated = current.getJobBuilder()
+                    .usingJobData(ScheduleConstants.SHARD_COUNT, shardCount)
+                    .build();
+            scheduler.addJob(updated, true);
+        }
+        return true;
     }
 
     /**
@@ -241,24 +283,24 @@ public final class Easy4jScheduler implements DisposableBean {
     }
 
     /**
-     * 删除一个任务
+     * 删除指定任务及其触发器，与本实例对已有定义的分片修改互斥。
      *
-     * @param jobKey
-     * @throws SchedulerException
+     * @param jobKey 待删除的非空任务键
+     * @throws SchedulerException Quartz 无法删除任务
      */
-    public void deleteJob(JobKey jobKey) throws SchedulerException {
+    public synchronized void deleteJob(JobKey jobKey) throws SchedulerException {
         this.scheduler.deleteJob(jobKey);
     }
 
     /**
-     * 删除一个任务
+     * 按名称与分组删除任务及其触发器，与按任务键删除的行为一致。
      *
      * @param name  任务名称，通常是任务定义ID
      * @param group 任务组，通常是业务分组，或者项目分组，或者是服务分组
-     * @throws SchedulerException
+     * @throws SchedulerException Quartz 无法删除任务
      */
     public void deleteJob(String name, String group) throws SchedulerException {
-        this.scheduler.deleteJob(new JobKey(name, group));
+        deleteJob(new JobKey(name, group));
     }
 
     /**
@@ -303,7 +345,7 @@ public final class Easy4jScheduler implements DisposableBean {
      * @return 是否成功移除
      * @throws SchedulerException 调度器异常
      */
-    public boolean stopAndRemoveJob(String jobName, String jobGroup) throws SchedulerException {
+    public synchronized boolean stopAndRemoveJob(String jobName, String jobGroup) throws SchedulerException {
         return scheduler.deleteJob(JobKey.jobKey(jobName, jobGroup));
     }
 
@@ -315,6 +357,7 @@ public final class Easy4jScheduler implements DisposableBean {
      * @param info 接收执行目标和静态分发配置的查询结果
      */
     private static void readTarget(JobDetail detail, JobInfo info) {
+        info.setAllowConcurrent(!detail.isConcurrentExecutionDisallowed());
         if (!RoutingJob.class.isAssignableFrom(detail.getJobClass())) {
             info.setJobClass(detail.getJobClass());
             return;
@@ -323,6 +366,7 @@ public final class Easy4jScheduler implements DisposableBean {
         info.setDispatch(Boolean.TRUE.equals(data.get(ScheduleConstants.DISPATCH)));
         info.setHandler(data.getString(ScheduleConstants.HANDLER));
         info.setWorkerOnly(Boolean.TRUE.equals(data.get(ScheduleConstants.WORKER_ONLY)));
+        info.setShardCount(ShardInfo.count(detail));
         String type = data.getString(RoutingJob.DELEGATE_CLASS);
         if (StrUtil.isNotBlank(type)) {
             try {
