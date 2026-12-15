@@ -66,34 +66,11 @@ abstract class AbstractKeyModelOpColumnConstraints extends MysqlOpColumnConstrai
     @Override
     public String getDataType(DDLFieldInfo field) {
         FieldType type = resolveType(field);
-        if (type.getParameters() == FieldType.Parameters.NONE) {
-            return type.getFieldType();
-        }
-
-        var config = getOpContext().getOpConfig();
-        String[] attributes = field.getDataTypeAttr();
-        boolean explicit = attributes != null && attributes.length > 0;
-        int length = explicit ? Integer.parseInt(attributes[0]) : field.getDataLength();
-        if (type.getParameters() == FieldType.Parameters.PRECISION_SCALE) {
-            length = length <= 0 ? config.getNumLengthDefaultLength() : length;
-            int scale = explicit && attributes.length > 1 ? Integer.parseInt(attributes[1]) : field.getDataDecimal();
-            if (!explicit && scale <= 0) {
-                scale = config.getNumDecimalDefaultLength();
-            }
-            if (!explicit && length < scale) {
-                scale = 0;
-            }
-            return type.getFieldType() + "(" + length + "," + scale + ")";
-        }
-
-        length = length <= 0 ? config.getStrDefaultLength() : length;
-        /*
-         * 沿用分析库原有的可移植长度上限，超过时使用该产品的长文本类型。
-         */
+        int length = requestedLength(type, field);
         if (type == byName.apply("VARCHAR") && length > varcharLimit) {
             return byName.apply("STRING").getFieldType();
         }
-        return type.getFieldType() + "(" + length + ")";
+        return renderType(type, field, length);
     }
 
     /**

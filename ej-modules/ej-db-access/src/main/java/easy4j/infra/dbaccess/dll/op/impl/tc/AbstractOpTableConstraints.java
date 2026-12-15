@@ -38,6 +38,16 @@ public abstract class AbstractOpTableConstraints implements OpTableConstraints {
     private OpContext opContext;
 
     /**
+     * 判断是否已经在列声明中生成主键，防止表级约束再次声明相同主键。
+     *
+     * @param fields 当前表的非空字段列表
+     * @return 默认由表约束生成主键，要求内联的方言可覆盖此方法
+     */
+    protected boolean hasInlinePrimaryKey(List<DDLFieldInfo> fields) {
+        return false;
+    }
+
+    /**
      * 设置生成约束所需的表模型及方言。
      *
      * @param opContext 提供表定义、方言和连接的操作上下文
@@ -72,7 +82,7 @@ public abstract class AbstractOpTableConstraints implements OpTableConstraints {
         if (ListTs.isEmpty(fields)) return;
         String tableName = opConfig.replaceSpecialSymbol(ddlTableInfo.getTableName());
         List<String> primary = DdlKeys.primary(fields);
-        if (!primary.isEmpty()) {
+        if (!primary.isEmpty() && !hasInlinePrimaryKey(fields)) {
             addKey(segments, "pk_" + tableName, "PRIMARY KEY", primary, opConfig);
         }
         int index = 0;

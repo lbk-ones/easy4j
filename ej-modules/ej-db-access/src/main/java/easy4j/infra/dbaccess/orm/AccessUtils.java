@@ -107,7 +107,7 @@ public class AccessUtils implements Serializable {
 
     private static final Set<Class<?>> TEMPLATE_DIALECTS = Set.of(MysqlDialect.class, DorisDialect.class,
             StarRocksDialect.class, PostgresqlDialect.class,
-            OracleDialect.class, H2Dialect.class, DB2Dialect.class, SQLServerDialect.class);
+            OracleDialect.class, H2Dialect.class, SQLiteDialect.class, DB2Dialect.class, SQLServerDialect.class);
 
     private AccessConfig accessConfig;
 

@@ -86,6 +86,10 @@ public final class DdlKeys {
     public static boolean isPrimaryIndex(String indexName, String primaryName, String dbType) {
         if (indexName.equals(primaryName)) return true;
         if (DbType.H2.getDb().equals(dbType)) return indexName.startsWith("PRIMARY_KEY_");
+        /*
+         * SQLite 的复合主键使用内部唯一索引，调用方还会核对索引列与主键列完全一致。
+         */
+        if (DbType.SQLITE.getDb().equals(dbType)) return indexName.startsWith("sqlite_autoindex_");
         return DbType.MYSQL.getDb().equals(DatabaseVariants.baseType(dbType)) && "PRIMARY".equalsIgnoreCase(indexName);
     }
 

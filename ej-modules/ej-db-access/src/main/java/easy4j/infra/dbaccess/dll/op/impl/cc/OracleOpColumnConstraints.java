@@ -25,7 +25,6 @@ import easy4j.infra.dbaccess.dll.op.OpConfig;
 import easy4j.infra.dbaccess.dll.op.OpContext;
 import easy4j.infra.dbaccess.dll.op.VersionChecker;
 
-import java.text.MessageFormat;
 import java.util.Map;
 
 /**
@@ -162,43 +161,24 @@ public class OracleOpColumnConstraints extends AbstractOpColumnConstraints {
         return fromDataType;
     }
 
-    public String getDataTypeByPGFieldType(OracleFieldType oracleFieldType, DDLFieldInfo ddlFieldInfo) {
-        String fieldTypeTemplate = oracleFieldType.sqlTemplate();
-        int dataLength = ddlFieldInfo.getDataLength();
-        int dataDecimal = ddlFieldInfo.getDataDecimal();
-        OpConfig opConfig = this.getOpContext().getOpConfig();
-        String dataTypeFormat;
-        {
-            // string
-            if ((oracleFieldType == OracleFieldType.VARCHAR2 || oracleFieldType == OracleFieldType.CHAR || oracleFieldType == OracleFieldType.CLOB || oracleFieldType == OracleFieldType.LONG) && dataLength <= 0) {
-                dataLength = opConfig.getStrDefaultLength();
+    /**
+     * 根据 Oracle 列参数规则处理特殊长度，其余参数交给统一渲染器。
+     *
+     * @param type 已根据字段声明或 Java 类型选定的列类型
+     * @param field 实体字段或元数据定义，超长文本转换时回写实际类型
+     * @return 包含必要长度或精度的 SQL 类型
+     * @throws NumberFormatException 显式长度或小数位不是整数时抛出
+     */
+    public String getDataTypeByPGFieldType(OracleFieldType type, DDLFieldInfo field) {
+        int length = requestedLength(type, field);
+        if (type == OracleFieldType.VARCHAR2) {
+            if (length == Integer.MAX_VALUE) {
+                field.setDataType(OracleFieldType.CLOB.getFieldType());
+                return field.getDataType();
             }
-            if (oracleFieldType == OracleFieldType.DECIMAL || oracleFieldType == OracleFieldType.NUMERIC || oracleFieldType == OracleFieldType.NUMBER_DECIMAL) {
-                dataLength = dataLength <= 0 ? opConfig.getNumLengthDefaultLength() : dataLength;
-                dataDecimal = dataDecimal <= 0 ? opConfig.getNumDecimalDefaultLength() : dataDecimal;
-                if (dataLength < dataDecimal) {
-                    dataDecimal = 0;
-                }
-            }
-            CheckUtils.checkTrue(
-                    StrUtil.isNotBlank(oracleFieldType.getFieldTypeTemplate()) && dataLength <= 0,
-                    "the type " + oracleFieldType.getFieldType() + " need set dataLength，please check!"
-            );
-
-            if (oracleFieldType == OracleFieldType.VARCHAR2 && dataLength == Integer.MAX_VALUE) {
-                dataTypeFormat = OracleFieldType.CLOB.getFieldType();
-                // 回写
-                ddlFieldInfo.setDataType(dataTypeFormat);
-            } else {
-                // oracle 最多4000
-                if (oracleFieldType == OracleFieldType.VARCHAR2) {
-                    dataLength = Math.min(dataLength, 4000);
-                }
-
-                dataTypeFormat = MessageFormat.format(fieldTypeTemplate, String.valueOf(dataLength), String.valueOf(dataDecimal));
-            }
+            length = Math.min(length, 4000);
         }
-        return dataTypeFormat;
+        return renderType(type, field, length);
     }
 
 }

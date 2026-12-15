@@ -20,15 +20,12 @@ import easy4j.infra.common.header.CheckUtils;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.text.SP;
 import easy4j.infra.dbaccess.dll.DDLFieldInfo;
+import easy4j.infra.dbaccess.dll.FieldTypeDefaults;
 import easy4j.infra.dbaccess.dll.MySQLFieldType;
 import easy4j.infra.dbaccess.dll.op.OpConfig;
 import easy4j.infra.dbaccess.dll.op.OpContext;
 
-import java.text.MessageFormat;
-import java.util.Arrays;
 import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /**
  * 在通用列规则上支持 MySQL 的字段类型、自增、列内注释和生成列。
@@ -140,69 +137,26 @@ public class MysqlOpColumnConstraints extends AbstractOpColumnConstraints {
     }
 
     /**
-     * 将选定的 MySQL 类型结合长度、精度、枚举值等字段属性生成类型文本。
-     * 浮点类型可省略总位数和小数位数，显式类型参数优先按原模板渲染。
+     * 根据 MySQL 列参数规则处理特殊长度，其余参数交给统一渲染器。
      *
-     * @param mysqlFieldType 已选定的 MySQL 数据类型
-     * @param ddlFieldInfo 包含类型参数的字段定义
-     * @return 填好必要参数的 MySQL 类型声明
-     * @throws easy4j.infra.common.exception.EasyException 类型需要的长度或枚举值缺失时抛出
+     * @param type 已根据字段声明或 Java 类型选定的列类型
+     * @param field 实体字段或元数据定义，超长文本转换时回写实际类型
+     * @return 包含必要长度或精度的 SQL 类型
+     * @throws NumberFormatException 显式长度或小数位不是整数时抛出
+     * @throws easy4j.infra.common.exception.EasyException 枚举或集合未指定成员时抛出
      */
-    public String getDataTypeByMySQLFieldType(MySQLFieldType mysqlFieldType, DDLFieldInfo ddlFieldInfo) {
-        OpConfig opConfig = this.getOpContext().getOpConfig();
-        String fieldTypeTemplate = mysqlFieldType.sqlTemplate();
-        int dataLength = ddlFieldInfo.getDataLength();
-        int dataDecimal = ddlFieldInfo.getDataDecimal();
-        String[] dataTypeAttr = ddlFieldInfo.getDataTypeAttr();
-        String dataTypeFormat;
-        boolean isArray = MySQLFieldType.ENUM == mysqlFieldType || MySQLFieldType.SET == mysqlFieldType;
-        if (isArray) {
-            /*
-             * ENUM 和 SET 必须有成员列表。成员与默认值使用相同的引号转义规则。
-             */
-            CheckUtils.checkTrue(dataTypeAttr == null || dataTypeAttr.length == 0,
-                    "the type " + mysqlFieldType.getFieldType() + " need set dataTypeAttr，please check!");
-            String members = Arrays.stream(dataTypeAttr)
-                    .map(opConfig::wrapSingleQuote)
-                    .collect(Collectors.joining(SP.COMMA));
-            dataTypeFormat = MessageFormat.format(fieldTypeTemplate, members);
-        } else if (dataTypeAttr != null && dataTypeAttr.length > 0) {
-            dataTypeFormat = MessageFormat.format(fieldTypeTemplate,
-                    ListTs.objectToListObject(dataTypeAttr, Function.identity()).toArray(new Object[]{}));
-        } else if (dataLength == 0 && dataDecimal == 0
-                && (mysqlFieldType == MySQLFieldType.FLOAT || mysqlFieldType == MySQLFieldType.FLOAT_UNSIGNED
-                || mysqlFieldType == MySQLFieldType.DOUBLE || mysqlFieldType == MySQLFieldType.DOUBLE_UNSIGNED)) {
-            /*
-             * 未声明总位数和小数位数时，直接使用 MySQL 浮点类型，保留数据库默认的精度和范围。
-             */
-            return mysqlFieldType.getFieldType();
-        } else {
-            if ((mysqlFieldType == MySQLFieldType.VARCHAR || mysqlFieldType == MySQLFieldType.CHAR) && dataLength <= 0) {
-                dataLength = opConfig.getStrDefaultLength();
-            }
-            if (mysqlFieldType == MySQLFieldType.DECIMAL) {
-                dataLength = dataLength <= 0 ? opConfig.getNumLengthDefaultLength() : dataLength;
-                dataDecimal = dataDecimal <= 0 ? opConfig.getNumDecimalDefaultLength() : dataDecimal;
-                if (dataLength < dataDecimal) {
-                    dataDecimal = 0;
+    public String getDataTypeByMySQLFieldType(MySQLFieldType type, DDLFieldInfo field) {
+        int length = requestedLength(type, field);
+        switch (type) {
+            case BIT -> length = length > 0 ? length : FieldTypeDefaults.BIT_LENGTH;
+            case VARCHAR, CHAR -> {
+                if (length >= 65535) {
+                    field.setDataType(MySQLFieldType.LONGTEXT.getFieldType());
+                    return field.getDataType();
                 }
             }
-            if (mysqlFieldType == MySQLFieldType.BIT) {
-                dataLength = dataLength <= 0 ? 1 : dataLength;
-            }
-            CheckUtils.checkTrue(
-                    StrUtil.isNotBlank(mysqlFieldType.getFieldTypeTemplate()) && dataLength <= 0,
-                    "the type " + mysqlFieldType.getFieldType() + " need set dataLength，please check!"
-            );
-            if (dataLength >= 65535) {
-                dataTypeFormat = MySQLFieldType.LONGTEXT.getFieldType();
-                ddlFieldInfo.setDataType(dataTypeFormat);
-            } else {
-                dataTypeFormat = MessageFormat.format(fieldTypeTemplate, String.valueOf(dataLength), String.valueOf(dataDecimal));
-            }
-
         }
-        return dataTypeFormat;
+        return renderType(type, field, length);
     }
 
 

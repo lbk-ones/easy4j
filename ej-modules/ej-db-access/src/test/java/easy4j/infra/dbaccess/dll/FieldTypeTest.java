@@ -1,5 +1,7 @@
 package easy4j.infra.dbaccess.dll;
 
+import easy4j.infra.common.enums.DbType;
+import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.dbaccess.dialect.impl.DB2Dialect;
 import easy4j.infra.dbaccess.dialect.impl.DorisDialect;
 import easy4j.infra.dbaccess.dialect.impl.H2Dialect;
@@ -9,7 +11,11 @@ import easy4j.infra.dbaccess.dialect.impl.PostgresqlDialect;
 import easy4j.infra.dbaccess.dialect.impl.SQLServerDialect;
 import easy4j.infra.dbaccess.dialect.impl.StarRocksDialect;
 import easy4j.infra.dbaccess.dll.op.OpConfig;
+import easy4j.infra.dbaccess.dll.op.OpContext;
+import easy4j.infra.dbaccess.dll.op.OpSelector;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -26,10 +32,11 @@ import static org.junit.jupiter.api.Assertions.*;
 class FieldTypeTest {
 
     /**
-     * 遍历九种产品的全部声明，确保每项都能提供建表和反向映射所需的信息。
+     * 遍历全部产品的类型声明，确保每项都能提供建表和反向映射所需的信息。
      */
     @Test
     void exposesEveryProductThroughFieldType() {
+        checkTypes(SQLiteFieldType.values(), SQLiteFieldType::getFromDataType, SQLiteFieldType::getByClass);
         checkTypes(MySQLFieldType.values(), MySQLFieldType::getFromDataType, MySQLFieldType::getByClass);
         checkTypes(PgSQLFieldType.values(), PgSQLFieldType::getFromDataType, PgSQLFieldType::getByClass);
         checkTypes(OracleFieldType.values(), OracleFieldType::getFromDataType, OracleFieldType::getByClass);
@@ -70,6 +77,65 @@ class FieldTypeTest {
     }
 
     /**
+     * 通过建表器选取实际列约束，复现二进制、位串、时间和浮点列省略长度时的错误。
+     *
+     * @param product 当前操作的数据库产品
+     * @param name 不带参数的数据库类型名
+     * @param expected 补齐必要参数后的完整声明
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "MYSQL | VARBINARY | VARBINARY(255)",
+            "MYSQL | DECIMAL UNSIGNED | DECIMAL(6,4) UNSIGNED",
+            "MYSQL | DOUBLE UNSIGNED | DOUBLE UNSIGNED",
+            "MARIADB | BINARY | BINARY(255)",
+            "H2 | VARBINARY | VARBINARY(255)",
+            "ORACLE | RAW | RAW(255)",
+            "DB2 | GRAPHIC | GRAPHIC(127)",
+            "DB2 | CHAR | CHAR(254)",
+            "DB2 | BINARY | BINARY(254)",
+            "DB2 | DECFLOAT | DECFLOAT(34)",
+            "POSTGRE_SQL | BIT VARYING | BIT VARYING(1)",
+            "SQL_SERVER | BINARY | BINARY(255)",
+            "SQL_SERVER | DATETIMEOFFSET | DATETIMEOFFSET(3)",
+            "SQL_SERVER | FLOAT | FLOAT(53)",
+            "SQL_SERVER | TIME | TIME(0)",
+            "DORIS | CHAR | CHAR(255)",
+            "STARROCKS | DECIMAL | DECIMAL(6,4)",
+            "OPEN_GAUSS | VARCHAR | VARCHAR(255)",
+            "SQLITE | TEXT | TEXT"
+    })
+    void suppliesMissingLength(DbType product, String name, String expected) {
+        var context = new OpContext().setDbType(product.getDb()).setOpConfig(new OpConfig());
+        var field = new DDLFieldInfo().setFieldClass(String.class).setDataType(name);
+        assertEquals(expected, OpSelector.selectOpCC(context).getDataType(field));
+    }
+
+    /**
+     * 显式参数应覆盖默认值，成员列表必须按字符串转义，不能被默认长度代替。
+     */
+    @Test
+    void preservesExplicitArgumentsAndValidatesMembers() {
+        var context = new OpContext().setDbType(DbType.MYSQL.getDb()).setOpConfig(new OpConfig());
+        var columns = OpSelector.selectOpCC(context);
+        var field = new DDLFieldInfo().setFieldClass(BigDecimal.class).setDataType("DECIMAL")
+                .setDataLength(8).setDataDecimal(2).setDataTypeAttr(new String[]{"12", "0"});
+        assertEquals("DECIMAL(12,0)", columns.getDataType(field));
+        field.setDataTypeAttr(new String[]{"9"});
+        assertEquals("DECIMAL(9,2)", columns.getDataType(field));
+        field.setSource("1").setDataDecimal(0).setDataTypeAttr(null);
+        assertEquals("DECIMAL(8,0)", columns.getDataType(field));
+        field.setSource(null).setDataType("FLOAT");
+        assertEquals("FLOAT(8,0)", columns.getDataType(field));
+        field.setDataType("DOUBLE UNSIGNED").setDataTypeAttr(new String[]{"11", "3"});
+        assertEquals("DOUBLE(11,3) UNSIGNED", columns.getDataType(field));
+        field.setDataType("ENUM").setDataTypeAttr(null);
+        assertThrows(EasyException.class, () -> columns.getDataType(field));
+        field.setDataTypeAttr(new String[]{"it's", "ok"});
+        assertEquals("ENUM('it''s','ok')", columns.getDataType(field));
+    }
+
+    /**
      * 检查数组、列表及 openGauss 的包装类型旧入口，并确保公共列表不可修改。
      */
     @Test
@@ -86,7 +152,7 @@ class FieldTypeTest {
     }
 
     /**
-     * 仅通过公共接口读取键模型约束，同时验证关系库仍走模板，不会误报分桶能力。
+     * 所有产品通过公共接口声明参数形式，仅分析库声明分桶能力。
      */
     @Test
     void exposesKeyModelRulesOnFieldType() {
@@ -102,7 +168,7 @@ class FieldTypeTest {
         assertEquals(StarRocksFieldType.INT.getAliases(), id.aliases());
 
         FieldType relational = MySQLFieldType.VARCHAR;
-        assertSame(FieldType.Parameters.NONE, relational.getParameters());
+        assertSame(FieldType.Parameters.LENGTH, relational.getParameters());
         assertFalse(relational.isKeyAllowed());
         assertEquals("VARCHAR({0})", relational.sqlTemplate());
     }

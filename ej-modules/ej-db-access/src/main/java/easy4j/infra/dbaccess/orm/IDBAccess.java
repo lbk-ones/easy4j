@@ -30,7 +30,7 @@ import java.util.List;
  *
  * <pre>
  * 1、支持单表的增删改查
- * 2、支持多种数据库 mysql,postgresql,oracle,sqlserver,h2,db2
+ * 2、支持 MySQL、MariaDB、SQLite、PostgreSQL、Oracle、SQL Server、H2、Db2 等数据库
  * 3、支持多表联合查询
  * 4、能执行sql脚本
  * 5、支持TypeHandler自定义类型转换 {@link easy4j.infra.dbaccess.orm.handler.TypeHandler}

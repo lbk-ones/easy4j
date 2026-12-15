@@ -45,6 +45,12 @@ public class JdbcBatchInsertSql extends AbstractSqlDialect {
         return operateType == OperateType.INSERT && context.isBatchIs();
     }
 
+    /**
+     * 生成可重复绑定的单行插入语句，供批处理和逐行读取生成键的实现复用。
+     *
+     * @param runtimeContext 已解析实体列与参数占位符的上下文
+     * @return 按绑定顺序排列的单行插入语句
+     */
     @Override
     public String build(RuntimeContext<?> runtimeContext) {
         String dotTableName = runtimeContext.getDotTableName();

@@ -2,6 +2,7 @@ package easy4j.infra.dbaccess.dialect;
 
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.dbaccess.dialect.impl.DorisDialect;
+import easy4j.infra.dbaccess.dialect.impl.MysqlDialect;
 import easy4j.infra.dbaccess.dialect.impl.PostgresqlDialect;
 import easy4j.infra.dbaccess.dialect.impl.StarRocksDialect;
 import easy4j.infra.dbaccess.dll.op.api.IOpContext;
@@ -12,6 +13,7 @@ import easy4j.infra.dbaccess.dll.op.api.OpTableConstraints;
 import easy4j.infra.dbaccess.dll.op.impl.al.DorisOpDdlAlter;
 import easy4j.infra.dbaccess.dll.op.impl.al.StarRocksOpDdlAlter;
 import easy4j.infra.dbaccess.dll.op.impl.cc.DorisOpColumnConstraints;
+import easy4j.infra.dbaccess.dll.op.impl.cc.MariaDBOpColumnConstraints;
 import easy4j.infra.dbaccess.dll.op.impl.cc.OpenGaussOpColumnConstraints;
 import easy4j.infra.dbaccess.dll.op.impl.cc.StarRocksOpColumnConstraints;
 import easy4j.infra.dbaccess.dll.op.impl.idx.DorisOpDdlIndex;
@@ -31,6 +33,8 @@ import java.util.regex.Pattern;
  * 方言与 DDL 操作逐次创建，各自持有本次操作上下文。
  */
 enum BuiltinVariant implements DatabaseVariant {
+    MARIADB(DbType.MARIADB, DbType.MYSQL, MysqlDialect::new, Map.of(
+            OpColumnConstraints.class, MariaDBOpColumnConstraints::new)),
     DORIS(DbType.DORIS, DbType.MYSQL, DorisDialect::new, Map.of(
             OpColumnConstraints.class, DorisOpColumnConstraints::new,
             OpTableConstraints.class, DorisOpTableConstraints::new,
@@ -119,13 +123,13 @@ enum BuiltinVariant implements DatabaseVariant {
     }
 
     /**
-     * openGauss 保留原有 PostgreSQL 初始化脚本。两种分析库需要独立的表模型。
+     * MariaDB 与 openGauss 分别复用 MySQL 和 PostgreSQL 初始化脚本。
      *
-     * @return 仅 openGauss 可以回退到基础脚本
+     * @return 未找到产品脚本时可使用兼容的基础脚本则返回真
      */
     @Override
     public boolean supportsBaseScripts() {
-        return this == OPEN_GAUSS;
+        return this == OPEN_GAUSS || this == MARIADB;
     }
 
     /**

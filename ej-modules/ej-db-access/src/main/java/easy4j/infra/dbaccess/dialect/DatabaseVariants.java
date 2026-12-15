@@ -44,6 +44,8 @@ public final class DatabaseVariants {
     static Properties productMappings() {
         Properties databaseTypeMappings = new Properties();
         databaseTypeMappings.setProperty("H2", DbType.H2.getDb());
+        databaseTypeMappings.setProperty("MariaDB", DbType.MARIADB.getDb());
+        databaseTypeMappings.setProperty("SQLite", DbType.SQLITE.getDb());
         databaseTypeMappings.setProperty("MySQL", DbType.MYSQL.getDb());
         databaseTypeMappings.setProperty("Oracle", DbType.ORACLE.getDb());
         databaseTypeMappings.setProperty("PostgreSQL", DbType.POSTGRE_SQL.getDb());
@@ -144,6 +146,7 @@ public final class DatabaseVariants {
         if (type == null) {
             type = switch (product.toLowerCase(Locale.ROOT)) {
                 case "mysql" -> DbType.MYSQL.getDb();
+                case "sqlite" -> DbType.SQLITE.getDb();
                 case "postgresql" -> DbType.POSTGRE_SQL.getDb();
                 default -> match(null, product);
             };
@@ -176,7 +179,11 @@ public final class DatabaseVariants {
         }
         try {
             String type = match(base, metadata.getDriverName());
-            if (type != null) return type;
+            /*
+             * MariaDB 驱动也可以连接原生 MySQL，此时必须由服务端版本确认产品，
+             * 避免将原生 MySQL 识别为 MariaDB。
+             */
+            if (type != null && !DbType.MARIADB.getDb().equals(type)) return type;
         } catch (SQLException | UnsupportedOperationException ignored) {
             /*
              * 缺少驱动名时继续通过当前连接查询服务端信息。

@@ -25,7 +25,6 @@ import easy4j.infra.dbaccess.dll.op.OpConfig;
 import easy4j.infra.dbaccess.dll.op.OpContext;
 import lombok.extern.slf4j.Slf4j;
 
-import java.text.MessageFormat;
 import java.util.Map;
 
 /**
@@ -127,44 +126,31 @@ public class H2OpColumnConstraints extends AbstractOpColumnConstraints {
         return getDataTypeByH2SqlFieldType(h2SqlFieldType, ddlFieldInfo);
     }
 
-    public String getDataTypeByH2SqlFieldType(H2SqlFieldType h2SqlFieldType, DDLFieldInfo ddlFieldInfo) {
-        OpConfig opConfig = this.getOpContext().getOpConfig();
-        String fieldTypeTemplate = h2SqlFieldType.sqlTemplate();
-        int dataLength = ddlFieldInfo.getDataLength();
-        int dataDecimal = ddlFieldInfo.getDataDecimal();
-        //String[] dataTypeAttr = ddlFieldInfo.getDataTypeAttr();
-        String dataTypeFormat;
-        {
-            boolean isStr = h2SqlFieldType == H2SqlFieldType.VARCHAR || h2SqlFieldType == H2SqlFieldType.CHAR || h2SqlFieldType == H2SqlFieldType.CHARACTER_VARYING || h2SqlFieldType == H2SqlFieldType.CHARACTER;
-            if (isStr && dataLength <= 0) {
-                dataLength = opConfig.getStrDefaultLength();
-            }
-            if (h2SqlFieldType == H2SqlFieldType.DECIMAL || h2SqlFieldType == H2SqlFieldType.NUMERIC) {
-                dataLength = dataLength <= 0 ? opConfig.getNumLengthDefaultLength() : dataLength;
-                dataDecimal = dataDecimal <= 0 ? opConfig.getNumDecimalDefaultLength() : dataDecimal;
-                if (dataLength < dataDecimal) {
-                    dataDecimal = 0;
+    /**
+     * 根据 H2 列参数规则处理特殊长度，其余参数交给统一渲染器。
+     *
+     * @param type 已根据字段声明或 Java 类型选定的列类型
+     * @param field 实体字段或元数据定义，超长文本转换时回写实际类型
+     * @return 包含必要长度或精度的 SQL 类型
+     * @throws NumberFormatException 显式长度或小数位不是整数时抛出
+     */
+    public String getDataTypeByH2SqlFieldType(H2SqlFieldType type, DDLFieldInfo field) {
+        int length = requestedLength(type, field);
+        if (length == Integer.MAX_VALUE) {
+            /*
+             * 模型用整数最大值表示不限长，H2 分别使用大文本和最大可变二进制列。
+             */
+            switch (type) {
+                case VARCHAR, CHAR, CHARACTER_VARYING, CHARACTER -> {
+                    field.setDataType(H2SqlFieldType.CLOB.getFieldType());
+                    return field.getDataType();
+                }
+                case BINARY, VARBINARY -> {
+                    return renderType(H2SqlFieldType.VARBINARY, field, 1_000_000_000);
                 }
             }
-            if (h2SqlFieldType == H2SqlFieldType.BIT) {
-                dataLength = dataLength <= 0 ? 1 : dataLength;
-            }
-            CheckUtils.checkTrue(
-                    StrUtil.isNotBlank(h2SqlFieldType.getFieldTypeTemplate()) && dataLength <= 0,
-                    "the type " + h2SqlFieldType.getFieldType() + " need set dataLength，please check!"
-            );
-            if (isStr && dataLength == Integer.MAX_VALUE) {
-                dataTypeFormat = H2SqlFieldType.CLOB.getFieldType();
-                ddlFieldInfo.setDataType(dataTypeFormat);
-            }else if(dataLength == Integer.MAX_VALUE && (h2SqlFieldType== H2SqlFieldType.BINARY || h2SqlFieldType== H2SqlFieldType.VARBINARY )){
-                String fieldTypeTemplate1 = H2SqlFieldType.VARBINARY.getFieldTypeTemplate();
-                return MessageFormat.format(fieldTypeTemplate1, String.valueOf(1000000000));
-            } else {
-                dataTypeFormat = MessageFormat.format(fieldTypeTemplate, String.valueOf(dataLength), String.valueOf(dataDecimal));
-            }
-
         }
-        return dataTypeFormat;
+        return renderType(type, field, length);
     }
 
 

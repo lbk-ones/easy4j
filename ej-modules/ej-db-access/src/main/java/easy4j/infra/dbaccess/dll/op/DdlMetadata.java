@@ -57,6 +57,13 @@ public final class DdlMetadata {
         if (DbType.MYSQL.getDb().equals(context.getBaseDbType())) {
             return new TableIdentity(StrUtil.blankToDefault(schema, context.getConnectionCatalog()), null, name);
         }
+        /*
+         * SQLite JDBC 的默认库将目录和模式都报告为 null。连接初始化时的空字符串
+         * 不能用作精确筛选条件，否则第二次建表会漏掉已存在的表。
+         */
+        if (DbType.SQLITE.getDb().equals(context.getDbType()) && StrUtil.isBlank(schema)) {
+            return new TableIdentity(null, null, name);
+        }
         return new TableIdentity(context.getConnectionCatalog(), schema, name);
     }
 
@@ -82,6 +89,14 @@ public final class DdlMetadata {
      * @throws SQLException 无法读取 JDBC 驱动的标识符存储规则
      */
     public static String schema(OpContext context, String requested) throws SQLException {
+        /*
+         * SQLite 主库的 JDBC 元数据不返回模式名。显式 main 和省略模式必须定位同一张表，
+         * 创建索引时也应避免在 ON 后拼接主库前缀。
+         */
+        if (DbType.SQLITE.getDb().equals(context.getDbType())
+                && (StrUtil.isBlank(requested) || "main".equalsIgnoreCase(context.getDialect().unescape(requested)))) {
+            return null;
+        }
         if (StrUtil.isBlank(requested)) {
             return DbType.MYSQL.getDb().equals(context.getBaseDbType())
                     ? context.getConnectionCatalog() : context.getConnectionSchema();

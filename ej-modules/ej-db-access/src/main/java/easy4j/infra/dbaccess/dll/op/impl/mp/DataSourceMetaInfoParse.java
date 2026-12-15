@@ -235,17 +235,17 @@ public class DataSourceMetaInfoParse implements MetaInfoParse {
             ddlFieldInfo.setLob(false);
             ddlFieldInfo.setFieldClass(String.class);
             ddlFieldInfo.setDataType(OracleFieldType.VARCHAR2.getFieldType());
-            ddlFieldInfo.setDataLength(255);
+            ddlFieldInfo.setDataLength(opConfig.getStrDefaultLength());
         } else if (lob && DbType.SQL_SERVER.getDb().equals(this.copyTargetDbType) && ddlFieldInfo.isPrimary()) {
             ddlFieldInfo.setLob(false);
             ddlFieldInfo.setFieldClass(String.class);
             ddlFieldInfo.setDataType(SqlServerFieldType.NVARCHAR.getFieldType());
-            ddlFieldInfo.setDataLength(255);
+            ddlFieldInfo.setDataLength(opConfig.getStrDefaultLength());
         } else if (lob && DbType.H2.getDb().equals(this.copyTargetDbType) && ddlFieldInfo.isPrimary()) {
             ddlFieldInfo.setLob(false);
             ddlFieldInfo.setFieldClass(String.class);
             ddlFieldInfo.setDataType(H2SqlFieldType.VARCHAR.getFieldType());
-            ddlFieldInfo.setDataLength(255);
+            ddlFieldInfo.setDataLength(opConfig.getStrDefaultLength());
         } else {
             ddlFieldInfo.setLob(lob);
         }

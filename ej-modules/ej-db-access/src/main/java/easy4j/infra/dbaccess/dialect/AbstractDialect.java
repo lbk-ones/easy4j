@@ -68,6 +68,7 @@ public abstract class AbstractDialect implements Dialect {
         dbVsWrapper.put(DbType.MYSQL.getDb(), new Wrapper('`', '`'));
         dbVsWrapper.put(DbType.ORACLE.getDb(), new Wrapper('"', '"'));
         dbVsWrapper.put(DbType.H2.getDb(), new Wrapper('"', '"'));
+        dbVsWrapper.put(DbType.SQLITE.getDb(), new Wrapper('"', '"'));
         dbVsWrapper.put(DbType.POSTGRE_SQL.getDb(), new Wrapper('"', '"'));
         dbVsWrapper.put(DbType.SQL_SERVER.getDb(), new Wrapper('[', ']'));
         dbVsWrapper.put(DbType.DB2.getDb(), new Wrapper('"', '"'));

@@ -7,7 +7,7 @@ import java.util.List;
 
 /**
  * 描述一个数据库列类型，供建表、实体字段推断和 JDBC 元数据反向映射共用。
- * 各产品枚举提供类型定义和匹配优先级，方言根据模板或键模型参数生成列定义。
+ * 各产品枚举提供参数形式和匹配优先级，方言负责处理长度边界及特有约束。
  * 产品枚举在类初始化时建立只读索引，调用方仅在需要自定义候选顺序时使用静态查找方法。
  */
 public interface FieldType {
@@ -34,7 +34,24 @@ public interface FieldType {
      * @return 原始模板，不使用模板时可为空字符串或 null
      */
     default String getFieldTypeTemplate() {
-        return "";
+        String name = getFieldType();
+        String arguments = switch (getParameters()) {
+            case NONE -> "";
+            case LENGTH, MEMBERS -> "({0})";
+            case PRECISION_SCALE, OPTIONAL_PRECISION_SCALE -> "({0},{1})";
+        };
+        if (arguments.isEmpty()) {
+            return "";
+        }
+        /*
+         * MySQL 兼容协议的无符号修饰符位于精度声明之后。
+         * 多词类型名中的其他空格属于名称本身。
+         */
+        String suffix = " UNSIGNED";
+        if (name.endsWith(suffix)) {
+            return name.substring(0, name.length() - suffix.length()) + arguments + suffix;
+        }
+        return name + arguments;
     }
 
     /**
@@ -82,10 +99,9 @@ public interface FieldType {
     }
 
     /**
-     * 告知键模型建表器需要为类型名追加哪些参数。
-     * 使用 SQL 模板的方言沿用模板里的占位符，不通过此方法推断列宽。
+     * 声明生成列类型时需要填入的参数。固定精度已包含在类型名中的列无需再次传参。
      *
-     * @return 键模型参数形式，默认无需追加
+     * @return 列参数形式，默认无需追加
      */
     default Parameters getParameters() {
         return Parameters.NONE;
@@ -128,11 +144,16 @@ public interface FieldType {
     }
 
     /**
-     * 键模型列类型名后追加的参数形式。实际取值来自字段声明和当前 DDL 配置。
+     * 列类型的参数形式。长度和精度可使用默认值，枚举与集合的成员必须由字段声明。
      */
     enum Parameters {
         NONE,
         LENGTH,
-        PRECISION_SCALE
+        PRECISION_SCALE,
+        MEMBERS,
+        /*
+         * 浮点数允许省略整个参数组，仅指定总位数时小数位为零。
+         */
+        OPTIONAL_PRECISION_SCALE
     }
 }

@@ -14,17 +14,16 @@
  */
 package easy4j.infra.dbaccess.dll.op.impl.cc;
 
-import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.header.CheckUtils;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.text.SP;
 import easy4j.infra.dbaccess.dll.DDLFieldInfo;
+import easy4j.infra.dbaccess.dll.FieldTypeDefaults;
 import easy4j.infra.dbaccess.dll.SqlServerFieldType;
 import easy4j.infra.dbaccess.dll.op.OpConfig;
 import easy4j.infra.dbaccess.dll.op.OpContext;
 
-import java.text.MessageFormat;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -114,75 +113,46 @@ public class SqlServerOpColumnConstraints extends AbstractOpColumnConstraints {
         return getDataTypeBySqlServerFieldType(sqlServerFieldType, ddlFieldInfo);
     }
 
-    public String getDataTypeBySqlServerFieldType(SqlServerFieldType sqlServerFieldType, DDLFieldInfo ddlFieldInfo) {
-        OpConfig opConfig = this.getOpContext().getOpConfig();
-        String fieldTypeTemplate = sqlServerFieldType.sqlTemplate();
-        int dataLength = ddlFieldInfo.getDataLength();
-        int dataDecimal = ddlFieldInfo.getDataDecimal();
-        //String[] dataTypeAttr = ddlFieldInfo.getDataTypeAttr();
-        String dataTypeFormat;
-        {
-            List<SqlServerFieldType> list = ListTs.asList(SqlServerFieldType.NVARCHAR, SqlServerFieldType.VARCHAR, SqlServerFieldType.VARBINARY_MAX, SqlServerFieldType.CHAR, SqlServerFieldType.NVARCHAR_MAX, SqlServerFieldType.NCHAR, SqlServerFieldType.TEXT, SqlServerFieldType.NTEXT, SqlServerFieldType.SYSNAME);
-            boolean isStr = list.contains(sqlServerFieldType);
-            if (isStr && dataLength <= 0) {
-                dataLength = opConfig.getStrDefaultLength();
+    /**
+     * 根据 SQL Server 列参数规则处理特殊长度，其余参数交给统一渲染器。
+     *
+     * @param type 已根据字段声明或 Java 类型选定的列类型
+     * @param field 实体字段或元数据定义，超长文本转换时回写实际类型
+     * @return 包含必要长度或精度的 SQL 类型
+     * @throws NumberFormatException 显式长度或小数位不是整数时抛出
+     */
+    public String getDataTypeBySqlServerFieldType(SqlServerFieldType type, DDLFieldInfo field) {
+        int length = requestedLength(type, field);
+        /*
+         * 最大值表示长文本，必须在普通列长截断前识别。时间列的零位小数是有效声明。
+         */
+        switch (type) {
+            case VARCHAR, NVARCHAR, CHAR, NCHAR -> {
+                if (length == Integer.MAX_VALUE) {
+                    field.setDataType(SqlServerFieldType.NVARCHAR_MAX.getFieldType());
+                    return field.getDataType();
+                }
+                boolean unicode = type == SqlServerFieldType.NVARCHAR || type == SqlServerFieldType.NCHAR;
+                length = Math.min(length, unicode ? 4000 : 8000);
             }
-            if (sqlServerFieldType == SqlServerFieldType.DECIMAL || sqlServerFieldType == SqlServerFieldType.NUMERIC) {
-                dataLength = dataLength <= 0 ? opConfig.getNumLengthDefaultLength() : dataLength;
-                dataDecimal = dataDecimal <= 0 ? opConfig.getNumDecimalDefaultLength() : dataDecimal;
-                if (dataLength < dataDecimal) {
-                    dataDecimal = 0;
+            case BINARY, VARBINARY -> {
+                if (length > 8000) {
+                    return renderType(SqlServerFieldType.VARBINARY, field, 8000);
                 }
             }
-            if (sqlServerFieldType == SqlServerFieldType.BIT) {
-                dataLength = dataLength <= 0 ? 1 : dataLength;
-            }
-            if (sqlServerFieldType == SqlServerFieldType.DATETIME2) {
-                dataLength = dataLength <= 0 ? 3 : dataLength;
-                if (dataLength != 3 && dataLength != 7) {
-                    dataLength = 3;
+            case FLOAT -> length = length > 0
+                    ? Math.min(length, FieldTypeDefaults.SQL_SERVER_FLOAT) : FieldTypeDefaults.SQL_SERVER_FLOAT;
+            case DATETIME2, DATETIMEOFFSET -> {
+                if (length <= 0 || length > 7) {
+                    length = FieldTypeDefaults.SQL_SERVER_DATETIME;
                 }
             }
-            if (sqlServerFieldType == SqlServerFieldType.TIME) {
-                if (dataLength != 3 && dataLength != 7) {
-                    dataLength = 0;
-                }
+            case TIME -> {
+                int scale = length >= 0 && length <= 7 ? length : FieldTypeDefaults.SQL_SERVER_TIME;
+                return type.sqlTemplate().replace("{0}", String.valueOf(scale));
             }
-            if (sqlServerFieldType == SqlServerFieldType.FLOAT) {
-                /**
-                 当精度 n 为 1~24 时（单精度）：范围约为 ±1.175494351×10⁻³⁸ 至 ±3.402823466×10³⁸    ----> java float
-                 当精度 n 为 25~53 时（双精度）：范围约为 ±2.2250738585072014×10⁻³⁰⁸ 至             ----> java double
-                 */
-                dataLength = Math.min(dataLength <= 0 ? 53 : dataLength, 53);
-            }
-            /**
-             TIME的表格
-             n（小数秒位数）	时间精度	存储大小（字节）	示例值
-             0	秒	3	14:30:00
-             3	毫秒（1/1000 秒）	4	14:30:00.123
-             7	100 纳秒	5	14:30:00.1234567
-             */
-            CheckUtils.checkTrue(
-                    StrUtil.isNotBlank(sqlServerFieldType.getFieldTypeTemplate()) && sqlServerFieldType != SqlServerFieldType.TIME && dataLength <= 0,
-                    "the type " + sqlServerFieldType.getFieldType() + " need set dataLength，please check!"
-            );
-            if (sqlServerFieldType == SqlServerFieldType.VARCHAR) {
-                dataLength = Math.min(dataLength, 8000);
-            } else if (sqlServerFieldType == SqlServerFieldType.NVARCHAR) {
-                dataLength = Math.min(dataLength, 4000);
-            }
-            if (isStr && dataLength == Integer.MAX_VALUE) {
-                dataTypeFormat = SqlServerFieldType.NVARCHAR_MAX.getFieldType();
-                ddlFieldInfo.setDataType(dataTypeFormat);
-            } else if (dataLength > 8000 && (sqlServerFieldType == SqlServerFieldType.BINARY || sqlServerFieldType == SqlServerFieldType.VARBINARY)) {
-                String fieldTypeTemplate1 = SqlServerFieldType.VARBINARY.getFieldTypeTemplate();
-                return MessageFormat.format(fieldTypeTemplate1, String.valueOf(8000));
-            } else {
-                dataTypeFormat = MessageFormat.format(fieldTypeTemplate, String.valueOf(dataLength), String.valueOf(dataDecimal));
-            }
-
         }
-        return dataTypeFormat;
+        return renderType(type, field, length);
     }
 
 

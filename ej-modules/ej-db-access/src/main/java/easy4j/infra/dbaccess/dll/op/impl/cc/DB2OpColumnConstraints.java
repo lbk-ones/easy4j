@@ -21,11 +21,12 @@ import easy4j.infra.common.header.CheckUtils;
 import io.github.lbkones.pure.text.SP;
 import easy4j.infra.dbaccess.dll.DDLFieldInfo;
 import easy4j.infra.dbaccess.dll.DB2FieldType;
+import easy4j.infra.dbaccess.dll.FieldType;
+import easy4j.infra.dbaccess.dll.FieldTypeDefaults;
 import easy4j.infra.dbaccess.dll.op.OpConfig;
 import easy4j.infra.dbaccess.dll.op.OpContext;
 import easy4j.infra.dbaccess.dll.op.VersionChecker;
 
-import java.text.MessageFormat;
 import java.util.Map;
 
 /**
@@ -217,77 +218,38 @@ public class DB2OpColumnConstraints extends AbstractOpColumnConstraints {
     }
 
     /**
-     * 根据 DB2 字段类型生成数据类型字符串
+     * 根据 Db2 列参数规则处理特殊长度，其余参数交给统一渲染器。
      *
-     * @param db2FieldType DB2 字段类型
-     * @param ddlFieldInfo 字段信息
-     * @return 数据类型字符串
+     * @param type 已根据字段声明或 Java 类型选定的列类型
+     * @param field 实体字段或元数据定义，超长文本转换时回写实际类型
+     * @return 包含必要长度或精度的 SQL 类型
+     * @throws NumberFormatException 显式长度或小数位不是整数时抛出
      */
-    public String getDataTypeByDB2FieldType(DB2FieldType db2FieldType, DDLFieldInfo ddlFieldInfo) {
-        String fieldTypeTemplate = db2FieldType.sqlTemplate();
-        int dataLength = ddlFieldInfo.getDataLength();
-        int dataDecimal = ddlFieldInfo.getDataDecimal();
-        OpConfig opConfig = this.getOpContext().getOpConfig();
-        String dataTypeFormat;
-
-        {
-            // 字符类型长度处理
-            if ((db2FieldType == DB2FieldType.VARCHAR ||
-                    db2FieldType == DB2FieldType.CHAR || db2FieldType == DB2FieldType.CLOB ||
-                    db2FieldType == DB2FieldType.VARGRAPHIC || db2FieldType == DB2FieldType.GRAPHIC) && dataLength <= 0) {
-                dataLength = opConfig.getStrDefaultLength();
-            }
-
-            // 二进制类型长度处理
-            if ((db2FieldType == DB2FieldType.VARBINARY || db2FieldType == DB2FieldType.BINARY) && dataLength <= 0) {
-                dataLength = opConfig.getStrDefaultLength();
-            }
-
-            // 数字类型精度处理
-            if (db2FieldType == DB2FieldType.DECIMAL || db2FieldType == DB2FieldType.NUMERIC ||
-                    db2FieldType == DB2FieldType.DEC) {
-                dataLength = dataLength <= 0 ? opConfig.getNumLengthDefaultLength() : dataLength;
-                dataDecimal = dataDecimal <= 0 ? opConfig.getNumDecimalDefaultLength() : dataDecimal;
-                // 小数位不能大于总位数
-                if (dataLength < dataDecimal) {
-                    dataDecimal = 0;
-                }
-            }
-
-            // 需要长度但未设置时进行校验
-            CheckUtils.checkTrue(
-                    StrUtil.isNotBlank(db2FieldType.getFieldTypeTemplate()) && dataLength <= 0,
-                    "the type " + db2FieldType.getFieldType() + " need set dataLength，please check!"
-            );
-
-            // VARCHAR 长度处理：DB2 VARCHAR 最大 32672（不包括 LONG VARCHAR 最大 32KB）
-            if ((db2FieldType == DB2FieldType.VARCHAR ) &&
-                    dataLength == Integer.MAX_VALUE) {
-                dataTypeFormat = DB2FieldType.CLOB.getFieldType();
-                // 回写
-                ddlFieldInfo.setDataType(dataTypeFormat);
-            } else {
-                // DB2 VARCHAR 最多 32672 字节
-                if (db2FieldType == DB2FieldType.VARCHAR) {
-                    dataLength = Math.min(dataLength, 32672);
-                }
-
-                // DB2 VARBINARY 最多 32672 字节
-                if (db2FieldType == DB2FieldType.VARBINARY) {
-                    dataLength = Math.min(dataLength, 32672);
-                }
-
-                // DB2 GRAPHIC 最多 127 个字符（双字节），VARGRAPHIC 最多 16336 个字符
-                if (db2FieldType == DB2FieldType.GRAPHIC) {
-                    dataLength = Math.min(dataLength, 127);
-                } else if (db2FieldType == DB2FieldType.VARGRAPHIC) {
-                    dataLength = Math.min(dataLength, 16336);
-                }
-
-                dataTypeFormat = MessageFormat.format(fieldTypeTemplate, String.valueOf(dataLength), String.valueOf(dataDecimal));
-            }
+    public String getDataTypeByDB2FieldType(DB2FieldType type, DDLFieldInfo field) {
+        int length = requestedLength(type, field);
+        if (type == DB2FieldType.VARCHAR && length == Integer.MAX_VALUE) {
+            field.setDataType(DB2FieldType.CLOB.getFieldType());
+            return field.getDataType();
         }
-
-        return dataTypeFormat;
+        /*
+         * 图形列的长度按双字节字符计，先补默认值再应用比普通列更小的上限。
+         */
+        /*
+         * Db2 的固定长度字符、二进制和双字节字符列上限均小于通用缺省长度。
+         * 先取缺省值再应用各类型上限，避免遗漏长度时生成越界声明。
+         */
+        if (length <= 0 && type.getParameters() == FieldType.Parameters.LENGTH
+                && type != DB2FieldType.DECFLOAT) {
+            length = getOpContext().getOpConfig().getStrDefaultLength();
+        }
+        length = switch (type) {
+            case VARCHAR, VARBINARY -> Math.min(length, 32672);
+            case CHAR, BINARY -> Math.min(length, 254);
+            case GRAPHIC -> Math.min(length, 127);
+            case VARGRAPHIC -> Math.min(length, 16336);
+            case DECFLOAT -> length > 0 ? length : FieldTypeDefaults.DB2_DECFLOAT;
+            default -> length;
+        };
+        return renderType(type, field, length);
     }
 }

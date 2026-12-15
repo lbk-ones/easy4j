@@ -22,6 +22,9 @@ import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.text.SP;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.dbaccess.dll.DDLFieldInfo;
+import easy4j.infra.dbaccess.dll.FieldType;
+import easy4j.infra.dbaccess.dll.FieldTypeDefaults;
+import io.github.lbkones.pure.collection.ArrayUtil;
 import easy4j.infra.dbaccess.dll.op.OpConfig;
 import easy4j.infra.dbaccess.dll.op.OpContext;
 import easy4j.infra.dbaccess.dll.op.api.OpColumnConstraints;
@@ -269,6 +272,79 @@ public abstract class AbstractOpColumnConstraints implements OpColumnConstraints
         String name = ddlFieldInfo.getName();
         CheckUtils.notNull(name, "name");
         return this.getOpContext().getOpConfig().getColumnNameAndEscape(name, this.getOpContext().getConnection(), false);
+    }
+
+    /**
+     * 读取调用方要求的长度或总位数，供各方言先处理超长列和特殊精度。
+     * 固定类型与成员列表没有数字长度，忽略来源列携带的显示宽度。
+     *
+     * @param type 已解析的目标产品类型
+     * @param field 非空字段定义，首个显式参数优先于 dataLength
+     * @return 请求的长度或精度，未填写时返回零
+     * @throws NumberFormatException 显式长度不是整数时抛出
+     */
+    protected int requestedLength(FieldType type, DDLFieldInfo field) {
+        if (type.getParameters() == FieldType.Parameters.NONE || type.getParameters() == FieldType.Parameters.MEMBERS) {
+            return 0;
+        }
+        String[] attributes = field.getDataTypeAttr();
+        if (ArrayUtil.isNotEmpty(attributes) && StrUtil.isNotBlank(attributes[0])) {
+            return Integer.parseInt(attributes[0].trim());
+        }
+        return field.getDataLength();
+    }
+
+    /**
+     * 用产品枚举声明的参数形式拼出完整列类型，所有数值按十进制原样写入 SQL。
+     * 直接声明的零小数位应予保留，注解中未赋值的 dataDecimal 则按配置补齐。
+     *
+     * @param type 已选定的数据库类型
+     * @param field 待建列的字段定义，显式第二参数指定小数位
+     * @param length 经过方言边界处理的长度或精度，非正值使用统一默认值
+     * @return 不含约束的 SQL 类型表达式
+     * @throws NumberFormatException 显式小数位不是整数时抛出
+     */
+    protected String renderType(FieldType type, DDLFieldInfo field, int length) {
+        OpConfig config = getOpContext().getOpConfig();
+        String[] attributes = field.getDataTypeAttr();
+        switch (type.getParameters()) {
+            case NONE:
+                return type.getFieldType();
+            case MEMBERS:
+                CheckUtils.checkTrue(ArrayUtil.isEmpty(attributes), type.getFieldType() + " 必须指定 dataTypeAttr");
+                String members = ListTs.asList(attributes).stream()
+                        .map(config::wrapSingleQuote)
+                        .collect(Collectors.joining(SP.COMMA));
+                return type.sqlTemplate().replace("{0}", members);
+            case LENGTH:
+                int size = length > 0 ? length : config.getStrDefaultLength();
+                return type.sqlTemplate().replace("{0}", String.valueOf(size));
+            case OPTIONAL_PRECISION_SCALE:
+            case PRECISION_SCALE:
+                boolean optional = type.getParameters() == FieldType.Parameters.OPTIONAL_PRECISION_SCALE;
+                int precision = length > 0 ? length : config.getNumLengthDefaultLength();
+                int scale = field.getDataDecimal();
+                if (attributes != null && attributes.length > 1 && StrUtil.isNotBlank(attributes[1])) {
+                    scale = Integer.parseInt(attributes[1].trim());
+                } else if (scale <= 0 && !"1".equals(field.getSource())) {
+                    /*
+                     * JDBC 反向读取的零小数位属于实际表定义，仅为未配置的实体补默认小数位。
+                     * 未指定浮点精度时保留数据库原生范围，避免套用定点数默认值缩小范围。
+                     */
+                    if (optional && length <= 0) {
+                        return type.getFieldType();
+                    }
+                    scale = optional ? FieldTypeDefaults.FLOAT_SCALE : config.getNumDecimalDefaultLength();
+                }
+                /*
+                 * 沿用小精度列的兼容规则，避免生成小数位大于总位数的声明。
+                 */
+                return type.sqlTemplate()
+                        .replace("{0}", String.valueOf(precision))
+                        .replace("{1}", String.valueOf(scale > precision ? 0 : scale));
+            default:
+                throw new IllegalArgumentException("无法解析列参数 " + type.getParameters());
+        }
     }
 
     /**

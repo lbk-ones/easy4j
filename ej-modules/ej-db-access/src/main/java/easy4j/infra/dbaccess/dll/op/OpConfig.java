@@ -270,6 +270,8 @@ public class OpConfig {
             type = OracleFieldType.getFromDataType(typeName);
         } else if (StrUtil.equalsIgnoreCase(DbType.H2.getDb(), dbType)) {
             type = H2SqlFieldType.getFromDataType(typeName);
+        } else if (StrUtil.equalsIgnoreCase(DbType.SQLITE.getDb(), dbType)) {
+            type = SQLiteFieldType.getFromDataType(typeName);
         } else if (StrUtil.equalsIgnoreCase(DbType.SQL_SERVER.getDb(), dbType)) {
             type = SqlServerFieldType.getFromDataType(typeName);
         } else if (StrUtil.equalsIgnoreCase(DbType.DB2.getDb(), dbType)) {
@@ -336,6 +338,8 @@ public class OpConfig {
         dbType = DatabaseVariants.baseType(dbType);
         if (StrUtil.equalsIgnoreCase(DbType.MYSQL.getDb(), dbType)) {
             return MySQLFieldType.getFromDataType(typeName) == MySQLFieldType.JSON;
+        } else if (StrUtil.equalsIgnoreCase(DbType.SQLITE.getDb(), dbType)) {
+            return "JSON".equalsIgnoreCase(typeName);
         } else if (StrUtil.equalsIgnoreCase(DbType.POSTGRE_SQL.getDb(), dbType)) {
             PgSQLFieldType fromDataType = PgSQLFieldType.getFromDataType(typeName);
             return fromDataType == PgSQLFieldType.JSON || fromDataType == PgSQLFieldType.JSONB;
@@ -358,6 +362,8 @@ public class OpConfig {
         dbType = DatabaseVariants.baseType(dbType);
         if (StrUtil.equalsIgnoreCase(DbType.MYSQL.getDb(), dbType)) {
             return MySQLFieldType.getFromDataType(typeName) == MySQLFieldType.LONGTEXT;
+        } else if (StrUtil.equalsIgnoreCase(DbType.SQLITE.getDb(), dbType)) {
+            return SQLiteFieldType.getFromDataType(typeName) == SQLiteFieldType.TEXT;
 
         } else if (StrUtil.equalsIgnoreCase(DbType.POSTGRE_SQL.getDb(), dbType)) {
             PgSQLFieldType fromDataType = PgSQLFieldType.getFromDataType(typeName);
@@ -382,7 +388,7 @@ public class OpConfig {
      * @return 默认字符串列长度
      */
     public int getStrDefaultLength() {
-        return 255;
+        return FieldTypeDefaults.LENGTH;
     }
 
     /**
@@ -391,7 +397,7 @@ public class OpConfig {
      * @return 默认总位数
      */
     public int getNumLengthDefaultLength() {
-        return 6;
+        return FieldTypeDefaults.PRECISION;
     }
 
     /**
@@ -400,7 +406,7 @@ public class OpConfig {
      * @return 默认小数位数
      */
     public int getNumDecimalDefaultLength() {
-        return 4;
+        return FieldTypeDefaults.SCALE;
     }
 
     /**

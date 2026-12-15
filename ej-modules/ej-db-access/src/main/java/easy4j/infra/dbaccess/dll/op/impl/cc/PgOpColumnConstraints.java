@@ -20,12 +20,12 @@ import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.header.CheckUtils;
 import io.github.lbkones.pure.text.SP;
 import easy4j.infra.dbaccess.dll.DDLFieldInfo;
+import easy4j.infra.dbaccess.dll.FieldTypeDefaults;
 import easy4j.infra.dbaccess.dll.PgSQLFieldType;
 import easy4j.infra.dbaccess.dll.op.OpConfig;
 import easy4j.infra.dbaccess.dll.op.OpContext;
 import easy4j.infra.dbaccess.dll.op.VersionChecker;
 
-import java.text.MessageFormat;
 import java.util.Map;
 
 /**
@@ -205,41 +205,25 @@ public class PgOpColumnConstraints extends AbstractOpColumnConstraints {
         return fromDataType;
     }
 
-    public String getDataTypeByPGFieldType(PgSQLFieldType pgsqlFieldType, DDLFieldInfo ddlFieldInfo) {
-        String fieldTypeTemplate = pgsqlFieldType.sqlTemplate();
-        int dataLength = ddlFieldInfo.getDataLength();
-        int dataDecimal = ddlFieldInfo.getDataDecimal();
-        String dataTypeFormat;
-        OpConfig opConfig = this.getOpContext().getOpConfig();
-        {
-            // string
-            if ((pgsqlFieldType == PgSQLFieldType.VARCHAR || pgsqlFieldType == PgSQLFieldType.CHAR || pgsqlFieldType == PgSQLFieldType.BPCHAR) && dataLength <= 0) {
-                dataLength = opConfig.getStrDefaultLength();
-            }
-            if (pgsqlFieldType == PgSQLFieldType.DECIMAL || pgsqlFieldType == PgSQLFieldType.NUMERIC) {
-                dataLength = dataLength <= 0 ? opConfig.getNumLengthDefaultLength() : dataLength;
-                dataDecimal = dataDecimal <= 0 ? opConfig.getNumDecimalDefaultLength() : dataDecimal;
-                if (dataLength < dataDecimal) {
-                    dataDecimal = 0;
+    /**
+     * 根据 PostgreSQL 列参数规则处理特殊长度，其余参数交给统一渲染器。
+     *
+     * @param type 已根据字段声明或 Java 类型选定的列类型
+     * @param field 实体字段或元数据定义，超长文本转换时回写实际类型
+     * @return 包含必要长度或精度的 SQL 类型
+     * @throws NumberFormatException 显式长度或小数位不是整数时抛出
+     */
+    public String getDataTypeByPGFieldType(PgSQLFieldType type, DDLFieldInfo field) {
+        int length = requestedLength(type, field);
+        switch (type) {
+            case BIT, BIT_VARYING, VARBIT -> length = length > 0 ? length : FieldTypeDefaults.BIT_LENGTH;
+            case VARCHAR, CHAR, BPCHAR -> {
+                if (length >= 10_485_760) {
+                    field.setDataType(PgSQLFieldType.TEXT.getFieldType());
+                    return field.getDataType();
                 }
             }
-            if (
-                    pgsqlFieldType == PgSQLFieldType.BIT ||
-                            pgsqlFieldType == PgSQLFieldType.BIT_VARYING ||
-                            pgsqlFieldType == PgSQLFieldType.VARBIT
-            ) {
-                dataLength = dataLength <= 0 ? 1 : dataLength;
-            }
-            CheckUtils.checkTrue(
-                    StrUtil.isNotBlank(pgsqlFieldType.getFieldTypeTemplate()) && dataLength <= 0,
-                    "the type " + pgsqlFieldType.getFieldType() + " need set dataLength，please check!"
-            );
-            if (dataLength>=10485760) {
-                dataTypeFormat = PgSQLFieldType.TEXT.getFieldType();
-                ddlFieldInfo.setDataType(dataTypeFormat);
-            }else{
-                dataTypeFormat = MessageFormat.format(fieldTypeTemplate, String.valueOf(dataLength),String.valueOf(dataDecimal));        }
-            }
-        return dataTypeFormat;
+        }
+        return renderType(type, field, length);
     }
 }

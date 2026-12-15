@@ -128,7 +128,7 @@ easy4j.orm.query-timeout-seconds=15
 
 ## 字段类型映射
 
-MySQL、PostgreSQL、Oracle、SQL Server、Db2、H2、Doris、StarRocks 和 openGauss 的字段类型枚举都实现了 [FieldType](src/main/java/easy4j/infra/dbaccess/dll/FieldType.java)。在具体枚举上调用 `getFromDataType(String)` 查找 SQL 类型，或调用 `getByClass(Class<?>)` 推断实体字段类型。空值和未知名称返回 `null`。
+MySQL、PostgreSQL、Oracle、SQL Server、Db2、H2、SQLite、Doris、StarRocks 和 openGauss 的字段类型枚举都实现了 [FieldType](src/main/java/easy4j/infra/dbaccess/dll/FieldType.java)。在具体枚举上调用 `getFromDataType(String)` 查找 SQL 类型，或调用 `getByClass(Class<?>)` 推断实体字段类型。空值和未知名称返回 `null`。
 
 ```java
 import easy4j.infra.dbaccess.dll.DB2FieldType;
@@ -145,9 +145,26 @@ String titleTemplate = title.sqlTemplate();          // VARCHAR({0})
 ```
 
 - `javaTypes()` 按声明顺序返回只读列表，首项是默认反向映射。原有枚举的数组、列表及基本类型和包装类型访问方法继续可用。
-- `sqlTemplate()` 在没有模板时返回 SQL 类型名。Doris 和 StarRocks 的建表器通过 `FieldType.getParameters()` 判断应追加长度还是精度与小数位，通过 `isKeyAllowed()` 判断模型键和分桶列资格。其他方言沿用模板和各自的主键规则。
+- 建表器根据 `FieldType.getParameters()` 区分无参数、长度、精度与小数位、枚举成员。无参数类型的 `sqlTemplate()` 返回类型名。Doris 和 StarRocks 还通过 `isKeyAllowed()` 判断模型键和分桶列资格。
+- [FieldTypeDefaults](src/main/java/easy4j/infra/dbaccess/dll/FieldTypeDefaults.java) 集中维护默认值。常规长度为 255，定点数默认精度为 6、小数位为 4。建表时优先使用 `dataTypeAttr`，再读取 `dataLength` 和 `dataDecimal`，缺省的参数按类型和 `OpConfig` 补齐。例如 `@DDLField(dataType = "DECIMAL", dataTypeAttr = {"12", "0"})` 显式保留零小数位。MySQL 和 MariaDB 的 `ENUM`、`SET` 需通过 `dataTypeAttr` 提供成员。
 - 升级时将旧键模型接口的类型引用替换为 `FieldType`，参数枚举改用 `FieldType.Parameters` 并重新编译。自定义候选范围可使用 `FieldType.findByName(types, name)` 或 `FieldType.findByClass(types, javaType)`，两者均按传入顺序匹配。查找完整产品类型时优先使用枚举的索引入口。
 - 类型名忽略大小写。Oracle 和 Db2 忽略括号参数，同名时按声明顺序取首项。H2 和 SQL Server 先匹配完整名称，再尝试去掉列修饰符。读取带列宽的 JDBC 元数据时使用方言的 `getJavaClassByTypeNameAndDbType`，例如 MySQL 将 `BIT#1` 映射为 `int`，将 `BIT#8` 映射为 `byte[]`。
+
+## MariaDB 与 SQLite
+
+应用需要自行引入对应 JDBC 驱动。本模块仅在测试范围引入这两个驱动。配置数据源后沿用 `DynamicDDL` 和 ORM 的现有入口。
+
+| 数据库 | 驱动依赖 | JDBC 地址示例 |
+| --- | --- | --- |
+| MariaDB | `org.mariadb.jdbc:mariadb-java-client` | `jdbc:mariadb://localhost:3306/app` |
+| SQLite | `org.xerial:sqlite-jdbc` | `jdbc:sqlite:app.db` |
+
+- MariaDB 复用 `MySQLFieldType`。比较元数据时，声明为 `JSON` 的列允许驱动返回 `LONGTEXT`。
+- SQLite 使用 `SQLiteFieldType`。多连接场景建议使用文件数据库，普通 `:memory:` 数据库只属于建立它的连接。字符串和 JSON 默认存为 `TEXT`，二进制存为 `BLOB`。单列整数自增主键生成 `INTEGER PRIMARY KEY AUTOINCREMENT`，复合主键不能使用自增。
+- SQLite 建表时省略表和列注释。新增普通列可直接执行，已有表新增主键、唯一列或存储生成列需要单独迁移，新增普通非空列需提供默认值。`truncate` 使用 `DELETE FROM`，保留自增序列进度。需要启动脚本的模块应提供 `sqlite.sql`。
+- 两种数据库使用 `save` 保存多行并回填自增主键时，会复用预编译语句逐行读取生成键。无需回填时可使用 `batchSave`。
+
+[集成测试](src/test/java/easy4j/infra/dbaccess/dll/op/MariaDBAndSQLiteTest.java) 默认使用临时 SQLite 文件。设置 `EASY4J_TEST_MARIADB_URL`、`EASY4J_TEST_MARIADB_USER` 和 `EASY4J_TEST_MARIADB_PASSWORD` 可同时验证 MariaDB。请使用没有 `ej_dialect_entry` 表的独立测试库。
 
 ## 共享 JDBC 协议的数据库
 
@@ -155,6 +172,7 @@ String titleTemplate = title.sqlTemplate();          // VARCHAR({0})
 
 | JDBC 协议 | 产品标识 | 自动建表和 ORM 行为 |
 | --- | --- | --- |
+| MySQL | `mariadb` | 沿用 MySQL 建表和分页语法，按 MariaDB 规则比较 JSON 列 |
 | MySQL | `doris` | 有主键时使用 `UNIQUE KEY`，单列普通索引使用 `INVERTED` |
 | MySQL | `starrocks` | 有主键时使用 `PRIMARY KEY`，单列普通索引使用 `BITMAP` |
 | PostgreSQL | `opengauss` | 沿用小写命名、双引号、分页和独立注释，整数自增使用序列类型，清表保留序列进度 |
@@ -165,7 +183,7 @@ Doris 和 StarRocks 分别使用 `DorisDialect`、`StarRocksDialect` 及对应�
 
 Doris 和 StarRocks 使用 `ENGINE=OLAP`，键列按键序前置并用于哈希分桶。副本数、桶数沿用集群默认值。无主键时选择首个可排序和分桶的字段作为 `DUPLICATE KEY`，允许重复数据。需要按键修改数据时请声明主键。两种库的自增列生成为 `BIGINT NOT NULL AUTO_INCREMENT`，ORM 不推算生成键，需要写后立即使用主键时请在应用中分配。独立唯一约束、检查约束和复合二级索引需要自行设计迁移。索引及列变更可能异步生效。手写 SQL 和事务能力以目标库为准。
 
-启动时先查找同名产品的 SQL 文件。缺少 `opengauss.sql` 时复用 `postgresql.sql`。分析库需要独立的 `doris.sql` 或 `starrocks.sql`，缺失时沿用已有的缺少脚本告警和跳过行为。
+启动时先查找同名产品的 SQL 文件。缺少 `mariadb.sql` 时复用 `mysql.sql`，缺少 `opengauss.sql` 时复用 `postgresql.sql`。分析库需要独立的 `doris.sql` 或 `starrocks.sql`，缺失时沿用已有的缺少脚本告警和跳过行为。
 
 ### 接入新的数据库变种
 

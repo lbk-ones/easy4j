@@ -78,6 +78,8 @@ class DatabaseVariantTest {
      */
     @ParameterizedTest
     @CsvSource({"Apache Doris,4.1,doris", "STARROCKS,3.5,starrocks", "openGauss,7.0,opengauss",
+            "MariaDB,11.4.0,mariadb", "MySQL,5.5.5-11.4.0-MariaDB,mariadb",
+            "SQLite,3.49.1,sqlite", "sqlite,3.49.1,sqlite",
             "MySQL,5.7.99-Doris,doris", "mysql,8.0.33-StarRocks,starrocks",
             "PostgreSQL,9.2.4 (openGauss 6.0),opengauss", "H2,StarRocks,H2"})
     void recognizesMetadata(String product, String version, String expected) throws SQLException {
@@ -114,6 +116,7 @@ class DatabaseVariantTest {
     @ParameterizedTest
     @CsvSource({"MySQL,SELECT @@version_comment,doris version 4.1,doris",
             "MySQL,SELECT @@version_comment,StarRocks 3.2,starrocks",
+            "MySQL,SELECT @@version_comment,MariaDB Server,mariadb",
             "MySQL,SELECT @@version_comment,MySQL Community Server,mysql",
             "MySQL,SELECT @@version_comment,openGauss,mysql",
             "PostgreSQL,SELECT version(),(openGauss 7.0) build,opengauss",
@@ -121,6 +124,9 @@ class DatabaseVariantTest {
             "PostgreSQL,SELECT version(),Doris,postgresql"})
     void probesSharedProtocol(String product, String probe, String signature, String expected) throws SQLException {
         var connection = connection(product, "9.2.4");
+        if ("MySQL".equals(product)) {
+            when(connection.getMetaData().getDriverName()).thenReturn("MariaDB Connector/J");
+        }
         var statement = mock(Statement.class);
         var result = mock(ResultSet.class);
         when(connection.createStatement()).thenReturn(statement);

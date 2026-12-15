@@ -67,6 +67,7 @@ public class DialectFactory {
     static Dialect create(DbType type, Connection connection) {
         return switch (type) {
             case MYSQL -> new MysqlDialect(connection);
+            case SQLITE -> new SQLiteDialect(connection);
             case POSTGRE_SQL -> new PostgresqlDialect(connection);
             case ORACLE -> new OracleDialect(connection);
             case SQL_SERVER -> new SQLServerDialect(connection);

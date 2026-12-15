@@ -51,6 +51,7 @@ public class OpSelector {
     static {
         columnConstraintsList.add(new MysqlOpColumnConstraints());
         columnConstraintsList.add(new H2OpColumnConstraints());
+        columnConstraintsList.add(new SQLiteOpColumnConstraints());
         columnConstraintsList.add(new OracleOpColumnConstraints());
         columnConstraintsList.add(new PgOpColumnConstraints());
         columnConstraintsList.add(new SqlServerOpColumnConstraints());
@@ -58,6 +59,7 @@ public class OpSelector {
         columnConstraintsList.sort(Comparator.comparingInt(IOpContext::getSort));
 
         tableConstraintsList.add(new H2OpTableConstraints());
+        tableConstraintsList.add(new SQLiteOpTableConstraints());
         tableConstraintsList.add(new MysqlOpTableConstraints());
         tableConstraintsList.add(new OracleOpTableConstraints());
         tableConstraintsList.add(new PgOpTableConstraints());
@@ -66,6 +68,7 @@ public class OpSelector {
         tableConstraintsList.sort(Comparator.comparingInt(IOpContext::getSort));
 
         createTableList.add(new H2OpDdlCreateTable());
+        createTableList.add(new SQLiteOpDdlCreateTable());
         createTableList.add(new MysqlOpDdlCreateTable());
         createTableList.add(new OracleOpDdlCreateTable());
         createTableList.add(new PgOpDdlCreateTable());
@@ -85,6 +88,7 @@ public class OpSelector {
         opDdlAlterList.add(new OracleOpDdlAlter());
         opDdlAlterList.add(new PgOpDdlAlter());
         opDdlAlterList.add(new H2OpDdlAlter());
+        opDdlAlterList.add(new SQLiteOpDdlAlter());
         opDdlAlterList.add(new Db2OpDdlAlter());
         opDdlAlterList.add(new SqlServerOpDdlAlter());
         opDdlAlterList.sort(Comparator.comparingInt(IOpContext::getSort));

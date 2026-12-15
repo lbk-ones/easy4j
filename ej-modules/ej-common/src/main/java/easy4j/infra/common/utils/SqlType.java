@@ -15,6 +15,7 @@
 package easy4j.infra.common.utils;
 
 import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.jdbc.JdbcUrlUtil;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.enums.DbType;
 
@@ -44,6 +45,15 @@ public final class SqlType {
         DATASOURCECLASS.put(datatype5, "org.postgresql.Driver");
         DATASOURCECLASS.put(datatype6, "com.ibm.db2.jcc.DB2Driver");
 
+        /*
+         * 新增产品共用 ej-pure 的 JDBC 驱动识别规则，按名称和按地址创建连接保持一致。
+         */
+        for (DbType product : List.of(DbType.MARIADB, DbType.SQLITE)) {
+            String name = product.getDb();
+            DATASOURCECLASS.put(name, JdbcUrlUtil.identifyDriver("jdbc:" + name + ":"));
+            VALIDATIONQUERY.put(name, "select 1");
+        }
+
         VALIDATIONQUERY.put(datatype1, "select 'x'");
         VALIDATIONQUERY.put(datatype2, "select 'x' from dual");
         VALIDATIONQUERY.put(datatype3, "select 1");
@@ -54,7 +64,10 @@ public final class SqlType {
     }
 
     /**
-     * 根据数据库连接来判断到底是哪个数据库 目前只能判断mysql oracle sqlServer
+     * 识别 JDBC 地址或数据库名称，优先使用完整的协议前缀。
+     *
+     * @param url JDBC 地址或产品名，可为空
+     * @return 数据库标识，无法识别时返回 null
      *
      * @author bokun.li
      * @date 2022/2/23
@@ -63,7 +76,23 @@ public final class SqlType {
         if (StrUtil.isBlank(url)) {
             return null;
         }
-        String s = url.toLowerCase();
+        String s = url.toLowerCase(Locale.ROOT);
+        /*
+         * SQLite 文件路径或 MariaDB 库名可能含有其他产品名。先匹配协议，
+         * 再对旧版连接简写沿用原来的包含判断。
+         */
+        if (DATASOURCECLASS.containsKey(s)) {
+            return s;
+        }
+        if (s.startsWith("jdbc:")) {
+            int end = s.indexOf(':', "jdbc:".length());
+            if (end > 0) {
+                String protocol = s.substring("jdbc:".length(), end);
+                if (DATASOURCECLASS.containsKey(protocol)) {
+                    return protocol;
+                }
+            }
+        }
         if (StrUtil.containsAnyIgnoreCase(s, datatype1)) {
             return datatype1;
         }
@@ -86,91 +115,43 @@ public final class SqlType {
     }
 
     /**
-     * 根据链接获取sql校验的名字
+     * 获取数据源连接校验语句。
      *
-     * @param url
-     * @return
+     * @param url JDBC 地址，可为空
+     * @return 对应产品的校验语句，无法识别时返回 null
      */
     public static String getValidateSqlByUrl(String url) {
-        if (StrUtil.isBlank(url)) {
-            return null;
-        }
-        String s = url.toLowerCase();
-        String dataType = getDataTypeByUrl(s);
-        return VALIDATIONQUERY.get(dataType);
+        return VALIDATIONQUERY.get(getDataTypeByUrl(url));
     }
 
     /**
-     * 根据链接获取sql校验的名字
+     * 供临时数据源及 ORM 连接池从 JDBC 地址确定驱动。
      *
-     * @param url
-     * @return
+     * @param url JDBC 地址，可为空
+     * @return 驱动类全名，无法识别时返回 null
      */
     public static String getDriverClassNameByUrl(String url) {
-        if (StrUtil.isBlank(url)) {
-            return null;
-        }
-        String s = url.toLowerCase();
-        String dataType = getDataTypeByUrl(s);
-        return DATASOURCECLASS.get(dataType);
+        return DATASOURCECLASS.get(getDataTypeByUrl(url));
     }
 
     /**
-     * 获取sql校验的名字
+     * 根据配置中的数据库名称选择与 JDBC 地址入口一致的校验语句。
      *
-     * @param name
-     * @return
+     * @param name 允许包含产品名的数据库标识
+     * @return 连接校验 SQL，未知产品返回 null
      */
     public static String getValidateSql(String name) {
-        String s = name.toLowerCase();
-        if (s.contains(datatype1)) {
-            return VALIDATIONQUERY.get(datatype1);
-        }
-        if (s.contains(datatype2)) {
-            return VALIDATIONQUERY.get(datatype2);
-        }
-        if (s.contains(datatype3)) {
-            return VALIDATIONQUERY.get(datatype3);
-        }
-        if (s.contains(datatype4)) {
-            return VALIDATIONQUERY.get(datatype4);
-        }
-        if (s.contains(datatype5)) {
-            return VALIDATIONQUERY.get(datatype5);
-        }
-        if (s.contains(datatype6)) {
-            return VALIDATIONQUERY.get(datatype6);
-        }
-        return null;
+        return getValidateSqlByUrl(name);
     }
 
     /**
-     * 获取驱动名称
+     * 根据配置中的数据库名称取得对应的 JDBC 驱动类名。
      *
-     * @author bokun.li
-     * @date 2022/2/23
+     * @param name 允许包含产品名的数据库标识
+     * @return 驱动类全名，未知产品返回 null
      */
     public static String getDriverClassName(String name) {
-        String s = name.toLowerCase();
-        if (s.contains(datatype1)) {
-            return DATASOURCECLASS.get(datatype1);
-        }
-        if (s.contains(datatype2)) {
-            return DATASOURCECLASS.get(datatype2);
-        }
-        if (s.contains(datatype3)) {
-            return DATASOURCECLASS.get(datatype3);
-        }
-        if (s.contains(datatype4)) {
-            return DATASOURCECLASS.get(datatype4);
-        }
-        if (s.contains(datatype5)) {
-            return DATASOURCECLASS.get(datatype5);
-        }
-        if (s.contains(datatype6)) {
-            return DATASOURCECLASS.get(datatype6);
-        }
-        return null;
+        return getDriverClassNameByUrl(name);
     }
 
     public static Set<String> getIgnoreStateMent() {

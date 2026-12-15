@@ -116,7 +116,7 @@ class OrmInternalTest {
     }
 
     /**
-     * 专用脚本缺失时 openGauss 继续使用 PostgreSQL 脚本，分析库不能执行 MySQL 脚本。
+     * 专用脚本缺失时 openGauss 和 MariaDB 分别使用 PostgreSQL 和 MySQL 脚本，分析库跳过。
      *
      * @throws SQLException 模拟连接配置或执行失败
      */
@@ -125,7 +125,7 @@ class OrmInternalTest {
         synchronized (OrmInternal.INIT_DB_FILE_PATH) {
             var original = Set.copyOf(OrmInternal.INITED_FILE_PATH);
             try (var scope = Easy4j.useEnvironment(new MockEnvironment())) {
-                for (String product : List.of("openGauss", "Doris", "StarRocks")) {
+                for (String product : List.of("openGauss", "MariaDB", "Doris", "StarRocks")) {
                     var source = mock(DataSource.class);
                     var connection = mock(Connection.class);
                     var metadata = mock(DatabaseMetaData.class);
@@ -143,6 +143,8 @@ class OrmInternalTest {
 
                     if ("openGauss".equals(product)) {
                         verify(statement).execute(startsWith("create table sys_lock"));
+                    } else if ("MariaDB".equals(product)) {
+                        verify(statement).execute(startsWith("create table if not exists sys_lock"));
                     } else {
                         verifyNoInteractions(statement);
                     }

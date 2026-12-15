@@ -39,7 +39,7 @@ public class TruncateSql extends AbsISql {
 
     /**
      * 只为原生 PostgreSQL 添加 RESTART IDENTITY。openGauss 的部分部署拒绝该子句，
-     * 保留普通 TRUNCATE 语义，让已有序列继续递增。
+     * 保留普通 TRUNCATE 语义，让已有序列继续递增。SQLite 使用整表删除并保留自增序列。
      *
      * @param runtimeContext 已绑定实际产品及限定表名的上下文
      * @param <T> 当前实体类型
@@ -47,8 +47,11 @@ public class TruncateSql extends AbsISql {
      */
     @Override
     public <T> String build(RuntimeContext<T> runtimeContext) {
-        String sql = "truncate table " + runtimeContext.getDotTableName();
         String dbType = runtimeContext.getDbType();
+        if (DbType.SQLITE.getDb().equals(dbType)) {
+            return "delete from " + runtimeContext.getDotTableName();
+        }
+        String sql = "truncate table " + runtimeContext.getDotTableName();
         if (StrUtil.equals(dbType, DbType.POSTGRE_SQL.getDb())) {
             sql += SP.SPACE + "restart identity";
         }

@@ -208,6 +208,16 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 
 当目标构件包含 `easy4j.infra.dbaccess.dll.FieldType` 时，用产品枚举的 `getFromDataType(String)` 或 `getByClass(Class<?>)` 选取类型，先处理未命中时的 `null`。跨产品读取 SQL 名称、模板、只读 Java 类型列表和首选类型，分别使用 `getFieldType()`、`sqlTemplate()`、`javaTypes()` 和 `preferredJavaType()`。各枚举原有 `getJavaTypes()` 的返回值有数组和列表两种形式。涉及列宽的 JDBC 元数据交给对应方言处理，详见[字段类型映射](../../../../ej-modules/ej-db-access/readme.md#字段类型映射)。
 
+当目标构件包含 `FieldTypeDefaults` 时，按 `getParameters()` 判断类型参数。常规长度默认 255，定点数默认精度为 6、小数位为 4。字段上的 `dataTypeAttr` 优先于 `dataLength` 和 `dataDecimal`。需要显式指定零小数位时使用 `@DDLField(dataType = "DECIMAL", dataTypeAttr = {"12", "0"})`。
+
+### MariaDB 与 SQLite
+
+先确认目标构件已注册对应方言，并在应用中引入 JDBC 驱动。两者都沿用 `DynamicDDL` 和 ORM 入口，建议先用 `preview()` 检查建表与增列计划。详见[驱动和使用限制](../../../../ej-modules/ej-db-access/readme.md#mariadb-与-sqlite)。
+
+- MariaDB 使用 `org.mariadb.jdbc:mariadb-java-client` 和 `jdbc:mariadb://` 地址。方言标识为 `mariadb`，字段类型复用 `MySQLFieldType`，缺少 `mariadb.sql` 时可复用 `mysql.sql`。
+- SQLite 使用 `org.xerial:sqlite-jdbc` 和 `jdbc:sqlite:app.db` 等文件地址。方言标识为 `sqlite`，字段类型使用 `SQLiteFieldType`。自增要求单列整数主键，增加主键或唯一列需要单独迁移。清表保留自增序列进度，需要启动脚本时提供 `sqlite.sql`。
+- 多行保存需要回填自增主键时使用 `save`，无需回填时可使用 `batchSave`。
+
 ### 共用协议的数据库产品
 
 使用包含 `easy4j.infra.dbaccess.dialect.DatabaseVariant` 的构件时，DDL 和 ORM 可从 MySQL 连接识别 Doris、StarRocks，从 PostgreSQL 连接识别 openGauss。用 `DialectFactory.get(connection).getDbType()` 核对实际连接，分别返回 `doris`、`starrocks`、`opengauss`。驱动没有提供产品特征且服务端版本查询受限时沿用基础方言，先检查 `DynamicDDL.preview()` 再执行。

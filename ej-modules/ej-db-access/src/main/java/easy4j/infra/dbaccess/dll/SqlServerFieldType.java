@@ -35,108 +35,158 @@ import java.util.List;
 @Getter
 @JsonFormat(shape = JsonFormat.Shape.OBJECT)
 public enum SqlServerFieldType implements FieldType {
-    // ========================= 整数类型 =========================
-    INT("INT", null, "", "4字节有符号整数，范围-2147483648~2147483647", int.class, Integer.class),
-    SMALLINT("SMALLINT", null, "", "2字节有符号整数，范围-32768~32767", short.class, Short.class),
-    TINYINT("TINYINT", null, "", "1字节无符号整数，范围0~255", byte.class, Byte.class),
-    BIGINT("BIGINT", null, "", "8字节有符号整数，范围-9223372036854775808~9223372036854775807", long.class, Long.class),
-    BIT("BIT", null, "", "存储0、1或NULL，适合表示布尔值，SQL Server 2022支持批量操作优化", boolean.class, Boolean.class),
+    /*
+     * 整数类型
+     */
+    INT("INT", Parameters.NONE, "", "4字节有符号整数，范围-2147483648~2147483647", int.class, Integer.class),
+    SMALLINT("SMALLINT", Parameters.NONE, "", "2字节有符号整数，范围-32768~32767", short.class, Short.class),
+    TINYINT("TINYINT", Parameters.NONE, "", "1字节无符号整数，范围0~255", byte.class, Byte.class),
+    BIGINT("BIGINT", Parameters.NONE, "",
+            "8字节有符号整数，范围-9223372036854775808~9223372036854775807",
+            long.class, Long.class),
+    BIT("BIT", Parameters.NONE, "",
+            "存储0、1或NULL，适合表示布尔值，SQL Server 2022支持批量操作优化",
+            boolean.class, Boolean.class),
 
-    // ========================= 小数类型 =========================
-    DECIMAL("DECIMAL", "DECIMAL({0},{1})", "", "高精度定点数，{0}=总位数(1~38)，{1}=小数位数(0~{0})，适合财务数据", BigDecimal.class),
-    NUMERIC("NUMERIC", "NUMERIC({0},{1})", "", "DECIMAL 的同义词，高精度定点数", BigDecimal.class),
-    FLOAT("FLOAT", "FLOAT({0})", "", "浮点数，{0}=精度(1~53)，1~24对应单精度，25~53对应双精度", float.class, Float.class, double.class, Double.class),
-    REAL("REAL", null, "", "单精度浮点数，精度约6~7位有效数字", float.class, Float.class),
-    MONEY("MONEY", null, "", "货币类型，范围-922337203685477.5808~922337203685477.5807，精度4位小数", BigDecimal.class),
-    SMALLMONEY("SMALLMONEY", null, "", "小型货币类型，范围-214748.3648~214748.3647，精度4位小数", BigDecimal.class),
-    // ========================= 字符串类型 =========================
-    // n最大4000
-    NVARCHAR("NVARCHAR", "NVARCHAR({0})", "", "支持Unicode的可变长度字符串，{0}=最大长度(1~4000)", String.class),
-    // n最大8000
-    VARCHAR("VARCHAR", "VARCHAR({0})", "", "可变长度字符串，{0}=最大长度(1~8000)，超过需用VARCHAR(MAX)", String.class),
-    VARCHAR_MAX("VARCHAR(MAX)", null, "2005+", "可变长度字符串，最大存储2^31-1字节，用于存储大文本", String.class),
-    CHAR("CHAR", "CHAR({0})", "", "固定长度字符串，{0}=长度(1~8000)，不足补空格", char.class, Character.class),
-    NVARCHAR_MAX("NVARCHAR(MAX)", null, "2005+", "支持Unicode的可变长度字符串，用于存储大文本", String.class),
-    NCHAR("NCHAR", "NCHAR({0})", "", "支持Unicode的固定长度字符串，{0}=长度(1~4000)", char.class, Character.class),
+    /*
+     * 小数类型
+     */
+    DECIMAL("DECIMAL", Parameters.PRECISION_SCALE, "",
+            "高精度定点数，{0}=总位数(1~38)，{1}=小数位数(0~{0})，适合财务数据",
+            BigDecimal.class),
+    NUMERIC("NUMERIC", Parameters.PRECISION_SCALE, "", "DECIMAL 的同义词，高精度定点数", BigDecimal.class),
+    FLOAT("FLOAT", Parameters.LENGTH, "",
+            "浮点数，{0}=精度(1~53)，1~24对应单精度，25~53对应双精度",
+            float.class, Float.class, double.class, Double.class),
+    REAL("REAL", Parameters.NONE, "", "单精度浮点数，精度约6~7位有效数字", float.class, Float.class),
+    MONEY("MONEY", Parameters.NONE, "",
+            "货币类型，范围-922337203685477.5808~922337203685477.5807，精度4位小数",
+            BigDecimal.class),
+    SMALLMONEY("SMALLMONEY", Parameters.NONE, "",
+            "小型货币类型，范围-214748.3648~214748.3647，精度4位小数",
+            BigDecimal.class),
+    /*
+     * 字符串类型
+     */
+    /*
+     * n最大4000
+     */
+    NVARCHAR("NVARCHAR", Parameters.LENGTH, "", "支持Unicode的可变长度字符串，{0}=最大长度(1~4000)", String.class),
+    /*
+     * n最大8000
+     */
+    VARCHAR("VARCHAR", Parameters.LENGTH, "", "可变长度字符串，{0}=最大长度(1~8000)，超过需用VARCHAR(MAX)", String.class),
+    VARCHAR_MAX("VARCHAR(MAX)", Parameters.NONE, "2005+", "可变长度字符串，最大存储2^31-1字节，用于存储大文本", String.class),
+    CHAR("CHAR", Parameters.LENGTH, "", "固定长度字符串，{0}=长度(1~8000)，不足补空格", char.class, Character.class),
+    NVARCHAR_MAX("NVARCHAR(MAX)", Parameters.NONE, "2005+", "支持Unicode的可变长度字符串，用于存储大文本", String.class),
+    NCHAR("NCHAR", Parameters.LENGTH, "", "支持Unicode的固定长度字符串，{0}=长度(1~4000)", char.class, Character.class),
     @Deprecated
-    TEXT("TEXT", null, "", "用于存储大文本数据，建议使用VARCHAR(MAX)替代", String.class),
+    TEXT("TEXT", Parameters.NONE, "", "用于存储大文本数据，建议使用VARCHAR(MAX)替代", String.class),
     @Deprecated
-    NTEXT("NTEXT", null, "", "支持Unicode的大文本类型，建议使用NVARCHAR(MAX)替代", String.class),
-    SYSNAME("SYSNAME", null, "", "系统名称类型，等价于NVARCHAR(128)，用于存储对象名称", String.class),
+    NTEXT("NTEXT", Parameters.NONE, "", "支持Unicode的大文本类型，建议使用NVARCHAR(MAX)替代", String.class),
+    SYSNAME("SYSNAME", Parameters.NONE, "", "系统名称类型，等价于NVARCHAR(128)，用于存储对象名称", String.class),
 
-    // ========================= 二进制类型 =========================
-    BINARY("BINARY", "BINARY({0})", "", "固定长度二进制数据，{0}=长度(1~8000)", byte[].class),
-    VARBINARY("VARBINARY", "VARBINARY({0})", "", "可变长度二进制数据，{0}=最大长度(1~8000)", byte[].class),
-    VARBINARY_MAX("VARBINARY(MAX)", null, "2005+", "可变长度二进制数据，最大存储2^31-1字节，用于存储大型二进制对象", byte[].class),
+    /*
+     * 二进制类型
+     */
+    BINARY("BINARY", Parameters.LENGTH, "", "固定长度二进制数据，{0}=长度(1~8000)", byte[].class),
+    VARBINARY("VARBINARY", Parameters.LENGTH, "", "可变长度二进制数据，{0}=最大长度(1~8000)", byte[].class),
+    VARBINARY_MAX("VARBINARY(MAX)", Parameters.NONE, "2005+",
+            "可变长度二进制数据，最大存储2^31-1字节，用于存储大型二进制对象",
+            byte[].class),
     @Deprecated
-    IMAGE("IMAGE", null, "", "用于存储大型二进制对象，建议使用VARBINARY(MAX)替代", byte[].class),
-    //FILESTREAM("FILESTREAM", null, "2008+", "用于存储大型二进制数据到文件系统，支持事务和大型文件", byte[].class),
-    //FILETABLE("FILETABLE", null, "2012+", "特殊表类型，用于存储文件和目录，支持Windows API访问", String.class),
+    IMAGE("IMAGE", Parameters.NONE, "", "用于存储大型二进制对象，建议使用VARBINARY(MAX)替代", byte[].class),
 
-    // ========================= 日期时间类型 默认datetime2 =========================
-    DATETIME2("DATETIME2", "DATETIME2({0})", "", "增强的日期时间类型，{0}=小数秒精度(0~7)，范围0001-01-01~9999-12-31", Date.class, LocalDateTime.class, Timestamp.class),
-    DATETIME("DATETIME", null, "", "日期时间类型，范围1753-01-01~9999-12-31，精度3.33毫秒", Date.class, java.sql.Date.class, Timestamp.class),
-    SMALLDATETIME("SMALLDATETIME", null, "", "日期时间类型，范围1900-01-01~2079-06-06，精度1分钟", Date.class, java.sql.Date.class, Timestamp.class),
-    DATE("DATE", null, "2008+", "仅日期类型，格式'YYYY-MM-DD'，范围0001-01-01~9999-12-31", Date.class, java.sql.Date.class, LocalDate.class),
-    TIME("TIME", "TIME({0})", "2008+", "仅时间类型，{0}=小数秒精度(0~7)", Time.class, LocalTime.class),
-    DATETIMEOFFSET("DATETIMEOFFSET", "DATETIMEOFFSET({0})", "2008+", "带时区的日期时间类型，{0}=小数秒精度(0~7)", Timestamp.class, LocalDateTime.class),
-    //DATETIME2("DATETIME2_UTC", "DATETIME2_UTC({0})", "2022+", "SQL Server 2022新增，带UTC时区的日期时间类型，自动转换为UTC存储", LocalDateTime.class, Timestamp.class),
+    /*
+     * 日期时间类型 默认datetime2
+     */
+    DATETIME2("DATETIME2", Parameters.LENGTH, "",
+            "增强的日期时间类型，{0}=小数秒精度(0~7)，范围0001-01-01~9999-12-31",
+            Date.class, LocalDateTime.class, Timestamp.class),
+    DATETIME("DATETIME", Parameters.NONE, "",
+            "日期时间类型，范围1753-01-01~9999-12-31，精度3.33毫秒",
+            Date.class, java.sql.Date.class, Timestamp.class),
+    SMALLDATETIME("SMALLDATETIME", Parameters.NONE, "",
+            "日期时间类型，范围1900-01-01~2079-06-06，精度1分钟",
+            Date.class, java.sql.Date.class, Timestamp.class),
+    DATE("DATE", Parameters.NONE, "2008+",
+            "仅日期类型，格式'YYYY-MM-DD'，范围0001-01-01~9999-12-31",
+            Date.class, java.sql.Date.class, LocalDate.class),
+    TIME("TIME", Parameters.LENGTH, "2008+", "仅时间类型，{0}=小数秒精度(0~7)", Time.class, LocalTime.class),
+    DATETIMEOFFSET("DATETIMEOFFSET", Parameters.LENGTH, "2008+",
+            "带时区的日期时间类型，{0}=小数秒精度(0~7)",
+            Timestamp.class, LocalDateTime.class),
 
-    // ========================= 特殊类型 =========================
-    UNIQUEIDENTIFIER("UNIQUEIDENTIFIER", null, "", "存储UUID，128位唯一标识符，支持NEWID()和NEWSEQUENTIALID()函数生成", String.class),
-    XML("XML", null, "2005+", "存储XML数据，支持XML语法验证和XQuery查询", String.class),
-    //JSON("JSON", null, "2016+", "存储JSON数据，SQL Server 2022增强了JSON验证和索引支持", String.class),
-    GEOGRAPHY("GEOGRAPHY", null, "2008+", "存储地理空间数据（椭圆体坐标），支持空间索引和计算", String.class),
-    GEOMETRY("GEOMETRY", null, "2008+", "存储平面几何数据（欧几里得坐标），支持空间操作", String.class),
-    HIERARCHYID("HIERARCHYID", null, "2008+", "存储层次结构数据，优化树状结构查询", String.class),
-    ROWVERSION("ROWVERSION", null, "", "自动生成的二进制数字，用于版本控制，等价于TIMESTAMP", byte[].class),
-    // 因为它有歧义所以fieldType换一下,不然其他数据库很多TIMESTAMP代表时间 然后这里来一匹配就出问题了
+    /*
+     * 特殊类型
+     */
+    UNIQUEIDENTIFIER("UNIQUEIDENTIFIER", Parameters.NONE, "",
+            "存储UUID，128位唯一标识符，支持NEWID()和NEWSEQUENTIALID()函数生成",
+            String.class),
+    XML("XML", Parameters.NONE, "2005+", "存储XML数据，支持XML语法验证和XQuery查询", String.class),
+    GEOGRAPHY("GEOGRAPHY", Parameters.NONE, "2008+", "存储地理空间数据（椭圆体坐标），支持空间索引和计算", String.class),
+    GEOMETRY("GEOMETRY", Parameters.NONE, "2008+", "存储平面几何数据（欧几里得坐标），支持空间操作", String.class),
+    HIERARCHYID("HIERARCHYID", Parameters.NONE, "2008+", "存储层次结构数据，优化树状结构查询", String.class),
+    ROWVERSION("ROWVERSION", Parameters.NONE, "", "自动生成的二进制数字，用于版本控制，等价于TIMESTAMP", byte[].class),
+    /*
+     * 因为它有歧义所以fieldType换一下,不然其他数据库很多TIMESTAMP代表时间 然后这里来一匹配就出问题了
+     */
     @Deprecated
-    TIMESTAMP("TIMESTAMP_", null, "", "ROWVERSION的同义词，用于乐观并发控制", byte[].class),
-    SQL_VARIANT("SQL_VARIANT", null, "", "可以存储多种数据类型的值（除TEXT、NTEXT、IMAGE、XML、TIMESTAMP和SQL_VARIANT外）", Object.class);
-    //ENUM("ENUM", "ENUM({0})", "2022+", "SQL Server 2022新增，枚举类型，{0}为逗号分隔的枚举值列表", String.class, int.class),
-    //SENSITIVE_DATA_MASKING("SENSITIVE_DATA_MASKING", null, "2016+", "数据脱敏类型，用于敏感数据保护，基于基础类型", String.class),
+    TIMESTAMP("TIMESTAMP_", Parameters.NONE, "", "ROWVERSION的同义词，用于乐观并发控制", byte[].class),
+    SQL_VARIANT("SQL_VARIANT", Parameters.NONE, "",
+            "可以存储多种数据类型的值（除TEXT、NTEXT、IMAGE、XML、TIMESTAMP和SQL_VARIANT外）",
+            Object.class);
 
-    // ========================= 全文搜索类型 =========================
-    //FULLTEXT("FULLTEXT", null, "", "全文搜索索引类型，用于大型文本数据的高效搜索", String.class);
+    /*
+     * 全文搜索类型
+     */
 
     private static final FieldTypeLookup<SqlServerFieldType> TYPES = new FieldTypeLookup<>(values());
 
     private final String fieldType;
-    private final String fieldTypeTemplate;
+    private final Parameters parameters;
     private final String supportedVersions;
     private final String description;
-    private final Class<?>[] javaTypes;
+    private final List<Class<?>> javaTypes;
 
     /**
      * 记录 SQL Server 列声明和双向映射所需的类型信息。
      *
      * @param fieldType 数据库识别的 SQL 类型名
-     * @param fieldTypeTemplate 含参数占位符的模板，为空时使用类型名
+     * @param parameters 列类型参数形式，固定参数直接包含在类型名中
      * @param supportedVersions 支持该类型的版本说明，空字符串表示未标注
      * @param description 类型用途和限制
      * @param javaTypes 可映射的 Java 类型，首项用于反向映射
      */
     SqlServerFieldType(String fieldType,
-                       String fieldTypeTemplate,
+                       Parameters parameters,
                        String supportedVersions,
                        String description,
                        Class<?>... javaTypes) {
         this.fieldType = fieldType;
-        this.fieldTypeTemplate = fieldTypeTemplate;
+        this.parameters = parameters;
         this.supportedVersions = supportedVersions;
         this.description = description;
-        this.javaTypes = javaTypes;
+        this.javaTypes = List.of(javaTypes);
     }
 
     /**
-     * 按原数组的声明顺序提供公共接口使用的 Java 类型。
+     * 为原有调用方提供数组副本，避免修改枚举共享的类型映射。
+     *
+     * @return 与声明顺序一致的独立数组
+     */
+    public Class<?>[] getJavaTypes() {
+        return javaTypes.toArray(Class<?>[]::new);
+    }
+
+    /**
+     * 按声明顺序提供用于类型索引和反向映射的 Java 类型。
      *
      * @return 只读的类型列表
      */
     @Override
     public List<Class<?>> javaTypes() {
-        return List.of(javaTypes);
+        return javaTypes;
     }
 
     /**
