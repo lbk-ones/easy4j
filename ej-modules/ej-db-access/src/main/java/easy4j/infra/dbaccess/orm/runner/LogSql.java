@@ -100,7 +100,9 @@ public class LogSql {
             // 如果 #3 - #1 时间很大 代表前面处理sql参数获取连接等逻辑耗时过长
             // #4 这一批次执行了多少条数据
             // #5 sql 这里不打印参数拼接之后的sql
-            log.info("[SQL] [{},{},{}]ms  batch {} rows => ...{}", logResult.getCostTime(), logResult.getGetConnectionTime(), exeTime, effectRows,logResult.getSql());
+            log.info("[SQL] [{},{},{}]ms batch {} rows => ...{}",
+                    logResult.getCostTime(), logResult.getGetConnectionTime(), exeTime, effectRows,
+                    formatSqlForLog(logResult.getSql()));
         }
 
     }
@@ -150,11 +152,25 @@ public class LogSql {
                     // #3、sql真正执行的时间
                     // 如果 #3 - #1 时间很大 代表前面处理sql参数获取连接等逻辑耗时过长
                     // #4、这里打印参数拼接之后的sql
-                    log.info("[SQL] [{},{},{}]ms {} rows => {}", logResult.getCostTime(), logResult.getGetConnectionTime(), exeTime, effectRows, logResult.getSql());
+                    log.info("[SQL] [{},{},{}]ms {} rows => {}",
+                            logResult.getCostTime(), logResult.getGetConnectionTime(), exeTime, effectRows,
+                            formatSqlForLog(logResult.getSql()));
                 }
             } catch (Exception e) {
                 log.error(e.getMessage());
             }
         }
+    }
+
+    /**
+     * 将日志中的回车和换行替换为空格，再将连续空格合并为一个。
+     * 仅处理输出文本，不改变执行用 SQL、参数或上下文保存的日志结果。
+     *
+     * @param sql 待输出的 SQL，允许为空
+     * @return 格式化后的日志文本；输入为空时返回空值
+     */
+    private static String formatSqlForLog(String sql) {
+        return sql == null ? null : sql.replace("\r", " ").replace("\n", " ")
+                .replaceAll(" {2,}", " ");
     }
 }

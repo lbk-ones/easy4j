@@ -183,7 +183,7 @@ Doris 和 StarRocks 分别使用 `DorisDialect`、`StarRocksDialect` 及对应�
 
 Doris 和 StarRocks 使用 `ENGINE=OLAP`，键列按键序前置并用于哈希分桶。副本数、桶数沿用集群默认值。无主键时选择首个可排序和分桶的字段作为 `DUPLICATE KEY`，允许重复数据。需要按键修改数据时请声明主键。两种库的自增列生成为 `BIGINT NOT NULL AUTO_INCREMENT`，ORM 不推算生成键，需要写后立即使用主键时请在应用中分配。独立唯一约束、检查约束和复合二级索引需要自行设计迁移。索引及列变更可能异步生效。手写 SQL 和事务能力以目标库为准。
 
-启动时先查找同名产品的 SQL 文件。缺少 `mariadb.sql` 时复用 `mysql.sql`，缺少 `opengauss.sql` 时复用 `postgresql.sql`。分析库需要独立的 `doris.sql` 或 `starrocks.sql`，缺失时沿用已有的缺少脚本告警和跳过行为。
+启动时先查找同名产品的 SQL 文件。缺少 `mariadb.sql` 时复用 `mysql.sql`，缺少 `opengauss.sql` 时复用 `postgresql.sql`。分析库不直接复用 MySQL 脚本；缺少产品脚本时，若模块的 `SqlFileSpi.models` 提供了对应实体，则使用 `DynamicDDL` 建表或补列，否则记录缺少脚本的告警并跳过。`ej-seed` 为号段表和雪花节点表提供后备实体。
 
 ### 接入新的数据库变种
 

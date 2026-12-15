@@ -201,7 +201,19 @@ public class OrmInternal extends StandAbstractEasy4jResolve {
                                 path = item.getPath() + "/" + variant.baseType().getDb() + ".sql";
                             }
                             if (!new File(path).isFile() && !new ClassPathResource(path).exists()) {
-                                log.warn(LogUtil.prefix() + "skipped database initialization, SQL script not found: {}", path);
+                                Set<Class<?>> fallbackModels = findModels(item);
+                                if (fallbackModels.isEmpty()) {
+                                    log.warn(LogUtil.prefix() + "skipped database initialization, SQL script not found: {}", path);
+                                } else {
+                                    /*
+                                     * 独占连接池只有一个连接时，必须先释放脚本连接再由动态 DDL 借用连接。
+                                     * 模型建表失败不能按脚本的重复对象错误判定为成功。
+                                     */
+                                    JdbcHelper.close(connection);
+                                    connection = null;
+                                    models = true;
+                                    initializeModels(source, fallbackModels);
+                                }
                             } else {
                                 DDlHelper.execDDL(connection, null, List.of(path), false);
                                 log.info(LogUtil.compact("the " + path + " db initialization succeeded"));
@@ -236,17 +248,34 @@ public class OrmInternal extends StandAbstractEasy4jResolve {
      * @throws IllegalStateException 实体组缺少提供者
      */
     private static void initializeModels(DataSource source, SqlFileEnums item) {
-        Set<Class<?>> models = new LinkedHashSet<>();
-        if (item.isModelGroup()) {
-            for (SqlFileSpi provider : ServiceLoaderUtil.loadList(SqlFileSpi.class)) {
-                models.addAll(provider.models(item));
-            }
-        } else {
-            models.add(item.getAutoDDLClass());
-        }
+        Set<Class<?>> models = item.isModelGroup() ? findModels(item) : Set.of(item.getAutoDDLClass());
         if (models.isEmpty()) {
             throw new IllegalStateException("未找到建表实体，请检查 SqlFileSpi 注册 " + item);
         }
+        initializeModels(source, models);
+    }
+
+    /**
+     * 从模块提供者收集实体，供实体组及缺少方言脚本时的后备建表使用。
+     *
+     * @param item 当前初始化项
+     * @return 按提供者顺序去重后的实体集合，未提供时为空
+     */
+    private static Set<Class<?>> findModels(SqlFileEnums item) {
+        Set<Class<?>> models = new LinkedHashSet<>();
+        for (SqlFileSpi provider : ServiceLoaderUtil.loadList(SqlFileSpi.class)) {
+            models.addAll(provider.models(item));
+        }
+        return models;
+    }
+
+    /**
+     * 在目标库按顺序执行实体建表，每次动态 DDL 独立持有并释放连接。
+     *
+     * @param source 目标数据源，空时沿用主库连接配置
+     * @param models 有序的建表实体
+     */
+    private static void initializeModels(DataSource source, Set<Class<?>> models) {
         DataSource target = source == null ? getTempDataSource() : source;
         for (Class<?> model : models) {
             try (var ddl = new DynamicDDL(target, null, model)) {
