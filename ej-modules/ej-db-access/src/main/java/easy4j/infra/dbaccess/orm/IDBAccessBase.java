@@ -16,60 +16,24 @@ package easy4j.infra.dbaccess.orm;
 
 import easy4j.infra.common.utils.EasyMap;
 import easy4j.infra.dbaccess.Page;
-import easy4j.infra.dbaccess.annotations.JdbcColumn;
 import easy4j.infra.dbaccess.domain.PageRes;
 import easy4j.infra.dbaccess.orm.conditions.IUpdateBuild;
 import easy4j.infra.dbaccess.orm.conditions.IWhere;
 
-import java.io.IOException;
 import java.io.Serializable;
-import java.sql.Connection;
 import java.util.List;
 
 /**
- * 绑定实体类型的 ORM 接口，供独立实例和 Spring Mapper 接口共同使用。
- * <br/>
- * 泛型简化版本，这个版本，可以在调用方法的时候不传入class类型对象，只需要在创建的时候传一次就可以了
- * <pre>
- * 1、支持单表的增删改查
- * 2、支持 MySQL、MariaDB、SQLite、PostgreSQL、Oracle、SQL Server、H2、Db2 等数据库
- * 3、支持多表联合查询
- * 4、能执行sql脚本
- * 5、支持TypeHandler自定义类型转换 {@link easy4j.infra.dbaccess.orm.handler.TypeHandler}
- * 6、可以使用Wd包装对象代替常用对象 {@link easy4j.infra.dbaccess.orm.conditions.wd.Wd}
- * 7、支持注解式参数自定义 {@link JdbcColumn}
- * 8、兼容mybatis注解，兼容java注解，兼容jpa等注解
- * 9、慢sql打印
- * 10、spring事务混入，或者跳出事务
- * 11、支持插件开发，扩展，内置乐观锁,逻辑删除等插件
- * 12、支持多数据源切换
- * </pre>
+ * 绑定实体类型的 ORM 入口，供独立的 {@link DBAccess} 实例和 Spring Mapper 使用。
+ * 与 {@link IDBAccess} 按操作一一对应，由绑定对象提供实体类型，保留旧版更新重载。
+ * 两端签名完全相同的操作统一声明在 {@link IDBAccessCommon}。
  *
+ * @param <T> 创建实例或声明 Mapper 时绑定的实体类型
  * @author bokun.li
  * @version 2.1.5
  * @since 2.1.4
  */
-public interface IDBAccessBase<T> {
-
-
-    /**
-     * 获取数据库连接
-     *
-     * @return
-     */
-    Connection getConnection();
-
-
-    /**
-     * 执行sql脚本
-     *
-     * @param connection        数据库连接不穿则自动从连接池获取
-     * @param ddlSql            文本形式的sql脚本
-     * @param path              路径名称 可以是绝对路径也可以是相对类路径
-     * @param isCloseConnection 执行完是否关闭链接
-     * @throws IOException
-     */
-    void runScript(Connection connection, String ddlSql, List<String> path, boolean isCloseConnection) throws IOException;
+public interface IDBAccessBase<T> extends IDBAccessCommon {
 
     /**
      * 写入一条数据
@@ -271,39 +235,6 @@ public interface IDBAccessBase<T> {
      * @return 对象集合
      */
     List<EasyMap<String, Object>> queryMapListBySql(String sql, boolean resultFieldToCame, Object... args);
-
-    /**
-     * 传入表名和查询条件将查询结果以Map的结果返回（根据传入的表名自动查询这个表的字段集合）whereBuild=null则是全查询
-     *
-     * @param schema            数据库schema
-     * @param tableName         表名
-     * @param resultFieldToCame 是否将结果字段转为驼峰
-     * @param whereBuild        条件构造器
-     * @param queryRealFields   是否从数据库查询真实字段信息
-     * @return 返回结果
-     */
-    EasyMap<String, Object> queryMapByTableName(String schema, String tableName, boolean resultFieldToCame, IWhere whereBuild, boolean queryRealFields);
-
-    /**
-     * 传入表名和查询条件将查询结果以分页的形式返回（根据传入的表名自动查询这个表的字段集合）whereBuild=null则是全查询
-     *
-     * @param schema            数据库schema
-     * @param tableName         表名
-     * @param resultFieldToCame 是否将结果字段转为驼峰
-     * @param whereBuild        条件构造器
-     * @param queryRealFields   是否从数据库查询真实字段信息
-     * @return 返回结果
-     */
-    PageRes queryPageByTableName(String schema, String tableName, boolean resultFieldToCame, IWhere whereBuild, boolean queryRealFields, Page<Object> page);
-
-    /**
-     * 根据条件构造器来查询结果集合，集合元素以Map形式返回
-     *
-     * @param whereBuild        条件构造器
-     * @param resultFieldToCame 是否转为驼峰
-     * @return List<EasyMap<String,Object>>
-     */
-    List<EasyMap<String, Object>> queryMapListByTableName(String schema, String tableName, boolean resultFieldToCame, IWhere whereBuild, boolean queryRealFields);
 
     /**
      * 根据条件构造器来查询结果集合

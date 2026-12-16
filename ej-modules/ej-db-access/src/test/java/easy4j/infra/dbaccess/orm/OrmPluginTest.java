@@ -163,21 +163,6 @@ class OrmPluginTest {
     }
 
     /**
-     * 逐个比较擦除后的参数和返回类型，实体类参数由绑定接口隐式提供。
-     *
-     * @throws NoSuchMethodException 实体接口遗漏了通用入口
-     */
-    @Test
-    void boundApiCoversEveryOperation() throws NoSuchMethodException {
-        for (var method : IDBAccess.class.getDeclaredMethods()) {
-            var params = Arrays.stream(method.getParameterTypes())
-                    .filter(type -> type != Class.class).toArray(Class<?>[]::new);
-            var bound = IDBAccessBase.class.getMethod(method.getName(), params);
-            assertEquals(method.getReturnType(), bound.getReturnType(), method.toString());
-        }
-    }
-
-    /**
      * 用真实容器绑定配置，跨租户复用同一个 OR 构造器并进行批量操作。
      * 切换租户、冲突版本、空条件和非法分页均不得影响其他记录。
      */

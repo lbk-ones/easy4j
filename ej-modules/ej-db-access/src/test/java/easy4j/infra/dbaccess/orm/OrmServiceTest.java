@@ -148,6 +148,24 @@ class OrmServiceTest {
     }
 
     /**
+     * 对同一行分别通过通用入口和 Mapper 的公共父接口查询。
+     * 验证代理能识别继承的方法，并将表名和过滤条件原样交给当前容器中的 ORM。
+     */
+    @Test
+    void mapperDelegatesInheritedTableQuery() {
+        var row = service.save(label("shared"));
+        service.save(label("other"));
+        IDBAccessCommon access = context.getBean(IDBAccess.class);
+        IDBAccessCommon mapper = context.getBean(GeneratedMapper.class);
+        var expected = access.queryMapListByTableName("PUBLIC", "ORM_DYNAMIC", true,
+                WhereBuild.get().eq("row_key", row.getId()), false);
+        var actual = mapper.queryMapListByTableName("PUBLIC", "ORM_DYNAMIC", true,
+                WhereBuild.get().eq("row_key", row.getId()), false);
+        assertEquals(1, expected.size());
+        assertEquals(expected, actual);
+    }
+
+    /**
      * 验证服务与自定义 Mapper 共用代理，批量查询能识别主键别名且空集合不会触发全表查询。
      */
     @Test

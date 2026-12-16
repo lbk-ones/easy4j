@@ -199,8 +199,13 @@ mvn -pl :ej-db-access -am test "-Dtest=DatabaseVariant*Test" -Dsurefire.failIfNo
 
 ## 接口对照与升级注意事项
 
-`IDBAccessBase<T>` 覆盖 `IDBAccess` 的 40 个方法签名，省略已绑定的实体类型。保留原有 `update(IUpdateBuild)`，增加 `update(IWhere)` 以接受 `FUpdateBuild<T>`。原生 SQL 参数通过可变参数按原顺序传递。
+`IDBAccess` 和 `IDBAccessBase<T>` 共同继承 [IDBAccessCommon](src/main/java/easy4j/infra/dbaccess/orm/IDBAccessCommon.java)。获取连接、执行脚本和按表名查询的签名只在父接口声明。应用仍按原方式注入 `IDBAccess` 或具体 Mapper。通过反射枚举全部操作时使用 `getMethods()`，以包含继承的方法。
 
+维护实体操作时，`IDBAccess` 显式接收 `Class<T>`，`IDBAccessBase<T>` 省略该参数，`DBAccess<T>` 负责转发。[OrmAccessContractTest](src/test/java/easy4j/infra/dbaccess/orm/OrmAccessContractTest.java) 双向核对两个入口，失败时列出各自缺少的签名。
+
+- `dynamicSave`、`dynamicUpdate`、`queryMapJoin` 和 `queryMapListBySql` 仅在 `IDBAccess` 一侧声明方法泛型。为兼容已有实现，两端保留各自的声明，仍由测试核对参数和返回值。
+- 仅绑定接口保留兼容重载 `update(IUpdateBuild)`，两个入口都支持通过 `IWhere` 传入 `FUpdateBuild<T>`。
+- 原生 SQL 参数通过可变参数按原顺序传递。
 - `queryById(entity)` 按实体主键查询。复合主键请传完整实体。标量主键批量方法仅接受单列主键，重复值去重，空集合不执行，集合中出现空键则拒绝。
 - `batchUpdateByPrimaryKeys` 会保留调用方的过滤条件，再与主键及插件条件组合。`batchSave` 默认每批 200 条。批次应包含相同的写入列。外层事务负责统一提交和回滚，无外层事务且连接自动提交时由批处理管理事务。驱动返回 `SUCCESS_NO_INFO` 时按一条成功命令计数。
 - 方言支持生成键回填时在对应字段声明 `@JdbcColumn(autoIncrement = true)` 并使用 `save`。批处理接口返回影响行数。线程路由只对当前线程有效，异步任务应显式建立上下文。

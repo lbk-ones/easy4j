@@ -101,7 +101,8 @@ public final class OrmMapperFactoryBean implements FactoryBean<Object> {
     }
 
     /**
-     * 优先处理基础接口和默认方法，业务抽象方法按扩展顺序查找，最后处理原生查询注解。
+     * 将基础接口及其父接口的方法交给绑定对象执行。业务默认方法在代理上执行，
+     * 业务抽象方法按扩展顺序查找，最后处理原生查询注解。
      *
      * @param method 待绑定的接口方法
      * @param extensions 本次创建代理时按 Spring 顺序解析的扩展
@@ -110,8 +111,12 @@ public final class OrmMapperFactoryBean implements FactoryBean<Object> {
      * @throws IllegalAccessException 未开放默认方法所在的包
      * @throws IllegalArgumentException 无法解析方法
      */
-    private InvocationHandler bind(Method method, DBAccess<?> delegate, List<OrmMethodResolver> extensions) throws IllegalAccessException {
-        if (method.getDeclaringClass() == IDBAccessBase.class) {
+    private InvocationHandler bind(Method method, DBAccess<?> delegate,
+                                   List<OrmMethodResolver> extensions) throws IllegalAccessException {
+        /*
+         * 继承的方法保留原声明接口。只沿 IDBAccessBase 向上查找，避免拦截业务 Mapper 的扩展方法。
+         */
+        if (method.getDeclaringClass().isAssignableFrom(IDBAccessBase.class)) {
             return (proxy, ignored, args) -> {
                 try {
                     return method.invoke(delegate, args);

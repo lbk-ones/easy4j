@@ -20,13 +20,13 @@ import easy4j.infra.dbaccess.annotations.JdbcColumn;
 import easy4j.infra.dbaccess.orm.conditions.IWhere;
 import easy4j.infra.dbaccess.domain.PageRes;
 
-import java.io.IOException;
 import java.io.Serializable;
-import java.sql.Connection;
 import java.util.List;
 
 /**
- * 一个简单的orm框架
+ * 调用时指定实体类型的 ORM 入口。新增实体操作时，同步在 {@link IDBAccessBase}
+ * 声明省略实体类型参数的版本，并在 {@link DBAccess} 中转发。
+ * 两端签名完全相同的操作统一声明在 {@link IDBAccessCommon}。
  *
  * <pre>
  * 1、支持单表的增删改查
@@ -47,27 +47,7 @@ import java.util.List;
  * @version 2.1.5
  * @since 2.1.4
  */
-public interface IDBAccess {
-
-
-    /**
-     * 获取数据库连接
-     *
-     * @return
-     */
-    Connection getConnection();
-
-
-    /**
-     * 执行sql脚本
-     *
-     * @param connection        数据库连接不穿则自动从连接池获取
-     * @param ddlSql            文本形式的sql脚本
-     * @param path              路径名称 可以是绝对路径也可以是相对类路径
-     * @param isCloseConnection 执行完是否关闭链接
-     * @throws IOException
-     */
-    void runScript(Connection connection, String ddlSql, List<String> path, boolean isCloseConnection) throws IOException;
+public interface IDBAccess extends IDBAccessCommon {
 
     /**
      * 写入一条数据
@@ -347,39 +327,6 @@ public interface IDBAccess {
      * @return 对象集合
      */
     <T> List<EasyMap<String, Object>> queryMapListBySql(String sql, boolean resultFieldToCame, Object... args);
-
-    /**
-     * 传入表名和查询条件将查询结果以Map的结果返回（根据传入的表名自动查询这个表的字段集合）whereBuild=null则是全查询
-     *
-     * @param schema            数据库schema
-     * @param tableName         表名
-     * @param resultFieldToCame 是否将结果字段转为驼峰
-     * @param whereBuild        条件构造器
-     * @param queryRealFields   是否从数据库查询真实字段信息
-     * @return 返回结果
-     */
-    EasyMap<String, Object> queryMapByTableName(String schema, String tableName, boolean resultFieldToCame, IWhere whereBuild, boolean queryRealFields);
-
-    /**
-     * 传入表名和查询条件将查询结果以分页的形式返回（根据传入的表名自动查询这个表的字段集合）whereBuild=null则是全查询
-     *
-     * @param schema            数据库schema
-     * @param tableName         表名
-     * @param resultFieldToCame 是否将结果字段转为驼峰
-     * @param whereBuild        条件构造器
-     * @param queryRealFields   是否从数据库查询真实字段信息
-     * @return 返回结果
-     */
-    PageRes queryPageByTableName(String schema, String tableName, boolean resultFieldToCame, IWhere whereBuild, boolean queryRealFields, Page<Object> page);
-
-    /**
-     * 根据条件构造器来查询结果集合，集合元素以Map形式返回
-     *
-     * @param whereBuild        条件构造器
-     * @param resultFieldToCame 是否转为驼峰
-     * @return List<EasyMap<String,Object>>
-     */
-    List<EasyMap<String, Object>> queryMapListByTableName(String schema, String tableName, boolean resultFieldToCame, IWhere whereBuild, boolean queryRealFields);
 
     /**
      * 根据条件构造器来查询结果集合
