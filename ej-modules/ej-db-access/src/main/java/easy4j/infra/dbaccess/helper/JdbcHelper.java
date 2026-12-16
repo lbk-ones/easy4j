@@ -14,6 +14,8 @@
  */
 package easy4j.infra.dbaccess.helper;
 
+import easy4j.infra.dbaccess.jdbc.SQL;
+
 import io.github.lbkones.pure.core.Assert;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.spring.SpringUtil;
@@ -416,14 +418,11 @@ public abstract class JdbcHelper {
         String[] orderArray = StrUtil.splitFields(order, ',').toArray(new String[]{});
         if (orderArray.length != orderByArray.length)
             throw new RuntimeException("分页多重排序参数中,排序字段与排序方向的个数不相等");
-        StringBuilder orderStr = new StringBuilder(30);
-        orderStr.append(" order by ");
-
+        SQL sql = new SQL();
         for (int i = 0; i < orderByArray.length; i++) {
-            orderStr.append(orderByArray[i]).append(" ").append(orderArray[i]).append(" ,");
+            sql.ORDER_BY(orderByArray[i] + " " + orderArray[i]);
         }
-        orderStr.deleteCharAt(orderStr.length() - 1);
-        return orderStr.toString();
+        return " " + sql + " ";
     }
 
     /**

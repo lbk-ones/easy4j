@@ -84,7 +84,7 @@ public class PurchaseOrder {
 | 联表分页 | `queryPageJoin(sql, page)` | `PageRes`，传入 `Page<PurchaseOrder>`，页码从 1 开始 |
 | 跨表动态列、别名或报表 | `queryMapJoin(sql, true)` | `List<EasyMap<String, Object>>`，第二个参数控制结果键是否转驼峰 |
 
-三种联表均使用 `SqlWrapper`。表项与连接符交替排列，两个相邻表项的第一个参数分别给出等值连接的两端。示例使用 `o.customer_id = c.id`，只查启用的客户。仅需 `ON` 过滤时可省略外层 `where(...)`，本仓实现仍会绑定各表的条件参数。每次调用都创建新的条件和表项，SQL 生成过程会修改表项，不要把构造器缓存到单例中。
+三种联表均使用 `SqlWrapper`。表项与连接符交替排列，两个相邻表项的第一个参数分别给出等值连接的两端。示例使用 `o.customer_id = c.id`，只查启用的客户。仅需 `ON` 过滤时可省略外层 `where(...)`，本仓实现仍会绑定各表的条件参数。当前源码渲染时不再回写别名、投影和连接列，同一线程可以用同一个包装器先统计再取数。表项和条件仍然可变，避免在单例中跨请求共享。旧构件可能回写表项，使用前核对版本。
 
 ```java
 package com.example.orders.mapper;
@@ -199,7 +199,10 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 ## 兼容与扩展
 
 - 实际构件缺少 Mapper 扫描能力，或需要映射为与绑定实体不同的投影类时，可在持久层集中注入 `IDBAccess`。联表仍使用 `queryJoin(sql, Row.class)`、`queryPageJoin(sql, page, Row.class)` 或 `queryMapJoin(sql, toCamel)`。前两者在类型化 Mapper 上不传 `Class`。若目标版本缺少所需能力，说明缺口与升级选项。
-- 固定的单表原生查询可用 `@OrmQuery` 或已有持久层的 `query(String, Class<T>, Object...)`，按顺序绑定 `?`。复杂联表统一走上面的三种 Join 入口。自定义抽象方法可由 `OrmMethodResolver` Bean 解析。
+- 固定的单表原生查询可用 `@OrmQuery` 或持久层的 `query(String, Class<T>, Object...)`，按顺序绑定 `?`。复杂联表统一走上面的三种 Join 入口。自定义抽象方法可由 `OrmMethodResolver` Bean 解析。
+- 目标构件含 `easy4j.infra.dbaccess.jdbc.BoundSql` 时，`query`、`queryOne`、`queryMapListBySql`、条件的 `sql` 和 `setSql` 还可用 `:name` 配合单个 Map。非空集合或数组用于 `in (:ids)`，同一片段不要混用问号。名称必须对应 Map 中的键，显式 null 可绑定。列名和排序表达式仍由服务端白名单确定。
+- 新版 `@OrmQuery` 支持单 Map、`easy4j.infra.dbaccess.orm.mapper.OrmParam` 或编译保留的参数名。允许返回实体、首列标量（如 `Long` 和 `String`）、对应的 `List` 或 `Optional`。未确认构件支持时沿用问号和实体返回。原生单表 SQL 可用 `easy4j.infra.dbaccess.jdbc.SQL` 构造，离线分页使用 `PageDialect.of(DbType.POSTGRE_SQL)`，详见[构造与绑定](../../../../ej-modules/ej-db-access/readme.md#sql-构造与命名参数)。
+- 需要语句计数、行数和耗时时，先确认构件中有 `orm.plugin.impl.OrmMetricsPlugin`，将其实例注册为 Spring Bean 并在现有 `easy4j.orm.plugins` 列表中追加 `ormMetricsPlugin`。指标按操作类型聚合，分页统计和取数分开计数。
 - 自动配置的 ORM 默认参与当前 Spring 事务，核对 `easy4j.orm.in-transaction` 和数据源归属。原生查询需自行添加租户、逻辑删除等过滤条件。
 - `easy4j.orm.plugins` 可按需启用 `blockAttackPlugin,pageLimitPlugin,queryTimeoutPlugin`。分页上限 `easy4j.orm.max-page-size` 默认 1000，超时 `easy4j.orm.query-timeout-seconds` 默认 30 秒，仅在相应插件启用时生效。租户表另需 `tenantIdPlugin`、`IObtainTenantId` 和租户字段映射。
 - `batchUpdateByPrimaryKeys` 保留附加过滤条件并合并单列主键，复合主键应使用传入完整实体的操作。插件配置、使用范围及验证命令见 [ej-db-access 模块文档](../../../../ej-modules/ej-db-access/readme.md)。

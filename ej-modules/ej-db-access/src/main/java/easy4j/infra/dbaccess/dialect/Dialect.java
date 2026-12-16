@@ -14,9 +14,11 @@
  */
 package easy4j.infra.dbaccess.dialect;
 
-import easy4j.infra.dbaccess.Page;
-
-public interface Dialect extends SchemaMetaDialect {
+/**
+ * ORM 和 DDL 共用的数据库方言。元数据操作由当前连接承载，
+ * 仅构造分页查询时可通过 {@link PageDialect} 使用独立的分页规则。
+ */
+public interface Dialect extends SchemaMetaDialect, PageDialect {
 
     /**
      * 声明当前数据库是否允许通过 JDBC 请求并回填生成键。
@@ -114,7 +116,5 @@ public interface Dialect extends SchemaMetaDialect {
      * @return
      */
     String getDefaultDateTime();
-
-    String getPageSql(String sql, Page<?> page);
 
 }

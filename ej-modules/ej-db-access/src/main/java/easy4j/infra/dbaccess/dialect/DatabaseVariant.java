@@ -62,6 +62,16 @@ public interface DatabaseVariant {
     }
 
     /**
+     * 提供离线生成 SQL 时的分页规则。与基础方言语法不一致的变种可单独覆盖，
+     * 返回的规则不能依赖 JDBC 连接或保存本次查询状态。
+     *
+     * @return 可跨线程复用的分页方言，默认沿用基础产品的规则
+     */
+    default PageDialect pageDialect() {
+        return PageDialect.of(baseType());
+    }
+
+    /**
      * 决定缺少产品专用初始化脚本时是否允许复用基础方言的脚本。
      * 默认禁用，防止将基础库的引擎或关系约束直接发给不支持它们的数据库。
      *

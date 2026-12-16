@@ -14,11 +14,11 @@
  */
 package easy4j.infra.dbaccess.dll.op.impl.cc;
 
+import easy4j.infra.dbaccess.jdbc.DDL;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.header.CheckUtils;
-import io.github.lbkones.pure.text.SP;
 import easy4j.infra.dbaccess.dll.DDLFieldInfo;
 import easy4j.infra.dbaccess.dll.OracleFieldType;
 import easy4j.infra.dbaccess.dll.op.OpConfig;
@@ -35,6 +35,10 @@ import java.util.Map;
  */
 public class OracleOpColumnConstraints extends AbstractOpColumnConstraints {
 
+    private static final String COLUMN_TEMPLATE = DDL.slots(GENERATED_ALWAYS_AS, BEFORE)
+            + "  [DEFAULT]  " + DDL.slots(NOT_NULL, CHECK, UNIQUE, PRIMARY_KEY,
+            AUTO_INCREMENT, REFERENCES, COMMENTS, AFTER);
+
     @Override
     public boolean match(OpContext opContext) {
         String dbType = opContext.getDbType();
@@ -42,17 +46,21 @@ public class OracleOpColumnConstraints extends AbstractOpColumnConstraints {
     }
 
     /**
-     * oracle default 必须在 not null 前面
-     * GENERATED ALWAYS AS 也必须在字段类型后面
-     * 就很不灵活
+     * Oracle 的生成列紧随字段类型，默认值必须位于非空约束之前。
      *
-     * @return String
+     * @return 按 Oracle 顺序排列的列约束模板
      */
     @Override
     public String getTemplate() {
-        return "[" + GENERATED_ALWAYS_AS + "] [" + BEFORE + "]  [" + DEFAULT + "]  [" + NOT_NULL + "] [" + CHECK + "] [" + UNIQUE + "] [" + PRIMARY_KEY + "] [" + AUTO_INCREMENT + "] [" + REFERENCES + "] [" + COMMENTS + "] [" + AFTER + "]";
+        return COLUMN_TEMPLATE;
     }
 
+    /**
+     * 在公共约束中应用 Oracle 的当前时间、自增及大对象主键规则。
+     *
+     * @param ddlFieldInfo 当前列定义
+     * @return 可供方言继续补充的约束片段
+     */
     @Override
     public Map<String, String> getTemplateParams(DDLFieldInfo ddlFieldInfo) {
         OpConfig opConfig = this.getOpContext().getOpConfig();
@@ -70,51 +78,33 @@ public class OracleOpColumnConstraints extends AbstractOpColumnConstraints {
         }
         oracleAutoIncrement(ddlFieldInfo, templateParams, opConfig);
 
-        // 主键不能为clob
+        /*
+         * 大对象列不生成列级主键约束。
+         */
         if (ddlFieldInfo.isPrimary() && ddlFieldInfo.isLob()) {
             templateParams.remove(PRIMARY_KEY);
         }
         return templateParams;
     }
 
-    // 递增不需要默认值oracle会报错的，非空也没必要
-    private static void oracleAutoIncrement(DDLFieldInfo ddlFieldInfo, Map<String, String> templateParams, OpConfig opConfig) {
-        if (ddlFieldInfo.isAutoIncrement() && ddlFieldInfo.isPrimary()) {
-            if (VersionChecker.isGreaterOrEqual(ddlFieldInfo.getDbVersion(), "12")) {
-                Class<?> fieldClass = ddlFieldInfo.getFieldClass();
-                if (opConfig.isNumberDefaultType(fieldClass)) {
-                    templateParams.remove(DEFAULT);
-                    templateParams.remove(NOT_NULL);
-                    String gaai = "GENERATED ALWAYS AS IDENTITY";
-                    String gaaiTemp = "(START WITH {startWith} INCREMENT BY {increment})";
-                    boolean hasStart = false;
-                    if (ddlFieldInfo.getStartWith() != 0) {
-                        hasStart = true;
-                        gaaiTemp = gaaiTemp.replace("{startWith}", "" + ddlFieldInfo.getStartWith());
-                    } else {
-                        gaaiTemp = gaaiTemp.replace("{startWith}", "0");
-                    }
-                    if (ddlFieldInfo.getIncrement() != 1) {
-                        hasStart = true;
-                        gaaiTemp = gaaiTemp.replace("{increment}", "" + Math.max(ddlFieldInfo.getIncrement(), 1));
-                    } else {
-                        gaaiTemp = gaaiTemp.replace("{increment}", "1");
-                    }
-                    if (hasStart) gaai += gaaiTemp;
-                    templateParams.put(GENERATED_ALWAYS_AS, gaai);
-                }
+    /**
+     * 按 Oracle 版本和主键类型区分身份列与计算列。由数据库保证非空的身份列不重复声明默认值。
+     *
+     * @param field 当前列的生成配置
+     * @param params 当前模板中的可变片段，按方言要求移除冲突的约束
+     * @param config 本次建表使用的类型判断规则
+     */
+    private static void oracleAutoIncrement(DDLFieldInfo field, Map<String, String> params, OpConfig config) {
+        if (field.isAutoIncrement() && field.isPrimary()) {
+            if (VersionChecker.isGreaterOrEqual(field.getDbVersion(), "12")
+                    && config.isNumberDefaultType(field.getFieldClass())) {
+                params.remove(DEFAULT);
+                params.remove(NOT_NULL);
+                params.put(GENERATED_ALWAYS_AS, DDL.identity(field.getStartWith(), field.getIncrement(), false));
             }
-        } else {
-            // generated always as (expr)
-            String generatedAlwaysAs = ddlFieldInfo.getGeneratedAlwaysAs();
-            if (StrUtil.isNotBlank(generatedAlwaysAs)) {
-                String generatedAlwaysAsModel = StrUtil.blankToDefault(ddlFieldInfo.getGeneratedAlwaysAsModel(), "");
-                generatedAlwaysAsModel = StrUtil.isNotBlank(generatedAlwaysAsModel) ? SP.SPACE + generatedAlwaysAsModel : generatedAlwaysAsModel;
-                if (ddlFieldInfo.isGeneratedAlwaysAsNotNull()) {
-                    generatedAlwaysAsModel += " not null";
-                }
-                templateParams.put(GENERATED_ALWAYS_AS, "generated always as (" + generatedAlwaysAs + ")" + generatedAlwaysAsModel);
-            }
+        } else if (StrUtil.isNotBlank(field.getGeneratedAlwaysAs())) {
+            params.put(GENERATED_ALWAYS_AS, DDL.generated(field.getGeneratedAlwaysAs(),
+                    field.getGeneratedAlwaysAsModel(), field.isGeneratedAlwaysAsNotNull()));
         }
     }
 

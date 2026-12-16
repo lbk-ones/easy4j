@@ -14,6 +14,7 @@
  */
 package easy4j.infra.dbaccess.dll.op.impl.tc;
 
+import easy4j.infra.dbaccess.jdbc.DDL;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.header.CheckUtils;
@@ -92,12 +93,12 @@ public abstract class AbstractOpTableConstraints implements OpTableConstraints {
         for (DDLFieldInfo field : fields) {
             if (StrUtil.isNotBlank(field.getCheck())) {
                 String name = opConfig.get63UnderLineName("check_" + tableName + "_" + index++);
-                segments.add("CONSTRAINT " + name + " CHECK (" + field.getCheck() + ")");
+                segments.add(DDL.constraint(name, "CHECK (" + field.getCheck() + ")", null));
             }
             if (field.getConstraint() != null) {
                 for (String constraint : field.getConstraint()) {
                     String name = opConfig.get63UnderLineName("ctk_" + tableName + "_" + index++);
-                    segments.add("CONSTRAINT " + name + " " + constraint);
+                    segments.add(DDL.constraint(name, constraint, null));
                 }
             }
         }
@@ -115,8 +116,7 @@ public abstract class AbstractOpTableConstraints implements OpTableConstraints {
     private void addKey(List<String> segments, String name, String type, List<String> fields, OpConfig config) {
         List<String> columns = fields.stream()
                 .map(field -> config.getColumnNameAndEscape(field, opContext.getConnection(), false)).toList();
-        segments.add("CONSTRAINT " + config.get63UnderLineName(name) + " " + type
-                + " (" + String.join(", ", columns) + ")");
+        segments.add(DDL.constraint(config.get63UnderLineName(name), type, columns));
     }
     /**
      * 提供由方言实现补充表级配置的扩展点。

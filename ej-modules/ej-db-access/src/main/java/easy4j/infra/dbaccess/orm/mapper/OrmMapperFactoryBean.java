@@ -14,7 +14,10 @@
  */
 package easy4j.infra.dbaccess.orm.mapper;
 
+import easy4j.infra.dbaccess.jdbc.BoundSql;
 import easy4j.infra.dbaccess.orm.DBAccess;
+import io.github.lbkones.pure.collection.MapUtil;
+import io.github.lbkones.pure.collection.SetUtil;
 import easy4j.infra.dbaccess.orm.IDBAccess;
 import easy4j.infra.dbaccess.orm.IDBAccessBase;
 import io.github.lbkones.pure.text.StrUtil;
@@ -33,6 +36,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * 将 Mapper 接口绑定到当前容器的 ORM。每个接口只创建一次代理和方法路由表。
@@ -142,14 +146,59 @@ public final class OrmMapperFactoryBean implements FactoryBean<Object> {
         if (query != null && StrUtil.isNotBlank(query.value())) {
             var result = ResolvableType.forMethodReturnType(method, mapper);
             boolean many = result.resolve() == List.class;
-            Class<?> row = many ? result.getGeneric(0).resolve() : result.resolve();
-            if (row == null || row == Object.class || row.isPrimitive() || row.isInterface()
-                    || Collection.class.isAssignableFrom(row)) {
-                throw new IllegalArgumentException("查询返回值应为实体或 List<实体> " + method);
+            boolean optional = result.resolve() == Optional.class;
+            Class<?> row = many || optional ? result.getGeneric(0).resolve() : result.resolve();
+            if (row == null || row == Object.class || row == void.class || row == Void.class || row.isInterface()
+                    || row == Optional.class || Collection.class.isAssignableFrom(row)) {
+                throw new IllegalArgumentException("查询应返回实体、标量或对应的 List、Optional " + method);
             }
             String sql = query.value();
-            return (proxy, ignored, args) -> many ? access.query(sql, row, args) : access.queryOne(sql, row, args);
+            String[] names = queryParameterNames(method, sql);
+            return (proxy, ignored, args) -> {
+                Object[] parameters = args;
+                if (names != null) {
+                    Map<String, Object> values = MapUtil.newHashMapWithExpectedSize(names.length);
+                    for (int i = 0; i < names.length; i++) values.put(names[i], args[i]);
+                    parameters = new Object[]{values};
+                }
+                if (many) return access.query(sql, row, parameters);
+                Object value = access.queryOne(sql, row, parameters);
+                if (value == null && row.isPrimitive()) {
+                    throw new IllegalStateException("查询结果为空，建议使用包装类型或 Optional " + method);
+                }
+                return optional ? Optional.ofNullable(value) : value;
+            };
         }
         throw new IllegalArgumentException("未绑定 Mapper 方法，请使用 default、@OrmQuery 或 OrmMethodResolver " + method);
+    }
+
+    /**
+     * 在创建代理时解析参数名，避免每次查询都读取反射信息。位置参数和单 Map 参数原样转交。
+     *
+     * @param method 声明查询的 Mapper 方法
+     * @param sql 注解声明的固定查询
+     * @return 按形参顺序排列的名称，无需重新组织参数时返回 null
+     * @throws IllegalArgumentException 未保留参数名且没有显式注解，或名称重复
+     */
+    private String[] queryParameterNames(Method method, String sql) {
+        if (!BoundSql.isNamed(sql)) return null;
+        var parameters = method.getParameters();
+        if (parameters.length == 1 && Map.class.isAssignableFrom(parameters[0].getType())
+                && !parameters[0].isAnnotationPresent(OrmParam.class)) return null;
+        String[] names = new String[parameters.length];
+        var used = SetUtil.<String>newHashSet();
+        for (int i = 0; i < parameters.length; i++) {
+            var parameter = parameters[i];
+            var annotation = parameter.getAnnotation(OrmParam.class);
+            if (annotation == null && !parameter.isNamePresent()) {
+                throw new IllegalArgumentException("命名查询需要 @OrmParam 或编译选项 -parameters " + method);
+            }
+            String name = annotation == null ? parameter.getName() : annotation.value();
+            if (StrUtil.isBlank(name) || !used.add(name)) {
+                throw new IllegalArgumentException("查询参数名为空或重复 " + name + " " + method);
+            }
+            names[i] = name;
+        }
+        return names;
     }
 }

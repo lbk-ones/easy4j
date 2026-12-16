@@ -1,6 +1,7 @@
 package easy4j.infra.dbaccess.dialect.impl;
 
 import easy4j.infra.dbaccess.Page;
+import easy4j.infra.dbaccess.dialect.PageDialect;
 import easy4j.infra.dbaccess.dialect.AbstractDialect;
 import easy4j.infra.dbaccess.dll.SQLiteFieldType;
 import easy4j.infra.dbaccess.dll.op.meta.CatalogMetadata;
@@ -87,8 +88,7 @@ public class SQLiteDialect extends AbstractDialect {
      */
     @Override
     public String getPageSql(String sql, Page<?> page) {
-        long offset = (page.getPageNo() - 1L) * page.getPageSize();
-        return sql + " limit " + page.getPageSize() + " offset " + offset;
+        return PageDialect.LIMIT_OFFSET.getPageSql(sql, page);
     }
 
     /**

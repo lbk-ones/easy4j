@@ -14,44 +14,48 @@
  */
 package easy4j.infra.dbaccess.orm.sql;
 
-import io.github.lbkones.pure.text.StrUtil;
-import io.github.lbkones.pure.collection.ListTs;
-import io.github.lbkones.pure.text.SP;
-import easy4j.infra.dbaccess.orm.AccessField;
+import easy4j.infra.dbaccess.jdbc.SQL;
 import easy4j.infra.dbaccess.orm.OperateType;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
 
-import java.util.List;
-
+/**
+ * 构造条件更新语句。实例由 SQL 工厂复用，仅使用本次调用的上下文和局部构造器。
+ */
 public class UpdateSql extends AbsISql {
 
+    /**
+     * 判断当前操作是否为条件更新。
+     *
+     * @param context 当前操作上下文
+     * @param <T> 实体类型
+     * @return 操作类型匹配时为真
+     */
     @Override
-    public <T> boolean match(RuntimeContext<T> runtimeContext) {
-        return runtimeContext.getOperateType() == OperateType.UPDATE;
+    public <T> boolean match(RuntimeContext<T> context) {
+        return context.getOperateType() == OperateType.UPDATE;
     }
 
+    /**
+     * 根据已定界的表名、字段和当前方言组装条件更新语句，实际参数由执行器绑定。
+     *
+     * @param context 已完成插件及条件解析的上下文
+     * @param <T> 实体类型
+     * @return 带占位符的语句
+     */
     @Override
-    public <T> String build(RuntimeContext<T> runtimeContext) {
-        String whereSql = runtimeContext.getWhereSql();
-        List<AccessField> updateFields = runtimeContext.getColumnInfoList(runtimeContext.getUpdateFields());
-        String lastSql = runtimeContext.getLastSql();
-        String s;
-        if (!updateFields.isEmpty()) {
-            s = "update " +
-                    runtimeContext.getDotTableName() +
-                    SP.SPACE +
-                    "set" +
-                    SP.SPACE +
-                    ListTs.join(SP.COMMA, updateFields.stream().map(e -> e.getEscapeColumnName() + " = "+e.getPlaceHolder()+" ").toList());
+    public <T> String build(RuntimeContext<T> context) {
+        SQL sql = new SQL().UPDATE(context.getDotTableName());
+        var fields = context.getColumnInfoList(context.getUpdateFields());
+        if (fields.isEmpty()) {
+            sql.SET(context.getSqlSet().toArray(String[]::new));
         } else {
-            s = "update " + runtimeContext.getDotTableName() + SP.SPACE + "set" + SP.SPACE + ListTs.join(SP.COMMA, runtimeContext.getSqlSet());
+            /*
+             * 实体字段按列名排序，与 RuntimeContext 中的绑定值顺序一致。
+             */
+            for (var field : fields) {
+                sql.SET(field.getEscapeColumnName() + " = " + field.getPlaceHolder());
+            }
         }
-
-        s = runtimeContext.getAccessUtils().appendWhere(s,whereSql);
-
-        if (StrUtil.isNotBlank(lastSql)) {
-            s += SP.SPACE + lastSql;
-        }
-        return s;
+        return sql.CONDITIONS(context.getWhereSql()).LAST(context.getLastSql()).toString();
     }
 }

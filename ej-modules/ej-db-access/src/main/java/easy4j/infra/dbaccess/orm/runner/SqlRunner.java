@@ -61,8 +61,17 @@ public class SqlRunner {
                 psRes = jdbcUtils.query(context);
                 LogSql.exeEnd(context);
                 try {
-                    // 返回map
-                    if(context.isReturnMap()){
+                    if (context.isScalarResult()) {
+                        /*
+                         * 原生标量投影只读取首列。保留 SQL NULL 的位置，不把它替换为数字零。
+                         */
+                        List<T> rows = JdbcResultUtil.readRows(psRes.getResultSet(), row -> {
+                            Object value = row.getObject(1);
+                            return value == null ? null : Convert.convert(clazz, value);
+                        });
+                        context.setResultList(rows);
+                        context.setEffectRows(rows.size());
+                    } else if (context.isReturnMap()) {
                         List<Map<String, Object>> handle1 = JdbcResultUtil.readMaps(psRes.getResultSet());
                         List<EasyMap<String, Object>> list = new ArrayList<>();
                         if (context.isResultFieldToCamel()) {
@@ -105,19 +114,21 @@ public class SqlRunner {
                 }
                 context.setCount(count);
                 context.setEffectRows((int) Math.min(count, Integer.MAX_VALUE));
-            }else if(operateType.getRunnerType() == SqlRunnerTypeEnum.exist){
-                Long count;
+            } else if (operateType.getRunnerType() == SqlRunnerTypeEnum.exist) {
                 LogSql.exeBegin(context);
                 psRes = jdbcUtils.query(context);
                 LogSql.exeEnd(context);
                 try {
-                    Object handle = JdbcResultUtil.firstColumn(psRes.getResultSet());
-                    count = Convert.convert(Long.class,handle);
-                } catch (SQLException e) {
-                    throw AccessUtils.translate("select_exist",context.getSql(),e,context.getConfig().getDataSource());
+                    /*
+                     * 内置存在性查询只取常量 1 的首行。兼容自定义方言返回计数或空结果集。
+                     */
+                    Object first = JdbcResultUtil.firstColumn(psRes.getResultSet());
+                    boolean exists = first != null && Convert.convert(Long.class, first) > 0;
+                    context.setExists(exists);
+                    context.setEffectRows(exists ? 1 : 0);
+                } catch (SQLException failure) {
+                    throw AccessUtils.translate("select_exist", context.getSql(), failure, context.getDataSource());
                 }
-                context.setExists(count>0);
-                context.setEffectRows((int) Math.min(count, Integer.MAX_VALUE));
             } else {
                 LogSql.exeBegin(context);
                 psRes = jdbcUtils.update(context);

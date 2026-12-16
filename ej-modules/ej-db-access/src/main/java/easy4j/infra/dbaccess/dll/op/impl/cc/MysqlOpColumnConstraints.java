@@ -14,11 +14,11 @@
  */
 package easy4j.infra.dbaccess.dll.op.impl.cc;
 
+import easy4j.infra.dbaccess.jdbc.DDL;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.header.CheckUtils;
 import io.github.lbkones.pure.collection.ListTs;
-import io.github.lbkones.pure.text.SP;
 import easy4j.infra.dbaccess.dll.DDLFieldInfo;
 import easy4j.infra.dbaccess.dll.FieldTypeDefaults;
 import easy4j.infra.dbaccess.dll.MySQLFieldType;
@@ -85,22 +85,12 @@ public class MysqlOpColumnConstraints extends AbstractOpColumnConstraints {
         }
 
         /*
-         * 将生成表达式置于字段属性之前，并拼接显式指定的列存储方式。
+         * 存储方式为空时不附加修饰符，由数据库决定默认模式。
          */
-        /*
-         * 未指定列存储方式时交由 MySQL 按其默认规则处理。
-         */
-        String generatedAlwaysAs = ddlFieldInfo.getGeneratedAlwaysAs();
-        if (StrUtil.isNotBlank(generatedAlwaysAs)) {
-            String generatedAlwaysAsModel = StrUtil.blankToDefault(ddlFieldInfo.getGeneratedAlwaysAsModel(), "");
-            generatedAlwaysAsModel = StrUtil.isNotBlank(generatedAlwaysAsModel) ? SP.SPACE + generatedAlwaysAsModel : generatedAlwaysAsModel;
-            if (ddlFieldInfo.isGeneratedAlwaysAsNotNull()) {
-                generatedAlwaysAsModel += " not null";
-            }
-            templateParams.put(BEFORE, "generated always as (" + generatedAlwaysAs + ")" + generatedAlwaysAsModel);
+        if (StrUtil.isNotBlank(ddlFieldInfo.getGeneratedAlwaysAs())) {
+            templateParams.put(BEFORE, DDL.generated(ddlFieldInfo.getGeneratedAlwaysAs(),
+                    ddlFieldInfo.getGeneratedAlwaysAsModel(), ddlFieldInfo.isGeneratedAlwaysAsNotNull()));
         }
-
-
         return templateParams;
     }
 

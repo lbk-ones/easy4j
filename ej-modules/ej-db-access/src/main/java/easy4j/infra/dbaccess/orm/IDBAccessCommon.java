@@ -27,7 +27,7 @@ import java.util.List;
  * {@link IDBAccess} 与 {@link IDBAccessBase} 共用的数据库操作。
  * 两个入口签名完全一致且无需绑定实体的操作只在此处声明，连接和事务仍由原入口管理。
  * 依赖实体类型的操作分别声明在两个子接口中，由 {@link DBAccess} 补入实体类型。
- * 修改任一子接口后，运行 {@code OrmAccessContractTest} 检查两端是否同步。
+ * Maven 编译阶段会检查两个子接口的操作是否同步，跳过测试不影响此检查。
  */
 public interface IDBAccessCommon {
 

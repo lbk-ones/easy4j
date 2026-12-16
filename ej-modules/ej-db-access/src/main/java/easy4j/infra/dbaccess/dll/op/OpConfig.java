@@ -14,6 +14,7 @@
  */
 package easy4j.infra.dbaccess.dll.op;
 
+import easy4j.infra.dbaccess.jdbc.DDL;
 import easy4j.infra.dbaccess.dialect.DatabaseVariants;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.core.ObjectUtil;
@@ -39,8 +40,6 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.*;
 import java.util.function.Function;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -51,10 +50,6 @@ import java.util.stream.Collectors;
 @Data
 @Accessors(chain = true)
 public class OpConfig {
-    /**
-     * 识别方括号占位符，不解析填充完成后的值。
-     */
-    private static final Pattern TEMPLATE_PARAMETER = Pattern.compile("\\[([A-Za-z][A-Za-z_0-9]*)]");
     /**
      * 是否将列名转换为下划线形式。
      */
@@ -476,8 +471,8 @@ public class OpConfig {
 
 
     /**
-     * 读取模型和额外参数，删除未赋值的已知占位符，再填入其余参数。
-     * 在填充值之前整理模板空格，使默认值和注释中的空格、引号及占位符字样原样保留。
+     * 从模型读取参数并由 DDL 渲染器按方言模板组合片段，扩展值优先于模型值。
+     * 兼容原有模板接口，不向调用方返回的参数映射写入额外值。
      *
      * @param <T> 模板参数所对应的模型类型
      * @param ddlTableInfo 用于提取模板参数的数据对象
@@ -488,17 +483,10 @@ public class OpConfig {
      * @return 已完成填值的 SQL 文本
      * @author bokun.li
      */
-    public <T> String patchStrWithTemplate(T ddlTableInfo, String tempStr, Map<String, String> FIELD_MAP, Map<String, String> extParamMap, Function<T, Map<String, String>> function) {
-        Map<String, String> templateParams = function.apply(ddlTableInfo);
-        if (ListTs.isNotEmpty(extParamMap)) {
-            templateParams.putAll(extParamMap);
-        }
-        String template = TEMPLATE_PARAMETER.matcher(tempStr).replaceAll(match ->
-                FIELD_MAP.containsKey(match.group(1)) && !templateParams.containsKey(match.group(1))
-                        ? "" : Matcher.quoteReplacement(match.group()));
-        template = template.replaceAll(" +", " ").trim();
-        return TEMPLATE_PARAMETER.matcher(template).replaceAll(match ->
-                Matcher.quoteReplacement(templateParams.getOrDefault(match.group(1), match.group())));
+    public <T> String patchStrWithTemplate(
+            T ddlTableInfo, String tempStr, Map<String, String> FIELD_MAP,
+            Map<String, String> extParamMap, Function<T, Map<String, String>> function) {
+        return DDL.render(tempStr, FIELD_MAP, function.apply(ddlTableInfo), extParamMap);
     }
 
     /**

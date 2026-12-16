@@ -14,31 +14,39 @@
  */
 package easy4j.infra.dbaccess.orm.sql;
 
-import io.github.lbkones.pure.text.StrUtil;
-import io.github.lbkones.pure.text.SP;
+import easy4j.infra.dbaccess.jdbc.SQL;
 import easy4j.infra.dbaccess.orm.OperateType;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
 
-// delete table where id in (x1,x2,x3)
+/**
+ * 构造按条件删除语句。实例由 SQL 工厂复用，仅使用本次调用的上下文和局部构造器。
+ */
 public class DeleteSql extends AbsISql {
 
-
+    /**
+     * 判断当前操作是否为按条件删除。
+     *
+     * @param context 当前操作上下文
+     * @param <T> 实体类型
+     * @return 操作类型匹配时为真
+     */
     @Override
-    public <T> boolean match(RuntimeContext<T> runtimeContext) {
-        return runtimeContext.getOperateType() == OperateType.DELETE;
+    public <T> boolean match(RuntimeContext<T> context) {
+        return context.getOperateType() == OperateType.DELETE;
     }
 
+    /**
+     * 根据已定界的表名、字段和当前方言组装按条件删除语句，实际参数由执行器绑定。
+     *
+     * @param context 已完成插件及条件解析的上下文
+     * @param <T> 实体类型
+     * @return 带占位符的语句
+     */
     @Override
-    public <T> String build(RuntimeContext<T> runtimeContext) {
-        String whereSql = runtimeContext.getWhereSql();
-
-        String sql = "delete from " +
-                runtimeContext.getDotTableName();
-        sql = runtimeContext.getAccessUtils().appendWhere(sql,whereSql);
-        String lastSql = runtimeContext.getLastSql();
-        if (StrUtil.isNotBlank(lastSql)) {
-            sql += SP.SPACE + lastSql;
-        }
-        return sql;
+    public <T> String build(RuntimeContext<T> context) {
+        return new SQL().DELETE_FROM(context.getDotTableName())
+                .CONDITIONS(context.getWhereSql())
+                .LAST(context.getLastSql())
+                .toString();
     }
 }

@@ -16,6 +16,7 @@ package easy4j.infra.dbaccess.dialect.impl;
 
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.dbaccess.Page;
+import easy4j.infra.dbaccess.dialect.PageDialect;
 import easy4j.infra.dbaccess.dialect.AbstractDialect;
 import easy4j.infra.dbaccess.dll.OracleFieldType;
 
@@ -61,18 +62,29 @@ public class OracleDialect extends AbstractDialect {
         return false;
     }
 
+    /**
+     * 以一为起点进行行号过滤，兼容不支持 OFFSET 的 Oracle 版本。
+     *
+     * @param sql 已组装的查询，不含分页和结尾分号
+     * @param page 页码从一开始，每页条数应大于零
+     * @return 当前页的 SQL
+     */
     @Override
     public String getPageSql(String sql, Page<?> page) {
-        StringBuilder pageSql = new StringBuilder(sql.length() + 100);
-        pageSql.append("select * from ( select row_.*, rownum rownum_ from ( ");
-        pageSql.append(sql);
-        int start = (page.getPageNo() - 1) * page.getPageSize() + 1;
-        pageSql.append(" ) row_ where rownum < ");
-        pageSql.append(start + page.getPageSize());
-        pageSql.append(" ) where rownum_ >= ");
-        pageSql.append(start);
-        return pageSql.toString();
+        return PAGING.getPageSql(sql, page);
     }
+
+    /**
+     * 内层以 ROWNUM 限制上界，外层保留本页起始行及之后的记录。
+     * 页码和页大小先按长整型相乘，以免深分页时上界或下界溢出。
+     */
+    public static final PageDialect PAGING = (sql, page) -> {
+        sql = PageDialect.prepareQuery(sql, page);
+        long start = (page.getPageNo() - 1L) * page.getPageSize() + 1;
+        return "select * from ( select row_.*, rownum rownum_ from ( " + sql
+                + " ) row_ where rownum < " + (start + page.getPageSize())
+                + " ) where rownum_ >= " + start;
+    };
 
     @Override
     public String strConvertToDate(String str) {

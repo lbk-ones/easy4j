@@ -15,10 +15,8 @@
 package easy4j.infra.dbaccess.orm.sql.dialect;
 
 import easy4j.infra.common.enums.DbType;
-import io.github.lbkones.pure.collection.ListTs;
-import io.github.lbkones.pure.text.SP;
-import easy4j.infra.dbaccess.orm.AccessField;
 import easy4j.infra.dbaccess.orm.AccessUtils;
+import easy4j.infra.dbaccess.orm.sql.InsertSql;
 import easy4j.infra.dbaccess.orm.OperateType;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
 import easy4j.infra.dbaccess.orm.runner.PsRes;
@@ -26,7 +24,6 @@ import easy4j.infra.dbaccess.orm.runner.StatementUtils;
 
 import java.sql.*;
 import java.util.*;
-import java.util.stream.Collectors;
 
 /**
  * oracle另外一种批量写入的方式，但是这种写法不会带回写
@@ -42,59 +39,15 @@ public class OracleBatchInsertSql extends AbstractSqlDialect {
                 && !context.isBatchIs();
     }
 
+    /**
+     * 使用与 JDBC 批处理相同的行列顺序，生成 Oracle 联合查询写入语句。
+     *
+     * @param runtimeContext 当前写入上下文
+     * @return 可直接交给驱动的预编译 SQL
+     */
     @Override
     public String build(RuntimeContext<?> runtimeContext) {
-        String dotTableName = runtimeContext.getDotTableName();
-        StringBuilder sql = new StringBuilder("insert into " + dotTableName + SP.SPACE);
-        List<AccessField> insertFieldsList = runtimeContext.getInsertFields();
-        List<AccessField> insertFields = runtimeContext.getColumnInfoList(insertFieldsList);
-        List<String> fields = new ArrayList<>();
-        for (AccessField insertField : insertFields) {
-            String escapeColumnName = insertField.getEscapeColumnName();
-            fields.add(escapeColumnName);
-        }
-        if (!fields.isEmpty()) {
-            sql.append("(").append(ListTs.join(SP.SPACE + SP.COMMA + SP.SPACE, fields)).append(")");
-        }
-
-        /**
-         select 1, '2' from dual
-         union all
-         select 2, '3' from dual
-         */
-        sql.append(SP.SPACE);
-        sql.append(SP.LEFT_BRACKET);
-        Map<Integer, List<AccessField>> integerListMap = ListTs.groupBy(insertFieldsList, AccessField::getGroup);
-        TreeMap<Integer, List<AccessField>> treeMap = new TreeMap<>(integerListMap);
-        List<String> subSqlList = new ArrayList<>();
-        for (Map.Entry<Integer, List<AccessField>> integerListEntry : treeMap.entrySet()) {
-            StringBuilder subSql = new StringBuilder("select");
-            subSql.append(SP.SPACE);
-            List<AccessField> value = integerListEntry.getValue();
-            value.sort(Comparator.comparing(AccessField::getColumnName));
-            String collect = value.stream().map(e -> {
-                Object columnValue = e.getColumnValue();
-                boolean isNull = columnValue == null;
-                if (isNull) {
-                    e.setSkipPsSet(true);
-                }
-                String t = isNull ? "null" : e.getPlaceHolder();
-
-                return t + " as " + e.getEscapeColumnName();
-            }).collect(Collectors.joining(SP.COMMA + SP.SPACE));
-
-            subSql.append(collect);
-            subSql.append(SP.SPACE);
-            subSql.append("from dual");
-            subSqlList.add(subSql.toString());
-        }
-
-        String join = ListTs.join(" union all ", subSqlList);
-        sql.append(SP.SPACE);
-        sql.append(join);
-        sql.append(SP.SPACE);
-        sql.append(SP.RIGHT_BRACKET);
-        return sql.toString();
+        return InsertSql.buildRows(runtimeContext, InsertSql.Mode.ORACLE_UNION);
     }
 
     @Override
@@ -107,7 +60,7 @@ public class OracleBatchInsertSql extends AbstractSqlDialect {
             PreparedStatement cstmt = conn.prepareStatement(sql);
             psRes.setStatement(cstmt);
             int effectRows = 0;
-            StatementUtils.fillParams(runtimeContext, cstmt, args.toArray(new Object[]{}));
+            StatementUtils.fillParams(runtimeContext, cstmt, args);
             int i = cstmt.executeUpdate();
             effectRows += i;
             runtimeContext.setTempEffectRows(i);

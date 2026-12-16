@@ -17,6 +17,7 @@ package easy4j.infra.dbaccess.dialect.impl;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.collection.ListTs;
 import easy4j.infra.dbaccess.Page;
+import easy4j.infra.dbaccess.dialect.PageDialect;
 import easy4j.infra.dbaccess.dialect.AbstractDialect;
 import easy4j.infra.dbaccess.dll.MySQLFieldType;
 
@@ -67,13 +68,16 @@ public class MysqlDialect extends AbstractDialect {
         return MySQLFieldType.getFromDataType(typeName) == MySQLFieldType.JSON;
     }
 
+    /**
+     * 使用 MySQL 的逗号分页，先计算行偏移量再限制条数。
+     *
+     * @param sql 已组装的查询，不含分页和结尾分号
+     * @param page 页码从一开始，每页条数应大于零
+     * @return 当前页的 SQL
+     */
     @Override
     public String getPageSql(String sql, Page<?> page) {
-        StringBuilder pageSql = new StringBuilder(sql.length() + 100);
-        pageSql.append(sql);
-        int start = (page.getPageNo() - 1) * page.getPageSize();
-        pageSql.append(" limit ").append(start).append(",").append(page.getPageSize());
-        return pageSql.toString();
+        return PageDialect.LIMIT_COMMA.getPageSql(sql, page);
     }
 
     @Override

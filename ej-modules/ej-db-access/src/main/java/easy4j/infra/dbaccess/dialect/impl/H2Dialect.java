@@ -16,6 +16,7 @@ package easy4j.infra.dbaccess.dialect.impl;
 
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.dbaccess.Page;
+import easy4j.infra.dbaccess.dialect.PageDialect;
 import easy4j.infra.dbaccess.dialect.AbstractDialect;
 import easy4j.infra.dbaccess.dll.H2SqlFieldType;
 import org.h2.jdbc.JdbcConnection;
@@ -74,7 +75,6 @@ public class H2Dialect extends AbstractDialect {
      */
     @Override
     public String getPageSql(String sql, Page<?> page) {
-        long offset = (page.getPageNo() - 1L) * page.getPageSize();
         /*
          * Druid 1.2.27 的 H2 防火墙无法解析 OFFSET ... ROWS FETCH NEXT。
          * JDBC 元数据中的 URL 可能丢失 MODE，且会话可以切换模式，因此读取实际驱动能力。
@@ -83,14 +83,14 @@ public class H2Dialect extends AbstractDialect {
         try {
             if (connection != null && connection.isWrapperFor(JdbcConnection.class)
                     && connection.unwrap(JdbcConnection.class).getMode().limit) {
-                return sql + " limit " + page.getPageSize() + " offset " + offset;
+                return PageDialect.LIMIT_OFFSET.getPageSql(sql, page);
             }
         } catch (SQLException | UnsupportedOperationException ignored) {
             /*
              * 部分连接代理不允许解包，无法确认 LIMIT 可用时沿用原有标准语法。
              */
         }
-        return sql + " offset " + offset + " rows fetch next " + page.getPageSize() + " rows only";
+        return PageDialect.OFFSET_FETCH.getPageSql(sql, page);
     }
 
     @Override

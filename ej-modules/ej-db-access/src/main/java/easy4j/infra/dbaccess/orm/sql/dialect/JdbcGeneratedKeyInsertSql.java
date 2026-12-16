@@ -1,6 +1,7 @@
 package easy4j.infra.dbaccess.orm.sql.dialect;
 
 import easy4j.infra.common.enums.DbType;
+import easy4j.infra.dbaccess.jdbc.SQL;
 import easy4j.infra.dbaccess.orm.AccessUtils;
 import easy4j.infra.dbaccess.orm.OperateType;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
@@ -46,7 +47,7 @@ public class JdbcGeneratedKeyInsertSql extends JdbcBatchInsertSql {
     public String build(RuntimeContext<?> context) {
         if (ListTs.isEmpty(context.getInsertFields())) {
             String key = context.getAutoIncrementList().get(0).getEscapeColumnName();
-            return "insert into " + context.getDotTableName() + " (" + key + ") values (null)";
+            return new SQL().INSERT_INTO(context.getDotTableName()).VALUES(key, "null").toString();
         }
         return super.build(context);
     }

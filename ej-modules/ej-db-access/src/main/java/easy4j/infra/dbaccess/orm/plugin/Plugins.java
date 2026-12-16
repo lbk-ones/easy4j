@@ -52,6 +52,18 @@ public class Plugins {
     public static List<IPlugin> chain(AccessConfig config) {
         var configured = config.getPluginList();
         if (SPI.isEmpty() && (configured == null || configured.isEmpty())) return List.of();
+        /*
+         * 单插件无需构造临时索引。默认列表支持并发替换，大小判断只作提示，
+         * 再通过同一迭代器的快照确认确实只有一个元素，避免遗漏后加入的插件。
+         */
+        if (SPI.isEmpty() && configured != null && configured.size() == 1) {
+            var iterator = configured.iterator();
+            if (!iterator.hasNext()) return List.of();
+            var only = iterator.next();
+            if (!iterator.hasNext()) {
+                return only != null && StrUtil.isNotBlank(only.getName()) ? List.of(only) : List.of();
+            }
+        }
         var selected = new LinkedHashMap<String, IPlugin>();
         if (configured != null) {
             for (var plugin : configured) {
@@ -97,6 +109,25 @@ public class Plugins {
      */
     public static List<IPlugin> list(RuntimeContext<?> context) {
         return context.getPlugins() == null ? chain(context.getConfig()) : context.getPlugins();
+    }
+
+    /**
+     * 按执行快照逆序通知语句结束。观测回调异常只记录日志，避免覆盖数据库异常或改变事务结果。
+     *
+     * @param plugins 本条语句开始时选定的插件快照
+     * @param context 仍由当前线程持有的语句上下文
+     * @param elapsedNanos 本条语句的处理耗时，单位纳秒，不含本轮通知
+     * @param failure 执行失败时的异常，成功时为空
+     */
+    public static void afterStatement(List<IPlugin> plugins, RuntimeContext<?> context,
+                                      long elapsedNanos, Throwable failure) {
+        for (int index = plugins.size() - 1; index >= 0; index--) {
+            try {
+                plugins.get(index).afterStatement(context, elapsedNanos, failure);
+            } catch (RuntimeException observerFailure) {
+                log.error("ORM 语句观测回调失败", observerFailure);
+            }
+        }
     }
 
     /**

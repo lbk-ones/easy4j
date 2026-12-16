@@ -79,6 +79,44 @@
         </dependency>
     </dependencies>
 
+    <build>
+        <plugins>
+            <!--
+                主源码编译后立即核对两个 ORM 入口。使用本次编译的类路径运行独立源码，
+                无需测试类路径，检查器也不会随模块发布。
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>3.1.0</version>
+                <executions>
+                    <execution>
+                        <id>check-orm-access-contract</id>
+                        <phase>compile</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <java sourcefile="${project.basedir}/src/checks/java/OrmAccessContract.java"
+                                      classpathref="maven.compile.classpath" fork="true"
+                                      resultproperty="orm.contract.exit" outputproperty="orm.contract.output">
+                                    <jvmarg value="-Dfile.encoding=${project.build.sourceEncoding}"/>
+                                </java>
+                                <!-- 让静默构建也能看到两个接口的具体差异。 -->
+                                <fail message="${orm.contract.output}">
+                                    <condition>
+                                        <isfailure code="${orm.contract.exit}"/>
+                                    </condition>
+                                </fail>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
     <profiles>
         <profile>
             <id>ddl-docker</id>

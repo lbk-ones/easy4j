@@ -26,7 +26,14 @@ public interface StUpdateCondition<T, S> extends St{
 
     T set(boolean condition, S column, Object val);
 
-    // col1 = ? + ? | arg1,arg2
+    /**
+     * 条件成立时添加赋值表达式，参数与 WHERE 片段分开解析，按 SQL 中的顺序绑定。
+     *
+     * @param condition 为假时忽略此项更新
+     * @param setSql 应用控制的赋值表达式，如 {@code amount = amount + :delta}
+     * @param params 位置参数或单个命名参数 Map，不能在同一片段混用
+     * @return 当前更新构造器
+     */
     T setSql(boolean condition, String setSql, Object... params);
 
     T setIncrBy(boolean condition, S column, Number val);

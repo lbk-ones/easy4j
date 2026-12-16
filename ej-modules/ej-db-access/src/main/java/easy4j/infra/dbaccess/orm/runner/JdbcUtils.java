@@ -83,7 +83,7 @@ public class JdbcUtils {
                  */
                 @Override
                 public void setParameters(PreparedStatement statement) throws SQLException {
-                    StatementUtils.fillParams(context, statement, context.getArgs().toArray());
+                    StatementUtils.fillParams(context, statement, context.getArgs());
                 }
             }, keys ? Statement.RETURN_GENERATED_KEYS : null);
             if (keys) {
@@ -154,10 +154,15 @@ public class JdbcUtils {
             return ExecutorUtil.executeQuery(conn, sql, new Executor() {
                 @Override
                 public void setParameters(PreparedStatement pstmt) throws SQLException {
-                    if (fetchSize != null) {
+                    /*
+                     * 单行查询同时限制驱动返回行数和预取量，避免部分驱动拒绝大于最大行数的预取值。
+                     */
+                    if (runtimeContext.isFirstOnly()) {
+                        pstmt.setMaxRows(1);
+                    } else if (fetchSize != null) {
                         pstmt.setFetchSize(fetchSize);
                     }
-                    StatementUtils.fillParams(runtimeContext, pstmt, args.toArray(new Object[]{}));
+                    StatementUtils.fillParams(runtimeContext, pstmt, args);
                 }
             });
 

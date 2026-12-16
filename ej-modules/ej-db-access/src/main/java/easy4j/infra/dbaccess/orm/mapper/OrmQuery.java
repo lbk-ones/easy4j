@@ -17,7 +17,9 @@ package easy4j.infra.dbaccess.orm.mapper;
 import java.lang.annotation.*;
 
 /**
- * 声明按 JDBC 占位符顺序绑定的原生查询。返回单个实体、投影对象或其 List。
+ * 声明原生查询，返回实体、投影对象、首列标量或对应的 List、Optional。
+ * 问号按顺序绑定，命名参数使用单个 Map、
+ * {@link OrmParam} 或编译时保留的 Java 参数名。
  * 与 IDBAccess 原生查询一样，调用者需要自行声明租户和逻辑删除条件。
  */
 @Target(ElementType.METHOD)
@@ -27,7 +29,7 @@ public @interface OrmQuery {
     /**
      * 固定查询文本，不进行字符串插值。
      *
-     * @return 预编译查询语句，每个方法参数对应一个占位符
+     * @return 预编译查询语句，同一命名参数可以在不同位置重复出现
      */
     String value();
 }

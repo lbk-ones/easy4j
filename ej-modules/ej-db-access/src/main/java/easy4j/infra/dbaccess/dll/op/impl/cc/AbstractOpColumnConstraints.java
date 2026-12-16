@@ -14,6 +14,7 @@
  */
 package easy4j.infra.dbaccess.dll.op.impl.cc;
 
+import easy4j.infra.dbaccess.jdbc.DDL;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.collection.MapUtil;
 import easy4j.infra.common.enums.DbType;
@@ -47,7 +48,7 @@ public abstract class AbstractOpColumnConstraints implements OpColumnConstraints
      */
     private OpContext opContext;
     /*
-     * 登记当前模板支持的占位符名称。
+     * 内置可选占位符只在类初始化时登记，运行期间不再改写。
      */
     private static final Map<String, String> FIELD_MAP = MapUtil.newHashMap();
     /*
@@ -99,6 +100,9 @@ public abstract class AbstractOpColumnConstraints implements OpColumnConstraints
      */
     public static final String BEFORE = "BEFORE";
 
+    private static final String COLUMN_TEMPLATE = DDL.slots(BEFORE, NOT_NULL, DEFAULT, CHECK, UNIQUE,
+            PRIMARY_KEY, AUTO_INCREMENT, REFERENCES, GENERATED_ALWAYS_AS, COMMENTS, AFTER);
+
     static {
         FIELD_MAP.put(GENERATED_ALWAYS_AS, GENERATED_ALWAYS_AS);
         FIELD_MAP.put(NOT_NULL, NOT_NULL);
@@ -121,7 +125,9 @@ public abstract class AbstractOpColumnConstraints implements OpColumnConstraints
      * @author bokun.li
      */
     public void put(String field, String value) {
-        FIELD_MAP.putIfAbsent(field, field);
+        /*
+         * 扩展值仅对当前方言实例生效，禁止改写其他实例共享的模板字段。
+         */
         extParamMap.putIfAbsent(field, value);
     }
 
@@ -131,7 +137,7 @@ public abstract class AbstractOpColumnConstraints implements OpColumnConstraints
      * @return 包含检查、默认值、注释等占位符的列约束模板
      */
     public String getTemplate() {
-        return "[" + BEFORE + "] [" + NOT_NULL + "] [" + DEFAULT + "] [" + CHECK + "] [" + UNIQUE + "] [" + PRIMARY_KEY + "] [" + AUTO_INCREMENT + "] [" + REFERENCES + "] [" + GENERATED_ALWAYS_AS + "] [" + COMMENTS + "] [" + AFTER + "]";
+        return COLUMN_TEMPLATE;
     }
 
     /**
@@ -315,10 +321,10 @@ public abstract class AbstractOpColumnConstraints implements OpColumnConstraints
                 String members = ListTs.asList(attributes).stream()
                         .map(config::wrapSingleQuote)
                         .collect(Collectors.joining(SP.COMMA));
-                return type.sqlTemplate().replace("{0}", members);
+                return DDL.type(type.sqlTemplate(), members, null);
             case LENGTH:
                 int size = length > 0 ? length : config.getStrDefaultLength();
-                return type.sqlTemplate().replace("{0}", String.valueOf(size));
+                return DDL.type(type.sqlTemplate(), String.valueOf(size), null);
             case OPTIONAL_PRECISION_SCALE:
             case PRECISION_SCALE:
                 boolean optional = type.getParameters() == FieldType.Parameters.OPTIONAL_PRECISION_SCALE;
@@ -339,9 +345,7 @@ public abstract class AbstractOpColumnConstraints implements OpColumnConstraints
                 /*
                  * 沿用小精度列的兼容规则，避免生成小数位大于总位数的声明。
                  */
-                return type.sqlTemplate()
-                        .replace("{0}", String.valueOf(precision))
-                        .replace("{1}", String.valueOf(scale > precision ? 0 : scale));
+                return DDL.type(type.sqlTemplate(), String.valueOf(precision), scale > precision ? 0 : scale);
             default:
                 throw new IllegalArgumentException("无法解析列参数 " + type.getParameters());
         }
@@ -393,6 +397,6 @@ public abstract class AbstractOpColumnConstraints implements OpColumnConstraints
         String dataType = getDataType(ddlFieldInfo);
         String dataTypeExtra = getDataTypeExtra(ddlFieldInfo);
         String columnConstraints = getColumnConstraints(ddlFieldInfo);
-        return ListTs.asList(fieldName, dataType, dataTypeExtra, columnConstraints).stream().filter(StrUtil::isNotBlank).collect(Collectors.joining(SP.SPACE));
+        return DDL.column(fieldName, dataType, dataTypeExtra, columnConstraints);
     }
 }

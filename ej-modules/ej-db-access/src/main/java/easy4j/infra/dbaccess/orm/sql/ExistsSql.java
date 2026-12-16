@@ -14,31 +14,43 @@
  */
 package easy4j.infra.dbaccess.orm.sql;
 
-import io.github.lbkones.pure.text.StrUtil;
-import io.github.lbkones.pure.text.SP;
+import easy4j.infra.dbaccess.jdbc.SQL;
 import easy4j.infra.dbaccess.orm.OperateType;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
 
+/**
+ * 构造存在性检查语句。实例由 SQL 工厂复用，仅使用本次调用的上下文和局部构造器。
+ */
 public class ExistsSql extends AbsISql {
 
+    /**
+     * 判断当前操作是否为存在性检查。
+     *
+     * @param context 当前操作上下文
+     * @param <T> 实体类型
+     * @return 操作类型匹配时为真
+     */
     @Override
-    public <T> boolean match(RuntimeContext<T> runtimeContext) {
-        return runtimeContext.getOperateType() == OperateType.SELECT_EXIST;
+    public <T> boolean match(RuntimeContext<T> context) {
+        return context.getOperateType() == OperateType.SELECT_EXIST;
     }
 
+    /**
+     * 根据已定界的表名、字段和当前方言组装存在性检查语句，实际参数由执行器绑定。
+     *
+     * @param context 已完成插件及条件解析的上下文
+     * @param <T> 实体类型
+     * @return 带占位符的语句
+     */
     @Override
-    public <T> String build(RuntimeContext<T> runtimeContext) {
-        String whereSql = runtimeContext.getWhereSql();
-
-        String sql = "select count(1) from " +
-                runtimeContext.getDotTableName();
-
-        sql = runtimeContext.getAccessUtils().appendWhere(sql,whereSql);
-
-        String lastSql = runtimeContext.getLastSql();
-        if (StrUtil.isNotBlank(lastSql)) {
-            sql += SP.SPACE + lastSql;
-        }
-        return sql;
+    public <T> String build(RuntimeContext<T> context) {
+        /*
+         * JDBC 将最大返回行数限制为一，命中首行即可结束，无需计算全部匹配行数。
+         */
+        return new SQL().SELECT("1")
+                .FROM(context.getDotTableName())
+                .CONDITIONS(context.getWhereSql())
+                .LAST(context.getLastSql())
+                .toString();
     }
 }

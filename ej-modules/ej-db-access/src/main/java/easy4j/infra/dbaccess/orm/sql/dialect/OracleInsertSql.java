@@ -15,10 +15,9 @@
 package easy4j.infra.dbaccess.orm.sql.dialect;
 
 import easy4j.infra.common.enums.DbType;
-import io.github.lbkones.pure.collection.ListTs;
-import io.github.lbkones.pure.text.SP;
-import easy4j.infra.dbaccess.orm.AccessField;
 import easy4j.infra.dbaccess.orm.AccessUtils;
+import easy4j.infra.dbaccess.orm.AccessField;
+import easy4j.infra.dbaccess.orm.sql.InsertSql;
 import easy4j.infra.dbaccess.orm.OperateType;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
 import easy4j.infra.dbaccess.orm.runner.*;
@@ -30,10 +29,16 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * oracle 单条循环写入，带回写
+ * Oracle 逐行执行并按输入顺序回填生成键。使用本次 ORM 操作的连接，由外层统一归还。
  */
 public class OracleInsertSql extends AbstractSqlDialect {
 
+    /**
+     * 仅在 Oracle 选择逐行写入策略且没有显式启用批处理时接管插入。
+     *
+     * @param context 包含方言、操作类型和写入配置的上下文
+     * @return 是否由当前实现生成并执行语句
+     */
     @Override
     public boolean match(RuntimeContext<?> context) {
         int oracleWriteStrategy = context.getAccessUtils().getAccessConfig().getOracleWriteStrategy();
@@ -43,42 +48,17 @@ public class OracleInsertSql extends AbstractSqlDialect {
                 && !context.isBatchIs();
     }
 
+    /**
+     * 使用与 JDBC 批处理相同的行列顺序，生成 Oracle 逐行回写写入语句。
+     *
+     * @param runtimeContext 当前写入上下文
+     * @return 可直接交给驱动的预编译 SQL
+     */
     @Override
     public String build(RuntimeContext<?> runtimeContext) {
-        String dotTableName = runtimeContext.getDotTableName();
-        StringBuilder sql = new StringBuilder("insert into " + dotTableName + SP.SPACE);
-        List<AccessField> insertFieldsList = runtimeContext.getInsertFields();
-        List<AccessField> insertFields = runtimeContext.getColumnInfoList(insertFieldsList);
-        List<String> fields = new ArrayList<>();
-        for (AccessField insertField : insertFields) {
-            String escapeColumnName = insertField.getEscapeColumnName();
-            fields.add(escapeColumnName);
-        }
-        if (!fields.isEmpty()) {
-            sql.append("(").append(ListTs.join(SP.SPACE + SP.COMMA + SP.SPACE, fields)).append(")");
-        }
-        sql.append(SP.SPACE);
-        sql.append("values");
-        sql.append(SP.SPACE);
-        sql.append(SP.LEFT_BRACKET);
-        for (int i = 0; i < insertFields.size(); i++) {
-            AccessField accessField = insertFields.get(i);
-            sql.append(SP.SPACE);
-            if (i != 0) {
-                sql.append(SP.COMMA);
-            }
-            sql.append(accessField.getPlaceHolder());
-        }
-        sql.append(SP.RIGHT_BRACKET);
-        return sql.toString();
+        return InsertSql.buildRows(runtimeContext, InsertSql.Mode.JDBC_ROW);
     }
 
-    /**
-     * oracle的批量写入很特殊，特别是要回写就更特殊了，所以只有这样将就一下
-     *
-     * @param runtimeContext the function argument
-     * @return
-     */
     /**
      * Oracle 按行执行普通插入，明确申请需要回填的列，逐行关闭生成键结果集。
      *
@@ -103,7 +83,7 @@ public class OracleInsertSql extends AbstractSqlDialect {
             int count = 0;
             for (int row = 0; row < rows; row++) {
                 var values = args.subList(row * width, (row + 1) * width);
-                StatementUtils.fillParams(context, statement, values.toArray());
+                StatementUtils.fillParams(context, statement, values);
                 int affected = statement.executeUpdate();
                 count += affected;
                 if (names.length > 0) {

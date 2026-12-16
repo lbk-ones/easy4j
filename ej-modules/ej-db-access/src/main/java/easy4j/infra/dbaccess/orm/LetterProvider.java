@@ -14,39 +14,43 @@
  */
 package easy4j.infra.dbaccess.orm;
 
-import java.util.ArrayList;
-import java.util.HashSet;
+
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.collection.SetUtil;
+
+import java.util.Locale;
 import java.util.List;
 import java.util.Set;
 
+/**
+ * 为单次联表查询分配未被显式使用的表别名，预置名称按原顺序复用。
+ * 每个查询独占一个游标，不能跨线程共享。
+ */
 public class LetterProvider {
-    private List<String> letters;
+
+    private static final List<String> ALIASES;
+
+    static {
+        List<String> names = ListTs.newArrayList();
+        for (char letter = 'a'; letter <= 'z'; letter++) names.add(String.valueOf(letter));
+        for (char letter = 'a'; letter <= 'z'; letter++) names.add(letter + "1");
+        ALIASES = List.copyOf(names);
+    }
+
+    private final List<String> letters;
     private int currentIndex;
 
     /**
-     * 构造函数
-     * @param excluded 排除的字母集合，可以为null或empty
+     * 排除显式别名。字符转换成字符串后再比较，避免把已存在的 a 再分配给其他表。
+     *
+     * @param excluded 要排除的别名，空时直接使用预置序列
      */
     public LetterProvider(Set<String> excluded) {
-        letters = new ArrayList<>();
-        currentIndex = 0;
-
-        // 初始化排除集合
-        Set<String> excludedSet = excluded != null ? excluded : new HashSet<>();
-
-        // 添加小写字母 a-z
-        for (char c = 'a'; c <= 'z'; c++) {
-            if (!excludedSet.contains(c)) {
-                letters.add(String.valueOf(c));
-            }
-        }
-
-        // 添加大写字母 A-Z
-        for (char c = 'a'; c <= 'z'; c++) {
-            String c2 = c+"1";
-            if (!excludedSet.contains(c2)) {
-                letters.add(c2);
-            }
+        if (ListTs.isEmpty(excluded)) {
+            letters = ALIASES;
+        } else {
+            var names = ListTs.map(excluded, name -> name.toLowerCase(Locale.ROOT));
+            letters = ListTs.filter(ALIASES, name -> !names.contains(name));
         }
     }
 
@@ -95,7 +99,7 @@ public class LetterProvider {
 
         // 示例2：排除某些字母
         System.out.println("\n示例2：排除 a, B, z");
-        Set<String> excluded = new HashSet<>();
+        Set<String> excluded = SetUtil.newHashSet();
         excluded.add("a");
         excluded.add("B");
         excluded.add("z");

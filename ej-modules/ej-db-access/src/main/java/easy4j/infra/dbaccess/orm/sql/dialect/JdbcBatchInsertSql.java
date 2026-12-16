@@ -14,11 +14,8 @@
  */
 package easy4j.infra.dbaccess.orm.sql.dialect;
 
-import io.github.lbkones.pure.text.StrUtil;
-import io.github.lbkones.pure.collection.ListTs;
-import io.github.lbkones.pure.text.SP;
-import easy4j.infra.dbaccess.orm.AccessField;
 import easy4j.infra.dbaccess.orm.AccessUtils;
+import easy4j.infra.dbaccess.orm.sql.InsertSql;
 import easy4j.infra.dbaccess.orm.OperateType;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
 import easy4j.infra.dbaccess.orm.runner.*;
@@ -53,32 +50,7 @@ public class JdbcBatchInsertSql extends AbstractSqlDialect {
      */
     @Override
     public String build(RuntimeContext<?> runtimeContext) {
-        String dotTableName = runtimeContext.getDotTableName();
-        StringBuilder sql = new StringBuilder("insert into " + dotTableName + SP.SPACE);
-        List<AccessField> insertFieldsList = runtimeContext.getInsertFields();
-        List<AccessField> insertFields = runtimeContext.getColumnInfoList(insertFieldsList);
-        List<String> fields = new ArrayList<>();
-        for (AccessField insertField : insertFields) {
-            String escapeColumnName = insertField.getEscapeColumnName();
-            fields.add(escapeColumnName);
-        }
-        if (!fields.isEmpty()) {
-            sql.append("(").append(ListTs.join(SP.SPACE + SP.COMMA + SP.SPACE, fields)).append(")");
-        }
-        sql.append(SP.SPACE);
-        sql.append("values");
-        sql.append(SP.SPACE);
-        List<String> valueList = new ArrayList<>();
-        for (AccessField insertField : insertFields) {
-            valueList.add(insertField.getPlaceHolder());
-        }
-        String join = ListTs.join(SP.COMMA, valueList);
-        sql.append(SP.LEFT_BRACKET + SP.SPACE).append(join).append(SP.SPACE).append(SP.RIGHT_BRACKET);
-        String lastSql = runtimeContext.getLastSql();
-        if (StrUtil.isNotBlank(lastSql)) {
-            sql.append(SP.SPACE).append(lastSql);
-        }
-        return sql.toString();
+        return InsertSql.buildRows(runtimeContext, InsertSql.Mode.JDBC_ROW);
     }
 
     @Override

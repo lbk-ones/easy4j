@@ -25,6 +25,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -81,6 +82,29 @@ class LogSqlTest {
 
         LogSql.print(context);
 
+        assertSingleSqlLine(output, "0 rows => SELECT 1");
+    }
+
+    /**
+     * 关闭 SQL 输出或未达到慢查询阈值时，两种日志都不生成替换后的文本。
+     * 恰好达到阈值后应恢复输出，验证开关与阈值判断没有被缓存。
+     *
+     * @param output 测试扩展捕获的控制台输出
+     */
+    @Test
+    void skipsLogPreparationUntilThresholdIsReached(CapturedOutput output) {
+        var context = newContext().setSql("SELECT 1");
+        var config = context.getConfig().setPrintSqlIs(false);
+        LogSql.print(context);
+        LogSql.printBath(context, context.getSql(), 1);
+        config.setPrintSqlIs(true).setOnlyPrintSlowSql(true).setSlowSqlTime(5);
+        context.getLogResult().setExeTime(4);
+        LogSql.print(context);
+        LogSql.printBath(context, context.getSql(), 1);
+        assertNull(context.getLogResult().getSql());
+        assertTrue(output.getAll().isEmpty());
+        context.getLogResult().setExeTime(5);
+        LogSql.print(context);
         assertSingleSqlLine(output, "0 rows => SELECT 1");
     }
 

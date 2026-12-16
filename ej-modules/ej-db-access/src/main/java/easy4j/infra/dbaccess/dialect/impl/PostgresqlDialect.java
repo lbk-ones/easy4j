@@ -16,6 +16,7 @@ package easy4j.infra.dbaccess.dialect.impl;
 
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.dbaccess.Page;
+import easy4j.infra.dbaccess.dialect.PageDialect;
 import easy4j.infra.dbaccess.dialect.AbstractDialect;
 import easy4j.infra.dbaccess.dll.PgSQLFieldType;
 
@@ -62,13 +63,16 @@ public class PostgresqlDialect extends AbstractDialect {
         return fromDataType == PgSQLFieldType.JSON || fromDataType == PgSQLFieldType.JSONB;
     }
 
+    /**
+     * 使用 PostgreSQL 的 LIMIT 和 OFFSET，保留排序和绑定参数位置。
+     *
+     * @param sql 已组装的查询，不含分页和结尾分号
+     * @param page 页码从一开始，每页条数应大于零
+     * @return 当前页的 SQL
+     */
     @Override
     public String getPageSql(String sql, Page<?> page) {
-        StringBuilder pageSql = new StringBuilder(sql.length() + 100);
-        pageSql.append(sql);
-        int start = (page.getPageNo() - 1) * page.getPageSize();
-        pageSql.append(" limit ").append(page.getPageSize()).append(" offset ").append(start);
-        return pageSql.toString();
+        return PageDialect.LIMIT_OFFSET.getPageSql(sql, page);
     }
 
     @Override

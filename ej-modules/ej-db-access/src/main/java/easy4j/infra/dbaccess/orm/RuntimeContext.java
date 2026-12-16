@@ -53,6 +53,21 @@ public class RuntimeContext<T> {
     private IWhereBuild predicateRoot;
     private boolean userPredicate;
 
+    /**
+     * 单条查询和存在性检查仅需首行。仅作用于当前语句，不改变共享配置或 SQL 文本。
+     */
+    private boolean firstOnly;
+
+    /**
+     * 当前查询的最外层是否包含分组或聚合过滤，用于决定统计时是否需要派生表。
+     */
+    private boolean grouped;
+
+    /**
+     * 原生查询返回基础类型时直接读取首列，不创建实体映射器。
+     */
+    private boolean scalarResult;
+
 
     // 连接对象
     private Connection connection;
@@ -241,11 +256,33 @@ public class RuntimeContext<T> {
      */
     private void groupSortAddArgs(List<Object> args, List<AccessField> fields) {
         if (fields == null || fields.isEmpty()) return;
-        var ordered = new ArrayList<>(fields);
-        ordered.sort(Comparator.comparingInt(AccessField::getGroup).thenComparing(AccessField::getColumnName));
-        for (var field : ordered) {
+        for (var field : orderedFields(fields)) {
             if (!field.isSkipPsSet()) args.add(field.getColumnValue());
         }
+    }
+
+    private static final Comparator<AccessField> BIND_ORDER =
+            Comparator.comparingInt(AccessField::getGroup).thenComparing(AccessField::getColumnName);
+
+    /**
+     * SQL 生成和参数绑定使用同一行列序。已排序时只读取原列表，乱序时才复制并稳定排序，
+     * 以免改动插件可见的行列位置。字段对象仍属于本次上下文。
+     *
+     * @param fields 当前写入字段，允许为空
+     * @return 按行号及列名升序排列的字段，调用方不得改变列表结构
+     */
+    public static List<AccessField> orderedFields(List<AccessField> fields) {
+        if (fields == null) return List.of();
+        AccessField previous = null;
+        for (var field : fields) {
+            if (previous != null && BIND_ORDER.compare(previous, field) > 0) {
+                var ordered = ListTs.newArrayList(fields);
+                ordered.sort(BIND_ORDER);
+                return ordered;
+            }
+            previous = field;
+        }
+        return fields;
     }
 
     public AccessConfig getConfig() {

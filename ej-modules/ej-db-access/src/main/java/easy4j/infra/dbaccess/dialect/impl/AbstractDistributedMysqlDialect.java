@@ -1,7 +1,9 @@
 package easy4j.infra.dbaccess.dialect.impl;
 
 import easy4j.infra.dbaccess.Page;
+import easy4j.infra.dbaccess.dialect.PageDialect;
 import easy4j.infra.dbaccess.dll.FieldType;
+import easy4j.infra.dbaccess.jdbc.SQL;
 import easy4j.infra.dbaccess.dll.op.meta.DatabaseColumnMetadata;
 import easy4j.infra.dbaccess.dll.op.meta.IndexInfoMetaInfo;
 import easy4j.infra.dbaccess.dll.op.meta.PrimaryKeyMetadata;
@@ -32,6 +34,17 @@ abstract class AbstractDistributedMysqlDialect extends MysqlDialect {
 
     private static final Set<String> KEYWORDS = Set.of("aggregate", "bitmap", "buckets", "distributed",
             "distribution", "duplicate", "engine", "hash", "olap", "properties", "rank", "replace", "string");
+
+    /*
+     * 信息模式的结构固定，仅目录与表名随调用变化，提前构造模板并在每次查询时绑定这两个值。
+     */
+    private static final String MODEL_KEYS = new SQL().SELECT("COLUMN_NAME")
+            .FROM("information_schema.columns")
+            .WHERE("TABLE_SCHEMA = ?", "TABLE_NAME = ?", "COLUMN_KEY IN ('PRI', 'UNI')")
+            .ORDER_BY("ORDINAL_POSITION").toString();
+    private static final String TABLE_COMMENT = new SQL().SELECT("TABLE_COMMENT")
+            .FROM("information_schema.tables")
+            .WHERE("TABLE_SCHEMA = ?", "TABLE_NAME = ?").toString();
 
     private final Function<String, ? extends FieldType> fieldType;
 
@@ -78,8 +91,7 @@ abstract class AbstractDistributedMysqlDialect extends MysqlDialect {
      */
     @Override
     public String getPageSql(String sql, Page<?> page) {
-        long offset = (page.getPageNo() - 1L) * page.getPageSize();
-        return sql + " limit " + page.getPageSize() + " offset " + offset;
+        return PageDialect.LIMIT_OFFSET.getPageSql(sql, page);
     }
 
     /**
@@ -96,11 +108,8 @@ abstract class AbstractDistributedMysqlDialect extends MysqlDialect {
             throws SQLException {
         String database = StrUtil.blankToDefault(schema, catalog);
         if (StrUtil.isBlank(database)) database = connection.getCatalog();
-        String sql = "SELECT COLUMN_NAME FROM information_schema.columns "
-                + "WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_KEY IN ('PRI', 'UNI') "
-                + "ORDER BY ORDINAL_POSITION";
         List<PrimaryKeyMetadata> keys = ListTs.newList();
-        try (var statement = connection.prepareStatement(sql)) {
+        try (var statement = connection.prepareStatement(MODEL_KEYS)) {
             statement.setString(1, database);
             statement.setString(2, tableName);
             try (var result = statement.executeQuery()) {
@@ -136,7 +145,7 @@ abstract class AbstractDistributedMysqlDialect extends MysqlDialect {
                 ? forceEscape(tableName) : forceEscape(database) + "." + forceEscape(tableName);
         List<IndexInfoMetaInfo> indexes = ListTs.newList();
         try (var statement = connection.createStatement();
-             var rows = statement.executeQuery("SHOW INDEX FROM " + table)) {
+             var rows = statement.executeQuery(SQL.of("SHOW INDEX FROM").LAST(table).toString())) {
             while (rows.next()) {
                 IndexInfoMetaInfo index = new IndexInfoMetaInfo();
                 index.setTableCat(database);
@@ -163,8 +172,7 @@ abstract class AbstractDistributedMysqlDialect extends MysqlDialect {
     public void completeTableMetadata(TableMetadata table, List<DatabaseColumnMetadata> columns) throws SQLException {
         String database = StrUtil.blankToDefault(table.getTableCat(), connection.getCatalog());
         if (StrUtil.isBlank(table.getRemarks())) {
-            String sql = "SELECT TABLE_COMMENT FROM information_schema.tables WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?";
-            try (var statement = connection.prepareStatement(sql)) {
+            try (var statement = connection.prepareStatement(TABLE_COMMENT)) {
                 statement.setString(1, database);
                 statement.setString(2, table.getTableName());
                 try (var rows = statement.executeQuery()) {
@@ -181,7 +189,8 @@ abstract class AbstractDistributedMysqlDialect extends MysqlDialect {
             }
         }
         if (columns.stream().noneMatch(column -> "BIGINT".equalsIgnoreCase(column.getTypeName()))) return;
-        String sql = "SHOW CREATE TABLE " + forceEscape(database) + "." + forceEscape(table.getTableName());
+        String sql = SQL.of("SHOW CREATE TABLE")
+                .LAST(forceEscape(database) + "." + forceEscape(table.getTableName())).toString();
         try (var statement = connection.createStatement(); var rows = statement.executeQuery(sql)) {
             if (rows.next()) {
                 var autoColumn = AUTO_COLUMN.matcher(rows.getString(2));

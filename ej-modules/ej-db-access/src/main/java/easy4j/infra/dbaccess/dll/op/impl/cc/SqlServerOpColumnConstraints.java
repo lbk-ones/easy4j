@@ -14,6 +14,7 @@
  */
 package easy4j.infra.dbaccess.dll.op.impl.cc;
 
+import easy4j.infra.dbaccess.jdbc.DDL;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.header.CheckUtils;
 import io.github.lbkones.pure.collection.ListTs;
@@ -149,7 +150,7 @@ public class SqlServerOpColumnConstraints extends AbstractOpColumnConstraints {
             }
             case TIME -> {
                 int scale = length >= 0 && length <= 7 ? length : FieldTypeDefaults.SQL_SERVER_TIME;
-                return type.sqlTemplate().replace("{0}", String.valueOf(scale));
+                return DDL.type(type.sqlTemplate(), String.valueOf(scale), null);
             }
         }
         return renderType(type, field, length);

@@ -14,6 +14,7 @@
  */
 package easy4j.infra.dbaccess.dll.op;
 
+import easy4j.infra.dbaccess.jdbc.DDL;
 import io.github.lbkones.pure.bean.BeanUtil;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.enums.DbType;
@@ -211,9 +212,7 @@ public final class DdlPlanner {
      * @return 拼接后的 SQL 脚本，没有有效语句时为 {@code null}
      */
     public static String script(List<String> statements) {
-        List<String> lines = statements.stream().filter(StrUtil::isNotBlank)
-                .map(statement -> StrUtil.addSuffixIfNot(statement.trim(), ";")).toList();
-        return lines.isEmpty() ? null : String.join("\n", lines);
+        return DDL.script(statements);
     }
 
     /**

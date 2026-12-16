@@ -14,6 +14,7 @@
  */
 package easy4j.infra.dbaccess.dll.op.impl.cc;
 
+import easy4j.infra.dbaccess.jdbc.DDL;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.header.CheckUtils;
@@ -84,19 +85,13 @@ public class H2OpColumnConstraints extends AbstractOpColumnConstraints {
             }
         }
 
-        // generated always as (expr)
-        // mysql default virtual model
-        String generatedAlwaysAs = ddlFieldInfo.getGeneratedAlwaysAs();
-        if (StrUtil.isNotBlank(generatedAlwaysAs)) {
-            String generatedAlwaysAsModel = StrUtil.blankToDefault(ddlFieldInfo.getGeneratedAlwaysAsModel(), "");
-            generatedAlwaysAsModel = StrUtil.isNotBlank(generatedAlwaysAsModel) ? SP.SPACE + generatedAlwaysAsModel : generatedAlwaysAsModel;
-            if (ddlFieldInfo.isGeneratedAlwaysAsNotNull()) {
-                generatedAlwaysAsModel += " not null";
-            }
-            templateParams.put(BEFORE, "generated always as (" + generatedAlwaysAs + ")" + generatedAlwaysAsModel);
+        /*
+         * 存储方式为空时不附加修饰符，由数据库决定默认模式。
+         */
+        if (StrUtil.isNotBlank(ddlFieldInfo.getGeneratedAlwaysAs())) {
+            templateParams.put(BEFORE, DDL.generated(ddlFieldInfo.getGeneratedAlwaysAs(),
+                    ddlFieldInfo.getGeneratedAlwaysAsModel(), ddlFieldInfo.isGeneratedAlwaysAsNotNull()));
         }
-
-
         return templateParams;
     }
 

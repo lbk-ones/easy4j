@@ -16,10 +16,12 @@ package easy4j.infra.dbaccess.dialect.impl;
 
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.dbaccess.Page;
+import easy4j.infra.dbaccess.dialect.PageDialect;
 import easy4j.infra.dbaccess.dialect.AbstractDialect;
 import easy4j.infra.dbaccess.dll.DB2FieldType;
 
 import java.sql.Connection;
+import java.util.function.IntSupplier;
 
 /**
  * 生成 Db2 方言的查询和类型映射。分页 SQL 同时供普通查询和联表查询使用。
@@ -29,6 +31,10 @@ import java.sql.Connection;
  */
 public class DB2Dialect extends AbstractDialect {
 
+    /**
+     * Db2 开始支持 LIMIT 和 OFFSET 的主版本号，也是离线生成时采用的版本。
+     */
+    private static final int LIMIT_VERSION = 11;
 
     /**
      * 使用当前查询连接读取 Db2 版本，连接由调用方管理。
@@ -48,21 +54,34 @@ public class DB2Dialect extends AbstractDialect {
      */
     @Override
     public String getPageSql(String sql, Page<?> page) {
+        return paginate(sql, page, this::getMajorVersion);
+    }
+
+    /**
+     * 离线生成时按 Db2 11 及以上版本处理，不依赖会话或数据库元数据。
+     */
+    public static final PageDialect PAGING = (sql, page) -> paginate(sql, page, () -> LIMIT_VERSION);
+
+    /**
+     * 按 Db2 版本选择分页语法。Druid 1.2.27 无法解析 OFFSET ... ROWS FETCH FIRST，
+     * 首页直接使用 FETCH FIRST。后续页优先使用 LIMIT，旧版使用行号截取闭区间。
+     *
+     * @param sql 未附加分页的查询语句
+     * @param page 页码从一开始，每页条数应大于零
+     * @param majorVersion 仅查询第二页及以后才需要获取的数据库主版本号
+     * @return 保留原查询及参数顺序的分页 SQL
+     * @throws IllegalArgumentException 查询或分页条件不合法
+     */
+    private static String paginate(String sql, Page<?> page, IntSupplier majorVersion) {
+        sql = PageDialect.prepareQuery(sql, page);
         int size = page.getPageSize();
         long offset = (page.getPageNo() - 1L) * size;
-        /*
-         * Druid 1.2.27 的 Db2 解析器会拒绝 OFFSET ... ROWS FETCH FIRST，
-         * 即使偏移量为零也会拦截。首页只需限制行数，后续页使用 Db2 的 LIMIT 语法。
-         */
         if (offset == 0) {
             return sql + " FETCH FIRST " + size + " ROWS ONLY";
         }
-        if (getMajorVersion() >= 11) {
+        if (majorVersion.getAsInt() >= LIMIT_VERSION) {
             return sql + " LIMIT " + size + " OFFSET " + offset;
         }
-        /*
-         * 老版本使用行号截取闭区间，外层按行号恢复结果顺序。
-         */
         return "SELECT * FROM ( SELECT B.*, ROWNUMBER() OVER() AS RN FROM ( "
                 + sql + " ) AS B ) AS A WHERE A.RN BETWEEN "
                 + (offset + 1) + " AND " + (offset + size) + " ORDER BY A.RN";

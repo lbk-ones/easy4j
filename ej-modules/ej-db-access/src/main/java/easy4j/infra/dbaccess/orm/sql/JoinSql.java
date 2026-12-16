@@ -14,350 +14,193 @@
  */
 package easy4j.infra.dbaccess.orm.sql;
 
-import io.github.lbkones.pure.collection.ListTs;
-import io.github.lbkones.pure.collection.ArrayUtil;
-import io.github.lbkones.pure.text.StrUtil;
-import io.github.lbkones.pure.text.SP;
-import easy4j.infra.dbaccess.TempDataSource;
-import easy4j.infra.dbaccess.dialect.Dialect;
-import easy4j.infra.dbaccess.domain.OperationLogs;
-import easy4j.infra.dbaccess.domain.SysLogRecord;
-import easy4j.infra.dbaccess.orm.*;
-import easy4j.infra.dbaccess.orm.conditions.FWhereBuild;
+import easy4j.infra.dbaccess.jdbc.SQL;
+import easy4j.infra.dbaccess.orm.AccessException;
+import easy4j.infra.dbaccess.orm.LetterProvider;
+import easy4j.infra.dbaccess.orm.OperateType;
+import easy4j.infra.dbaccess.orm.RuntimeContext;
+import easy4j.infra.dbaccess.orm.SqlItem;
 import easy4j.infra.dbaccess.orm.conditions.IWhere;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.collection.SetUtil;
+import io.github.lbkones.pure.text.StrUtil;
 import lombok.Setter;
 
-import javax.sql.DataSource;
-import java.util.*;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.StringJoiner;
+import java.util.regex.Pattern;
 
 /**
- * 处理复杂联表查询
+ * 以调用方给定的顺序构建联表语句。别名和投影仅在当前调用中解析，
+ * 统计、分页和后续查询均可复用原始 SqlWrapper。构建时不持有 JDBC 连接。
  *
  * @author bokun.li
  */
 @Setter
 public class JoinSql extends AbsISql {
 
+    private static final Pattern ALIAS = Pattern.compile("(?i)^([^\\s]+)\\s+(?:(as)\\s+)?(.+)$");
+
     boolean isCount;
 
+    /**
+     * 只匹配普通联表查询，分页与统计由相应子类处理。
+     *
+     * @param context 当前语句上下文
+     * @param <T> 投影类型
+     * @return 是否处理本次查询
+     */
     @Override
-    public <T> boolean match(RuntimeContext<T> runtimeContext) {
-        return runtimeContext.getOperateType() == OperateType.SELECT_JOIN;
+    public <T> boolean match(RuntimeContext<T> context) {
+        return context.getOperateType() == OperateType.SELECT_JOIN;
     }
 
+    /**
+     * 将待定界的列与原样保留的结果别名分离。
+     *
+     * @param pickName 不含结果别名的列
+     * @param suffix 空串或带前导空格的别名
+     */
     public record As(String pickName, String suffix) {
     }
 
     /**
-     * 处理 as 别名
+     * 兼容空格分隔及大小写混用的 AS 别名。
      *
-     * @param pickArg 参数名称
-     * @return As对象
+     * @param pickArg 原始投影列
+     * @return 列名和结果别名
      */
     public As handlerAs(String pickArg) {
-        String suffix = "";
-        String pickArg_ = pickArg;
-        // 处理别名 as 或者空格
-        // 支持 as AS As aS
-        if (pickArg_.indexOf(" as ") > 0) {
-            List<String> split = StrUtil.splitFields(pickArg_, " as ");
-            if (split.size() == 2) {
-                suffix = " as " + StrUtil.trim(split.get(1));
-                pickArg_ = StrUtil.trim(split.get(0));
-            }
-        } else {
-            if (pickArg_.indexOf(" AS ") > 0) {
-                List<String> split = StrUtil.splitFields(pickArg_, " AS ");
-                if (split.size() == 2) {
-                    suffix = " as " + StrUtil.trim(split.get(1));
-                    pickArg_ = StrUtil.trim(split.get(0));
-                }
-            } else {
-                int asIndex3 = pickArg_.indexOf(" As ");
-                if (asIndex3 > 0) {
-                    List<String> split = StrUtil.splitFields(pickArg_, " As ");
-                    if (split.size() == 2) {
-                        suffix = " as " + StrUtil.trim(split.get(1));
-                        pickArg_ = StrUtil.trim(split.get(0));
-                    }
-                } else {
-                    if (pickArg_.indexOf(" aS ") > 0) {
-                        List<String> split = StrUtil.splitFields(pickArg_, " aS ");
-                        if (split.size() == 2) {
-                            suffix = " as " + StrUtil.trim(split.get(1));
-                            pickArg_ = StrUtil.trim(split.get(0));
-                        }
-                    }
-                    int eIndex = pickArg_.indexOf(" ");
-                    if (eIndex > 0) {
-                        List<String> split = StrUtil.splitFields(pickArg_, " ");
-                        split = split.stream().filter(StrUtil::isNotBlank).map(StrUtil::trim).toList();
-                        suffix = " " + StrUtil.trim(split.get(1));
-                        pickArg_ = StrUtil.trim(split.get(0));
-                    }
-                }
-
-            }
-        }
-        return new As(pickArg_, suffix);
+        String name = pickArg.trim();
+        var match = ALIAS.matcher(name);
+        if (!match.matches()) return new As(name, "");
+        return new As(match.group(1), (match.group(2) == null ? " " : " as ") + match.group(3));
     }
 
     /**
-     * 按表项顺序构造联表查询。先收集各段 ON 的参数，再追加可选的 WHERE 参数，
-     * 统计和数据查询每次构建时都独立设置本次语句需要绑定的参数。
+     * 先预留显式别名，再依次拼装投影、连接与外层条件，按 ON 在前、WHERE 在后的顺序绑定。
      *
-     * @param runtimeContext 包含本次查询的表项、方言和条件的上下文
-     * @param <T> 查询目标实体类型
-     * @return 供执行器使用的参数化联表 SQL
-     * @throws AccessException 相邻表项缺少连接符
+     * @param context 含原始表项和方言的语句上下文
+     * @param <T> 投影类型
+     * @return 预编译的查询语句
+     * @throws AccessException 表项和连接符未交替声明、别名重复或缺少连接列
      */
     @Override
-    public <T> String build(RuntimeContext<T> runtimeContext) {
-        List<Object> sqlAllArgs = new ArrayList<>();
-        AccessUtils accessUtils = runtimeContext.getAccessUtils();
-        Dialect dialect = runtimeContext.getDialect();
-        SqlWrapper sqlWrapper = runtimeContext.getSqlWrapper();
-        List<SqlItem> sqlItemList = sqlWrapper.getSqlItemList();
-        // 1、检查，并收集排除的name
-        SqlItem last = null;
-        Set<String> excludeName = new HashSet<>();
-        boolean error = false;
-        for (SqlItem sqlItem : sqlItemList) {
-            if (!sqlItem.isJoinSymbol()) {
-                String name1 = sqlItem.getName();
-                if (StrUtil.isNotBlank(name1)) {
-                    excludeName.add(name1);
-                }
+    public <T> String build(RuntimeContext<T> context) {
+        var wrapper = context.getSqlWrapper();
+        var items = wrapper.getSqlItemList();
+        Set<String> reserved = SetUtil.newHashSet();
+        boolean expectTable = true;
+        for (var item : items) {
+            if (item == null || item.isJoinSymbol() == expectTable) {
+                throw new AccessException("联表查询必须交替声明表和连接符");
             }
-            if (last != null && !error) {
-                if (!last.isJoinSymbol() && !sqlItem.isJoinSymbol()) {
-                    error = true;
-                }
+            if (expectTable && StrUtil.isNotBlank(item.getName())
+                    && !reserved.add(item.getName().toLowerCase(Locale.ROOT))) {
+                throw new AccessException("联表别名重复 " + item.getName());
             }
-            last = sqlItem;
+            expectTable = !expectTable;
         }
-        if (error) {
-            throw new AccessException("Join sql , The parameters were not passed in the specified format");
-        }
-        List<SqlItem> sqlItems = new ArrayList<>();
-        // 2、填充name
-        LetterProvider letterProvider = new LetterProvider(excludeName);
-        for (SqlItem sqlItem : sqlItemList) {
-            if (!sqlItem.isJoinSymbol()) {
-                String name = sqlItem.getName();
-                if (StrUtil.isBlank(name)) {
-                    String next = letterProvider.next();
-                    sqlItem.setName(next);
-                }
-                sqlItems.add(sqlItem);
-            }
-        }
-        letterProvider.reset();
-        String[] allArgs = {};
-        // 3、处理参数
-        for (SqlItem sqlItem : sqlItems) {
-            String name = sqlItem.getName();
-            String[] pickArgs = sqlItem.getPickArgs();
-            if (pickArgs != null && pickArgs.length > 0) {
-                String[] args = {};
-                for (String pickArg : pickArgs) {
-                    if (StrUtil.isBlank(pickArg)) continue;
-                    As as = this.handlerAs(pickArg);
-                    String pickArg_ = as.pickName();
-                    String suffix = as.suffix();
-                    // 转下划线
-                    pickArg_ = accessUtils.fn(pickArg_);
-                    if (!StrUtil.startWith(pickArg_, name + SP.DOT)) {
-                        // 和 name 不一样 则去除前部分 重新添加name
-                        int i = pickArg_.indexOf(SP.DOT);
-                        if (i > 0) {
-                            pickArg_ = StrUtil.sub(pickArg_, i + 1, pickArg_.length());
-                        }
-                        pickArg_ = name + SP.DOT + accessUtils.sqlNameEscape(pickArg_, dialect, false);
-                    } else {
-                        int i = pickArg_.indexOf(SP.DOT);
-                        // 拿到表别称
-                        String name_ = StrUtil.sub(pickArg_, 0, i);
-                        // 拿到字段名称
-                        String fieldName = StrUtil.sub(pickArg_, i + 1, pickArg_.length());
-                        // 重新拼接
-                        pickArg_ = name_ + SP.DOT + accessUtils.sqlNameEscape(fieldName, dialect, false);
-                    }
-                    pickArg_ = pickArg_ + suffix;
-                    allArgs = ArrayUtil.append(allArgs, pickArg_);
-                    args = ArrayUtil.append(args, pickArg_);
-                }
-                sqlItem.setPickArgs(args);
-            }
-            Class<?> clazz = sqlItem.getClazz();
-            String tableName1 = sqlItem.getTableName();
-            if (clazz != null && StrUtil.isBlank(tableName1)) {
-                tableName1 = accessUtils.getTableName(clazz, dialect);
-            }
-            sqlItem.setTableName(tableName1);
-            String on = sqlItem.getOn();
-            if (StrUtil.isNotBlank(on)) {
-                on = accessUtils.sqlNameEscape(accessUtils.fn(on), dialect, false);
-            }
-            sqlItem.setOn(on);
-        }
+        if (expectTable) throw new AccessException("联表查询缺少表项");
 
-        StringBuilder sqlBuild = new StringBuilder("select");
-        if(!isCount){
-            for (int i = 0; i < allArgs.length; i++) {
-                String allArg = allArgs[i];
-                if (i > 0) {
-                    sqlBuild.append(SP.SPACE);
-                    sqlBuild.append(SP.COMMA);
-                }
-                sqlBuild.append(SP.SPACE);
-                sqlBuild.append(allArg);
+        var names = new LetterProvider(reserved);
+        SQL sql = new SQL();
+        List<Object> args = ListTs.newArrayList();
+        String join = null;
+        String previousAlias = null;
+        SqlItem previous = null;
+        boolean selected = false;
+        var access = context.getAccessUtils();
+        for (var item : items) {
+            if (item.isJoinSymbol()) {
+                join = item.getJoin();
+                if (StrUtil.isBlank(join)) throw new AccessException("连接符不能为空");
+                continue;
             }
-            sqlBuild.append(SP.SPACE);
-        }else{
-            sqlBuild.append(SP.SPACE);
-            sqlBuild.append("count(1)");
-            sqlBuild.append(SP.SPACE);
-        }
-
-        sqlBuild.append("from");
-        // 4、开始拼接 from语句
-        SqlItem one = null;
-        int i = 1;
-        // a join b join c join d
-        // 1 3 5 7
-        for (SqlItem sqlItem : sqlItemList) {
-            String name = sqlItem.getName();
-            if (!sqlItem.isJoinSymbol()) {
-                sqlBuild.append(SP.SPACE);
-                sqlBuild.append(sqlItem.getTableName());
-                sqlBuild.append(SP.SPACE);
-                sqlBuild.append(name);
+            String alias = StrUtil.isBlank(item.getName()) ? names.next() : item.getName();
+            if (alias == null) throw new AccessException("自动别名已用完，请显式指定表别名");
+            String table = item.getTableName();
+            if (StrUtil.isBlank(table)) table = access.getTableName(item.getClazz(), context.getDialect());
+            if (StrUtil.isBlank(table)) throw new AccessException("联表查询缺少表名或实体");
+            if (!isCount && item.getPickArgs() != null) {
+                for (String pick : item.getPickArgs()) {
+                    if (StrUtil.isBlank(pick)) continue;
+                    var parsed = handlerAs(pick);
+                    sql.SELECT(qualified(context, alias, parsed.pickName()) + parsed.suffix());
+                    selected = true;
+                }
+            }
+            if (previous == null) {
+                sql.FROM(table + " " + alias);
             } else {
-                sqlBuild.append(SP.SPACE);
-                sqlBuild.append(sqlItem.getJoin());
+                StringJoiner on = new StringJoiner(" and ", " on (", ")");
+                on.add(qualified(context, previousAlias, previous.getOn())
+                        + " = " + qualified(context, alias, item.getOn()));
+                appendFilter(context, args, on, previousAlias, previous.getWhereBuild());
+                appendFilter(context, args, on, alias, item.getWhereBuild());
+                sql.JOIN_CLAUSE(join + " " + table + " " + alias + on);
             }
-            if (one != null && !sqlItem.isJoinSymbol()) {
-                if (i > 1 && i % 2 == 1) {
-                    String lastName = one.getName();
-                    String currentName = sqlItem.getName();
-                    sqlBuild.append(SP.SPACE);
-                    sqlBuild.append("on");
-                    sqlBuild.append(SP.SPACE);
-                    sqlBuild.append("(");
-                    sqlBuild.append(SP.SPACE);
-                    sqlBuild.append(lastName).append(SP.DOT).append(one.getOn());
-                    sqlBuild.append(SP.SPACE);
-                    sqlBuild.append("=");
-                    sqlBuild.append(SP.SPACE);
-                    sqlBuild.append(currentName).append(SP.DOT).append(sqlItem.getOn());
-                    // 解析两个条件构造器
-                    IWhere lastWhere = one.getWhereBuild();
-                    IWhere current = sqlItem.getWhereBuild();
-                    this.parseOnWhere(runtimeContext, sqlAllArgs, accessUtils, sqlBuild, lastName, lastWhere);
-                    this.parseOnWhere(runtimeContext, sqlAllArgs, accessUtils, sqlBuild, currentName, current);
-                    sqlBuild.append(SP.SPACE);
-                    sqlBuild.append(")");
-                }
-            }
-            // 1 3 5 7 9
-            if (i % 2 == 1) {
-                one = sqlItem;
-            }
-            i++;
+            previous = item;
+            previousAlias = alias;
         }
-        /*
-         * 最外层 WHERE 可以省略，ON 条件的参数仍需保留。
-         */
-        String string = sqlBuild.toString();
-        IWhere whereBuild = sqlWrapper.getWhereBuild();
-        if (whereBuild != null) {
-            accessUtils.parseWhere(whereBuild, runtimeContext);
-            List<Object> whereArgs = runtimeContext.getWhereArgs();
-            if (ListTs.isNotEmpty(whereArgs)) {
-                sqlAllArgs.addAll(whereArgs);
-            }
-            runtimeContext.setSelectFields(new ArrayList<>());
-            runtimeContext.setEscapeSelectFields(new ArrayList<>());
-            string = accessUtils.appendWhere(string, runtimeContext.getWhereSql());
+
+        context.setGrouped(false);
+        if (wrapper.getWhereBuild() != null) {
+            access.parseWhere(wrapper.getWhereBuild(), context);
+            args.addAll(context.getWhereArgs());
+            sql.CONDITIONS(context.getWhereSql());
+            if (!isCount) sql.LAST(context.getLastSql());
         }
-        runtimeContext.setWhereArgs(sqlAllArgs);
-        return string;
+        context.setWhereArgs(args);
+        if (isCount) {
+            if (context.isGrouped()) {
+                return new SQL().SELECT("count(1)").FROM("(" + sql.SELECT("1 as ej_group") + ") ej_groups").toString();
+            }
+            sql.SELECT("count(1)");
+        } else if (!selected) {
+            throw new AccessException("联表查询至少需要一个投影列");
+        }
+        return sql.toString();
     }
 
     /**
-     * 解析条件到 on语句里面
+     * 只转换列名部分，保留当前表别名和通配符。
      *
-     * @param runtimeContext 上下文
-     * @param sqlAllArgs     所有参数
-     * @param accessUtils    工具类
-     * @param sqlBuild       sql拼接器
-     * @param namePrefix     前缀
-     * @param where          要解析的条件构造器
-     * @param <T>            泛型约束
+     * @param context 提供命名策略和定界规则
+     * @param alias 当前表别名
+     * @param name 连接列或投影列，可带原表前缀
+     * @return 以当前别名限定的列
+     * @throws AccessException 缺少连接列
      */
-    private <T> void parseOnWhere(RuntimeContext<T> runtimeContext, List<Object> sqlAllArgs, AccessUtils accessUtils, StringBuilder sqlBuild, String namePrefix, IWhere where) {
-        if (where != null) {
-            accessUtils.clearWhere(runtimeContext);
-            runtimeContext.setArgNamePrefix(namePrefix);
-            accessUtils.parseWhere(where, runtimeContext);
-            sqlBuild.append(SP.SPACE);
-            sqlBuild.append("and");
-            sqlBuild.append(SP.SPACE);
-            sqlBuild.append(("("));
-            sqlBuild.append(SP.SPACE);
-            sqlBuild.append(runtimeContext.getWhereSql());
-            sqlBuild.append(SP.SPACE);
-            sqlBuild.append((")"));
-            List<Object> whereArgs = runtimeContext.getWhereArgs();
-            if (whereArgs != null && !whereArgs.isEmpty()) {
-                sqlAllArgs.addAll(whereArgs);
-            }
-            accessUtils.clearWhere(runtimeContext);
-        }
+    private String qualified(RuntimeContext<?> context, String alias, String name) {
+        if (StrUtil.isBlank(name)) throw new AccessException("缺少连接列 " + alias);
+        String column = name.substring(name.lastIndexOf('.') + 1);
+        var access = context.getAccessUtils();
+        String escaped = "*".equals(column) ? column : access.sqlNameEscape(access.fn(column), context.getDialect(), false);
+        return alias + "." + escaped;
     }
 
-
     /**
-     * 测试用例
+     * 渲染一侧的 ON 过滤条件，不将排序、投影或表前缀带到后续语句。
+     *
+     * @param context 当前查询上下文
+     * @param args 本次执行的参数列表
+     * @param on 当前连接的谓词
+     * @param alias 过滤条件所属的表别名
+     * @param filter 可为空的表内条件
      */
-    public static void main(String[] args) {
-
-        DataSource dataSource = new TempDataSource("jdbc:h2:mem:testdb@sa:");
-
-        JoinSql joinSql = new JoinSql();
-        Access<SysLogRecord> tAccess = new Access<SysLogRecord>()
-                .setClazz(SysLogRecord.class)
-                .setOperateType(OperateType.SELECT_JOIN);
-        AccessConfig accessConfig = new AccessConfig();
-        accessConfig.setDataSource(dataSource);
-        AccessUtils accessUtils = new AccessUtils(accessConfig);
-        RuntimeContext<SysLogRecord> context = accessUtils.toContext(tAccess);
-
-        context.setSqlWrapper(
-                new SqlWrapper(
-                        SqlItem.of(OperationLogs::getOperatorId, OperationLogs.class,
-                                FWhereBuild.get(OperationLogs.class)
-                                        .eq(OperationLogs::getAction, "323")
-                                        .inArray(OperationLogs::getId, 1L, 2L),
-                                OperationLogs::getOperatorId, OperationLogs::getOperatorName
-                        ),
-                        SqlItem.leftJoin(),
-                        SqlItem.of("id", SysLogRecord.class),
-                        SqlItem.rightJoin(),
-                        SqlItem.of("var1", "", OperationLogs.class, "var1", "var2"),
-                        SqlItem.join(),
-                        SqlItem.of("operateCode", SysLogRecord.class, "var3", "var4"),
-                        SqlItem.join("hash join"),
-                        SqlItem.of("operateCode2", SysLogRecord.class, "var5  varxx", "wq.var6  aS  wqx")
-                ).where(FWhereBuild.get(SysLogRecord.class)
-                        .sql(true, "a.operateId = ? and b.tag = ?", "23", "25")
-                        .eq(SysLogRecord::getParams,"23")
-                )
-        );
-        String build = joinSql.build(context);
-        System.out.println(build);
-        accessUtils.releaseConnection(context);
-
+    private void appendFilter(RuntimeContext<?> context, List<Object> args, StringJoiner on,
+                              String alias, IWhere filter) {
+        if (filter == null) return;
+        String previous = context.getArgNamePrefix();
+        try {
+            context.setArgNamePrefix(alias);
+            String condition = filter.buildQuery(args, context, true);
+            if (StrUtil.isNotBlank(condition)) on.add("(" + condition + ")");
+        } finally {
+            context.setArgNamePrefix(previous);
+        }
     }
 }

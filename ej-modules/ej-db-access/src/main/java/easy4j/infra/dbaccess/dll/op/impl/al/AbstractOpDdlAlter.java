@@ -101,8 +101,8 @@ public abstract class AbstractOpDdlAlter implements OpDdlAlter {
      */
     @Override
     public String addColumn(DDLFieldInfo fieldInfo) {
-        String addColumnTemplate1 = getAddColumnTemplate();
-        return this.getOpContext().getOpConfig().patchStrWithTemplate(fieldInfo, addColumnTemplate1, COLUMN_MAP, EXT_MAP, this::getAddColumnSegmentMap);
+        return getOpContext().getOpConfig().patchStrWithTemplate(
+                fieldInfo, getAddColumnTemplate(), COLUMN_MAP, EXT_MAP, this::getAddColumnSegmentMap);
     }
 
     /**
@@ -140,8 +140,8 @@ public abstract class AbstractOpDdlAlter implements OpDdlAlter {
      */
     @Override
     public String removeColumn(DDLFieldInfo fieldInfo) {
-        String dropColumnTemplate1 = getDropColumnTemplate();
-        return this.getOpContext().getOpConfig().patchStrWithTemplate(fieldInfo, dropColumnTemplate1, COLUMN_MAP, EXT_MAP, this::getRemoveColumnSegmentMap);
+        return getOpContext().getOpConfig().patchStrWithTemplate(
+                fieldInfo, getDropColumnTemplate(), COLUMN_MAP, EXT_MAP, this::getRemoveColumnSegmentMap);
     }
 
     /**
@@ -149,6 +149,7 @@ public abstract class AbstractOpDdlAlter implements OpDdlAlter {
      *
      * @param newName 旧列名和目标列名组成的键值对
      * @return 重命名列所需的模板参数
+     * @throws EasyException 表模型中没有指定的旧列
      * @author bokun.li
      */
     public Map<String, String> getRenameColumnNameSegmentMap(Pair<String, String> newName) {
@@ -164,22 +165,19 @@ public abstract class AbstractOpDdlAlter implements OpDdlAlter {
         List<DDLFieldInfo> fieldInfoList = ddlTableInfo.getFieldInfoList();
         CheckUtils.notNull(fieldInfoList, "the fieldInfoList is should not empty!");
         OpColumnConstraints opColumnConstraints = OpSelector.selectOpCC(opContext1);
-        String columnConstraints = "";
-        boolean exist = false;
-        for (DDLFieldInfo ddlFieldInfo : fieldInfoList) {
-            String name = ddlFieldInfo.getName();
-            if (StrUtil.equals(oldName, name)) {
-                exist = true;
-                columnConstraints = opColumnConstraints.getCreateColumnSql(ddlFieldInfo);
-                break;
+        for (DDLFieldInfo field : fieldInfoList) {
+            if (StrUtil.equals(oldName, field.getName())) {
+                /*
+                 * MySQL 的 CHANGE COLUMN 需要在新列名之后重复完整类型及约束。
+                 * 仅去掉实际生成的定界列名前缀，不能把原属性名当正则表达式替换。
+                 */
+                String definition = opColumnConstraints.getCreateColumnSql(field);
+                String suffix = StrUtil.removePrefix(definition, resMap.get(COLUMN_NAME));
+                resMap.put(COLUMN_CONSTRAINT, StrUtil.trim(suffix));
+                return resMap;
             }
         }
-        if (!exist) {
-            throw new EasyException(String.format("the field %s is not exists in %s", oldName, obtainTableName()));
-        }
-        String trim = StrUtil.trim(columnConstraints.replaceFirst(oldName, ""));
-        resMap.put(COLUMN_CONSTRAINT, trim);
-        return resMap;
+        throw new EasyException("表 " + obtainTableName() + " 中未找到字段 " + oldName);
     }
 
     /**
@@ -191,9 +189,9 @@ public abstract class AbstractOpDdlAlter implements OpDdlAlter {
      */
     @Override
     public String renameColumnName(String oldName, String newColumnName) {
-        return this.getOpContext()
-                .getOpConfig()
-                .patchStrWithTemplate(new Pair<>(oldName, newColumnName), getRenameColumnTemplate(), COLUMN_MAP, EXT_MAP, this::getRenameColumnNameSegmentMap);
+        return getOpContext().getOpConfig().patchStrWithTemplate(
+                new Pair<>(oldName, newColumnName), getRenameColumnTemplate(),
+                COLUMN_MAP, EXT_MAP, this::getRenameColumnNameSegmentMap);
     }
 
     /**
@@ -265,7 +263,8 @@ public abstract class AbstractOpDdlAlter implements OpDdlAlter {
     @Override
     public String dropTableIfExists(String tableName, boolean isExe) {
         OpContext opContext1 = this.getOpContext();
-        String s = this.getOpContext().getOpConfig().patchStrWithTemplate(tableName, this.getDropTableTemplate(), COLUMN_MAP, EXT_MAP, this::getDropTableMap);
+        String s = opContext1.getOpConfig().patchStrWithTemplate(
+                tableName, getDropTableTemplate(), COLUMN_MAP, EXT_MAP, this::getDropTableMap);
         if (isExe && DdlMetadata.isTable(DdlMetadata.findTable(opContext1, tableName))) {
             OpSelector.selectOpSqlCommands(opContext1).exeDDLStr(s);
         }
@@ -285,10 +284,7 @@ public abstract class AbstractOpDdlAlter implements OpDdlAlter {
         List<String> res = ListTs.newList();
         if (ListTs.isNotEmpty(allTableInfoByTableType)) {
             for (TableMetadata tableMetadata : allTableInfoByTableType) {
-                String s = this.getOpContext()
-                        .getOpConfig()
-                        .patchStrWithTemplate(tableMetadata.getTableName(), this.getDropTableTemplate(), COLUMN_MAP, EXT_MAP, this::getDropTableMap);
-                res.add(s);
+                res.add(dropTableIfExists(tableMetadata.getTableName(), false));
             }
             OpSqlCommands opSqlCommands = OpSelector.selectOpSqlCommands(this.getOpContext());
             if (isExe) {

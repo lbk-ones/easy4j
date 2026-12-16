@@ -17,22 +17,25 @@ package easy4j.infra.dbaccess.orm.conditions;
 import io.github.lbkones.pure.text.StrUtil;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.github.lbkones.pure.bean.Convert;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.text.SP;
+import easy4j.infra.dbaccess.jdbc.BoundSql;
+import easy4j.infra.dbaccess.jdbc.SqlTokens;
+import easy4j.infra.dbaccess.orm.AccessException;
 import easy4j.infra.dbaccess.orm.AccessUtils;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
 import easy4j.infra.dbaccess.orm.conditions.wd.Wd;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
-import java.util.Arrays;
+import java.math.BigDecimal;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
-import java.util.stream.Collectors;
 
 /**
- * LogicOperator
- * 条件
+ * 保存一个比较或原生 SQL 条件。每次渲染将参数追加到调用方的列表，条件本身可重复使用。
  *
  * @author bokun.li
  */
@@ -96,7 +99,7 @@ public class Condition {
             }
         }
         String column = column_;
-        if (!ListTs.asList(CompareOperator.UNKNOW,CompareOperator.DECR_BY,CompareOperator.INCR_BY).contains(operator)) {
+        if (operator != CompareOperator.UNKNOW) {
             column = accessUtils.sqlNameEscape(accessUtils.fn(column), runtimeContext.getDialect(), false);
         }
         String argNamePrefix = runtimeContext.getArgNamePrefix();
@@ -110,50 +113,66 @@ public class Condition {
                 }
             }
         }
-        if (operator == CompareOperator.IS_NULL || operator == CompareOperator.IS_NOT_NULL) {
-            return String.format("%s %s", column, operator.getSymbol());
-        } else if (operator == CompareOperator.IN || operator == CompareOperator.NOT_IN) {
-            if (value instanceof Collection<?> list) {
-                String values = list.stream()
-                        .map(v -> {
-                            argsList.add(v);
-                            return Wd.place(v);
-                        })
-                        .collect(Collectors.joining(SP.COMMA + SP.SPACE));
-                return String.format("%s %s (%s)", column, operator.getSymbol(), values);
-            } else {
-                if (value instanceof CharSequence) {
-                    String values = ListTs.asList(value).stream().map(v -> {
-                                argsList.add(v);
-                                return Wd.place(v);
-                            })
-                            .collect(Collectors.joining(", "));
-                    return String.format("%s %s (%s)", column, operator.getSymbol(), values);
-                }
+        if (operator == CompareOperator.UNKNOW) {
+            /*
+             * 每个原生片段独立绑定，允许 SET、普通条件和 ON 分别使用自己的命名参数。
+             * 常见的问号片段直接追加实参，不必创建额外的参数副本。
+             */
+            if (column.indexOf(':') >= 0) {
+                var bound = BoundSql.bind(column, values);
+                argsList.addAll(bound.args());
+                return SqlTokens.terminateLineComment(bound.sql());
             }
-        } else if (operator == CompareOperator.BETWEEN) {
-            if (value instanceof Collection<?> list && list.size() == 2) {
-                Object v1 = ListTs.get(list, 0);
-                Object v2 = ListTs.get(list, 1);
-                argsList.add(v1);
-                argsList.add(v2);
-                return String.format("%s %s %s and %s", column, operator.getSymbol(), Wd.place(v1), Wd.place(v2));
-            }
-        } else if (operator == CompareOperator.LIKE_LEFT || operator == CompareOperator.LIKE_RIGHT) {
-            operator = CompareOperator.LIKE;
-        } else if (operator == CompareOperator.UNKNOW) {
-            if (values != null && values.length > 0) {
-                argsList.addAll(Arrays.asList(values));
-            }
-            return column;
-        } else if (operator == CompareOperator.DECR_BY) {
-            // 没有参数
-            return String.format(operator.getSymbol(), column, column, value);
-        } else if (operator == CompareOperator.INCR_BY) {
-            // 没有参数
-            return String.format(operator.getSymbol(), column, column, value);
+            if (values != null) Collections.addAll(argsList, values);
+            return SqlTokens.terminateLineComment(column);
         }
+        if (operator == CompareOperator.IS_NULL || operator == CompareOperator.IS_NOT_NULL) {
+            return column + " " + operator.getSymbol();
+        }
+        if (operator == CompareOperator.IN || operator == CompareOperator.NOT_IN) {
+            Collection<?> items = value instanceof Collection<?> list ? list : ListTs.asList(value);
+            if (items.isEmpty()) {
+                /*
+                 * 空集合不生成部分数据库拒绝的 IN ()。空排除条件不能单独放开更新或删除。
+                 */
+                if (operator == CompareOperator.IN) return "1 = 0";
+                throw new AccessException("NOT IN 集合不能为空");
+            }
+            StringBuilder expression = new StringBuilder(column).append(' ').append(operator.getSymbol()).append(" (");
+            int index = 0;
+            for (Object item : items) {
+                if (index++ > 0) expression.append(", ");
+                expression.append(Wd.place(item));
+                argsList.add(item);
+            }
+            return expression.append(')').toString();
+        }
+        if (operator == CompareOperator.BETWEEN && value instanceof Collection<?> list && list.size() == 2) {
+            Object first = ListTs.get(list, 0);
+            Object second = ListTs.get(list, 1);
+            argsList.add(first);
+            argsList.add(second);
+            return column + " between " + Wd.place(first) + " and " + Wd.place(second);
+        }
+        if (operator == CompareOperator.DECR_BY || operator == CompareOperator.INCR_BY) {
+            /*
+             * 增减量是绑定值。旧版序列化的条件可能保存数字字符串，先还原十进制数，
+             * 防止驱动按字符类型处理算术表达式。
+             */
+            Object delta = value instanceof String ? Convert.convert(BigDecimal.class, value) : value;
+            argsList.add(delta);
+            String symbol = operator == CompareOperator.INCR_BY ? " + " : " - ";
+            return column + " = " + column + symbol + "?";
+        }
+        /*
+         * LIKE 的通配符已在构造时确定，渲染时保留原操作符，允许复用同一条件。
+         */
+        String symbol = switch (operator) {
+            case LIKE_LEFT, LIKE_RIGHT -> "like";
+            case EMPTY -> "=";
+            default -> operator.getSymbol();
+        };
         argsList.add(value);
-        return String.format("%s %s %s", column, operator.getSymbol(), Wd.place(value));
+        return column + " " + symbol + " " + Wd.place(value);
     }
 }

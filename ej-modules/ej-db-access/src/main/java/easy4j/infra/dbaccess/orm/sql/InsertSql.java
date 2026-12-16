@@ -14,80 +14,107 @@
  */
 package easy4j.infra.dbaccess.orm.sql;
 
-
-import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.enums.DbType;
-import io.github.lbkones.pure.collection.ListTs;
-import io.github.lbkones.pure.text.SP;
-import easy4j.infra.dbaccess.orm.AccessField;
+import easy4j.infra.dbaccess.orm.AccessException;
+import easy4j.infra.dbaccess.jdbc.SQL;
 import easy4j.infra.dbaccess.orm.OperateType;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
 
-import java.util.*;
-import java.util.stream.Collectors;
+import java.util.StringJoiner;
 
+/**
+ * 构造多行插入语句。实例由 SQL 工厂复用，仅使用本次调用的上下文和局部构造器。
+ */
 public class InsertSql extends AbsISql {
 
+    /**
+     * 判断当前操作是否为多行插入。
+     *
+     * @param context 当前操作上下文
+     * @param <T> 实体类型
+     * @return 操作类型匹配时为真
+     */
     @Override
-    public <T> boolean match(RuntimeContext<T> runtimeContext) {
-        return runtimeContext.getOperateType() == OperateType.INSERT;
+    public <T> boolean match(RuntimeContext<T> context) {
+        return context.getOperateType() == OperateType.INSERT;
     }
 
+    /**
+     * 根据已定界的表名、字段和当前方言组装多行插入语句，实际参数由执行器绑定。
+     *
+     * @param context 已完成插件及条件解析的上下文
+     * @param <T> 实体类型
+     * @return 带占位符的语句
+     */
     @Override
-    public <T> String build(RuntimeContext<T> runtimeContext) {
-        String dotTableName = runtimeContext.getDotTableName();
+    public <T> String build(RuntimeContext<T> context) {
+        return buildRows(context, Mode.VALUES);
+    }
 
-        StringBuilder sql = new StringBuilder("insert into " + dotTableName + SP.SPACE);
-        List<AccessField> insertFieldsList = runtimeContext.getInsertFields();
-        List<AccessField> insertFields = runtimeContext.getColumnInfoList(insertFieldsList);
-        List<String> fields = new ArrayList<>();
+    /**
+     * 控制一条语句中写入的行数和占位符布局，执行及回写由各方言负责。
+     */
+    public enum Mode {
+        VALUES, JDBC_ROW, ORACLE_UNION
+    }
 
-        for (AccessField insertField : insertFields) {
-            String escapeColumnName = insertField.getEscapeColumnName();
-            fields.add(escapeColumnName);
-        }
-        if (!fields.isEmpty()) {
-            sql.append("(").append(ListTs.join(SP.SPACE + SP.COMMA + SP.SPACE, fields)).append(")");
-        }
-        // sql server 的自增需要单独处理
-        if (Objects.equals(runtimeContext.getDbType(), DbType.SQL_SERVER.getDb())) {
-            sql.append(SP.SPACE);
-            List<AccessField> list = runtimeContext.getColumnInfoList().stream().filter(AccessField::isAutoIncrementIs).toList();
-            if (!list.isEmpty()) {
-                sql.append("output");
-                int i = 0;
-                for (AccessField accessField : list) {
-                    if (i == 0) {
-                        sql.append(" ");
-                    } else {
-                        sql.append(",");
-                    }
-                    sql.append("inserted.").append(accessField.getEscapeColumnName());
-                    i++;
-                }
+    /**
+     * 单次遍历有序字段生成列名及各行的值，按首行校验后续行的列名与顺序。
+     * JDBC 批处理共用同一组占位符，Oracle 联合查询中空值以 SQL null 表示并跳过绑定。
+     *
+     * @param context 本次写入上下文，字段已包含插件补充的列
+     * @param mode 驱动需要的写入布局
+     * @return 插入语句，保留 SQL Server 生成键输出及末尾扩展
+     * @throws AccessException 行列布局不一致或没有写入字段
+     */
+    public static String buildRows(RuntimeContext<?> context, Mode mode) {
+        var fields = RuntimeContext.orderedFields(context.getInsertFields());
+        if (fields.isEmpty()) throw new AccessException("写入至少需要一列");
+        SQL insert = new SQL().INSERT_INTO(context.getDotTableName());
+        if (mode == Mode.VALUES && DbType.SQL_SERVER.getDb().equals(context.getDbType())) {
+            for (var field : context.getAutoIncrementList()) {
+                insert.OUTPUT("inserted." + field.getEscapeColumnName());
             }
         }
-        sql.append(SP.SPACE);
-        sql.append("values");
-        sql.append(SP.SPACE);
 
-        Map<Integer, List<AccessField>> integerListMap = ListTs.groupBy(insertFieldsList, AccessField::getGroup);
-        TreeMap<Integer, List<AccessField>> treeMap = new TreeMap<>(integerListMap);
-        List<String> valueList = new ArrayList<>();
-        for (Map.Entry<Integer, List<AccessField>> integerListEntry : treeMap.entrySet()) {
-            List<AccessField> value = integerListEntry.getValue();
-            value.sort(java.util.Comparator.comparing(AccessField::getColumnName));
-            String te = "(";
-            te += value.stream().map(AccessField::getPlaceHolder).collect(Collectors.joining(SP.COMMA));
-            te += ")";
-            valueList.add(te);
+        int width = 0;
+        int firstGroup = fields.get(0).getGroup();
+        for (var field : fields) {
+            if (field.getGroup() != firstGroup) break;
+            insert.INTO_COLUMNS(field.getEscapeColumnName());
+            width++;
         }
-        String join = ListTs.join(SP.COMMA, valueList);
-        sql.append(join);
-        String lastSql = runtimeContext.getLastSql();
-        if (StrUtil.isNotBlank(lastSql)) {
-            sql.append(SP.SPACE).append(lastSql);
+        if (fields.size() % width != 0) throw new AccessException("各行写入列数量不一致");
+        StringJoiner union = mode == Mode.ORACLE_UNION ? new StringJoiner(" union all ") : null;
+        for (int row = 0; row < fields.size(); row += width) {
+            int group = fields.get(row).getGroup();
+            if (row > 0 && group == fields.get(row - 1).getGroup()) {
+                throw new AccessException("各行写入列数量不一致");
+            }
+            SQL select = union == null ? null : new SQL();
+            if (row > 0 && mode == Mode.VALUES) insert.ADD_ROW();
+            for (int index = 0; index < width; index++) {
+                var field = fields.get(row + index);
+                var template = fields.get(index);
+                if (field.getGroup() != group || !template.getColumnName().equals(field.getColumnName())) {
+                    throw new AccessException("第 " + (row / width + 1) + " 行写入列与首行不一致");
+                }
+                String value = field.getPlaceHolder();
+                if (select != null) {
+                    boolean missing = field.getColumnValue() == null;
+                    field.setSkipPsSet(missing);
+                    select.SELECT((missing ? "null" : value) + " as " + field.getEscapeColumnName());
+                } else if (mode == Mode.JDBC_ROW && row > 0) {
+                    if (!template.getPlaceHolder().equals(value)) {
+                        throw new AccessException("批处理占位符与首行不一致");
+                    }
+                } else {
+                    insert.INTO_VALUES(value);
+                }
+            }
+            if (select != null) union.add(select.FROM("dual").toString());
         }
-        return sql.toString();
+        if (union != null) insert.INSERT_SELECT("(" + union + ")");
+        return insert.LAST(context.getLastSql()).toString();
     }
 }

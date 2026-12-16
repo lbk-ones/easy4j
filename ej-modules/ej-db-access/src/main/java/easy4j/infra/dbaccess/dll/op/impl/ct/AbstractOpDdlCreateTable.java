@@ -14,6 +14,7 @@
  */
 package easy4j.infra.dbaccess.dll.op.impl.ct;
 
+import easy4j.infra.dbaccess.jdbc.DDL;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.collection.MapUtil;
@@ -50,7 +51,7 @@ public abstract class AbstractOpDdlCreateTable implements OpDdlCreateTable {
     private OpContext opContext;
 
     /*
-     * 登记当前模板支持的占位符名称。
+     * 内置可选占位符只在类初始化时登记，运行期间不再改写。
      */
     private static final Map<String, String> FIELD_MAP = MapUtil.newHashMap();
     /*
@@ -99,7 +100,9 @@ public abstract class AbstractOpDdlCreateTable implements OpDdlCreateTable {
      * @author bokun.li
      */
     public void put(String field, String value) {
-        FIELD_MAP.putIfAbsent(field, field);
+        /*
+         * 扩展值仅对当前方言实例生效，禁止改写其他实例共享的模板字段。
+         */
         extParamMap.putIfAbsent(field, value);
     }
 
@@ -135,17 +138,12 @@ public abstract class AbstractOpDdlCreateTable implements OpDdlCreateTable {
             boolean generateConstraints = ddlFieldInfo.isGenConstraint();
             try {
                 ddlFieldInfo.setGenConstraint(false);
-                ddlFieldInfoList.add(SP.SPACE + opColumnConstraints.getCreateColumnSql(ddlFieldInfo));
+                ddlFieldInfoList.add(opColumnConstraints.getCreateColumnSql(ddlFieldInfo));
             } finally {
                 ddlFieldInfo.setGenConstraint(generateConstraints);
             }
         }
-        List<String> tableConstraints = opTableConstraints.getTableConstraints();
-        if (ListTs.isNotEmpty(tableConstraints)) {
-            ddlFieldInfoList.addAll(ListTs.map(tableConstraints, e -> SP.SPACE + e));
-        }
-        String join = ListTs.join(",\n", ddlFieldInfoList);
-        res.put(CREATE_DEFINITION, join);
+        res.put(CREATE_DEFINITION, DDL.definitions(ddlFieldInfoList, opTableConstraints.getTableConstraints()));
         String schema = ddlTableInfo.getSchema();
         String tableName1 = ddlTableInfo.getTableName();
         OpContext opContext1 = this.getOpContext();
@@ -254,8 +252,9 @@ public abstract class AbstractOpDdlCreateTable implements OpDdlCreateTable {
         if (StrUtil.isBlank(comment) || DbType.MYSQL.getDb().equals(opContext.getBaseDbType())) return "";
         DDLTableInfo table = opContext.getDdlTableInfo();
         OpConfig config = opContext.getOpConfig();
-        return "COMMENT ON TABLE " + config.qualifiedTableName(table.getSchema(), table.getTableName(),
-                opContext.getConnection(), table.isEscapeTableName()) + " IS " + config.wrapSingleQuote(comment);
+        String name = config.qualifiedTableName(table.getSchema(), table.getTableName(),
+                opContext.getConnection(), table.isEscapeTableName());
+        return DDL.comment(name, null, config.wrapSingleQuote(comment));
     }
 
     /**
@@ -295,12 +294,10 @@ public abstract class AbstractOpDdlCreateTable implements OpDdlCreateTable {
         DDLTableInfo table = opContext.getDdlTableInfo();
         String comment = getFieldComments(ddlFieldInfo);
         if (StrUtil.isNotBlank(comment)) {
-            return String.format("COMMENT ON COLUMN %s IS %s",
-                    opConfig.qualifiedTableName(schema, tableName, this.opContext.getConnection(),
-                            table != null && table.isEscapeTableName())
-                            + SP.DOT
-                            + opConfig.getColumnNameAndEscape(ddlFieldInfo.getName(), this.opContext.getConnection(), false)
-                    , opConfig.wrapSingleQuote(comment));
+            String name = opConfig.qualifiedTableName(schema, tableName, opContext.getConnection(),
+                    table != null && table.isEscapeTableName());
+            String column = opConfig.getColumnNameAndEscape(ddlFieldInfo.getName(), opContext.getConnection(), false);
+            return DDL.comment(name, column, opConfig.wrapSingleQuote(comment));
         }
         return "";
     }

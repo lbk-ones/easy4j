@@ -14,11 +14,11 @@
  */
 package easy4j.infra.dbaccess.dll.op.impl.cc;
 
+import easy4j.infra.dbaccess.jdbc.DDL;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.header.CheckUtils;
-import io.github.lbkones.pure.text.SP;
 import easy4j.infra.dbaccess.dll.DDLFieldInfo;
 import easy4j.infra.dbaccess.dll.FieldTypeDefaults;
 import easy4j.infra.dbaccess.dll.PgSQLFieldType;
@@ -93,49 +93,26 @@ public class PgOpColumnConstraints extends AbstractOpColumnConstraints {
      * @param templateParams 本次渲染的可变模板参数
      * @param opConfig 当前操作的类型映射配置
      */
-    private void applyGeneratedColumns(DDLFieldInfo ddlFieldInfo, Map<String, String> templateParams, OpConfig opConfig) {
-
+    private void applyGeneratedColumns(DDLFieldInfo ddlFieldInfo, Map<String, String> templateParams,
+                                       OpConfig opConfig) {
         if (!supportsGeneratedColumns()) {
             return;
         }
         if (ddlFieldInfo.isAutoIncrement() && ddlFieldInfo.isPrimary()) {
-            Class<?> fieldClass = ddlFieldInfo.getFieldClass();
-            int startWith = ddlFieldInfo.getStartWith();
+            int start = ddlFieldInfo.getStartWith();
             int increment = ddlFieldInfo.getIncrement();
-            if (opConfig.isNumberDefaultType(fieldClass) && !(startWith == 0 && increment == 1)) {
+            /*
+             * 默认的起点和步长已经在类型选择阶段处理为 SERIAL，不能再追加身份列声明。
+             */
+            if (opConfig.isNumberDefaultType(ddlFieldInfo.getFieldClass()) && (start != 0 || increment != 1)) {
                 templateParams.remove(DEFAULT);
                 templateParams.remove(NOT_NULL);
-                String gaai = "GENERATED ALWAYS AS IDENTITY";
-                String gaaiTemp = "(START WITH {startWith} INCREMENT BY {increment})";
-                boolean hasStart = false;
-                if (ddlFieldInfo.getStartWith() != 0) {
-                    hasStart = true;
-                    gaaiTemp = gaaiTemp.replace("{startWith}", "" + ddlFieldInfo.getStartWith());
-                } else {
-                    gaaiTemp = gaaiTemp.replace("{startWith}", "0");
-                }
-                if (ddlFieldInfo.getIncrement() != 1) {
-                    hasStart = true;
-                    gaaiTemp = gaaiTemp.replace("{increment}", "" + Math.max(ddlFieldInfo.getIncrement(), 1));
-                } else {
-                    gaaiTemp = gaaiTemp.replace("{increment}", "1");
-                }
-                if (hasStart) gaai += gaaiTemp;
-                templateParams.put(GENERATED_ALWAYS_AS, gaai);
+                templateParams.put(GENERATED_ALWAYS_AS, DDL.identity(start, increment, false));
             }
-        } else {
-            /*
-             * 非自增主键按模型声明输出计算表达式和存储方式。
-             */
-            String generatedAlwaysAs = ddlFieldInfo.getGeneratedAlwaysAs();
-            if (StrUtil.isNotBlank(generatedAlwaysAs)) {
-                String generatedAlwaysAsModel = StrUtil.blankToDefault(ddlFieldInfo.getGeneratedAlwaysAsModel(), "stored");
-                generatedAlwaysAsModel = StrUtil.isNotBlank(generatedAlwaysAsModel) ? SP.SPACE + generatedAlwaysAsModel : generatedAlwaysAsModel;
-                if (ddlFieldInfo.isGeneratedAlwaysAsNotNull()) {
-                    generatedAlwaysAsModel += " not null";
-                }
-                templateParams.put(GENERATED_ALWAYS_AS, "generated always as (" + generatedAlwaysAs + ")" + generatedAlwaysAsModel);
-            }
+        } else if (StrUtil.isNotBlank(ddlFieldInfo.getGeneratedAlwaysAs())) {
+            String mode = StrUtil.blankToDefault(ddlFieldInfo.getGeneratedAlwaysAsModel(), "stored");
+            templateParams.put(GENERATED_ALWAYS_AS, DDL.generated(ddlFieldInfo.getGeneratedAlwaysAs(),
+                    mode, ddlFieldInfo.isGeneratedAlwaysAsNotNull()));
         }
     }
 

@@ -1,5 +1,6 @@
 package easy4j.infra.dbaccess.dll.op.impl.cc;
 
+import easy4j.infra.dbaccess.jdbc.DDL;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.header.CheckUtils;
 import easy4j.infra.dbaccess.dll.DDLFieldInfo;
@@ -85,7 +86,7 @@ public class SQLiteOpColumnConstraints extends AbstractOpColumnConstraints {
             CheckUtils.checkTrue(field.isPrimary() || !("stored".equalsIgnoreCase(mode) || "virtual".equalsIgnoreCase(mode)),
                     "SQLite 生成列要求非主键且模式为 STORED 或 VIRTUAL " + field.getName());
             params.remove(DEFAULT);
-            params.put(BEFORE, "generated always as (" + field.getGeneratedAlwaysAs() + ") " + mode);
+            params.put(BEFORE, DDL.generated(field.getGeneratedAlwaysAs(), mode, false));
             if (field.isGeneratedAlwaysAsNotNull()) {
                 params.put(NOT_NULL, "not null");
             }

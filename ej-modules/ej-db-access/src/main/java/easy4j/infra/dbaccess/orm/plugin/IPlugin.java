@@ -21,7 +21,8 @@ import javax.sql.DataSource;
 
 /**
  * ORM 操作拦截器。实例在多线程间共享，单次状态应写入 Access 或 RuntimeContext。
- * 分页请求可能执行两段 SQL，finish 对已建好的上下文只调用一次。
+ * 每次语句处理结束调用 afterStatement，分页可能执行统计和取数两条语句。
+ * 同一上下文可处理多条语句，释放连接前仅调用一次 finish。
  */
 public interface IPlugin {
     /**
@@ -80,6 +81,18 @@ public interface IPlugin {
      * @param failure 本次操作的异常
      */
     default void onError(RuntimeContext<?> context, Throwable failure) {
+    }
+
+    /**
+     * 在本条语句的结果处理或异常通知结束后逆序调用，适合记录耗时与结果。
+     * 语句构建或前置校验失败时也会收到通知，此时不能依赖上下文中的 SQL 或行数。
+     * 上下文属于执行线程，回调应只读且不阻塞，不能持有连接或异步保留上下文。
+     *
+     * @param context 本次语句使用的上下文，分页或循环更新时可能继续复用
+     * @param elapsedNanos 从语句准备到结果处理或异常通知完成的耗时，单位纳秒，不含连接借还
+     * @param failure 本条语句的原始异常，成功时为空，后续事务仍可能回滚
+     */
+    default void afterStatement(RuntimeContext<?> context, long elapsedNanos, Throwable failure) {
     }
 
     /**

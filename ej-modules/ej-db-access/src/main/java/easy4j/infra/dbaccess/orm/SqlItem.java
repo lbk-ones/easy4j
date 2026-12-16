@@ -18,9 +18,9 @@ import io.github.lbkones.pure.bean.SFunction;
 import io.github.lbkones.pure.bean.LambdaUtil;
 import easy4j.infra.dbaccess.orm.conditions.IWhere;
 import lombok.Data;
-import org.bouncycastle.util.Arrays;
 
 /**
+ * 保存联表查询的一张表或连接符。解析过程只读取表项，别名和投影在当前语句内生成。
  *
  * @author bokun.li
  */
@@ -85,12 +85,18 @@ public class SqlItem {
         return LambdaUtil.getFieldName(func);
     }
 
+    /**
+     * 一次分配全部投影位置，保持选择顺序，避免每追加一个字段都复制旧数组。
+     *
+     * @param pickArgs 字段方法引用，空数组表示由表项使用默认投影
+     * @param <T> 表对应的实体类型
+     * @return 顺序对应的属性名数组
+     */
     @SafeVarargs
     private static <T> String[] picks(SFunction<T, ?>... pickArgs) {
-        String[] pick = {};
-        for (SFunction<T, ?> pickArg : pickArgs) {
-            String name1 = getName(pickArg);
-            pick = Arrays.append(pick, name1);
+        String[] pick = new String[pickArgs.length];
+        for (int i = 0; i < pickArgs.length; i++) {
+            pick[i] = getName(pickArgs[i]);
         }
         return pick;
     }

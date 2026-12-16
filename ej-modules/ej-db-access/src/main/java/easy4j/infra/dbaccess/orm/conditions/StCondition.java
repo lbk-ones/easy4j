@@ -99,8 +99,23 @@ public interface StCondition<T, S> extends St {
 
     T isNotNull(boolean option, S column);
 
+    /**
+     * 条件成立时追加由应用提供的 SQL 表达式，片段内的参数独立绑定。
+     *
+     * @param option 为假时忽略整个表达式及参数
+     * @param sql 不含 WHERE 关键字的条件，可使用问号或 {@code :name}
+     * @param args_ 按顺序传入的值或单个命名参数 Map
+     * @return 当前条件构造器
+     */
     T sql(boolean option, String sql, Object... args_);
 
+    /**
+     * 追加原生条件。命名集合参数在 {@code in (:ids)} 等表达式内展开，集合不能为空。
+     *
+     * @param sql 应用控制的条件表达式，同一片段中不能混用命名参数和问号
+     * @param args_ 位置参数或单个命名参数 Map
+     * @return 当前条件构造器
+     */
     T sql(String sql, Object... args_);
 
     T last(String last);

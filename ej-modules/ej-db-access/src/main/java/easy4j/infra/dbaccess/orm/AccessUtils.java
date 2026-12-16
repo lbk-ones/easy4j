@@ -20,11 +20,11 @@ import io.github.lbkones.pure.core.Assert;
 import io.github.lbkones.pure.core.ObjectUtil;
 import io.github.lbkones.pure.bean.ReflectUtil;
 import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.time.SystemClock;
 import io.github.lbkones.pure.jdbc.Wrapper;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.utils.EasyMap;
-import io.github.lbkones.pure.text.SP;
 import easy4j.infra.context.api.seed.Easy4jSeed;
 import easy4j.infra.context.api.seed.MybatisPlusSnowSeed;
 import easy4j.infra.dbaccess.annotations.JdbcColumn;
@@ -44,6 +44,7 @@ import easy4j.infra.dbaccess.orm.plugin.Plugins;
 import easy4j.infra.dbaccess.orm.runner.LogSql;
 import easy4j.infra.dbaccess.orm.runner.PsRes;
 import easy4j.infra.dbaccess.orm.runner.SqlRunner;
+import easy4j.infra.dbaccess.jdbc.SQL;
 import easy4j.infra.dbaccess.orm.sql.SqlFactory;
 import easy4j.infra.dbaccess.orm.vendor.Vendor;
 import lombok.Data;
@@ -350,7 +351,13 @@ public class AccessUtils implements Serializable {
         List<AccessField> idlist = new ArrayList<>();
         List<AccessField> autoIncrementsList = new ArrayList<>();
         long l2 = System.currentTimeMillis();
-        EntityFields entityFields = clazz == null ? EMPTY_FIELDS : FIELD_CACHE.get(clazz);
+        /*
+         * 只有原生查询可以显式传入标量结果类型，避免把 JDK 内部字段当作数据库列反射。
+         */
+        boolean scalar = StrUtil.isNotBlank(access.getSql()) && clazz != null
+                && (ListTs.isBasicType(clazz) || clazz == String.class || clazz == byte[].class
+                || Number.class.isAssignableFrom(clazz) || clazz.isEnum());
+        EntityFields entityFields = clazz == null || scalar ? EMPTY_FIELDS : FIELD_CACHE.get(clazz);
         List<ContextField> contextFields = entityFields.contextFields();
         // 缓存模板始终留在缓存内部；上下文持有独立副本，供插件和主键处理修改。
         List<AccessField> columnTemplates = getColumnTemplates(entityFields, dialect, dbType);
@@ -424,6 +431,7 @@ public class AccessUtils implements Serializable {
         RuntimeContext<T> tRuntimeContext = new RuntimeContext<T>()
                 .setSqlWrapper(access.getSqlWrapper())
                 .setSql(access.getSql())
+                .setScalarResult(scalar)
                 .setPage(access.getPage())
                 .setAccess(access)
                 .setBatchIs(access.isBatchMode())
@@ -886,9 +894,9 @@ public class AccessUtils implements Serializable {
         context.setWhereArgs(whereArgs);
     }
 
-/**
+    /**
      * 单条语句按准备、构建、执行前校验、执行、结果回调的顺序运行。
-     * 分页和多条更新可复用连接，插件附加条件仅在当前语句生效。
+     * 分页和多条更新可复用连接，插件附加条件与语句耗时仅在当前语句生效。
      *
      * @param context 当前访问上下文
      * @param skipParseSql 直接执行调用方传入的 SQL 时为真
@@ -899,6 +907,8 @@ public class AccessUtils implements Serializable {
         context.setRestrictions(null);
         context.setUserPredicate(false);
         List<IPlugin> plugins = Plugins.list(context);
+        long startedNanos = plugins.isEmpty() ? 0L : SystemClock.nanoTime();
+        Throwable statementFailure = null;
         try {
             for (var plugin : plugins) plugin.contextPrepared(context);
             Access<T> access = context.getAccess();
@@ -913,6 +923,7 @@ public class AccessUtils implements Serializable {
             new SqlRunner().run(context);
             for (var plugin : plugins) plugin.beforeReturn(context);
         } catch (RuntimeException | Error failure) {
+            statementFailure = failure;
             for (int index = plugins.size() - 1; index >= 0; index--) {
                 try {
                     plugins.get(index).onError(context, failure);
@@ -921,6 +932,14 @@ public class AccessUtils implements Serializable {
                 }
             }
             throw failure;
+        } finally {
+            /*
+             * 结果插件也可能抛错，等全部结果或异常回调结束后再记录一次最终状态。
+             * 无插件时跳过计时和通知，不在可复用的上下文里残留上条语句的状态。
+             */
+            if (!plugins.isEmpty()) {
+                Plugins.afterStatement(plugins, context, SystemClock.nanoTime() - startedNanos, statementFailure);
+            }
         }
     }
 
@@ -942,12 +961,6 @@ public class AccessUtils implements Serializable {
         }
     }
 
-    /**
-     * 释放连接
-     *
-     * @param context
-     * @param <T>
-     */
     /**
      * 先清理插件，再按打开连接时的数据源交还 Spring，最后恢复嵌套调用之前的路由。
      *
@@ -1039,26 +1052,14 @@ public class AccessUtils implements Serializable {
     }
 
     /**
-     * 拼接 where 语句
+     * 为扩展方言保留原来的条件拼接入口，与内置构造器共享仅分组、排序时的处理规则。
      *
-     * @param prefix   前缀
-     * @param whereTxt where条件字符串
-     * @return 拼接之后的词
+     * @param prefix 已构建的 SQL 前缀
+     * @param whereTxt 不含 WHERE 的条件，可为空
+     * @return 完整的 SQL
      */
     public String appendWhere(String prefix, String whereTxt) {
-        String TEMP = prefix;
-        if (!StrUtil.endWith(TEMP, SP.SPACE)) {
-            TEMP += SP.SPACE;
-        }
-        if (StrUtil.isNotBlank(whereTxt)) {
-            String trim = whereTxt.trim();
-            if (StrUtil.startWithIgnoreCase(trim, "order by") || StrUtil.startWithIgnoreCase(trim, "group by")) {
-                TEMP += whereTxt;
-            } else {
-                TEMP += "where" + SP.SPACE + whereTxt;
-            }
-        }
-        return TEMP;
+        return SQL.of(prefix).CONDITIONS(whereTxt).toString();
     }
 
     /**

@@ -296,35 +296,38 @@ public interface IDBAccess extends IDBAccessCommon {
     <T> List<EasyMap<String, Object>> queryMapJoin(SqlWrapper sql, boolean resultFieldToCame);
 
     /**
-     * 传入sql查询对象集合
+     * 使用预编译 SQL 查询结果列表。命名参数允许重复引用，非空集合或数组按元素展开，字节数组按单个值绑定。
      *
-     * @param sql   带占位符的sql
-     * @param clazz 对象类型
-     * @param args  可变参数列表
-     * @param <T>   泛型
-     * @return 对象集合
+     * @param sql 由应用控制的查询语句，在同一条语句中只使用问号或 {@code :name} 中的一种
+     * @param clazz 结果类型，标量取首列，其余类型按列名映射属性
+     * @param args 按问号顺序传入的值，或包含全部命名参数的单个 Map，允许显式传入空值
+     * @param <T> 返回的实体或标量类型
+     * @return 按查询顺序排列的结果，无记录时返回空列表
+     * @throws AccessException 命名参数缺失、集合为空或混用两种占位符
      */
     <T> List<T> query(String sql, Class<T> clazz, Object... args);
 
     /**
-     * 传入sql查询一个对象
+     * 使用预编译 SQL 读取首行。命名参数允许重复引用，非空集合或数组按元素展开，字节数组按单个值绑定。
      *
-     * @param sql   带占位符的sql
-     * @param clazz 对象类型
-     * @param args  可变参数列表
-     * @param <T>   泛型
-     * @return 对象集合
+     * @param sql 由应用控制的查询语句，在同一条语句中只使用问号或 {@code :name} 中的一种
+     * @param clazz 结果类型，标量取首列，其余类型按列名映射属性
+     * @param args 按问号顺序传入的值，或包含全部命名参数的单个 Map，允许显式传入空值
+     * @param <T> 返回的实体或标量类型
+     * @return 首行的映射结果，无记录时返回 null
+     * @throws AccessException 命名参数缺失、集合为空或混用两种占位符
      */
     <T> T queryOne(String sql, Class<T> clazz, Object... args);
 
     /**
-     * 传入sql将查询结果以Map的结果返回
+     * 使用预编译 SQL 查询列名到值的映射。命名参数允许重复引用，非空集合或数组按元素展开，字节数组按单个值绑定。
      *
-     * @param <T>               泛型
-     * @param sql               带占位符的sql
-     * @param resultFieldToCame 是否将返回map中的key转为驼峰
-     * @param args              可变参数列表
-     * @return 对象集合
+     * @param sql 由应用控制的查询语句，在同一条语句中只使用问号或 {@code :name} 中的一种
+     * @param resultFieldToCame 为真时将结果键转换为驼峰命名
+     * @param args 按问号顺序传入的值，或包含全部命名参数的单个 Map，允许显式传入空值
+     * @param <T> 为兼容原有调用保留的类型参数，不影响结果映射
+     * @return 按行排列的映射列表，无记录时返回空列表
+     * @throws AccessException 命名参数缺失、集合为空或混用两种占位符
      */
     <T> List<EasyMap<String, Object>> queryMapListBySql(String sql, boolean resultFieldToCame, Object... args);
 

@@ -123,6 +123,16 @@ enum BuiltinVariant implements DatabaseVariant {
     }
 
     /**
+     * 按实际产品选择分页规则，避免 Doris 和 StarRocks 错用 MySQL 逗号分页。
+     *
+     * @return 与产品方言共享的无连接分页规则
+     */
+    @Override
+    public PageDialect pageDialect() {
+        return PageDialect.of(product);
+    }
+
+    /**
      * MariaDB 与 openGauss 分别复用 MySQL 和 PostgreSQL 初始化脚本。
      *
      * @return 未找到产品脚本时可使用兼容的基础脚本则返回真

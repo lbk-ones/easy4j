@@ -27,9 +27,9 @@ import easy4j.infra.common.header.CheckUtils;
 import io.github.lbkones.pure.collection.ListTs;
 import easy4j.infra.dbaccess.dll.FieldType;
 import easy4j.infra.dbaccess.dll.op.DBFieldEscapeChecker;
-import easy4j.infra.dbaccess.dll.op.OpConfig;
 import easy4j.infra.dbaccess.dll.op.meta.*;
 import easy4j.infra.dbaccess.helper.JdbcHelper;
+import easy4j.infra.dbaccess.jdbc.SQL;
 import io.github.lbkones.pure.jdbc.JdbcResultUtil;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
@@ -55,9 +55,6 @@ public abstract class AbstractDialect implements Dialect {
     private static final List<String> MSSQL_ESCAPE = ListTs.asList("add", "external", "procedure", "all", "fetch", "public", "alter", "file", "raiserror", "and", "fillfactor", "read", "any", "for", "readtext", "as", "foreign", "reconfigure", "asc", "freetext", "references", "authorization", "freetexttable", "replication", "backup", "from", "restore", "begin", "full", "restrict", "between", "function", "return", "break", "goto", "revert", "browse", "grant", "revoke", "bulk", "group", "right", "by", "having", "rollback", "cascade", "holdlock", "rowcount", "case", "identity", "rowguidcol", "check", "identity_insert", "rule", "checkpoint", "identitycol", "save", "close", "if", "schema", "clustered", "in", "securityaudit", "coalesce", "index", "select", "collate", "inner", "semantickeyphrasetable", "column", "insert", "semanticsimilaritydetailstable", "commit", "intersect", "semanticsimilaritytable", "compute", "into", "session_user", "constraint", "is", "set", "contains", "join", "setuser", "containstable", "key", "shutdown", "continue", "kill", "some", "convert", "left", "statistics", "create", "like", "system_user", "cross", "lineno", "table", "current", "load", "tablesample", "current_date", "merge", "textsize", "current_time", "national", "then", "current_timestamp", "nocheck", "to", "current_user", "nonclustered", "top", "cursor", "not", "tran", "database", "null", "transaction", "dbcc", "nullif", "trigger", "deallocate", "of", "truncate", "declare", "off", "try_convert", "default", "offsets", "tsequal", "delete", "on", "union", "deny", "open", "unique", "desc", "opendatasource", "unpivot", "disk", "openquery", "update", "distinct", "openrowset", "updatetext", "distributed", "openxml", "use", "double", "option", "user", "drop", "or", "values", "dump", "order", "varying", "else", "outer", "view", "end", "over", "waitfor", "errlvl", "percent", "when", "escape", "pivot", "where", "except", "plan", "while", "exec", "precision", "with", "execute", "primary", "within group", "exists", "print", "writetext", "exit", "proc");
 
     private static final List<String> DB2_ESCAPE = ListTs.asList("activate","double","locale","result","wlm","add","drop","localtime","result_set_locator","write","after","dssize","localtimestamp","return","xmlelement","alias","dynamic","locator","returns","xmlexists","all","each","locators","revoke","xmlnamespaces","allocate","editproc","lock","right","year","allow","else","lockmax","role","years","alter","elseif","locksize","rollback","and","enable","long","round_ceiling","any","encoding","loop","round_down","as","encryption","maintained","round_floor","asensitive","end","materialized","round_half_down","associate","end-exec","maxvalue","round_half_even","asutime","ending","microsecond","round_half_up","at","erase","microseconds","round_up","attributes","escape","minute","routine","audit","every","minutes","row","authorization","except","minvalue","rownumber","aux","exception","mode","rows","auxiliary","excluding","modifies","rowset","before","exclusive","month","row_number","begin","execute","months","rrn","between","exists","nan","run","binary","exit","new","savepoint","bufferpool","explain","new_table","schema","by","extended","nextval","scratchpad","cache","external","no","scroll","call","extract","nocache","search","called","fenced","nocycle","second","capture","fetch","nodename","seconds","cardinality","fieldproc","nodenumber","secqty","cascaded","file","nomaxvalue","security","case","final","nominvalue","select","cast","first1","none","sensitive","ccsid","for","noorder","sequence","char","foreign","normalized","session","character","free","not2","session_user","check","from","notnull","set","clone","full","null","signal","close","function","nulls","simple","cluster","general","numparts","snan","collection","generated","obid","some","collid","get","of","source","column","global","off","specific","comment","go","offset","sql","commit","goto","old","sqlid","concat","grant","old_table","stacked","condition","graphic","on","standard","connect","group","open","start","connection","handler","optimization","starting","constraint","hash","optimize","statement","contains","hashed_value","option","static","continue","having","or","statment","count","hint","order","stay","count_big","hold","out","stogroup","create","hour","outer","stores","cross","hours","over","style","current","identity","overriding","substring","current_date","if","package","summary","current_lc_ctype","immediate","padded","synonym","current_path","import","pagesize","sysfun","current_schema","in","parameter","sysibm","current_server","including","part","sysproc","current_time","inclusive","partition","system","current_timestamp","increment","partitioned","system_user","current_timezone","index","partitioning","table","current_user","indicator","partitions","tablespace","cursor","indicators","password","then","cycle","inf","path","time","data","infinity","percent","timestamp","database","inherit","piecesize","to","datapartitionname","inner","plan","transaction","datapartitionnum","inout","position","trigger","date","insensitive","precision","trim","day","insert","prepare","truncate","days","integrity","prevval","type","db2general","intersect","primary","undo","db2genrl","into","priqty","union","db2sql","is","privileges","unique","dbinfo","isnull","procedure","until","dbpartitionname","isobid","program","update","dbpartitionnum","isolation","psid","usage","deallocate","iterate","public","user","declare","jar","query","using","default","java","queryno","validproc","defaults","join","range","value","definition","keep","rank","values","delete","key","read","variable","denserank","label","reads","variant","dense_rank","language","recovery","vcat","describe","last3","references","version","descriptor","lateral","referencing","view","deterministic","lc_ctype","refresh","volatile","diagnostics","leave","release","volumes","disable","left","rename","when","disallow","like","repeat","whenever","disconnect","limit","reset","where","distinct","linktype","resignal","while","do","local","restart","with","document","localdate","restrict","without","abs","grouping","regr_intercept","are","int","regr_r2","array","integer","regr_slope","asymmetric","intersection","regr_sxx","atomic","interval","regr_sxy","avg","large","regr_syy","bigint","leading","rollup","blob","ln","scope","boolean","lower","similar","both","match","smallint","ceil","max","specifictype","ceiling","member","sqlexception","char_length","merge","sqlstate","character_length","method","sqlwarning","clob","min","sqrt","coalesce","mod","stddev_pop","collate","module","stddev_samp","collect","multiset","submultiset","convert","national","sum","corr","natural","symmetric","corresponding","nchar","tablesample","covar_pop","nclob","timezone_hour","covar_samp","normalize","timezone_minute","cube","nullif","trailing","cume_dist","numeric","translate","current_default_transform_group","octet_length","translation","current_role","only","treat","current_transform_group_for_type","overlaps","true","dec","overlay","uescape","decimal","percent_rank","unknown","deref","percentile_cont","unnest","element","percentile_disc","upper","exec","power","var_pop","exp","real","var_samp","false","recursive","varbinary","filter","ref","varchar","float","regr_avgx","varying","floor","regr_avgy","width_bucket","fusion","regr_count","window","within");
-
-    private final OpConfig opConfig = new OpConfig();
-
 
     // cache 30 minutes
     private static final WeakKeyCache<Object, Object> dynamicColumnCache = new WeakKeyCache<>(30 * 60 * 1000L);
@@ -361,45 +358,56 @@ public abstract class AbstractDialect implements Dialect {
         }
     }
 
+    /**
+     * 读取当前 Oracle 用户下指定表的列注释，只取元数据补全所需的两列。
+     *
+     * @param tableName 数据字典中的原始表名，作为值绑定
+     * @return 列名到注释的映射，未填写的注释使用空串
+     */
     public Map<String, String> getOracleColumnComments(String tableName) {
-        Map<String, String> res = MapUtil.newHashMap();
-        PreparedStatement preparedStatement = null;
-        ResultSet resultSet = null;
-        try {
-            String userName = connection.getMetaData().getUserName();
-            preparedStatement = connection.prepareStatement("select * from ALL_COL_COMMENTS where OWNER = ? and TABLE_NAME = ?");
-            preparedStatement.setString(1, userName);
-            preparedStatement.setString(2, tableName);
-            resultSet = preparedStatement.executeQuery();
-            List<Map<String, Object>> handle = JdbcResultUtil.readMaps(resultSet);
-            res = ListTs.toMap(handle, e -> String.valueOf(e.get("COLUMN_NAME")), e -> String.valueOf(e.get("COMMENTS") == null ? "" : e.get("COMMENTS")));
-        } catch (SQLException e) {
-            throw JdbcHelper.translateSqlException("getOracleColumnComments", null, e);
-        } finally {
-            JdbcHelper.close(preparedStatement);
-            JdbcHelper.close(resultSet);
-        }
-        return res;
+        String sql = new SQL().SELECT("COLUMN_NAME", "COMMENTS")
+                .FROM("ALL_COL_COMMENTS")
+                .WHERE("OWNER = ?", "TABLE_NAME = ?").toString();
+        return readOracleComments(sql, tableName);
     }
 
+    /**
+     * 批量读取当前 Oracle 用户的表注释，排除同一视图中记录的其他对象类型。
+     *
+     * @return 表名到注释的映射，未填写的注释使用空串
+     */
     private Map<String, String> getOracleComments() {
-        Map<String, String> res = MapUtil.newHashMap();
-        PreparedStatement preparedStatement = null;
-        ResultSet resultSet = null;
-        try {
-            String userName = connection.getMetaData().getUserName();
-            preparedStatement = connection.prepareStatement("select * from ALL_TAB_COMMENTS where TABLE_TYPE = 'TABLE' and OWNER = ?");
-            preparedStatement.setString(1, userName);
-            resultSet = preparedStatement.executeQuery();
-            List<Map<String, Object>> handle = JdbcResultUtil.readMaps(resultSet);
-            res = ListTs.toMap(handle, e -> String.valueOf(e.get("TABLE_NAME")), e -> String.valueOf(e.get("COMMENTS") == null ? "" : e.get("COMMENTS")));
+        String sql = new SQL().SELECT("TABLE_NAME", "COMMENTS")
+                .FROM("ALL_TAB_COMMENTS")
+                .WHERE("TABLE_TYPE = 'TABLE'", "OWNER = ?").toString();
+        return readOracleComments(sql);
+    }
+
+    /**
+     * 按所有者查询 Oracle 字典，直接按列位置汇总，避免为每条注释再分配中间映射。
+     * 在此释放结果集与语句，连接由调用方持有。
+     *
+     * @param sql 固定返回名称及注释两列的查询
+     * @param parameters 所有者之后的查询参数，列注释查询还需绑定表名
+     * @return 名称与注释的映射
+     */
+    private Map<String, String> readOracleComments(String sql, String... parameters) {
+        Map<String, String> comments = MapUtil.newHashMap();
+        try (var statement = connection.prepareStatement(sql)) {
+            statement.setString(1, connection.getMetaData().getUserName());
+            for (int index = 0; index < parameters.length; index++) {
+                statement.setString(index + 2, parameters[index]);
+            }
+            try (var rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    String comment = rows.getString(2);
+                    comments.put(rows.getString(1), comment == null ? "" : comment);
+                }
+            }
+            return comments;
         } catch (SQLException e) {
-            throw JdbcHelper.translateSqlException("getOracleComments", null, e);
-        } finally {
-            JdbcHelper.close(preparedStatement);
-            JdbcHelper.close(resultSet);
+            throw JdbcHelper.translateSqlException("readOracleComments", sql, e);
         }
-        return res;
     }
 
     @Override
@@ -509,171 +517,169 @@ public abstract class AbstractDialect implements Dialect {
         }
     }
 
+    /**
+     * 按当前产品列出调用账户可见的目录，排除原方言约定的系统目录。
+     * 目录结果沿用连接范围内的元数据缓存，语句和结果集在本次查询中释放。
+     *
+     * @return 可见目录，未命中时返回空列表
+     */
     @Override
     public List<CatalogMetadata> getCataLogs() {
-        var cacheKeyPrefix = "getCataLogs";
-        String cacheKey = getCacheKeyFromConnection(connection, cacheKeyPrefix);
+        String cacheKey = getCacheKeyFromConnection(connection, "getCataLogs");
         return callbackList(() -> {
-            String dbType = DatabaseVariants.baseType(getDbType());
-            String sql = null;
-            String sql2 = null;
-            if (StrUtil.equalsIgnoreCase(dbType, DbType.H2.getDb())) {
-                sql = "SELECT CATALOG_NAME FROM INFORMATION_SCHEMA.INFORMATION_SCHEMA_CATALOG_NAME ORDER BY CATALOG_NAME";
-            } else if (StrUtil.equalsIgnoreCase(dbType, DbType.MYSQL.getDb())) {
-                sql = "show databases where `database` not in ('information_schema','performance_schema','mysql','sys')";
-            } else if (StrUtil.equalsIgnoreCase(dbType, DbType.ORACLE.getDb())) {
-                sql = "SELECT USERNAME FROM DBA_USERS ORDER BY USERNAME";
-                sql2 = "SELECT USERNAME FROM ALL_USERS ORDER BY USERNAME";
-            } else if (StrUtil.equalsIgnoreCase(dbType, DbType.POSTGRE_SQL.getDb())) {
-                sql = "SELECT datname FROM pg_database WHERE datistemplate = false and datname not in ('postgres')";
-            } else if (StrUtil.equalsIgnoreCase(dbType, DbType.SQL_SERVER.getDb())) {
-                sql = "SELECT name FROM sys.databases where name not in ('master','tempdb','model','msdb')";
-            } else if (StrUtil.equalsIgnoreCase(dbType, DbType.DB2.getDb())) {
-                sql = "SELECT NAME FROM SYSCAT.DATABASES ORDER BY NAME";
+            DbType type = DbType.getDbType(DatabaseVariants.baseType(getDbType()));
+            JdbcResultUtil.RowReader<CatalogMetadata> mapper = row -> {
+                CatalogMetadata catalog = new CatalogMetadata();
+                catalog.setTableCat(row.getString(1));
+                return catalog;
+            };
+            if (type == DbType.ORACLE) {
+                return queryOracleUsers(false, null, mapper);
             }
-            List<Map<String, Object>> handle = null;
-            try {
-                PreparedStatement preparedStatement = connection.prepareStatement(sql);
-                ResultSet resultSet = preparedStatement.executeQuery();
-                try {
-                    handle = JdbcResultUtil.readMaps(resultSet);
-                } finally {
-                    JdbcHelper.close(resultSet);
-                }
-            } catch (Exception e) {
-                log.error("query appear exception " + e.getMessage());
-            }
-            if (ListTs.isEmpty(handle) && StrUtil.isNotBlank(sql2)) {
-                ResultSet resultSet1 = connection.prepareStatement(sql2).executeQuery();
-                try {
-                    handle = JdbcResultUtil.readMaps(resultSet1);
-                } finally {
-                    JdbcHelper.close(resultSet1);
-                }
-            }
-            List<CatalogMetadata> objects = ListTs.newList();
-            for (Map<String, Object> stringObjectMap : handle) {
-                Set<String> strings = stringObjectMap.keySet();
-                Iterator<String> iterator = strings.iterator();
-                String key = null;
-                if (iterator.hasNext()) {
-                    key = iterator.next();
-                }
-                if (null != key) {
-                    CatalogMetadata catalogMetadata = new CatalogMetadata();
-                    Object o = stringObjectMap.get(key);
-                    String s = String.valueOf(o);
-                    catalogMetadata.setTableCat(s);
-                    objects.add(catalogMetadata);
-                }
-            }
-            return objects;
+            SQL query = switch (type) {
+                case H2 -> new SQL().SELECT("CATALOG_NAME")
+                        .FROM("INFORMATION_SCHEMA.INFORMATION_SCHEMA_CATALOG_NAME")
+                        .ORDER_BY("CATALOG_NAME");
+                case MYSQL -> SQL.of("show databases")
+                        .WHERE("`database` not in ('information_schema','performance_schema','mysql','sys')");
+                case POSTGRE_SQL -> new SQL().SELECT("datname")
+                        .FROM("pg_database")
+                        .WHERE("datistemplate = false", "datname not in ('postgres')");
+                case SQL_SERVER -> new SQL().SELECT("name")
+                        .FROM("sys.databases")
+                        .WHERE("name not in ('master','tempdb','model','msdb')");
+                case DB2 -> new SQL().SELECT("NAME")
+                        .FROM("SYSCAT.DATABASES")
+                        .ORDER_BY("NAME");
+                default -> throw new SQLException("不支持查询目录的数据库类型 " + type);
+            };
+            return readDirectory(query, null, mapper);
         }, cacheKey, CatalogMetadata.class);
     }
 
+    /**
+     * 按产品原有规则列出模式。作为条件值的目录通过 JDBC 参数绑定，
+     * SQL Server 的跨库目录是表名的一部分，单独按方言定界。
+     *
+     * @param catLog 数据库目录，为空或空串时查询全部可见模式
+     * @return 按模式名排序的元数据，未命中时返回空列表
+     */
     @Override
     public List<SchemaMetadata> getSchemas(String catLog) {
-        boolean catLogIsNotEmpty = catLog != null && !catLog.isEmpty();
-        var cacheKeyPrefix = "getSchemasBy" + catLog;
-        String cacheKey = getCacheKeyFromConnection(connection, cacheKeyPrefix);
+        String filter = StrUtil.isEmpty(catLog) ? null : catLog;
+        /*
+         * 未指定目录与名称恰好为 null 的目录必须使用不同的缓存键。
+         */
+        String cacheKey = getCacheKeyFromConnection(connection,
+                catLog == null ? "getSchemas" : "getSchemasBy" + catLog);
         return callbackList(() -> {
-            List<SchemaMetadata> objects = ListTs.newList();
-            String dbType = DatabaseVariants.baseType(getDbType());
-            String sql;
-            String escapeCn = escape(catLog);
-            String schemaName;
-            String catlogName = null;
-            // 根据数据库类型和指定的catalog构建查询SQL
-            if (StrUtil.equals(dbType, DbType.MYSQL.getDb())) {
-                // MySQL中catalog与database概念一致
-                if (catLogIsNotEmpty) {
-                    sql = "SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = '" + escapeCn + "' ORDER BY SCHEMA_NAME";
-                } else {
-                    sql = "SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME NOT IN ('information_schema', 'mysql', 'performance_schema', 'sys') ORDER BY SCHEMA_NAME";
-                }
-                schemaName = "SCHEMA_NAME";
+            DbType type = DbType.getDbType(DatabaseVariants.baseType(getDbType()));
+            boolean returnsCatalog = type == DbType.H2 || type == DbType.POSTGRE_SQL || type == DbType.DB2;
+            JdbcResultUtil.RowReader<SchemaMetadata> mapper = row -> {
+                SchemaMetadata schema = new SchemaMetadata();
+                schema.setSchema(row.getString(1));
+                schema.setTableCat(returnsCatalog ? row.getString(2) : catLog);
+                return schema;
+            };
 
-            } else if (StrUtil.equals(dbType, DbType.H2.getDb())) {
-                if (catLogIsNotEmpty) {
-                    sql = "SELECT SCHEMA_NAME,CATALOG_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE CATALOG_NAME = '" + escapeCn + "' AND SCHEMA_NAME NOT IN ('INFORMATION_SCHEMA', 'SYSTEM') ORDER BY SCHEMA_NAME";
-                } else {
-                    sql = "SELECT SCHEMA_NAME,CATALOG_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME NOT IN ('INFORMATION_SCHEMA', 'SYSTEM') ORDER BY SCHEMA_NAME";
+            SQL query = new SQL();
+            switch (type) {
+                case MYSQL -> {
+                    /*
+                     * 在 MySQL 中目录就是模式。明确指定目录时允许按名称查询系统模式。
+                     */
+                    query.SELECT("SCHEMA_NAME").FROM("INFORMATION_SCHEMA.SCHEMATA")
+                            .WHERE(filter == null
+                                    ? "SCHEMA_NAME NOT IN ('information_schema', 'mysql', 'performance_schema', 'sys')"
+                                    : "SCHEMA_NAME = ?")
+                            .ORDER_BY("SCHEMA_NAME");
                 }
-                schemaName = "SCHEMA_NAME";
-                catlogName = "CATALOG_NAME";
-            } else if (StrUtil.equals(dbType, DbType.ORACLE.getDb())) {
-                // Oracle中没有catalog概念，直接查询所有schema
-                if (catLogIsNotEmpty) {
-                    try {
-                        connection.createStatement().executeQuery("SELECT 1 FROM DBA_USERS");
-                        sql = "SELECT USERNAME FROM DBA_USERS WHERE USERNAME NOT IN ('SYS', 'SYSTEM', 'OUTLN', 'SYSMAN', 'DBSNMP', 'APPQOSSYS') and USERNAME = '" + escapeCn + "' ORDER BY USERNAME";
-                    } catch (SQLException e) {
-                        sql = "SELECT USERNAME FROM ALL_USERS WHERE USERNAME NOT IN ('SYS', 'SYSTEM', 'OUTLN', 'SYSMAN', 'DBSNMP', 'APPQOSSYS') and USERNAME = '" + escapeCn + "' ORDER BY USERNAME";
-                    }
-                } else {
-                    try {
-                        connection.createStatement().executeQuery("SELECT 1 FROM DBA_USERS");
-                        sql = "SELECT USERNAME FROM DBA_USERS WHERE USERNAME NOT IN ('SYS', 'SYSTEM', 'OUTLN', 'SYSMAN', 'DBSNMP', 'APPQOSSYS') ORDER BY USERNAME";
-                    } catch (SQLException e) {
-                        sql = "SELECT USERNAME FROM ALL_USERS WHERE USERNAME NOT IN ('SYS', 'SYSTEM', 'OUTLN', 'SYSMAN', 'DBSNMP', 'APPQOSSYS') ORDER BY USERNAME";
-                    }
-                }
-                schemaName = "USERNAME";
-            } else if (StrUtil.equals(dbType, DbType.POSTGRE_SQL.getDb())) {
-                if (catLogIsNotEmpty) {
-                    sql = "SELECT SCHEMA_NAME,CATALOG_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE CATALOG_NAME = '" + escapeCn + "' AND SCHEMA_NAME NOT IN ('information_schema', 'pg_catalog', 'pg_toast') AND SCHEMA_NAME NOT LIKE 'pg_temp_%' AND SCHEMA_NAME NOT LIKE 'pg_toast_temp_%' ORDER BY SCHEMA_NAME";
-                } else {
-                    sql = "SELECT SCHEMA_NAME,CATALOG_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME NOT IN ('information_schema', 'pg_catalog', 'pg_toast') AND SCHEMA_NAME NOT LIKE 'pg_temp_%' AND SCHEMA_NAME NOT LIKE 'pg_toast_temp_%' ORDER BY SCHEMA_NAME";
-                }
-                schemaName = "SCHEMA_NAME";
-                catlogName = "CATALOG_NAME";
-            } else if (StrUtil.equals(dbType, DbType.SQL_SERVER.getDb())) {
-                if (catLogIsNotEmpty) {
-                    sql = "SELECT name FROM " + escapeCn + ".sys.schemas WHERE name NOT IN ('sys', 'INFORMATION_SCHEMA') ORDER BY name";
-                } else {
-                    sql = "SELECT name FROM sys.schemas WHERE name NOT IN ('sys', 'INFORMATION_SCHEMA') ORDER BY name";
-                }
-                schemaName = "name";
-            } else if (StrUtil.equals(dbType, DbType.DB2.getDb())) {
-                if (catLogIsNotEmpty) {
-                    sql = "SELECT SCHEMANAME,CATALOGNAME FROM SYSCAT.SCHEMAS WHERE CATALOGNAME = '" + escapeCn + "' AND SCHEMANAME NOT LIKE 'SYS%' AND SCHEMANAME NOT IN ('INFORMATION_SCHEMA') ORDER BY SCHEMANAME";
-                } else {
-                    sql = "SELECT SCHEMANAME,CATALOGNAME FROM SYSCAT.SCHEMAS WHERE SCHEMANAME NOT LIKE 'SYS%' AND SCHEMANAME NOT IN ('INFORMATION_SCHEMA') ORDER BY SCHEMANAME";
-                }
-                schemaName = "SCHEMANAME";
-                catlogName = "CATALOGNAME";
-            } else {
-                throw new SQLException("不支持的数据库类型: " + dbType);
-            }
-
-            // 执行查询并处理结果
-            try (PreparedStatement stmt = connection.prepareStatement(sql); ResultSet rs = stmt.executeQuery()) {
-                List<Map<String, Object>> handle = JdbcResultUtil.readMaps(rs);
-                for (Map<String, Object> stringObjectMap : handle) {
-                    SchemaMetadata schemaMetadata = new SchemaMetadata();
-                    if (StrUtil.isNotBlank(schemaName)) {
-                        Object o = opConfig.getMatchMapIgnoreCase(stringObjectMap, schemaName);
-                        if (o != null) {
-                            String s = String.valueOf(o);
-                            schemaMetadata.setSchema(s);
-                        }
-                    }
-                    if (StrUtil.isNotBlank(catlogName)) {
-                        Object o = opConfig.getMatchMapIgnoreCase(stringObjectMap, catlogName);
-                        if (o != null) {
-                            String s = String.valueOf(o);
-                            schemaMetadata.setTableCat(s);
-                        }
+                case H2, POSTGRE_SQL -> {
+                    query.SELECT("SCHEMA_NAME", "CATALOG_NAME").FROM("INFORMATION_SCHEMA.SCHEMATA");
+                    if (filter != null) query.WHERE("CATALOG_NAME = ?");
+                    if (type == DbType.H2) {
+                        query.WHERE("SCHEMA_NAME NOT IN ('INFORMATION_SCHEMA', 'SYSTEM')");
                     } else {
-                        schemaMetadata.setTableCat(catLog);
+                        query.WHERE("SCHEMA_NAME NOT IN ('information_schema', 'pg_catalog', 'pg_toast')",
+                                "SCHEMA_NAME NOT LIKE 'pg_temp_%'", "SCHEMA_NAME NOT LIKE 'pg_toast_temp_%'");
                     }
-                    objects.add(schemaMetadata);
+                    query.ORDER_BY("SCHEMA_NAME");
                 }
-
-
+                case ORACLE -> {
+                    return queryOracleUsers(true, filter, mapper);
+                }
+                case SQL_SERVER -> {
+                    String table = filter == null ? "sys.schemas" : forceEscape(filter) + ".sys.schemas";
+                    query.SELECT("name").FROM(table)
+                            .WHERE("name NOT IN ('sys', 'INFORMATION_SCHEMA')")
+                            .ORDER_BY("name");
+                    return readDirectory(query, null, mapper);
+                }
+                case DB2 -> {
+                    query.SELECT("SCHEMANAME", "CATALOGNAME").FROM("SYSCAT.SCHEMAS");
+                    if (filter != null) query.WHERE("CATALOGNAME = ?");
+                    query.WHERE("SCHEMANAME NOT LIKE 'SYS%'", "SCHEMANAME NOT IN ('INFORMATION_SCHEMA')")
+                            .ORDER_BY("SCHEMANAME");
+                }
+                default -> throw new SQLException("不支持查询模式的数据库类型 " + type);
             }
-            return objects;
+            return readDirectory(query, filter, mapper);
         }, cacheKey, SchemaMetadata.class);
+    }
+
+    /**
+     * 使用 Oracle 用户视图读取目录和模式。直接执行目标查询，权限不足时回退到可见用户视图，
+     * 避免额外的权限探测语句和未归还的结果集。
+     *
+     * @param excludeSystem 查询模式时排除系统用户，查询目录时保留
+     * @param username 需要筛选的用户名，为空时不限制
+     * @param mapper 当前元数据类型的行映射
+     * @param <T> 目录或模式元数据
+     * @return 按用户名排序的元数据
+     * @throws SQLException 两个视图均无法读取，保留首次失败原因
+     */
+    private <T> List<T> queryOracleUsers(boolean excludeSystem, String username, JdbcResultUtil.RowReader<T> mapper)
+            throws SQLException {
+        SQLException denied = null;
+        for (String view : List.of("DBA_USERS", "ALL_USERS")) {
+            SQL query = new SQL().SELECT("USERNAME").FROM(view).ORDER_BY("USERNAME");
+            if (excludeSystem) {
+                query.WHERE("USERNAME NOT IN ('SYS', 'SYSTEM', 'OUTLN', 'SYSMAN', 'DBSNMP', 'APPQOSSYS')");
+            }
+            if (username != null) query.WHERE("USERNAME = ?");
+            try {
+                List<T> rows = readDirectory(query, username, mapper);
+                if (excludeSystem || !rows.isEmpty()) return rows;
+            } catch (SQLException failure) {
+                if ("ALL_USERS".equals(view)) {
+                    if (denied != null && denied != failure) failure.addSuppressed(denied);
+                    throw failure;
+                }
+                denied = failure;
+            }
+        }
+        return ListTs.newList();
+    }
+
+    /**
+     * 读取目录或模式，按固定的投影顺序直接映射每行，避免中间映射表。
+     * 无论绑定、执行或映射是否成功，语句和结果集由本方法释放，连接交由外层回调管理。
+     *
+     * @param query 已按产品构造的元数据查询
+     * @param filter 非空时绑定至唯一的等值条件，空值表示语句不含参数
+     * @param mapper 与查询列顺序对应的行映射
+     * @param <T> 当前元数据类型
+     * @return 按查询顺序排列的元数据
+     * @throws SQLException 绑定、执行或读取结果失败
+     */
+    private <T> List<T> readDirectory(SQL query, String filter, JdbcResultUtil.RowReader<T> mapper)
+            throws SQLException {
+        try (var statement = connection.prepareStatement(query.toString())) {
+            if (filter != null) statement.setString(1, filter);
+            try (var rows = statement.executeQuery()) {
+                return JdbcResultUtil.readRows(rows, mapper);
+            }
+        }
     }
 
     private <R> List<R> callbackList(OpCallBackList<R> consumer, Object cacheKey, Class<R> zclass) {

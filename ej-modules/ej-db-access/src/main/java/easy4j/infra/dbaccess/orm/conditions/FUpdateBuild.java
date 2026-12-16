@@ -22,12 +22,17 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
 import lombok.Setter;
 
-import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 
+/**
+ * 通过实体方法引用声明更新列，委托字符串构造器维护条件和赋值次序。
+ * 构造器由一次业务调用独占，多线程使用时应各自创建实例。
+ *
+ * @param <T> 更新的实体类型
+ */
 public class FUpdateBuild<T> extends IFUpdateBuild<T> {
     @Setter
     @JsonIgnore
@@ -43,49 +48,60 @@ public class FUpdateBuild<T> extends IFUpdateBuild<T> {
         update = UpdateBuild.get();
     }
 
+    /**
+     * 按列赋值，沿用字符串构造器的去重与参数绑定规则。
+     *
+     * @param condition 为假时跳过该赋值
+     * @param column 实体属性的读取方法引用
+     * @param val 赋给该列的值，允许为空
+     * @return 当前更新构造器
+     */
+    @Override
     public IFUpdateBuild<T> set(boolean condition, SFunction<T, ?> column, Object val) {
-        return optionDo(condition, () -> {
-            List<Condition> updateConditions = update.getWhere().orElseThrow().getUpdateConditions();
-            String name = getName(column);
-            if (updateConditions.stream().noneMatch(e -> StrUtil.equals(e.getColumn(), name) && e.getOperator() == CompareOperator.EQUAL)) {
-                updateConditions.add(new Condition(name, CompareOperator.EQUAL, val));
-            }
-        });
+        if (condition) update.set(true, getName(column), val);
+        return this;
     }
 
-    // col1 = ? + ? | arg1,arg2
+    /**
+     * 追加原生赋值片段，沿用字符串构造器的去重与参数绑定规则。
+     *
+     * @param condition 为假时跳过该赋值
+     * @param setSql 受信任的赋值表达式，空白时忽略
+     * @param params 位置参数或单个命名参数 Map
+     * @return 当前更新构造器
+     */
+    @Override
     public IFUpdateBuild<T> setSql(boolean condition, String setSql, Object... params) {
-        return optionDo(condition && StrUtil.isNotBlank(setSql), () -> {
-            List<Condition> updateConditions = update.getWhere().orElseThrow().getUpdateConditions();
-            if (updateConditions.stream().noneMatch(e -> StrUtil.equals(e.getColumn(), setSql) && e.getOperator() == CompareOperator.UNKNOW)) {
-                updateConditions.add(new Condition(setSql, CompareOperator.UNKNOW, params));
-            }
-        });
+        update.setSql(condition, setSql, params);
+        return this;
     }
 
-
+    /**
+     * 按列增加数值，沿用字符串构造器的去重与参数绑定规则。
+     *
+     * @param condition 为假时跳过该赋值
+     * @param column 实体属性的读取方法引用
+     * @param val 增加量，按数值类型绑定
+     * @return 当前更新构造器
+     */
+    @Override
     public IFUpdateBuild<T> setIncrBy(boolean condition, SFunction<T, ?> column, Number val) {
-        return optionDo(condition, () -> {
-            String name = getName(column);
-            List<Condition> updateConditions = update.getWhere().orElseThrow().getUpdateConditions();
-            if (updateConditions.stream().noneMatch(e -> StrUtil.equals(e.getColumn(), name) && e.getOperator() == CompareOperator.INCR_BY)) {
-                String s = val instanceof BigDecimal ? ((BigDecimal) val).toPlainString() : String.valueOf(val);
-                updateConditions.add(new Condition(name, CompareOperator.INCR_BY, s));
-            }
-        });
+        if (condition) update.setIncrBy(true, getName(column), val);
+        return this;
     }
 
-
+    /**
+     * 按列减少数值，沿用字符串构造器的去重与参数绑定规则。
+     *
+     * @param condition 为假时跳过该赋值
+     * @param column 实体属性的读取方法引用
+     * @param val 减少量，按数值类型绑定
+     * @return 当前更新构造器
+     */
+    @Override
     public IFUpdateBuild<T> setDecrBy(boolean condition, SFunction<T, ?> column, Number val) {
-        return optionDo(condition, () -> {
-            List<Condition> updateConditions = update.getWhere().orElseThrow().getUpdateConditions();
-            String name = getName(column);
-            if (updateConditions.stream().noneMatch(e -> StrUtil.equals(e.getColumn(), name) && e.getOperator() == CompareOperator.DECR_BY)) {
-                String s = val instanceof BigDecimal ? ((BigDecimal) val).toPlainString() : String.valueOf(val);
-                updateConditions.add(new Condition(name, CompareOperator.DECR_BY, s));
-            }
-
-        });
+        if (condition) update.setDecrBy(true, getName(column), val);
+        return this;
     }
 
     @Override

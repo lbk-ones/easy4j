@@ -17,6 +17,7 @@ package easy4j.infra.dbaccess.orm.runner;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.spring.SpringUtil;
 import io.github.lbkones.pure.text.SP;
+import io.github.lbkones.pure.time.SystemClock;
 import easy4j.infra.dbaccess.dialect.Dialect;
 import easy4j.infra.dbaccess.orm.AccessConfig;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
@@ -25,11 +26,26 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.util.Date;
 import java.util.List;
+import java.util.regex.Pattern;
 
+/**
+ * 在当前调用线程记录 JDBC 执行耗时，并按实例配置和 Spring 动态开关输出语句。
+ * 每次操作的计时与日志内容保存在运行上下文，静态方法不持有参数或数据库资源。
+ */
 @Slf4j
 public class LogSql {
+    private static final Pattern LINE_BREAKS_AND_SPACES = Pattern.compile("[\\r\\n ]{2,}|[\\r\\n]");
 
-    public static void init(RuntimeContext<?> runtimeContext, Long time, Long getConnectionTime, Long paramHandlerTime) {
+    /**
+     * 使用已测得的连接和参数准备耗时初始化日志，替换本次操作之前的日志结果。
+     *
+     * @param runtimeContext 本次访问上下文
+     * @param time 开始获取连接的毫秒时间戳
+     * @param getConnectionTime 获取连接耗时，单位毫秒
+     * @param paramHandlerTime 参数准备耗时，单位毫秒
+     */
+    public static void init(RuntimeContext<?> runtimeContext, Long time, Long getConnectionTime,
+                            Long paramHandlerTime) {
         LogResult logResult = new LogResult();
         logResult.setBeginTime(time);
         logResult.setGetConnectionTime(getConnectionTime);
@@ -37,140 +53,118 @@ public class LogSql {
         runtimeContext.setLogResult(logResult);
     }
 
+    /**
+     * 独立初始化日志，未测量的连接和参数准备耗时保留为零。
+     *
+     * @param runtimeContext 本次访问上下文
+     */
     public static void init(RuntimeContext<?> runtimeContext) {
         LogResult logResult = new LogResult();
-        logResult.setBeginTime(System.currentTimeMillis());
+        logResult.setBeginTime(SystemClock.now());
         runtimeContext.setLogResult(logResult);
     }
 
+    /**
+     * 为当前语句或批次重新记录 JDBC 执行开始时刻。
+     *
+     * @param runtimeContext 已经初始化日志的上下文
+     */
     public static void exeBegin(RuntimeContext<?> runtimeContext) {
-        LogResult logResult = runtimeContext.getLogResult();
-
-        logResult.setExeBeginTime(new Date());
-        runtimeContext.setLogResult(logResult);
+        runtimeContext.getLogResult().setExeBeginTime(new Date());
     }
 
+    /**
+     * 更新当前语句或批次的 JDBC 毫秒耗时，没有开始时刻时保留原值。
+     *
+     * @param runtimeContext 已经初始化日志的上下文
+     */
     public static void exeEnd(RuntimeContext<?> runtimeContext) {
         LogResult logResult = runtimeContext.getLogResult();
         Date exeBeginTime = logResult.getExeBeginTime();
         if (exeBeginTime != null) {
-            long time = exeBeginTime.getTime();
-            long l = System.currentTimeMillis() - time;
-            logResult.setExeTime(l);
+            logResult.setExeTime(SystemClock.now() - exeBeginTime.getTime());
         }
-        runtimeContext.setLogResult(logResult);
     }
 
     /**
-     * batch模式打印
+     * 按批次打印未替换占位符的原始语句。每批独立判定慢查询阈值，
+     * 忽略仅用于抑制普通日志重复输出的临时标记。
      *
-     * @param runtimeContext
-     * @param sql
-     * @param effectRows
+     * @param runtimeContext 保存当前批次计时信息的上下文
+     * @param sql 批处理使用的 SQL 模板
+     * @param effectRows 该批次的影响行数
      */
     public static void printBath(RuntimeContext<?> runtimeContext, String sql, Integer effectRows) {
-        AccessConfig config = runtimeContext.getConfig();
-        boolean onlyPrintSlowSql = config.isOnlyPrintSlowSql();
-        long slowSqlTime = config.getSlowSqlTime();
-        boolean printSqlIs = config.isPrintSqlIs();
-        if (!printSqlIs) {
-            return;
-        }
-        // 实时判断到底该不该打印sql
-        try {
-            Boolean property = SpringUtil.getProperty(SpringOrmProperties.ORM_PREFIX + SP.DOT + "print-sql-is", Boolean.class, true);
-            if (property != null && !property) {
-                return;
-            }
-        } catch (Exception ignored) {
-
-        }
-        LogResult logResult = runtimeContext.getLogResult();
-        if (logResult == null) return;
-        long exeTime = logResult.getExeTime();
-        if (onlyPrintSlowSql && exeTime < slowSqlTime) {
-            return;
-        }
-        logResult.setSql(sql);
-        logResult.setCostTime(System.currentTimeMillis() - logResult.getBeginTime());
+        LogResult result = runtimeContext.getLogResult();
+        if (!shouldPrint(runtimeContext.getConfig(), result)) return;
+        result.setSql(sql);
+        result.setCostTime(SystemClock.now() - result.getBeginTime());
         if (log.isInfoEnabled()) {
-            // #1、从最开始解析到执行完成一共的耗时时间
-            // #2、获取连接的耗时
-            // #3、sql真正执行的时间
-            // 如果 #3 - #1 时间很大 代表前面处理sql参数获取连接等逻辑耗时过长
-            // #4 这一批次执行了多少条数据
-            // #5 sql 这里不打印参数拼接之后的sql
             log.info("[SQL] [{},{},{}]ms batch {} rows => ...{}",
-                    logResult.getCostTime(), logResult.getGetConnectionTime(), exeTime, effectRows,
-                    formatSqlForLog(logResult.getSql()));
-        }
-
-    }
-
-    public static void print(RuntimeContext<?> runtimeContext) {
-        if (runtimeContext.isTempSkipPrintSql()) return;
-        AccessConfig config = runtimeContext.getConfig();
-        boolean onlyPrintSlowSql = config.isOnlyPrintSlowSql();
-        long slowSqlTime = config.getSlowSqlTime();
-        boolean printSqlIs = config.isPrintSqlIs();
-        // 实时判断到底该不该打印sql
-        try {
-            Boolean property = SpringUtil.getProperty(SpringOrmProperties.ORM_PREFIX + SP.DOT + "print-sql-is", Boolean.class, true);
-            if (property != null && !property) {
-                return;
-            }
-        } catch (Exception ignored) {
-
-        }
-        if (printSqlIs) {
-            try {
-                LogResult logResult = runtimeContext.getLogResult();
-                if (logResult == null) return;
-                long exeTime = logResult.getExeTime();
-                if (onlyPrintSlowSql && exeTime < slowSqlTime) {
-                    return;
-                }
-                String sql = runtimeContext.getSql();
-                List<Object> tempPrintSqlArgs = runtimeContext.getTempPrintSqlArgs();
-                if (ListTs.isEmpty(tempPrintSqlArgs)) {
-                    tempPrintSqlArgs = runtimeContext.getArgs();
-                }
-                Dialect dialect = runtimeContext.getDialect();
-                String s = SqlReplacer.replacePlaceholders(sql, tempPrintSqlArgs, dialect);
-
-                int effectRows = runtimeContext.getEffectRows();
-                if (runtimeContext.getTempEffectRows() != null) {
-                    effectRows = runtimeContext.getTempEffectRows();
-                }
-
-                logResult.setSql(s);
-                logResult.setCostTime(System.currentTimeMillis() - logResult.getBeginTime());
-                logResult.setEffectRows(effectRows);
-                if (log.isInfoEnabled()) {
-                    // #1、从最开始解析到执行完成一共的耗时时间
-                    // #2、获取连接的耗时
-                    // #3、sql真正执行的时间
-                    // 如果 #3 - #1 时间很大 代表前面处理sql参数获取连接等逻辑耗时过长
-                    // #4、这里打印参数拼接之后的sql
-                    log.info("[SQL] [{},{},{}]ms {} rows => {}",
-                            logResult.getCostTime(), logResult.getGetConnectionTime(), exeTime, effectRows,
-                            formatSqlForLog(logResult.getSql()));
-                }
-            } catch (Exception e) {
-                log.error(e.getMessage());
-            }
+                    result.getCostTime(), result.getGetConnectionTime(), result.getExeTime(), effectRows,
+                    formatSqlForLog(sql));
         }
     }
 
     /**
-     * 将日志中的回车和换行替换为空格，再将连续空格合并为一个。
-     * 仅处理输出文本，不改变执行用 SQL、参数或上下文保存的日志结果。
+     * 输出普通语句并保留替换参数后的日志结果，日志格式化失败不影响已完成的数据库操作。
+     *
+     * @param runtimeContext 含语句、参数和计时信息的上下文，临时关闭日志时直接跳过
+     */
+    public static void print(RuntimeContext<?> runtimeContext) {
+        if (runtimeContext.isTempSkipPrintSql()) return;
+        LogResult result = runtimeContext.getLogResult();
+        if (!shouldPrint(runtimeContext.getConfig(), result)) return;
+        try {
+            /*
+             * 只有确实需要生成日志时才收集并排序绑定参数，避免在普通查询路径重复处理。
+             */
+            List<Object> args = runtimeContext.getTempPrintSqlArgs();
+            if (ListTs.isEmpty(args)) {
+                args = runtimeContext.getArgs();
+            }
+            Dialect dialect = runtimeContext.getDialect();
+            String sql = SqlReplacer.replacePlaceholders(runtimeContext.getSql(), args, dialect);
+            int rows = runtimeContext.getTempEffectRows() == null
+                    ? runtimeContext.getEffectRows() : runtimeContext.getTempEffectRows();
+            result.setSql(sql);
+            result.setCostTime(SystemClock.now() - result.getBeginTime());
+            result.setEffectRows(rows);
+            if (log.isInfoEnabled()) {
+                log.info("[SQL] [{},{},{}]ms {} rows => {}",
+                        result.getCostTime(), result.getGetConnectionTime(), result.getExeTime(), rows,
+                        formatSqlForLog(sql));
+            }
+        } catch (Exception failure) {
+            log.error(failure.getMessage());
+        }
+    }
+
+    /**
+     * 优先判断实例开关和慢查询阈值，只有需要输出的语句才实时读取 Spring 属性。
+     *
+     * @param config 当前 ORM 的有效配置
+     * @param result 当前语句的日志计时信息，缺失时不打印
+     * @return 允许生成日志时为真，动态属性读取失败时沿用实例配置
+     */
+    private static boolean shouldPrint(AccessConfig config, LogResult result) {
+        if (!config.isPrintSqlIs() || result == null) return false;
+        if (config.isOnlyPrintSlowSql() && result.getExeTime() < config.getSlowSqlTime()) return false;
+        try {
+            return !Boolean.FALSE.equals(SpringUtil.getProperty(
+                    SpringOrmProperties.ORM_PREFIX + SP.DOT + "print-sql-is", Boolean.class, true));
+        } catch (RuntimeException ignored) {
+            return true;
+        }
+    }
+
+    /**
+     * 将回车、换行及连续空格压缩成一个空格，不改变执行用 SQL 和上下文中的原始日志。
      *
      * @param sql 待输出的 SQL，允许为空
-     * @return 格式化后的日志文本；输入为空时返回空值
+     * @return 单行日志文本，输入为空时返回空值
      */
     private static String formatSqlForLog(String sql) {
-        return sql == null ? null : sql.replace("\r", " ").replace("\n", " ")
-                .replaceAll(" {2,}", " ");
+        return sql == null ? null : LINE_BREAKS_AND_SPACES.matcher(sql).replaceAll(SP.SPACE);
     }
 }

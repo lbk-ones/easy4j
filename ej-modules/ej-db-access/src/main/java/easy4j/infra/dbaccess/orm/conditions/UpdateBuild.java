@@ -18,13 +18,16 @@ package easy4j.infra.dbaccess.orm.conditions;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
 
-import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 
 
+/**
+ * 通过列名和预编译参数构建更新语句的 SET 和 WHERE 子句。
+ * 构造器由一次业务调用独占，多线程使用时应各自创建实例。
+ */
 public class UpdateBuild implements IUpdateBuild {
 
     IWhereBuild where;
@@ -39,46 +42,84 @@ public class UpdateBuild implements IUpdateBuild {
         return where.getLast();
     }
 
+    /**
+     * 按列赋值，相同列或表达式的同类操作只保留第一次声明。
+     *
+     * @param condition 为假时跳过该赋值
+     * @param column 待更新的列名
+     * @param val 赋给该列的值，允许为空
+     * @return 当前更新构造器
+     */
+    @Override
     public IUpdateBuild set(boolean condition, String column, Object val) {
-        return optionDo(condition, () -> {
-            List<Condition> updateConditions = where.getUpdateConditions();
-            if (updateConditions.stream().noneMatch(e -> StrUtil.equals(e.getColumn(), column) && e.getOperator() == CompareOperator.EQUAL)) {
-                updateConditions.add(new Condition(column, CompareOperator.EQUAL, val));
-            }
-        });
+        if (condition) {
+            addAssignment(column, CompareOperator.EQUAL, val);
+        }
+        return this;
     }
 
-    // col1 = ? + ? | arg1,arg2
+    /**
+     * 追加原生赋值片段，相同列或表达式的同类操作只保留第一次声明。
+     *
+     * @param condition 为假时跳过该赋值
+     * @param setSql 受信任的赋值表达式，空白时忽略
+     * @param params 位置参数或单个命名参数 Map
+     * @return 当前更新构造器
+     */
+    @Override
     public IUpdateBuild setSql(boolean condition, String setSql, Object... params) {
-        return optionDo(condition && StrUtil.isNotBlank(setSql), () -> {
-            List<Condition> updateConditions = where.getUpdateConditions();
-            if (updateConditions.stream().noneMatch(e -> StrUtil.equals(e.getColumn(), setSql) && e.getOperator() == CompareOperator.UNKNOW)) {
-                updateConditions.add(new Condition(setSql, CompareOperator.UNKNOW, params));
-            }
-        });
+        if (condition && StrUtil.isNotBlank(setSql)) {
+            addAssignment(setSql, CompareOperator.UNKNOW, params);
+        }
+        return this;
     }
 
-
+    /**
+     * 按列增加数值，相同列或表达式的同类操作只保留第一次声明。
+     *
+     * @param condition 为假时跳过该赋值
+     * @param column 待更新的列名
+     * @param val 增加量，按数值类型绑定
+     * @return 当前更新构造器
+     */
+    @Override
     public IUpdateBuild setIncrBy(boolean condition, String column, Number val) {
-        return optionDo(condition, () -> {
-            List<Condition> updateConditions = where.getUpdateConditions();
-            if (updateConditions.stream().noneMatch(e -> StrUtil.equals(e.getColumn(), column) && e.getOperator() == CompareOperator.INCR_BY)) {
-                String s = val instanceof BigDecimal ? ((BigDecimal) val).toPlainString() : String.valueOf(val);
-                updateConditions.add(new Condition(column, CompareOperator.INCR_BY, s));
-            }
-        });
+        if (condition) {
+            addAssignment(column, CompareOperator.INCR_BY, val);
+        }
+        return this;
     }
 
-
+    /**
+     * 按列减少数值，相同列或表达式的同类操作只保留第一次声明。
+     *
+     * @param condition 为假时跳过该赋值
+     * @param column 待更新的列名
+     * @param val 减少量，按数值类型绑定
+     * @return 当前更新构造器
+     */
+    @Override
     public IUpdateBuild setDecrBy(boolean condition, String column, Number val) {
-        return optionDo(condition, () -> {
-            List<Condition> updateConditions = where.getUpdateConditions();
-            if (updateConditions.stream().noneMatch(e -> StrUtil.equals(e.getColumn(), column) && e.getOperator() == CompareOperator.DECR_BY)) {
-                String s = val instanceof BigDecimal ? ((BigDecimal) val).toPlainString() : String.valueOf(val);
-                updateConditions.add(new Condition(column, CompareOperator.DECR_BY, s));
-            }
+        if (condition) {
+            addAssignment(column, CompareOperator.DECR_BY, val);
+        }
+        return this;
+    }
 
-        });
+    /**
+     * 保持 SET 中各项首次出现的顺序。数值增减保留原始 Number，交给 JDBC 绑定，
+     * 避免同一列因步长不同而反复生成不同的预编译语句。
+     *
+     * @param column 列名或完整原生赋值表达式
+     * @param operator 更新方式
+     * @param values 单个更新值或原生表达式对应的全部参数
+     */
+    private void addAssignment(String column, CompareOperator operator, Object... values) {
+        var assignments = where.getUpdateConditions();
+        for (var assignment : assignments) {
+            if (assignment.getOperator() == operator && StrUtil.equals(assignment.getColumn(), column)) return;
+        }
+        assignments.add(new Condition(column, operator, values));
     }
 
     @Override

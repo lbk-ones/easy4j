@@ -18,6 +18,7 @@ import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.utils.EasyMap;
 import easy4j.infra.dbaccess.Page;
+import easy4j.infra.dbaccess.jdbc.BoundSql;
 import easy4j.infra.dbaccess.dialect.Dialect;
 import easy4j.infra.dbaccess.dll.op.meta.DatabaseColumnMetadata;
 import easy4j.infra.dbaccess.helper.DDlHelper;
@@ -507,57 +508,84 @@ public class DBAccessImpl implements IDBAccess {
         });
     }
 
+    /**
+     * 在申请连接之前绑定原生查询参数，位置和命名模式共用相同的驱动执行路径。
+     *
+     * @param sql 原生查询，为空白时不执行
+     * @param clazz 每行对应的类型，空时不执行
+     * @param args 位置参数或包含全部命名参数的 Map
+     * @param <T> 结果类型
+     * @return 映射后的结果列表，未执行时返回空列表
+     * @throws AccessException 命名参数无效
+     */
     @Override
     public <T> List<T> query(String sql, Class<T> clazz, Object... args) {
-        List<T> empty = new ArrayList<>();
-        if (StrUtil.isBlank(sql)) return empty;
-        if (clazz == null) return empty;
-        Access<T> tAccess = new Access<T>()
-                .setSql(sql)
-                .setArgs(ListTs.asList(args))
-                .setClazz(clazz)
-                .setOperateType(OperateType.SELECT);
-        RuntimeContext<T> context = accessUtils.toContext(tAccess);
-        return exeCallback(context, e -> {
-            accessUtils.resolveContext(e, true);
-            return e.getResultList();
-        });
-
-
+        if (StrUtil.isBlank(sql) || clazz == null) return new ArrayList<>();
+        return queryRows(BoundSql.bind(sql, args), clazz, false);
     }
 
+    /**
+     * 执行原生查询时只向驱动请求第一行，避免构造未使用的实体。
+     *
+     * @param sql 查询文本，空白时不执行
+     * @param clazz 结果类型，空时不执行
+     * @param args 位置参数或包含全部命名参数的 Map
+     * @param <T> 结果类型
+     * @return 第一条记录，无匹配或未执行时返回 null
+     * @throws AccessException 命名参数无效
+     */
     @Override
     public <T> T queryOne(String sql, Class<T> clazz, Object... args) {
-        if (StrUtil.isBlank(sql)) return null;
-        if (clazz == null) return null;
-        Access<T> tAccess = new Access<T>()
-                .setSql(sql)
-                .setArgs(ListTs.asList(args))
+        if (StrUtil.isBlank(sql) || clazz == null) return null;
+        return ListTs.get(queryRows(BoundSql.bind(sql, args), clazz, true), 0);
+    }
+
+    /**
+     * 将已绑定的查询交给当前数据源和插件链，完成或失败时由回调统一归还连接。
+     *
+     * @param bound SQL 和有序参数
+     * @param clazz 行映射类型
+     * @param firstOnly 是否仅获取首行
+     * @param <T> 结果类型
+     * @return 按结果集顺序映射的行
+     */
+    private <T> List<T> queryRows(BoundSql bound, Class<T> clazz, boolean firstOnly) {
+        var access = new Access<T>()
+                .setSql(bound.sql())
+                .setArgs(bound.args())
                 .setClazz(clazz)
                 .setOperateType(OperateType.SELECT);
-
-        RuntimeContext<T> context = accessUtils.toContext(tAccess);
-        return exeCallback(context, e -> {
-            accessUtils.resolveContext(e, true);
-            return ListTs.get(e.getResultList(), 0);
+        return exeCallback(accessUtils.toContext(access).setFirstOnly(firstOnly), context -> {
+            accessUtils.resolveContext(context, true);
+            return context.getResultList();
         });
     }
 
+    /**
+     * 绑定原生查询的命名或位置参数，并以列名映射返回结果。
+     *
+     * @param sql 原生查询文本
+     * @param resultFieldToCame 是否转换列名为小驼峰
+     * @param args 位置参数或包含全部命名参数的 Map
+     * @param <T> 保留原有泛型声明以兼容已有调用
+     * @return 每行对应一个映射，空白 SQL 仍返回 null
+     * @throws AccessException 命名参数无效
+     */
     @Override
-    public <T> List<EasyMap<String, Object>> queryMapListBySql(String sql, boolean resultFieldToCame, Object... args) {
+    public <T> List<EasyMap<String, Object>> queryMapListBySql(String sql, boolean resultFieldToCame,
+                                                           Object... args) {
         if (StrUtil.isBlank(sql)) return null;
-        Access<T> tAccess = new Access<T>()
-                .setSql(sql)
-                .setArgs(ListTs.asList(args))
+        var bound = BoundSql.bind(sql, args);
+        var access = new Access<T>()
+                .setSql(bound.sql())
+                .setArgs(bound.args())
                 .setResultFieldToCame(resultFieldToCame)
                 .setReturnMap(true)
                 .setOperateType(OperateType.SELECT);
-        RuntimeContext<T> context = accessUtils.toContext(tAccess);
-        return exeCallback(context, e -> {
-            accessUtils.resolveContext(e, true);
-            return e.getResultMapList();
+        return exeCallback(accessUtils.toContext(access), context -> {
+            accessUtils.resolveContext(context, true);
+            return context.getResultMapList();
         });
-
     }
 
     @Override
@@ -571,7 +599,7 @@ public class DBAccessImpl implements IDBAccess {
                 .setWhere(whereBuild)
                 .setReturnMap(true)
                 .setOperateType(OperateType.SELECT);
-        RuntimeContext<Object> context = accessUtils.toContext(tAccess);
+        RuntimeContext<Object> context = accessUtils.toContext(tAccess).setFirstOnly(true);
         return exeCallback(context, e -> {
             List<Condition> selectFields = whereBuild.getSelectFields();
             flushRealFields(schema, tableName, whereBuild, queryRealFields, selectFields, context);
@@ -707,7 +735,7 @@ public class DBAccessImpl implements IDBAccess {
                 .setWhere(whereBuild)
                 .setClazz(clazz)
                 .setOperateType(OperateType.SELECT);
-        RuntimeContext<T> context = accessUtils.toContext(tAccess);
+        RuntimeContext<T> context = accessUtils.toContext(tAccess).setFirstOnly(true);
         return exeCallback(context, e -> {
 
             accessUtils.resolveContext(e, false);
@@ -740,7 +768,7 @@ public class DBAccessImpl implements IDBAccess {
                 .setWhere(whereBuild)
                 .setClazz(clazz)
                 .setOperateType(OperateType.SELECT_EXIST);
-        RuntimeContext<T> context = accessUtils.toContext(tAccess);
+        RuntimeContext<T> context = accessUtils.toContext(tAccess).setFirstOnly(true);
         return exeCallback(context, e -> {
 
             accessUtils.resolveContext(e, false);
@@ -758,7 +786,7 @@ public class DBAccessImpl implements IDBAccess {
                 .setReturnMap(true)
                 .setResultFieldToCame(resultFieldToCame)
                 .setOperateType(OperateType.SELECT);
-        RuntimeContext<T> context = accessUtils.toContext(tAccess);
+        RuntimeContext<T> context = accessUtils.toContext(tAccess).setFirstOnly(true);
         return exeCallback(context, e -> {
 
             accessUtils.resolveContext(e, false);

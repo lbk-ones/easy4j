@@ -14,11 +14,11 @@
  */
 package easy4j.infra.dbaccess.dll.op.impl.cc;
 
+import easy4j.infra.dbaccess.jdbc.DDL;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.header.CheckUtils;
-import io.github.lbkones.pure.text.SP;
 import easy4j.infra.dbaccess.dll.DDLFieldInfo;
 import easy4j.infra.dbaccess.dll.DB2FieldType;
 import easy4j.infra.dbaccess.dll.FieldType;
@@ -43,17 +43,17 @@ public class DB2OpColumnConstraints extends AbstractOpColumnConstraints {
         return DbType.DB2.getDb().equals(dbType);
     }
 
+    private static final String COLUMN_TEMPLATE = DDL.slots(DEFAULT, NOT_NULL, CHECK, UNIQUE,
+            PRIMARY_KEY, AUTO_INCREMENT, REFERENCES, COMMENTS, BEFORE, AFTER);
+
     /**
-     * DB2 约束顺序：
-     * DEFAULT 和 NOT NULL 可以同时存在
-     * GENERATED ALWAYS AS IDENTITY 不需要 DEFAULT 和 NOT NULL
-     * GENERATED ALWAYS AS (expr) 通常用于计算列
+     * Db2 将默认值排在非空约束之前，计算列使用与身份列相同的模板位置。
      *
-     * @return String
+     * @return 按 Db2 顺序排列的列约束模板
      */
     @Override
     public String getTemplate() {
-        return "[" + DEFAULT + "] [" + NOT_NULL + "] [" + CHECK + "] [" + UNIQUE + "] [" + PRIMARY_KEY + "] [" + AUTO_INCREMENT + "] [" + REFERENCES + "] [" + COMMENTS + "] [" + BEFORE + "] [" + AFTER + "]";
+        return COLUMN_TEMPLATE;
     }
 
     /**
@@ -98,52 +98,23 @@ public class DB2OpColumnConstraints extends AbstractOpColumnConstraints {
     }
 
     /**
-     * DB2 自增处理
-     * GENERATED ALWAYS AS IDENTITY 从 DB2 9.1 开始支持
-     * 使用 GENERATED ALWAYS AS IDENTITY 时，不需要 DEFAULT 和 NOT NULL
+     * 按 Db2 版本和主键类型区分身份列与计算列。由数据库保证非空的身份列不重复声明默认值。
+     *
+     * @param field 当前列的生成配置
+     * @param params 当前模板中的可变片段，按方言要求移除冲突的约束
+     * @param config 本次建表使用的类型判断规则
      */
-    private static void db2AutoIncrement(DDLFieldInfo ddlFieldInfo, Map<String, String> templateParams, OpConfig opConfig) {
-        if (ddlFieldInfo.isAutoIncrement() && ddlFieldInfo.isPrimary()) {
-            if (VersionChecker.isGreaterOrEqual(ddlFieldInfo.getDbVersion(), "9.1")) {
-                Class<?> fieldClass = ddlFieldInfo.getFieldClass();
-                if (opConfig.isNumberDefaultType(fieldClass)) {
-                    templateParams.remove(DEFAULT);
-                    templateParams.remove(NOT_NULL);
-
-                    String gaai = "GENERATED ALWAYS AS IDENTITY";
-                    StringBuilder gaaiBuilder = new StringBuilder(gaai);
-                    boolean hasOptions = false;
-
-                    long startWith = ddlFieldInfo.getStartWith();
-                    long increment = ddlFieldInfo.getIncrement();
-
-                    // DB2 IDENTITY 选项: START WITH, INCREMENT BY, MINVALUE, MAXVALUE, CYCLE, CACHE, NO CACHE
-                    if (startWith != 0 || increment != 1) {
-                        gaaiBuilder.append(" (");
-                        if (startWith != 0) {
-                            gaaiBuilder.append("START WITH ").append(startWith);
-                            hasOptions = true;
-                        }
-                        if (increment != 1) {
-                            if (hasOptions) {
-                                gaaiBuilder.append(", ");
-                            }
-                            gaaiBuilder.append("INCREMENT BY ").append(Math.max(increment, 1));
-                        }
-                        gaaiBuilder.append(")");
-                    }
-
-                    templateParams.put(AUTO_INCREMENT, gaaiBuilder.toString());
-                }
+    private static void db2AutoIncrement(DDLFieldInfo field, Map<String, String> params, OpConfig config) {
+        if (field.isAutoIncrement() && field.isPrimary()) {
+            if (VersionChecker.isGreaterOrEqual(field.getDbVersion(), "9.1")
+                    && config.isNumberDefaultType(field.getFieldClass())) {
+                params.remove(DEFAULT);
+                params.remove(NOT_NULL);
+                params.put(AUTO_INCREMENT, DDL.identity(field.getStartWith(), field.getIncrement(), true));
             }
-        } else {
-            // GENERATED ALWAYS AS (expr) - 计算列
-            String generatedAlwaysAs = ddlFieldInfo.getGeneratedAlwaysAs();
-            if (StrUtil.isNotBlank(generatedAlwaysAs)) {
-                String generatedAlwaysAsModel = StrUtil.blankToDefault(ddlFieldInfo.getGeneratedAlwaysAsModel(), "");
-                generatedAlwaysAsModel = StrUtil.isNotBlank(generatedAlwaysAsModel) ? SP.SPACE + generatedAlwaysAsModel : generatedAlwaysAsModel;
-                templateParams.put(AUTO_INCREMENT, "generated always as (" + generatedAlwaysAs + ")" + generatedAlwaysAsModel);
-            }
+        } else if (StrUtil.isNotBlank(field.getGeneratedAlwaysAs())) {
+            params.put(AUTO_INCREMENT, DDL.generated(field.getGeneratedAlwaysAs(),
+                    field.getGeneratedAlwaysAsModel(), false));
         }
     }
 

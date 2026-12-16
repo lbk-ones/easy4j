@@ -18,71 +18,73 @@ import easy4j.infra.dbaccess.dialect.Dialect;
 import easy4j.infra.dbaccess.orm.conditions.wd.Wd;
 import org.postgresql.util.PGobject;
 
-import java.text.SimpleDateFormat;
+import easy4j.infra.dbaccess.jdbc.SqlTokens;
+import io.github.lbkones.pure.time.DateUtil;
+
 import java.util.Date;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
- * SqlPlaceholderReplacer
+ * 将已绑定的 SQL 渲染为日志预览，识别占位符时遵循与命名绑定一致的引号和注释规则。
+ * 实例不持有请求参数或共享的可变日期格式化器。预览仅供日志输出。
  *
  * @author bokun.li
- * @date 2025-05-31 23:25:19
  */
 public class SqlReplacer {
-    private static final Pattern PLACEHOLDER_PATTERN = Pattern.compile("\\?");
-    private static final SimpleDateFormat DATE_FORMAT = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
 
     /**
-     * 替换 SQL 中的 ? 占位符为具体参数值
+     * 一次扫描完成实际问号计数和日志渲染，跳过带引号的问号、注释和 JDBC 双问号。
      *
-     * @param sql    带 ? 占位符的 SQL 语句
-     * @param params 参数列表（支持 String、Integer、Long、Date、Timestamp 等类型）
-     * @return 替换后的 SQL 语句
+     * @param sql 已转换为位置参数的语句
+     * @param params 与问号顺序对应的参数值
+     * @param dialect 日期字面量使用的数据库方言
+     * @return 用于日志的 SQL 文本
+     * @throws IllegalArgumentException 绑定数量不符或参数类型不支持预览
      */
     public static String replacePlaceholders(String sql, List<Object> params, Dialect dialect) {
-        Matcher matcher = PLACEHOLDER_PATTERN.matcher(sql);
-
-        // 检查参数数量是否匹配
-        int placeholderCount = 0;
-        while (matcher.find()) {
-            placeholderCount++;
-        }
-        if (params.size() != placeholderCount) {
-            throw new IllegalArgumentException("参数数量与占位符数量不匹配");
-        }
-
-        // 重置 matcher 以重新匹配
-        matcher = PLACEHOLDER_PATTERN.matcher(sql);
-        StringBuilder result = new StringBuilder();
+        StringBuilder result = new StringBuilder(sql.length());
+        int start = 0;
         int index = 0;
-        while (matcher.find()) {
-            Object param2 = params.get(index++);
-            Object value = Wd.value(param2);
-            String paramStr = convertParamToString(value, dialect);
-            matcher.appendReplacement(result, Matcher.quoteReplacement(paramStr));
+        for (int i = 0; i < sql.length();) {
+            int end = SqlTokens.skipLiteral(sql, i);
+            if (end > i) {
+                i = end;
+                continue;
+            }
+            if (sql.charAt(i++) != '?') continue;
+            if (i < sql.length() && sql.charAt(i) == '?') {
+                i++;
+                continue;
+            }
+            if (index >= params.size()) throw new IllegalArgumentException("参数数量与占位符数量不匹配");
+            Object value = Wd.value(params.get(index++));
+            result.append(sql, start, i - 1).append(convertParamToString(value, dialect));
+            start = i;
         }
-        matcher.appendTail(result);
-
-        return result.toString();
+        if (index != params.size()) throw new IllegalArgumentException("参数数量与占位符数量不匹配");
+        return result.append(sql, start, sql.length()).toString();
     }
 
     /**
-     * 将参数转换为 SQL 字符串形式
+     * 对日志中的字符串进行引号转义，按方言展示日期。
+     *
+     * @param param 已解包的值，允许为空
+     * @param dialectFromUrl 当前方言
+     * @return 适合日志输出的字面量
+     * @throws IllegalArgumentException 参数类型不支持展示
      */
     private static String convertParamToString(Object param, Dialect dialectFromUrl) {
 
         if (param == null) {
             return "NULL";
         } else if (param instanceof String) {
-            return "'" + param.toString().replace("'", "''") + "'"; // 转义单引号
+            return "'" + param.toString().replace("'", "''") + "'";
         } else if (param instanceof Date) {
 
-            String dateStr = DATE_FORMAT.format(param);
-            return dialectFromUrl.strConvertToDate(dateStr); // 日期转为字符串字面量
+            String dateStr = DateUtil.formatDateTime((Date) param);
+            return dialectFromUrl.strConvertToDate(dateStr);
         } else if (param instanceof Number || param instanceof Boolean) {
-            return param.toString(); // 数值和布尔值直接转换
+            return param.toString();
         } else if (param instanceof PGobject) {
             String value = ((PGobject) param).getValue();
             if (null != value) {

@@ -45,7 +45,7 @@ public abstract class AbstractOpDdlIndex implements OpDdlIndex {
     public static final String COLUMNS = "COLUMNS";
 
     /*
-     * 登记当前模板支持的占位符名称。
+     * 内置可选占位符只在类初始化时登记，运行期间不再改写。
      */
     private static final Map<String, String> FIELD_MAP = MapUtil.newHashMap();
     /*
@@ -91,7 +91,9 @@ public abstract class AbstractOpDdlIndex implements OpDdlIndex {
      * @author bokun.li
      */
     public void put(String field, String value) {
-        FIELD_MAP.putIfAbsent(field, field);
+        /*
+         * 扩展值仅对当前方言实例生效，禁止改写其他实例共享的模板字段。
+         */
         extParamMap.putIfAbsent(field, value);
     }
 

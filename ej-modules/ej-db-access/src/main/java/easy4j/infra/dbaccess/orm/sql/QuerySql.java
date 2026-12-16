@@ -14,61 +14,58 @@
  */
 package easy4j.infra.dbaccess.orm.sql;
 
-import io.github.lbkones.pure.collection.ListTs;
-import io.github.lbkones.pure.text.StrUtil;
-import io.github.lbkones.pure.text.SP;
-import easy4j.infra.dbaccess.orm.AccessField;
+import easy4j.infra.dbaccess.jdbc.SQL;
 import easy4j.infra.dbaccess.orm.OperateType;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.StrUtil;
 
-import java.util.List;
-
-// select * from table where xxx
+/**
+ * 构造单表查询语句。实例由 SQL 工厂复用，仅使用本次调用的上下文和局部构造器。
+ */
 public class QuerySql extends AbsISql {
 
+    /**
+     * 判断当前操作是否为单表查询。
+     *
+     * @param context 当前操作上下文
+     * @param <T> 实体类型
+     * @return 操作类型匹配时为真
+     */
     @Override
-    public <T> boolean match(RuntimeContext<T> runtimeContext) {
-        return runtimeContext.getOperateType() == OperateType.SELECT;
+    public <T> boolean match(RuntimeContext<T> context) {
+        return context.getOperateType() == OperateType.SELECT;
     }
 
+    /**
+     * 根据已定界的表名、字段和当前方言组装单表查询语句，实际参数由执行器绑定。
+     *
+     * @param context 已完成插件及条件解析的上下文
+     * @param <T> 实体类型
+     * @return 带占位符的语句
+     */
     @Override
-    public <T> String build(RuntimeContext<T> runtimeContext) {
-        StringBuilder TEMP = new StringBuilder("select");
-        List<String> selectFields = runtimeContext.getEscapeSelectFields();
-        // 1
-        if (ListTs.isNotEmpty(selectFields)) {
-            TEMP.append(SP.SPACE).append(ListTs.join(SP.COMMA, selectFields));
+    public <T> String build(RuntimeContext<T> context) {
+        SQL sql = new SQL();
+        var fields = context.getEscapeSelectFields();
+        if (ListTs.isNotEmpty(fields)) {
+            sql.SELECT(fields.toArray(String[]::new));
         } else {
-            List<AccessField> columnInfoList = runtimeContext.getColumnInfoList();
-            if (columnInfoList.stream().anyMatch(e -> StrUtil.isNotBlank(e.getAlias()))) {
-                int k = 0;
-                for (AccessField accessField : columnInfoList) {
-                    TEMP.append(SP.SPACE);
-                    if (k != 0) {
-                        TEMP.append(SP.COMMA);
-                    }
-                    TEMP.append(StrUtil.blankToDefault(accessField.getAlias(), accessField.getEscapeColumnName()));
-                    k++;
+            /*
+             * 未指定投影时，只有声明了字段别名的实体才需要展开完整列清单。
+             */
+            var columns = context.getColumnInfoList();
+            if (columns.stream().anyMatch(column -> StrUtil.isNotBlank(column.getAlias()))) {
+                for (var column : columns) {
+                    sql.SELECT(StrUtil.blankToDefault(column.getAlias(), column.getEscapeColumnName()));
                 }
             } else {
-                TEMP.append(SP.SPACE).append("*");
+                sql.SELECT("*");
             }
-
         }
-        TEMP.append(" from ");
-
-        // 2
-        TEMP.append(runtimeContext.getDotTableName());
-
-        // 3
-        String whereSql = runtimeContext.getWhereSql();
-
-        TEMP = new StringBuilder(runtimeContext.getAccessUtils().appendWhere(TEMP.toString(), whereSql));
-
-        String lastSql = runtimeContext.getLastSql();
-        if (StrUtil.isNotBlank(lastSql)) {
-            TEMP.append(SP.SPACE).append(lastSql);
-        }
-        return TEMP.toString().trim();
+        return sql.FROM(context.getDotTableName())
+                .CONDITIONS(context.getWhereSql())
+                .LAST(context.getLastSql())
+                .toString();
     }
 }

@@ -16,23 +16,35 @@ package easy4j.infra.dbaccess.orm.sql;
 
 import easy4j.infra.dbaccess.orm.OperateType;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
-import easy4j.infra.dbaccess.orm.sql.dialect.ISqlDialect;
-import easy4j.infra.dbaccess.orm.sql.dialect.SqlDialectFactory;
 
-import java.util.List;
-import java.util.Objects;
+/**
+ * 单表分页查询沿用本次操作已选定的方言，无需再获取或传递连接。
+ * 构造器不持有会话状态，连接和绑定参数由原调用上下文管理。
+ */
+public class QueryPageSql extends QuerySql {
 
-// select * from table where xxx
-public class QueryPageSql  extends QuerySql {
-
+    /**
+     * 仅匹配单表取数阶段，分页统计由对应的统计构造器处理。
+     *
+     * @param runtimeContext 当前查询上下文
+     * @param <T> 查询结果类型
+     * @return 是否构造单表分页语句
+     */
     @Override
     public <T> boolean match(RuntimeContext<T> runtimeContext) {
         return runtimeContext.getOperateType() == OperateType.SELECT_PAGE;
     }
 
+    /**
+     * 保留投影、过滤及排序，再由分页方言处理完整查询。
+     *
+     * @param runtimeContext 已提供分页参数和目标方言的上下文
+     * @param <T> 查询结果类型
+     * @return 保留绑定参数位置的分页 SQL
+     */
     @Override
     public <T> String build(RuntimeContext<T> runtimeContext) {
-        String build = super.build(runtimeContext);
-        return runtimeContext.getDialect().getPageSql(build.trim(), runtimeContext.getPage());
+        String query = super.build(runtimeContext).trim();
+        return runtimeContext.getDialect().getPageSql(query, runtimeContext.getPage());
     }
 }

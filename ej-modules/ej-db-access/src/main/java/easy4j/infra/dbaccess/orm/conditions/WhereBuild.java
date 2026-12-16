@@ -20,6 +20,8 @@ import io.github.lbkones.pure.text.StrUtil;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.github.lbkones.pure.text.SP;
+import easy4j.infra.dbaccess.jdbc.SQL;
+import easy4j.infra.dbaccess.orm.OperateType;
 import easy4j.infra.dbaccess.orm.AccessUtils;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
 import lombok.Getter;
@@ -28,10 +30,12 @@ import lombok.Setter;
 import java.io.Serializable;
 import java.util.*;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
 
-
-public class WhereBuild implements Serializable,IWhereBuild {
+/**
+ * 用字符串列名构建单表或联表条件。构造器可在同一线程重复渲染，
+ * 由调用方管理修改与清空，运行时的插件条件不写回构造器。
+ */
+public class WhereBuild implements Serializable, IWhereBuild {
 
     @Getter
     private List<Condition> conditions = new ArrayList<>();
@@ -481,12 +485,17 @@ public class WhereBuild implements Serializable,IWhereBuild {
         return this;
     }
 
-    // 清除条件
+    /**
+     * 清除当前查询的全部条件、分组、投影、排序和尾部片段，保留是否为子条件组的标记。
+     */
     public void clear() {
         conditions.clear();
         subBuilders.clear();
         orderBy.clear();
         groupBy.clear();
+        havingList.clear();
+        last = null;
+        isDistinct = false;
         selectFields.clear();
         updateConditions.clear();
         withLogicOperator(LogicOperator.AND);
@@ -502,12 +511,19 @@ public class WhereBuild implements Serializable,IWhereBuild {
      */
     public String buildQuery(List<Object> whereArgs, RuntimeContext<?> runtimeContext, boolean skipTail) {
 
-        List<String> parts = new ArrayList<>();
-        // 添加基本条件
+        int size = conditions.size() + subBuilders.size();
+        List<String> parts = ListTs.newArrayListWithExpectedSize(size);
         for (Condition condition : conditions) {
-            parts.add(condition.getSqlSegment(whereArgs, runtimeContext));
+            /*
+             * 原生表达式中的 OR 只作用于本片段。与普通条件组合时先分组，避免后续主键条件
+             * 只约束最后一个分支而扩大更新或删除范围。
+             */
+            String segment = condition.getSqlSegment(whereArgs, runtimeContext);
+            if (size > 1 && condition.getOperator() == CompareOperator.UNKNOW) {
+                segment = "(" + segment + ")";
+            }
+            parts.add(segment);
         }
-        // 添加子条件
         for (IWhere subBuilder : subBuilders) {
             String subCondition = subBuilder.buildQuery(whereArgs, runtimeContext, skipTail);
             if (!subCondition.isEmpty()) {
@@ -519,9 +535,8 @@ public class WhereBuild implements Serializable,IWhereBuild {
             }
         }
 
-        // 使用逻辑运算符连接所有条件
         String operator = logicOperator == LogicOperator.AND ? " and " : " or ";
-        String join = String.join(operator, parts);
+        String join = ListTs.join(operator, parts);
 
         /*
          * 仅在外层合并附加过滤，先包裹用户的 OR 表达式，再拼接租户、版本等约束。
@@ -537,40 +552,34 @@ public class WhereBuild implements Serializable,IWhereBuild {
             }
         }
 
-        // 跳过尾部sql解析
-        if (skipTail) {
-            return join;
-        }
+        /*
+         * 统计时仅省略排序，分组和 HAVING 仍决定总数。嵌套条件与插件约束不引入外层子句。
+         */
+        boolean root = runtimeContext != null && runtimeContext.getPredicateRoot() == this;
+        boolean count = root && (runtimeContext.getOperateType() == OperateType.SELECT_COUNT
+                || runtimeContext.getOperateType() == OperateType.SELECT_JOIN_COUNT);
+        boolean grouped = !groupBy.isEmpty() || !havingList.isEmpty();
+        if (root) runtimeContext.setGrouped(grouped);
+        if (skipTail && !count) return join;
+        if (!grouped && (orderBy.isEmpty() || count)) return join;
+
+        SQL clauses = SQL.of(join);
         AccessUtils accessUtils = runtimeContext.getAccessUtils();
-        String groupBySegment = groupBy.stream().map(e -> {
-            String column = accessUtils.fn(e.getColumn());
-            return accessUtils.sqlNameEscape(column, runtimeContext.getDialect(), false);
-        }).filter(StrUtil::isNotBlank).collect(Collectors.joining(SP.COMMA + SP.SPACE));
-
-        if (StrUtil.isNotBlank(groupBySegment)) {
-            join += " group by " + groupBySegment;
+        for (Condition condition : groupBy) {
+            String name = accessUtils.fn(condition.getColumn());
+            clauses.GROUP_BY(accessUtils.sqlNameEscape(name, runtimeContext.getDialect(), false));
         }
-
-        if (ListTs.isNotEmpty(havingList)) {
-            StringBuilder builder = new StringBuilder();
-            for (Condition condition : havingList) {
-                builder.append(SP.SPACE).append(condition.getSqlSegment(whereArgs, runtimeContext));
-            }
-            if (!builder.toString().isEmpty()) {
-                join += " having" + builder;
+        for (Condition condition : havingList) {
+            clauses.HAVING(condition.getSqlSegment(whereArgs, runtimeContext));
+        }
+        if (!count) {
+            for (Condition condition : orderBy) {
+                String name = accessUtils.fn(condition.getColumn());
+                String escaped = accessUtils.sqlNameEscape(name, runtimeContext.getDialect(), false);
+                clauses.ORDER_BY(escaped + SP.SPACE + Convert.toStr(condition.getValue()));
             }
         }
-
-        String orderBySegment = orderBy.stream().map(e -> {
-            String column = accessUtils.fn(e.getColumn());
-            String value = Convert.toStr(e.getValue());
-            return accessUtils.sqlNameEscape(column, runtimeContext.getDialect(), false) + SP.SPACE + value;
-        }).filter(StrUtil::isNotBlank).collect(Collectors.joining(SP.COMMA + SP.SPACE));
-
-        if (StrUtil.isNotBlank(orderBySegment)) {
-            join += " order by " + orderBySegment;
-        }
-        return join;
+        return clauses.toString();
     }
 
     public List<String> buildUpdate(List<Object> argList, RuntimeContext<?> context){

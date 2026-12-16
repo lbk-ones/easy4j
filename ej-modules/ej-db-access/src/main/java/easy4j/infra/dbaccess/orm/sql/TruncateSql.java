@@ -14,50 +14,43 @@
  */
 package easy4j.infra.dbaccess.orm.sql;
 
-import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.enums.DbType;
-import io.github.lbkones.pure.text.SP;
+import easy4j.infra.dbaccess.jdbc.SQL;
 import easy4j.infra.dbaccess.orm.OperateType;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
 
 /**
- * 按产品生成清空表的语句。部分兼容数据库不支持基础方言的序列重置子句。
+ * 构造清空表语句。实例由 SQL 工厂复用，仅使用本次调用的上下文和局部构造器。
  */
 public class TruncateSql extends AbsISql {
 
     /**
-     * 仅处理清空整表的 ORM 请求。
+     * 判断当前操作是否为清空表。
      *
-     * @param runtimeContext 已解析操作类型的上下文
-     * @param <T> 请求绑定的实体类型
-     * @return 当前请求为截断操作时返回真
+     * @param context 当前操作上下文
+     * @param <T> 实体类型
+     * @return 操作类型匹配时为真
      */
     @Override
-    public <T> boolean match(RuntimeContext<T> runtimeContext) {
-        return runtimeContext.getOperateType() == OperateType.TRUNCATE;
+    public <T> boolean match(RuntimeContext<T> context) {
+        return context.getOperateType() == OperateType.TRUNCATE;
     }
 
     /**
-     * 只为原生 PostgreSQL 添加 RESTART IDENTITY。openGauss 的部分部署拒绝该子句，
-     * 保留普通 TRUNCATE 语义，让已有序列继续递增。SQLite 使用整表删除并保留自增序列。
+     * 根据已定界的表名、字段和当前方言组装清空表语句，实际参数由执行器绑定。
      *
-     * @param runtimeContext 已绑定实际产品及限定表名的上下文
-     * @param <T> 当前实体类型
-     * @return 本次清空表操作使用的 SQL
+     * @param context 已完成插件及条件解析的上下文
+     * @param <T> 实体类型
+     * @return 带占位符的语句
      */
     @Override
-    public <T> String build(RuntimeContext<T> runtimeContext) {
-        String dbType = runtimeContext.getDbType();
-        if (DbType.SQLITE.getDb().equals(dbType)) {
-            return "delete from " + runtimeContext.getDotTableName();
-        }
-        String sql = "truncate table " + runtimeContext.getDotTableName();
-        if (StrUtil.equals(dbType, DbType.POSTGRE_SQL.getDb())) {
-            sql += SP.SPACE + "restart identity";
-        }
-        if (StrUtil.equals(dbType, DbType.DB2.getDb())) {
-            sql += SP.SPACE + "immediate";
-        }
-        return sql;
+    public <T> String build(RuntimeContext<T> context) {
+        String table = context.getDotTableName();
+        String dbType = context.getDbType();
+        if (DbType.SQLITE.getDb().equals(dbType)) return new SQL().DELETE_FROM(table).toString();
+        SQL sql = new SQL().TRUNCATE_TABLE(table);
+        if (DbType.POSTGRE_SQL.getDb().equals(dbType)) sql.LAST("restart identity");
+        if (DbType.DB2.getDb().equals(dbType)) sql.LAST("immediate");
+        return sql.toString();
     }
 }

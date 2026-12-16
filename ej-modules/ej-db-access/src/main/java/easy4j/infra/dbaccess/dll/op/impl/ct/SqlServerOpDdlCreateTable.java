@@ -14,6 +14,7 @@
  */
 package easy4j.infra.dbaccess.dll.op.impl.ct;
 
+import easy4j.infra.dbaccess.jdbc.DDL;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.enums.DbType;
 import io.github.lbkones.pure.collection.ListTs;
@@ -22,6 +23,7 @@ import easy4j.infra.dbaccess.dll.DDLTableInfo;
 import easy4j.infra.dbaccess.dll.op.OpContext;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 为 SQL Server 生成表及列的扩展属性。注释和值使用 Unicode 字符串字面量。
@@ -29,6 +31,16 @@ import java.util.List;
  * @author bokun.li
  */
 public class SqlServerOpDdlCreateTable extends AbstractOpDdlCreateTable {
+
+    private static final String TABLE_PROPERTY = "EXEC sp_addextendedproperty \n"
+            + "@name = N'MS_Description',\n"
+            + "@value = N[COMMENT],\n"
+            + "@level0type = N'SCHEMA',\n"
+            + "@level0name = [SCHEMA],\n"
+            + "@level1type = N'TABLE',\n"
+            + "@level1name = [TABLE]";
+    private static final String COLUMN_PROPERTY = TABLE_PROPERTY
+            + ",\n@level2type = N'COLUMN',\n@level2name = [COLUMN]";
 
     /**
      * 判断是否应对当前数据库使用 SQL Server 的建表和注释规则。
@@ -70,7 +82,7 @@ public class SqlServerOpDdlCreateTable extends AbstractOpDdlCreateTable {
     public String getTableComment() {
         String comment = getTableComments();
         DDLTableInfo table = getOpContext().getDdlTableInfo();
-        return StrUtil.isBlank(comment) ? "" : extendedProperty(comment, table.getSchema(), table.getTableName());
+        return StrUtil.isBlank(comment) ? "" : extendedProperty(comment, table.getSchema(), table.getTableName(), null);
     }
 
     /**
@@ -87,25 +99,25 @@ public class SqlServerOpDdlCreateTable extends AbstractOpDdlCreateTable {
         String name = context.getOpConfig().getColumnNameAndEscape(ddlFieldInfo.getName(), context.getDialect(), false);
         String schema = StrUtil.blankToDefault(ddlFieldInfo.getSchema(), context.getSchema());
         String tableName = StrUtil.blankToDefault(ddlFieldInfo.getTableName(), context.getTableName());
-        return extendedProperty(comment, schema, tableName) + ",\n@level2type = N'COLUMN',\n@level2name = " + literal(name);
+        return extendedProperty(comment, schema, tableName, name);
     }
 
     /**
-     * 构造增加说明扩展属性的公共片段，包括模式和表两级定位参数。
+     * 按对象层级选择扩展属性模板。标识符去除方言引用后，与注释一起作为 Unicode 字面量写入。
      *
-     * @param comment 表或列注释原文
-     * @param schema 对象所在模式，空白时采用默认模式名
+     * @param comment 表或列的注释原文
+     * @param schema 对象所在模式，空白时采用 dbo
      * @param tableName 扩展属性所属的表名
-     * @return 可用于添加表注释或继续拼接列定位的扩展属性语句
+     * @param column 列标识符，表级属性传入空值
+     * @return 对应层级的完整扩展属性语句
      */
-    private String extendedProperty(String comment, String schema, String tableName) {
-        return "EXEC sp_addextendedproperty \n" +
-                "@name = N'MS_Description',\n" +
-                "@value = N" + getOpContext().getOpConfig().wrapSingleQuote(comment) + ",\n" +
-                "@level0type = N'SCHEMA',\n" +
-                "@level0name = " + literal(StrUtil.blankToDefault(schema, "dbo")) + ",\n" +
-                "@level1type = N'TABLE',\n" +
-                "@level1name = " + literal(tableName);
+    private String extendedProperty(String comment, String schema, String tableName, String column) {
+        var params = Map.of(
+                "COMMENT", getOpContext().getOpConfig().wrapSingleQuote(comment),
+                "SCHEMA", literal(StrUtil.blankToDefault(schema, "dbo")),
+                "TABLE", literal(tableName),
+                "COLUMN", column == null ? "" : literal(column));
+        return DDL.render(column == null ? TABLE_PROPERTY : COLUMN_PROPERTY, Map.of(), params, null);
     }
 
     /**
