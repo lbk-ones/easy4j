@@ -1,13 +1,13 @@
 # 本地消息表
 
-本文对应仓库版本 Easy4j `2.1.7` 的 `ej-ltl-transactional`。先核对目标模块实际解析到的 JAR，确认其中存在 `LtlTransactionService.publish` 和 `LocalMessageHandler` 再使用本文 API。需要保存会随 JDBC 业务事务一起提交的出站消息时，引入同版本模块并设置 `easy4j.ltl.enable=true`。
+用 Easy4j `3.0.0` 的 `ej-ltl-transactional` 将出站消息与 JDBC 业务一起提交。确认 JAR 含下列 API，设置 `easy4j.ltl.enable=true`。
 
-生产者在 Spring `@Transactional` 方法内通过[业务 Mapper](database.md)保存业务记录，再调用 `LtlTransactionService.publish(topic, businessKey, payload)`。Mapper 绑定的 `IDBAccess` 要参与当前事务，业务和发件需要共用同一个数据源 Bean 与物理数据库。投递器使用该数据源的默认路由。主题采用区分大小写的名称，负载由模块序列化为 JSON。
+1. 在 Spring `@Transactional` 方法内先用[业务 Mapper](database.md)写业务记录，再调用 `LtlTransactionService.publish(topic, businessKey, payload)`。`IDBAccess` 必须加入同一事务，发件与业务共用数据源 Bean 和物理库。投递走默认路由。主题区分大小写，负载自动转 JSON。
 
-每个主题注册一个 `LocalMessageHandler` Bean。处理成功后返回，失败时抛出异常。重复投递使用同一个 `LocalMessage.getMsgId()`，可通过下游幂等键或数据库唯一约束去重。处理器读取负载使用 `LocalMessage.getContent()`。轮询按尝试次数退避，预算耗尽后的死信可通过 `findDead` 查看、通过 `retryDead` 重投。
+2. 投递实例为表中每个主题注册 `LocalMessageHandler` Bean，租期覆盖最长处理时间。用 `LocalMessage.getContent()` 读取负载，以 `LocalMessage.getMsgId()` 作幂等键或唯一约束。成功返回，失败抛异常。重试逐次退避，耗尽后用 `findDead` 查死信、`retryDead` 重投。
 
-`easy4j.ltl.dispatch-enabled=false` 允许只发布消息。使用只具备读写权限的账号时，由管理员先执行对应方言的初始化脚本创建消息表及索引，再设置 `easy4j.ltl.initialize-schema=false`。启用投递的实例应配置该表使用的全部主题处理器，租期应覆盖处理器最长执行时间。
+3. 仅发布时设 `easy4j.ltl.dispatch-enabled=false`。账号只有读写权限时，由管理员用方言脚本预建表和索引，再设 `easy4j.ltl.initialize-schema=false`。
 
-全局 `easy4j.disabled.db.autoddl=true` 时仍校验已部署的消息表，但不启动后台投递，即使 `dispatch-enabled=true` 也一样。需要保留自动投递时，只关闭 `easy4j.ltl.initialize-schema`。
+**保留投递只关模块建表。** 全局 `easy4j.disabled.db.autoddl=true` 仍校验表，但强制停用投递，优先于 `dispatch-enabled=true`。
 
-在 Easy4j 源码仓库中，可查看模块目录 `ej-modules/ej-ltl-transactional` 下的 README 及 `ej-texample/ej-ltl-example` 的可运行示例。
+详见 `ej-modules/ej-ltl-transactional/README.md` 和可运行示例 `ej-texample/ej-ltl-example`。

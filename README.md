@@ -3,7 +3,7 @@
 <p align="center"><strong>内置代码生成、租户权限和运维控制台的 Spring Boot 4 开发框架</strong></p>
 
 <p align="center">
-  <a href="pom.xml">源码 2.1.7</a> · Java 17 · Spring Boot 4.2.0 ·
+  <a href="pom.xml">源码 3.0.0</a> · Java 17 · Spring Boot 4.2.0 ·
   <a href="ej-modules/pom.xml">42 个一级模块</a> · <a href="ej-starter/pom.xml">9 个 Starter</a> ·
   <a href="LICENSE">Apache 2.0</a>
 </p>
@@ -18,24 +18,13 @@
   <a href="#模块导航">模块导航</a>
 </p>
 
-用 JDK 17 和 Maven 就能[启动双租户订单示例](#快速开始)。用同一账号登录两家公司的工作台，在云杉科技能查到两条订单，在星河零售会收到无权访问的提示。你可以在控制台核对角色、调试接口、追查请求，再用同一份 JAR 观察缓存和 RPC 调用。
-
-![云杉科技的成员管理全页，展示组织、岗位、所属角色和可执行操作](img/readme/members.png)
+用同一账号切换租户，验证订单权限、追踪操作日志，再按需接入自己的应用。
 
 ## 快速开始
 
-| 环境 | 最低要求与用途 |
-| --- | --- |
-| JDK | 17，需包含 `javac`。仓库使用 UTF-8，控制台示例已在 JDK 17 和 21 下构建 |
-| Maven | 编译和打包插件要求 3.6.3 及以上，实测 3.9.9。运行 `mvn -v` 确认 Maven 实际使用的 JDK |
-| 本机 | 浏览器、空闲的 `9091` 端口。首次构建需要下载 Maven 依赖 |
-| 中间件 | 首个示例仅使用进程内 H2。无需外部数据库、Redis、Nacos、Docker 或 Node.js，前端已随 JAR 打包 |
-
-本文对应 `master` 分支及其 [Spring Boot 依赖版本](ej-modules/ej-bom/pom.xml)。使用 Spring Boot 2 的存量应用请参考 [2.x 分支](https://github.com/lbk-ones/easy4j/tree/springboot2-github)的接入方式。
+准备 **JDK 17、Maven 3.6.3+** 和空闲端口 `9091`。用 `mvn -v` 确认 JDK。示例内置 H2 和前端，首次构建需下载依赖。Boot 2 应用见 [2.x 分支](https://github.com/lbk-ones/easy4j/tree/springboot2-github)。
 
 ### 1. 构建并启动
-
-已有源码时从仓库根目录执行最后两条命令。`-Pconsole-example` 将示例加入 Maven 构建，`-am` 同时编译依赖的框架模块。
 
 ```bash
 git clone https://github.com/lbk-ones/easy4j.git
@@ -44,7 +33,7 @@ mvn -Pconsole-example -pl :ej-console-example -am -DskipTests package
 java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.profiles.active=sauth-demo
 ```
 
-> 请保留 `sauth-demo`。它会创建 H2 表、两个租户和演示账号，只监听本机，重启后重置。省略这个参数会进入默认的 `rpc` 配置，需要外部数据库和 Redis。使用 `Ctrl+C` 停止服务。
+> 保留 `sauth-demo`。它仅监听本机，重启会重置两个租户和演示账号。省略后使用 `rpc`，需外部数据库和 Redis。按 `Ctrl+C` 停止。
 
 ### 2. 打开控制台
 
@@ -53,31 +42,21 @@ java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.
 | [运维工作台](http://127.0.0.1:9091/e4j/console/index.html) | `example` | `example-password` | 浏览器弹出的 HTTP Basic 登录框 |
 | [身份与访问管理 → 接入调试](http://127.0.0.1:9091/e4j/console/tools/sauth/index.html#api) | `lin`（林晓雨） | `Easy4j-demo-2026` | 在页面内登录业务账号，验证当前租户的权限 |
 
-进入[身份与访问管理](http://127.0.0.1:9091/e4j/console/tools/sauth/index.html)，选中「云杉科技 · 1001」。看到 **8 名成员、4 个角色、6 项资源权限**，说明建表、数据初始化和管理界面都已就绪。
-
-<details>
-<summary>查看完整运维工作台，了解各模块的入口</summary>
-
-工作台读取当前应用的模块和配置。灰色卡片会显示未启用的原因。需要实时数据的 Redis、任务调度和 RPC 示例见[开发与运维实景](#开发与运维实景)。
-
-![Easy4j 运维工作台全页，包含运维管理与开发工具](img/readme/home.png)
-
-</details>
+在「云杉科技 · 1001」应看到 8 名成员、4 个角色和 6 项资源权限。[工作台截图](img/readme/home.png) · [成员管理](img/readme/members.png)
 
 ## 验证订单权限
 
-[示例控制器](ej-texample/ej-console-example/src/main/java/example/console/SauthDemo.java)用 `@HasPermission("order:read")` 保护 `GET /example/sauth/orders`。登录后由服务端按当前租户计算权限。
+[订单接口](ej-texample/ej-console-example/src/main/java/example/console/SauthDemo.java) `GET /example/sauth/orders` 要求 `order:read`。在「接入调试」用 `lin` 登录，发送「权限检查 → 订单工作台 → 查询订单」。切换租户会清空凭据，请重新登录。
 
-1. 打开[接入调试](http://127.0.0.1:9091/e4j/console/tools/sauth/index.html#api)，选择「密码登录」和「林晓雨 · lin」，输入上表中的业务密码，点击「发送请求」。
-2. 选择「权限检查」，应用选「订单工作台」，权限选「查询订单」，再次发送请求。
-3. 在右上角切换到「星河零售 · 1002」。页面会清空凭据，重新登录同一账号，再做一次权限检查。
+| 租户 | 角色 | 权限检查 | 查询结果 |
+| --- | --- | --- | --- |
+| 云杉科技 1001 | 租户管理员 | [true](img/readme/access-1001.png) | `SO-2026-001`、`SO-2026-002` |
+| 星河零售 1002 | 只读访客 | [false](img/readme/access-1002.png) | `A00051` 无权限 |
 
-| 云杉科技 · 1001 | 星河零售 · 1002 |
-| --- | --- |
-| 租户管理员，`data` 为 `true` | 只读访客，`data` 为 `false` |
-| [![云杉科技的权限检查返回 true](img/readme/access-1001.png)](img/readme/access-1001.png) | [![星河零售的权限检查返回 false](img/readme/access-1002.png)](img/readme/access-1002.png) |
+<details>
+<summary>用 PowerShell 验证登录、查询和注销后拒绝访问</summary>
 
-**再用业务接口验证。** 在另一个 PowerShell 窗口运行下面的脚本。它分别登录两个租户，查询订单，退出登录，再用原令牌重试。脚本不会输出登录令牌。
+注销后重用原令牌应返回 `A00035`。
 
 ```powershell
 $base = 'http://127.0.0.1:9091'
@@ -92,57 +71,69 @@ foreach ($tenant in 1001, 1002) {
 }
 ```
 
-| 请求 | 预期结果 |
-| --- | --- |
-| 在 1001 查询订单 | 返回 `SO-2026-001`、`SO-2026-002` |
-| 在 1002 查询订单 | 返回 `A00051`，当前成员无查询权限 |
-| 退出后重用任一令牌 | 返回 `A00035`，用户未登录或会话已过期 |
+</details>
 
 ### 不重新登录，验证角色变更
 
-1. 在「接入调试」重新登录租户 1001，发送一次「查询订单」权限检查，保留这个标签页。
-2. 在另一个标签页打开[成员管理](http://127.0.0.1:9091/e4j/console/tools/sauth/index.html)，找到林晓雨，点击「分配角色」。取消「租户管理员」，只选「只读访客」并保存。
-3. 回到第一个标签页再次发送请求，`data` 变为 `false`。此时使用同一令牌访问订单接口会返回 `A00051`。
-4. 在「安全与审计 → 操作审计」核对操作人 `example`、动作「分配角色」和操作对象 `lin`。将角色恢复为「租户管理员」，原会话即可重新查询订单。
-
-| 变更成员角色 | 查看变更记录 |
-| --- | --- |
-| [![林晓雨仅保留只读访客角色](img/readme/revoke-order.png)](img/readme/revoke-order.png) | [![操作审计记录控制台账号为 lin 分配角色](img/readme/role-audit.png)](img/readme/role-audit.png) |
+在「接入调试」用 `lin` 登录 1001，确认能查询订单。另开标签页，在[成员管理](http://127.0.0.1:9091/e4j/console/tools/sauth/index.html)把林晓雨改为[仅只读访客](img/readme/revoke-order.png)。回到原页用原令牌查询，应立即失去权限。在[操作审计](img/readme/role-audit.png)核对 `example` 给 `lin` 分配角色的记录，再恢复租户管理员权限。
 
 [业务接入 API](ej-modules/ej-sauth/API.md) · [双进程 RPC 鉴权](ej-texample/ej-console-example/README.md#双进程验证-ej-rpc-鉴权)
 
-<details>
-<summary>查看角色授权和组织任职的完整界面</summary>
-
-「订单运营」角色拥有查询和编辑订单两项权限。打开「配置权限」可按资源组调整授权。
-
-![订单运营角色的权限配置对话框与角色列表](img/readme/permissions.png)
-
-在「接入调试 → 组织与任职」查看当前租户下的工号、职位、机构和部门。
-
-![接入调试的组织与任职请求和返回数据](img/readme/profile.png)
-
-</details>
-
 ## 接入自己的应用
 
-本分支基于 Spring Boot 4.2.0 和 Java 17，仍沿用 Easy4j 2.1.7 的源码版本号。以下示例使用从本分支构建的 Starter，勿与同版本的 Boot 3 构件混用。升级范围及隔离构建方法见[改造方案](SPRING_BOOT_4_MIGRATION.md)。示例通过启动注解启用 H2，无需额外的数据库配置文件。
+使用本分支构建的 Easy4j 3.0.0，仓库与 Boot 3 构件隔离。[迁移记录](SPRING_BOOT_4_MIGRATION.md) · [项目初始化器](ej-modules/ej-initializr/README.md)
 
 ### 引入 Starter
 
-在 Easy4j 仓库根目录执行 `mvn -pl :ej-spring-boot-starter -am -DskipTests "-Dmaven.repo.local=target/phase2-repo" install`。在业务项目的 `pom.xml` 中添加以下依赖，构建时通过 `-Dmaven.repo.local` 指定同一仓库的绝对路径。
+在仓库根目录安装 `mvn -pl :ej-spring-boot-starter,:ej-bom-slim -am -DskipTests "-Dmaven.repo.local=target/phase2-repo" install`。业务项目用 `-Dmaven.repo.local` 指向同一仓库的绝对路径。
+
+已有 Boot 4.2.0 项目添加 `io.github.lbk-ones:ej-spring-boot-starter:3.0.0`。从零开始可用下面的 POM。
+
+<details>
+<summary>从空目录创建项目时，展开查看完整 pom.xml</summary>
 
 ```xml
-<dependency>
-    <groupId>io.github.lbk-ones</groupId>
-    <artifactId>ej-spring-boot-starter</artifactId>
-    <version>2.1.7</version>
-</dependency>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>4.2.0</version>
+    <relativePath/>
+  </parent>
+  <groupId>demo</groupId>
+  <artifactId>orders</artifactId>
+  <version>1.0.0</version>
+  <properties>
+    <java.version>17</java.version>
+  </properties>
+  <dependencies>
+    <dependency>
+        <groupId>io.github.lbk-ones</groupId>
+        <artifactId>ej-spring-boot-starter</artifactId>
+        <version>3.0.0</version>
+    </dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
+</project>
 ```
+
+</details>
+
+### 按需精简运行包
+
+初始化器默认先导入 [ej-bom-slim](ej-modules/ej-bom-slim/pom.xml)。手动导入时放在其他 Easy4j BOM 前，并显式添加 JDBC 驱动及所需 Excel 依赖。下面的示例在精简模式下需 `com.h2database:h2`。[兼容说明](.agents/skills/easy4j/references/boot4.md#精简-spring-boot-4-应用的运行依赖)
 
 ### 写一个可访问的接口
 
-新建 `src/main/java/demo/OrdersApplication.java`。`@Easy4JStarter` 已包含 Spring Boot 自动配置和组件扫描。已有启动类时在该类上替换启动注解，先核对原有的扫描范围和排除项。
+创建 `src/main/java/demo/OrdersApplication.java`。`@Easy4JStarter` 已含自动配置与组件扫描，替换现有注解前核对扫描范围和排除项。
 
 ```java
 package demo;
@@ -182,56 +173,16 @@ public class OrdersApplication {
 }
 ```
 
-配置了 `spring-boot-maven-plugin` 的应用可以运行 `mvn spring-boot:run`，也可以在 IDE 中启动 `main`。访问 [GET /hello](http://127.0.0.1:9090/hello) 应返回 `{"service":"orders"}`。
-
-<details>
-<summary>从空目录创建项目时，展开查看完整 pom.xml</summary>
-
-```xml
-<project xmlns="http://maven.apache.org/POM/4.0.0">
-  <modelVersion>4.0.0</modelVersion>
-  <parent>
-    <groupId>org.springframework.boot</groupId>
-    <artifactId>spring-boot-starter-parent</artifactId>
-    <version>4.2.0</version>
-    <relativePath/>
-  </parent>
-  <groupId>demo</groupId>
-  <artifactId>orders</artifactId>
-  <version>1.0.0</version>
-  <properties>
-    <java.version>17</java.version>
-  </properties>
-  <dependencies>
-    <dependency>
-        <groupId>io.github.lbk-ones</groupId>
-        <artifactId>ej-spring-boot-starter</artifactId>
-        <version>2.1.7</version>
-    </dependency>
-  </dependencies>
-  <build>
-    <plugins>
-      <plugin>
-        <groupId>org.springframework.boot</groupId>
-        <artifactId>spring-boot-maven-plugin</artifactId>
-      </plugin>
-    </plugins>
-  </build>
-</project>
-```
-
-在业务项目根目录执行以下命令。
-
 ```bash
-mvn -DskipTests package
+mvn -DskipTests "-Dmaven.repo.local=/absolute/path/easy4j/target/phase2-repo" package
 java -jar target/orders-1.0.0.jar --server.address=127.0.0.1
 ```
 
-</details>
+也可直接运行 `main`。访问 [GET /hello](http://127.0.0.1:9090/hello) 应返回 `{"service":"orders"}`。
 
 ## 连接配置
 
-从内存库切换到业务库时，去掉启动注解的 `enableH2 = true`，准备好数据库和对应 JDBC 驱动，在 `application.yml` 中配置地址。单独使用数据库只需要第一项。
+切换业务库时移除 `enableH2 = true`，添加驱动，配置 `application.yml`。只用数据库时仅保留 `data-source-url`。
 
 ```yaml
 easy4j:
@@ -244,51 +195,28 @@ easy4j:
     password: "${CONSOLE_PASSWORD}"
 ```
 
-| 连接场景 | 写法 |
-| --- | --- |
-| 账号和密码 | `地址@用户名:密码`，凭据放在路径和查询参数之后 |
-| 只有密码 | `地址@密码`。若密码可能含冒号，使用 `地址@:密码` |
-| 显式空密码 | `"jdbc:h2:mem:orders@sa:"`，YAML 中保留引号 |
-| 多节点共享凭据 | `easy4j.nacos-url=n1:8848,n2:8848@nacos:${NACOS_PASSWORD}` |
+控制台默认关闭。启用时限制管理页和代码生成器访问范围，使用独立 Basic 凭据，避免记录完整连接串。示例账号仅限本机。
 
-[连接简写指南](docs/connections.md)覆盖动态数据源、Redis 集群与哨兵、Nacos、MinIO、Elasticsearch、XXL-JOB、RPC 等入口，列出了原有分项配置的优先级。配置中心、注册中心等可选能力需引入相应模块。[配置项索引](var.md) · [统一配置源码](ej-modules/ej-base/src/main/java/easy4j/infra/base/properties/EjSysProperties.java)
-
-> 示例账号仅用于本机体验。业务应用默认关闭控制台，启用后使用独立的 HTTP Basic 凭据。请限制管理页面和代码生成器的访问范围，通过环境变量或密钥配置源提供凭据，避免记录完整连接串。
+[连接简写与覆盖顺序](docs/connections.md) · [配置索引](var.md) · [配置源码](ej-modules/ej-base/src/main/java/easy4j/infra/base/properties/EjSysProperties.java)
 
 ## 开发与运维实景
 
-下面的截图均来自仓库示例的实际运行页面。点击并排的截图可查看原图。先用 `sauth-demo` 完成开发和接口验证，再用同一份 JAR 启动监控演示。
-
 ### 从表结构到代码预览
 
-打开[代码生成器](http://127.0.0.1:9091/e4j/cg/index.html)，用 H2 中的 `SYS_SEC_ROLE` 表试一次。选择 `Controller` 和 `Service.Impl`，表前缀填 `SYS_SEC_ROLE`，去除表格前缀填 `SYS_SEC_`。点击「预览代码」后可逐个检查 `Role.java`、DTO 和服务代码。预览不会写入项目，实际生成前请核对输出目录和覆盖选项。
+在[代码生成器](http://127.0.0.1:9091/e4j/cg/index.html)勾选 `Controller` 和 `Service.Impl`，表前缀填 `SYS_SEC_ROLE`，去除表格前缀填 `SYS_SEC_`。[预览 Role.java](img/readme/preview.png) 不写文件，生成前请核对目录和覆盖选项。
 
-| 选择表、包名与生成类型 | 预览实体和字段映射 |
-| --- | --- |
-| [![代码生成器的数据库配置、生成类型和输出路径](img/readme/generator.png)](img/readme/generator.png) | [![角色表对应的 Role.java 源码预览](img/readme/preview.png)](img/readme/preview.png) |
-
-<details>
-<summary>查看 Knife4j 接口文档与内网工具集</summary>
-
-在[接口文档](http://127.0.0.1:9091/doc.html)中展开 `identity-controller → login`，查看登录参数和响应结构。当前本地示例的 Knife4j 独立账号为 `easy4j`，密码为 `easy123`。
-
-![Knife4j 展示登录接口的请求示例、请求体和响应模型](img/readme/openapi.png)
-
-将 `GET /sauth/menus` 的响应粘贴到[内网工具集](http://127.0.0.1:9091/e4j/console/tools/intranet-toolkit.html)的 JSON 页，按 `Ctrl+Enter` 检查菜单层级。工具集还提供 SQL 还原、XML 格式化、日志扫描和 PDF 处理。
-
-![内网工具集格式化业务接口返回的三项导航菜单](img/readme/toolkit-json.png)
-
-</details>
+[接口文档](http://127.0.0.1:9091/doc.html)使用独立演示账号 `easy4j`、密码 `easy123`。可用[内网工具集](http://127.0.0.1:9091/e4j/console/tools/intranet-toolkit.html)检查 `GET /sauth/menus` 返回的 JSON。
 
 ### 从请求追到操作人
 
-`sauth-demo` 默认关闭两类数据库日志。停止首个示例，在仓库根目录加上日志开关重新启动。
+<details>
+<summary>重启示例并模拟下单</summary>
 
 ```bash
 java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.profiles.active=sauth-demo --easy4j.db-request-log-enable=true --easy4j.operate-log-enable=true
 ```
 
-另开 PowerShell 窗口，发起两次探活和一次模拟下单。[/example/order](ej-texample/ej-console-example/src/main/java/example/console/ExampleController.java) 特意等待约 3 秒，方便观察幂等记录。它返回模拟结果，不会新增真实订单。
+另开 PowerShell。[/example/order](ej-texample/ej-console-example/src/main/java/example/console/ExampleController.java) 等待约 3 秒，便于观察幂等记录，不写入真实订单。
 
 ```powershell
 $base = 'http://127.0.0.1:9091'
@@ -302,70 +230,30 @@ Invoke-RestMethod "$base/example/ping" -Headers $headers
 Invoke-RestMethod "$base/sauth/logout" -Method Post -Headers $headers | Out-Null
 ```
 
-进入[日志中心](http://127.0.0.1:9091/e4j/console/index.html#/logs)，在「请求日志」按标签 `example-order` 查找 Trace ID 和耗时，再在「操作日志」按模块 `example`、动作 `create` 核对操作人和响应状态。日志异步写入，暂未出现时稍后重新查询。
+</details>
 
-| 请求日志 · 路由、参数和耗时 | 操作日志 · 动作、操作人和结果 |
-| --- | --- |
-| [![请求日志记录 POST example/order 和 HTTP 状态](img/readme/request-log.png)](img/readme/request-log.png) | [![创建示例订单的操作人、请求地址与响应码](img/readme/order-log.png)](img/readme/order-log.png) |
+在[日志中心](http://127.0.0.1:9091/e4j/console/index.html#/logs)按 `example-order` 找到[请求耗时和 Trace ID](img/readme/request-log.png)，按 `example / create` 核对[操作人和结果](img/readme/order-log.png)。日志异步写入。
 
 ### 让监控页面产生真实流量
 
-继续使用 `ej-console-example.jar`。准备一个独立测试 Redis，推荐使用本机 `16379` 端口。已有 Redis 时可直接跳过 Docker 命令。示例会写入临时键并主动模拟缓存读取错误，请勿连接业务实例。
+只用独立测试 Redis，示例会写临时键并模拟读错误。已有实例可跳过第一条命令，用 `--easy4j.redis-server-url=127.0.0.1:实际端口` 指定地址。
 
 ```bash
 docker run --rm -d --name easy4j-readme-redis -p 127.0.0.1:16379:6379 redis:7.4
 java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.profiles.active=redis-demo,rpc --easy4j.rpc.server.bind-address=127.0.0.1
 ```
 
-`redis-demo` 提供 H2 和每 2 秒一次的 Redis 采样。`rpc` 补齐演示任务所需的 RPC 端口 `19088`，将注册信息和监控数据写入同一 H2。两项需要一起启用。使用其他 Redis 地址时，在启动命令后追加 `--easy4j.redis-server-url=127.0.0.1:实际端口`。
+同时启用 `redis-demo,rpc`，预留 `9089` 和 `19088`。用工作台账号登录 [9089 控制台](http://127.0.0.1:9089/e4j/console/index.html)，等 15 秒再查统计。结束后按 `Ctrl+C`，用 `docker stop easy4j-readme-redis` 停止自建容器。
 
-用 `example` 和 `example-password` 登录 [9089 运维工作台](http://127.0.0.1:9089/e4j/console/index.html)。等待首个 15 秒的 RPC 统计窗口结束，再打开监控。体验结束后按 `Ctrl+C` 停止应用。若使用了上面的容器，运行 `docker stop easy4j-readme-redis`。
-
-> 为了让图上同时出现正常和异常数据，示例会周期性触发 `Wait response in 220/ms timeout` 和 Redis `WRONGTYPE`。前者对应库存 RPC 超时，后者来自专用的缓存测试键。若服务没有启动，请先检查 `9089`、`19088` 是否被占用，以及测试 Redis 是否可达。
-
-#### RPC 调用与超时定位
-
-在 [RPC 监控](http://127.0.0.1:9089/e4j/console/tools/rpc-monitor.html)中进入「调用趋势」，目标服务选 `inventory-demo`，统计口径选「客户端调用」，指标选「平均耗时」。
-
-[演示客户端](ej-texample/ej-console-example/src/main/java/example/console/rpc/DemoTraffic.java)为库存查询设置了 220 毫秒超时。[库存服务](ej-texample/ej-console-example/src/main/java/example/console/rpc/InventoryDemo.java)每 12 次请求中有一次等待 450 毫秒。客户端会记录超时，服务端仍可能完成这次查询。切换统计口径即可对照两端结果。
-
-下图记录了连续 15 分钟的 60 个采样点。1,800 次库存调用中有 150 次超时，客户端成功率为 91.67%，与演示设置吻合。
-
-![库存查询的客户端调用趋势，包含平均耗时、成功率和响应超时分布](img/readme/rpc-latency.png)
-
-<details>
-<summary>查看 RPC 监控总览与 任务调度</summary>
-
-监控总览展示服务实例状态、已完成的调用和近 15 分钟服务端 QPS。可从服务列表进入单个服务的趋势页。
-
-![RPC 总览中的实例状态、QPS 和订单、库存、支付服务](img/readme/rpc-overview.png)
-
-在 [任务调度](http://127.0.0.1:9089/e4j/console/index.html#/schedule)找到 `DemoTraffic`。它每 500 毫秒发起一轮订单、库存和支付调用。切换到「触发器定义」可核对固定间隔与 Cron，点击「查看计划」检查后续触发时间。
-
-| 任务定义和执行入口 | 触发器和下次执行时间 |
+| 入口 | 看什么 |
 | --- | --- |
-| [![Quartz 任务类、方法、并发策略和手动触发入口](img/readme/quartz-jobs.png)](img/readme/quartz-jobs.png) | [![Quartz 触发器类型、表达式、时区与计划](img/readme/quartz-triggers.png)](img/readme/quartz-triggers.png) |
-
-</details>
-
-#### Redis 命中、回源与熔断恢复
-
-打开 [Redis 监控](http://127.0.0.1:9089/e4j/console/index.html#/redis)，选择「最近 5 分钟」。在「业务缓存」中点开 `console-example:redis-demo:inventory`。[演示任务](ej-texample/ej-console-example/src/main/java/example/console/RedisMonitorDemo.java)每分钟制造一轮读取错误。观察熔断旁路数和探测成功次数，再回到总览核对 Redis 的 PING 延迟，就能区分单个业务缓存异常和实例失联。
-
-| 实例与业务趋势 | 库存缓存的降级与恢复 |
-| --- | --- |
-| [![Redis 监控总览，展示命中率、回源、吞吐、延迟、内存和键空间](img/readme/redis-overview.png)](img/readme/redis-overview.png) | [![库存缓存的读异常、熔断旁路、探测和回源趋势](img/readme/redis-inventory.png)](img/readme/redis-inventory.png) |
+| [任务调度](http://127.0.0.1:9089/e4j/console/index.html#/schedule) | `DemoTraffic` 每 500 ms 发起一轮调用 |
+| [RPC 监控](http://127.0.0.1:9089/e4j/console/tools/rpc-monitor.html) | `inventory-demo` 每 12 次有一次等待 450 ms，超过客户端 220 ms 超时。对照[调用趋势](img/readme/rpc-latency.png)和服务端结果 |
+| [Redis 监控](http://127.0.0.1:9089/e4j/console/index.html#/redis) | `console-example:redis-demo:inventory` 每分钟触发一次 `WRONGTYPE`。对照[熔断、探测](img/readme/redis-inventory.png)与实例 PING |
 
 ### 验证订单提交与回滚
 
-若要验证订单真正落库以及事务失败时的行为，运行独立的[本地消息表示例](ej-texample/ej-ltl-example/README.md)。它只使用 H2，不依赖消息中间件。
-
-```bash
-mvn -Pltl-example -pl :ej-ltl-example -am -DskipTests package
-java -jar ej-texample/ej-ltl-example/target/ej-ltl-example.jar
-```
-
-[订单服务](ej-texample/ej-ltl-example/src/main/java/example/ltl/ExampleOrderService.java)在同一事务中写入订单和消息。[处理器](ej-texample/ej-ltl-example/src/main/java/example/ltl/OrderProjectionHandler.java)按消息 ID 幂等写入订单投影。示例会检查提交、重复消费和回滚三种结果，成功后打印「订单消息已投递」并自动退出。
+[本地消息表示例](ej-texample/ej-ltl-example/README.md)用 H2 检查订单与消息的事务提交、重复消费及回滚，成功后打印「订单消息已投递」并退出。
 
 ## 模块导航
 

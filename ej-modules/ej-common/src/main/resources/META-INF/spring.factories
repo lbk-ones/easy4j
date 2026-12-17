@@ -1,2 +1,3 @@
 org.springframework.boot.autoconfigure.EnableAutoConfiguration=\
-easy4j.infra.common.i18n.Config
+easy4j.infra.common.i18n.Config,\
+easy4j.infra.common.i18n.ServletMessages

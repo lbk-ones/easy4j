@@ -1,10 +1,10 @@
 # ej-sauth 身份认证与授权
 
-在 Easy4j 应用中校验登录身份、管理会话，并用 `@HasRole` 和 `@HasPermission` 保护 MVC 接口。用户来源、会话存储和授权来源可以分别选择。想先看效果，运行 [双租户控制台示例](../../ej-texample/ej-console-example/README.md)。
+按需组合账号来源、会话存储和授权方式，用 `@HasRole`、`@HasPermission` 保护 MVC 接口。[双租户演示](../../ej-texample/ej-console-example/README.md) · [业务接入 API](API.md)
 
 ## 选择部署方式
 
-使用与应用相同版本的 `io.github.lbk-ones` 依赖。以下示例基于仓库 2.1.7，假定应用已使用 Easy4j Starter 并配置数据源。
+示例用 Easy4j 3.0.0、Java 17、Easy4j Starter 和已配置的数据源。`io.github.lbk-ones` 各模块版本须一致。
 
 | 场景 | 依赖与配置 | 本地数据 |
 | --- | --- | --- |
@@ -14,11 +14,11 @@
 | 使用 ej-rpc 的业务客户端 | `ej-sauth`、`ej-rpc`，开启 `@EnableEasy4jRpc`，选择 `client-transport=ej-rpc` | 在远端校验凭据、维护会话及计算租户权限 |
 | 需要网页管理 | [ej-sauth-admin](../ej-sauth-admin/README.md) 传递引入 `ej-sauth`，另引入 `ej-console` 并开启控制台 | 沿用内置用户和授权表 |
 
-全部认证选项由 `Easy4j.getEjSysProperties().getSauth()` 读取。以下两套配置任选其一，放在 `application.properties` 中。假设应用已有数据源，使用 Java 17 及以上版本。升级时将 JWT 密钥、会话有效期和续期窗口一起迁到 `easy4j.sauth` 下，原顶层键不再读取。
+从两套 `application.properties` 中选一套。通过 `Easy4j.getEjSysProperties().getSauth()` 读取配置。JWT 密钥、会话有效期和续期窗口须迁到 `easy4j.sauth`，旧顶层键失效。
 
 ## 最小使用 · 固定账号登录
 
-引入 `io.github.lbk-ones:ej-sauth`。本地服务端只需要前面三个开关，最后两项提供一个可立即登录的固定账号。设置环境变量 `SAUTH_PASSWORD` 并重启应用。已有内置表账号时可省略固定账号和密码。
+引入 `io.github.lbk-ones:ej-sauth`，设置 `SAUTH_PASSWORD` 并重启。已有内置表账号可省略最后两项。
 
 ```properties
 easy4j.sauth.enabled=true
@@ -65,28 +65,11 @@ easy4j.console.username=${CONSOLE_USERNAME}
 easy4j.console.password=${CONSOLE_PASSWORD}
 ```
 
-等价的 YAML 核心开关如下。采用 YAML 时仍需配置上面的控制台凭据。
+打开 `/e4j/console/index.html`，进入「身份与访问管理」。创建租户 1001、资源 `order:read`、角色 `operator` 和成员 `lin`，把资源授予角色，再把角色分配给成员。普通启动不创建默认管理员。
 
-```yaml
-easy4j:
-  sauth:
-    enabled: true
-    server: true
-    register-to-nacos: false
-    rbac-enabled: true
-    session-expire-time-seconds: 10800
-    session-refresh-time-remaining: 600
-    jwt-secret: ${SAUTH_JWT_SECRET}
-```
-
-1. 启动服务，打开 `/e4j/console/index.html`，点击「身份与访问管理」。
-2. 新建租户 1001、资源 `order:read` 和角色 `operator`。把资源授予角色，新建成员 `lin` 并分配该角色。
-3. 业务控制器使用 `@HasPermission("order:read")`。发送下文的登录请求并用令牌访问，取消授权后原令牌的下一次请求应被拒绝。完整可运行的控制器及脚本见[控制台示例](../../ej-texample/ej-console-example/README.md)。
-4. 首次自动建表包含两张认证表和十四张授权表。使用多租户时，数据库会话会按每次登录的租户分别创建。
+在接口上标注 `@HasPermission("order:read")`，登录后携带令牌访问。撤销授权后，原令牌下一次访问应被拒绝。首次自动建表包含两张认证表和十四张授权表，会话按租户隔离。
 
 ## 按需选配
-
-以下片段按场景选择，和完整配置重复的键只保留一个值。
 
 ```properties
 # 自有账号和权限加载器。启用前提供 LoadUserByDb 和 LoadAuthorityByDb
@@ -115,15 +98,15 @@ easy4j.sauth.token-use-cookie-same-site=Lax
 # easy4j.sauth.token-use-cookie-domain=example.org
 ```
 
-`enabled`、`server` 和 `rbac-enabled` 默认关闭。单体将 `easy4j.sauth.register-to-nacos` 设为 `false`，同时关闭内部调用接口。分体部署时，`easy4j.sauth.client-transport` 默认为 `nacos`，沿用 Nacos 服务发现和内部 HTTP 调用。此模式下服务端开启 `register-to-nacos`，客户端只需启用认证。旧的按用户名查询协议没有租户选择能力。使用内置多租户 RBAC 的分体部署可以选择 ej-rpc。
+`enabled`、`server`、`rbac-enabled` 默认关闭。单体设 `easy4j.sauth.register-to-nacos=false` 关闭内部调用接口。分体部署默认 `easy4j.sauth.client-transport=nacos`，服务端开启 `register-to-nacos`，客户端启用认证。旧 HTTP 协议按用户名查询，不能选择租户。跨服务多租户可用 ej-rpc。
 
 ## 通过 ej-rpc 远程鉴权
 
-认证端和业务端应用都引入同版本的 `ej-sauth`、`ej-rpc` 并启用 `@EnableEasy4jRpc`。`ej-sauth` 本身不依赖 RPC 实现。服务发现、序列化和网络连接沿用 [ej-rpc](../ej-rpc/readme.md)。认证端凭据只应经过受信的内部传输，示例使用本机回环地址。
+两端引入同版本 `ej-sauth`、[ej-rpc](../ej-rpc/readme.md) 并启用 `@EnableEasy4jRpc`。凭据仅经可信内部网络传输，下例用本机回环地址。
 
 ### 认证端
 
-在认证应用的 RPC 扫描包中导出 [ExampleSauthProvider](../../ej-texample/ej-console-example/src/main/java/example/identity/ExampleSauthProvider.java) 这样的服务。继承 `SauthRpcProvider`，注入 `SecurityService` 和 `SessionStrategy` 并标注 `@RpcService(serviceName = "easy4j-ns-server")`。只有显式导出的应用才发布服务。启用管理界面时继续使用上面的完整配置。
+在 RPC 扫描包内继承 `SauthRpcProvider`，注入 `SecurityService` 和 `SessionStrategy`，用 `@RpcService(serviceName = "easy4j-ns-server")` 显式导出。见 [ExampleSauthProvider](../../ej-texample/ej-console-example/src/main/java/example/identity/ExampleSauthProvider.java)。
 
 ```properties
 easy4j.sauth.enabled=true
@@ -155,26 +138,15 @@ easy4j.rpc.reference.easy4j-ns-server.url=easy4j://127.0.0.1:19091?retryMaxCount
 
 ## 从登录到接口鉴权
 
-参阅[业务接入 API](API.md) 了解九个接口、请求头、租户隔离、错误码及 PowerShell 调用示例。安装 `ej-sauth-admin` 后可在「接入调试」直接发送请求和下载 OpenAPI 3.0 文档。
-
-1. 先在管理界面创建租户、资源、角色和成员，完成角色授权和成员分配。普通应用启动不会创建默认管理员。
-2. 向 `POST /sauth/login` 提交 JSON。一个账号只有一个有效成员关系时可以省略 `tenantId`，存在多个有效租户时必须指定。
-3. 登录成功后从 `data.token` 取得令牌，后续放在 `X-Access-Token` 请求头中。`GET /sauth/me` 读取用户编号、姓名、租户、角色和权限。启用内置 RBAC 后还会返回任职、机构、部门链与可见应用。`POST /sauth/logout` 注销当前会话。
-4. Java 中可调用 `Easy4jAuth.login(username, password, tenantId)`，通过 `Easy4jAuth.getUser()` 或 `Easy4jAuth.getOnlineUser()` 读取当前请求身份。登录动作在 HTTP 请求中要求 POST。请按业务字段构造返回值，避免把内部用户和会话对象整个序列化到前端。
+1. `POST /sauth/login` 提交 JSON。多个有效租户必须指定 `tenantId`，仅一个时可省略。
+2. 后续请求将 `data.token` 放入 `X-Access-Token`。用 `GET /sauth/me` 读取身份，`POST /sauth/logout` 注销。参数、返回字段、错误码与 PowerShell 脚本见[业务接入 API](API.md)。
+3. Java 使用 `Easy4jAuth.login(username, password, tenantId)`、`Easy4jAuth.getUser()` 或 `Easy4jAuth.getOnlineUser()`。HTTP 登录只接受 POST。
 
 ```json
 {"username":"lin","password":"Easy4j-demo-2026","tenantId":1001}
 ```
 
-示例账号仅在 `sauth-demo` 环境创建。三个 HTTP 接口均返回 `EasyResult`，成功时 `code` 为 `"0"`，失败时读取 `code` 和 `message`。
-
-| 接口 | 成功时的 `data` |
-| --- | --- |
-| `POST /sauth/login` | `username`、`tenantId`、`roles`、`permissions` 和 `token` |
-| `GET /sauth/me` | 当前身份，省略令牌或令牌为空 |
-| `POST /sauth/logout` | 布尔值，表示是否已撤销本地会话 |
-
-业务接口示例可见 [SauthDemo](../../ej-texample/ej-console-example/src/main/java/example/console/SauthDemo.java)。
+此账号仅在 `sauth-demo` 创建。业务接口见 [SauthDemo](../../ej-texample/ej-console-example/src/main/java/example/console/SauthDemo.java)。
 
 ```java
 /**
@@ -197,7 +169,7 @@ public boolean exportOrders() {
 
 ## OAuth2 访问令牌
 
-内置实现承担资源服务器职责，按 [RFC 7662](https://datatracker.ietf.org/doc/html/rfc7662) 调用授权服务器的令牌内省接口。浏览器授权跳转、签发、续签和撤销外部令牌由身份提供商负责。使用内置用户表时，可以在完整配置后追加以下参数。
+资源服务器按 [RFC 7662](https://datatracker.ietf.org/doc/html/rfc7662) 内省令牌。授权跳转、签发、续签与撤销由身份提供商负责。内置用户表配置如下。
 
 ```properties
 easy4j.sauth.oauth2.introspection-uri=https://id.example.org/oauth2/introspect
@@ -205,19 +177,6 @@ easy4j.sauth.oauth2.client-id=${SAUTH_CLIENT_ID}
 easy4j.sauth.oauth2.client-secret=${SAUTH_CLIENT_SECRET}
 easy4j.sauth.oauth2.audience=orders
 easy4j.sauth.oauth2.required-scope=orders.read
-```
-
-YAML 配置合并到现有 `easy4j.sauth` 下。
-
-```yaml
-easy4j:
-  sauth:
-    oauth2:
-      introspection-uri: https://id.example.org/oauth2/introspect
-      client-id: ${SAUTH_CLIENT_ID}
-      client-secret: ${SAUTH_CLIENT_SECRET}
-      audience: orders
-      required-scope: orders.read
 ```
 
 内省地址必须为 HTTPS，客户端使用 Basic 凭据提交表单。仅接受 `active=true`、具有非空 `sub` 且 `aud` 匹配的响应。若存在 `exp`、`nbf` 则检查时间窗口。`required-scope` 为可选的单个完整作用域。连接超时 3 秒，读取超时 5 秒，禁止重定向。校验失败或服务不可用时拒绝访问。
@@ -238,7 +197,7 @@ easy4j:
 
 ## 数据与迁移
 
-认证服务端通过 `SauthSqlFileSpi` 声明三组实体。启用 Easy4j 的 Flyway 策略后，`OrmInternal.exeAll` 会在主库 `repair()` 和 `migrate()` 之前执行 `DynamicDDL.autoDDLByJavaClass(true)`。第一份业务迁移脚本即可操作这些表。没有启用 Flyway 时，Spring 在单例初始化结束、Web 容器监听之前通过同一入口完成建表。
+服务端通过 `SauthSqlFileSpi` 声明实体。启用 Easy4j Flyway 策略时，`OrmInternal.exeAll` 在主库 `repair()` 和 `migrate()` 前调用 `DynamicDDL.autoDDLByJavaClass(true)`，首份迁移即可用表。否则在单例初始化后、Web 监听前执行。
 
 | 初始化项 | 自动选择条件 | 内容 |
 |---|---|---|
@@ -246,7 +205,7 @@ easy4j:
 | `DB_AUTH_USER_SESSION` | 数据库会话，含 Redis 组件未启用时的回退 | `sys_sec_session` |
 | `DB_AUTH_RBAC` | `easy4j.sauth.rbac-enabled=true` | 下面的十四张租户授权表 |
 
-客户端和未启用认证的服务不自动创建这些表。自定义会话实现如果使用数据库，应明确声明 Bean 的具体返回类型，便于迁移前识别继承自 `DbSessionStrategy` 的策略。若业务 Bean 在迁移前就要用表，数据源就绪后可显式申请所需项。
+客户端及未启用认证的服务不自动建表。自定义数据库会话 Bean 应声明具体返回类型，便于迁移前识别 `DbSessionStrategy` 子类。需要提前用表时，在数据源就绪后执行以下调用。
 
 ```java
 OrmInternal.initDb(SqlFileEnums.DB_AUTH_USER);
@@ -254,7 +213,7 @@ OrmInternal.initDb(SqlFileEnums.DB_AUTH_USER_SESSION);
 OrmInternal.initDb(SqlFileEnums.DB_AUTH_RBAC);
 ```
 
-显式调用按传入的项执行，调用方自行选择当前服务需要的表。同一数据源已完成的项直接跳过。设置 `easy4j.disabled.db.autoddl=true` 会同时关闭自动收集后的执行和显式初始化，此时应由部署流程准备表结构。运行期通过 `ej-db-access` ORM 和绑定参数访问数据。
+按传入项执行，同一数据源跳过已完成项。`easy4j.disabled.db.autoddl=true` 同时关闭自动与显式初始化，须预建表。运行期使用 `ej-db-access` ORM 与参数绑定。
 
 | 实体表 | 用途 |
 | --- | --- |
@@ -309,8 +268,6 @@ OrmInternal.initDb(SqlFileEnums.DB_AUTH_RBAC);
 - 租户、成员、角色和资源的 `active` 默认 1，资源类型默认 `api`。用户删除标记、密码错误次数和会话撤销标记默认 0。编辑时省略排序号或状态保留原值，显式传入 0 仍会生效。
 - 新建记录时需要明确的归属、业务编码、名称和凭据。审计事件、操作者、操作对象和时间由管理服务写入。此类字段不使用占位符作为数据库默认值。
 
-已有复合主键的数据库需在部署前完成主键和唯一索引迁移，核对自增列、重复记录及排序列。自动建表不会替换原主键或自动重建索引。
+**升级前**用 `DynamicDDL.preview()` 检查主键、索引和列宽。当前版本直接读 `sys_sec_user`、`sys_sec_session`，不会搬迁旧表。自动 DDL 仅补表和列。复合主键、唯一索引和扩列须手工迁移，核对自增列、重复记录和排序列。`easy4j.disabled.db.autoddl=true` 影响整个应用。
 
-数据库会话使用 `easy4j.sauth.session-storage-type=db`。`easy4j.sauth.session-expire-time-seconds` 默认 10800 秒，剩余有效期小于或等于 `easy4j.sauth.session-refresh-time-remaining`（默认 600 秒）时触发续期。JWT 签发和验签共用 `easy4j.sauth.jwt-secret`，同一部署的各实例应配置相同的密钥。Redis 模式还需启用 Redis 并将会话存储设为 `redis`。自定义或 Redis 会话的枚举和主动撤销由相应存储实现负责。
-
-当前版本只读取 `easy4j.sauth.*` 下的认证选项，直接使用 `sys_sec_user` 与 `sys_sec_session`，不会查找、重命名或自动搬迁旧表。已有数据库可先通过 `DynamicDDL.preview()` 检查主键、索引和字段长度。自动执行仅创建缺失的表和列，已有列扩宽需单独实施迁移。受管数据库完成迁移后可以设置 `easy4j.disabled.db.autoddl=true`，该开关影响整个应用。
+**会话**。`easy4j.sauth.session-storage-type=db` 使用数据库。`session-expire-time-seconds` 默认 10800 秒，剩余不超过 `session-refresh-time-remaining`（默认 600 秒）触发续期。各实例用相同的 `easy4j.sauth.jwt-secret` 签发和验签。Redis 模式须同时启用 Redis 并设存储为 `redis`。Redis 和自定义会话由对应存储负责枚举和撤销。

@@ -1,1 +1,1 @@
-SpringSecurity 5.7.11 + JWT 实现无session保持前后端分离架构 + 认证授权
+使用 Spring Security 5.7.11 和 JWT 实现无会话认证与授权。

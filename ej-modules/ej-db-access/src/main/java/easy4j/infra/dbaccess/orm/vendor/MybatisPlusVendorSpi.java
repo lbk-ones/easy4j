@@ -14,24 +14,44 @@
  */
 package easy4j.infra.dbaccess.orm.vendor;
 
-import io.github.lbkones.pure.collection.MapUtil;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import io.github.lbkones.pure.text.SP;
 
 import java.lang.reflect.Field;
-import java.util.Map;
-import java.util.Objects;
 
 /**
- * 读取 MyBatis-Plus 映射注解。每个字段的注解从其声明读取，由 ORM 统一缓存实体字段定义。
+ * 读取 MyBatis-Plus 映射注解。表映射由同一实体类的并发调用共享，随类卸载释放。
+ * 每个字段的注解从其声明读取，由 ORM 统一缓存实体字段定义。
  */
 public class MybatisPlusVendorSpi extends AbsVendorSpi {
-    private static final String NA = "mp-";
 
-    private static final Map<String, Object> CACHE = MapUtil.weakKeyMap();
+    /**
+     * 保存单个实体的不可变 MyBatis-Plus 表映射。
+     *
+     * @param name 注解中的表名，未声明时为空字符串
+     * @param schema 注解中的模式名，未声明时为空字符串
+     */
+    private record TableMapping(String name, String schema) {
+    }
+
+    private static final ClassValue<TableMapping> TABLE_MAPPINGS = new ClassValue<>() {
+        /**
+         * 按类身份解析映射，不同类加载器下的同名实体分别缓存。
+         *
+         * @param type 当前实体类，不能为空
+         * @return 表名与模式名，未声明注解时两个值均为空字符串
+         */
+        @Override
+        protected TableMapping computeValue(Class<?> type) {
+            /*
+             * MyBatis-Plus 允许独立指定模式名，不能因表名为空就丢弃模式名。
+             */
+            TableName mapping = type.getAnnotation(TableName.class);
+            return mapping == null ? new TableMapping("", "") : new TableMapping(mapping.value(), mapping.schema());
+        }
+    };
 
     @Override
     public Integer getPriority() {
@@ -67,31 +87,26 @@ public class MybatisPlusVendorSpi extends AbsVendorSpi {
         return mapping != null && mapping.type() == IdType.AUTO;
     }
 
+    /**
+     * 读取实体的 MyBatis-Plus 模式名，表名为空时仍保留该值。
+     *
+     * @param clazz 实体类，不能为空
+     * @return 注解中的模式名，未声明注解时为空字符串
+     */
     @Override
     public String getSchema(Class<?> clazz) {
-        String s = NA + clazz.getName() + SP.HASH + "getSchema";
-        return (String) CACHE.computeIfAbsent(s, s1 -> {
-            TableName annotation1 = clazz.getAnnotation(TableName.class);
-            if (Objects.nonNull(annotation1)) {
-                return annotation1.schema();
-            }
-            return "";
-        });
-
+        return TABLE_MAPPINGS.get(clazz).schema();
     }
 
+    /**
+     * 读取实体的 MyBatis-Plus 表名，不执行类名回退。
+     *
+     * @param clazz 实体类，不能为空
+     * @return 注解中的表名，未声明注解时为空字符串
+     */
     @Override
     public String getTableName(Class<?> clazz) {
-        String s = NA + clazz.getName() + SP.HASH + "getTableName";
-        return (String) CACHE.computeIfAbsent(s, s1 -> {
-            String tableName = "";
-            TableName annotation1 = clazz.getAnnotation(TableName.class);
-            if (Objects.nonNull(annotation1)) {
-                tableName = annotation1.value();
-            }
-            return tableName;
-        });
-
+        return TABLE_MAPPINGS.get(clazz).name();
     }
 
     /**

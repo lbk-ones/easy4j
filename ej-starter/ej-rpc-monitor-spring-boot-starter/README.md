@@ -1,6 +1,6 @@
 # 独立 RPC 监控 Starter
 
-在 Spring Boot Servlet 应用中加入 Starter 和所用数据库的 JDBC 驱动。
+Spring Boot Servlet 应用引入以下依赖和 JDBC 驱动，用 `@SpringBootApplication` 启动。Easy4j BOM 已管理版本时可省略 `version`。
 
 ```xml
 <dependency>
@@ -10,21 +10,7 @@
 </dependency>
 ```
 
-使用 Easy4j BOM 时可省略依赖版本。用一个 Spring Boot 应用启动监控服务。
-
-```java
-import org.springframework.boot.SpringApplication;
-import org.springframework.boot.autoconfigure.SpringBootApplication;
-
-@SpringBootApplication
-public class RpcMonitorApplication {
-    public static void main(String[] args) {
-        SpringApplication.run(RpcMonitorApplication.class, args);
-    }
-}
-```
-
-如果应用只配置独立查询数据源，可通过以下配置关闭 Spring Boot 主数据源的自动装配。需要复用应用主数据源时保留主数据源配置并省略查询 URL。
+下例使用独立查询库。复用主库时保留主库自动装配，省略查询 URL。
 
 ```yaml
 spring:
@@ -44,4 +30,4 @@ easy4j:
         url: "jdbc:postgresql://db-host:5432/rpc_monitor@rpc_reader:${RPC_MONITOR_READ_PASSWORD}"
 ```
 
-启动后访问 `/e4j/rpc-monitor/`。页面和接口共用 HTTP Basic 认证，凭据来自 `easy4j.console`。查询账号只需对写入端创建的 `rpc_monitor_instance` 和 `rpc_monitor_window` 具备 SELECT 权限。采集与写入由部署在业务应用中的 `ej-rpc` 提供。
+访问 `/e4j/rpc-monitor/`，页面和 API 共用 `easy4j.console` 的 HTTP Basic 凭据。业务端 `ej-rpc` 采集并写入数据，查询账号只需 `rpc_monitor_instance` 和 `rpc_monitor_window` 的 SELECT 权限。

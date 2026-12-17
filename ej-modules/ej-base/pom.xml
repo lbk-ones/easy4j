@@ -54,9 +54,18 @@
         </dependency>
 
 
+        <!--
+            ApplicationRuner 监听 WebServerInitializedEvent。Boot 4 将该事件放在独立模块，
+            Servlet 与 WebFlux 都需要它，无需通过文档组件间接引入 MVC。
+        -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-web-server</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-configuration-processor</artifactId>
+            <optional>true</optional>
         </dependency>
 
         <!-- MinIO 装配测试需要加载 Servlet 响应类型，生产环境仍由 Web 应用提供。 -->

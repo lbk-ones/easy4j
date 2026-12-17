@@ -1,12 +1,12 @@
 # ej-db-access
 
-Easy4j 的 JDBC ORM 模块。框架负责实体映射、SQL 构造、方言、事务连接和扩展点。应用的领域实体、业务查询及数据库维护功能放在各自模块中。
+JDBC ORM 提供实体映射、SQL 构造、方言与事务连接。常用入口有 `IDBAccess`、`DBAccess.of(...)` 和按需扫描的 Mapper。
 
 ## 最小接入
 
-使用包含 `easy4j.infra.dbaccess.orm.mapper` 包的 `io.github.lbk-ones:ej-db-access` 构建和应用的 JDBC 驱动。配置 Spring 数据源后，默认自动配置会提供 `IDBAccess`。已有的 `IDBAccess`、`DBAccess.of(...)` 可以继续使用。Mapper 扫描按需开启，无需 XML 和额外的 MyBatis 依赖。
+引入含 `easy4j.infra.dbaccess.orm.mapper` 的 `io.github.lbk-ones:ej-db-access` 和 JDBC 驱动。配置 Spring 数据源后自动提供 `IDBAccess`，无需 XML 或 MyBatis。
 
-下面使用 [数据库接入指南](../../.agents/skills/easy4j/references/database.md) 的 `PurchaseOrder` 实体。将 Mapper 放在独立包，在 Spring 配置类上标记扫描范围。示例中的两个 Java 类型分别放在同一个包的两个文件中。
+以[订单实体](../../.agents/skills/easy4j/references/database.md)为例。以下类型分文件放在同一 Mapper 包。
 
 ```java
 import easy4j.infra.dbaccess.orm.mapper.OrmMapperScan;
@@ -54,23 +54,23 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 }
 ```
 
-业务类直接通过构造器注入 `PurchaseOrderMapper`。可调用 `mapper.queryByPrimaryKey(12L)`、`mapper.byCustomer(7L)`、`mapper.byStatus(7L, "PAID")`、`mapper.save(order)`、`mapper.updateById(order, true)`。用 `@Transactional` 包围需要原子提交的业务操作，事务管理器和 Mapper 必须使用同一数据源。默认的 Spring ORM 会加入当前事务。
+构造器注入 `PurchaseOrderMapper` 后，可调用 `queryByPrimaryKey(12L)`、`byCustomer(7L)`、`byStatus(7L, "PAID")`、`save(order)`、`updateById(order, true)`。默认 ORM 加入当前 Spring 事务。用 `@Transactional` 包围原子操作，事务管理器与 Mapper 必须使用同一数据源。
 
 ### 通用业务服务
 
-在 `easy4j.infra.dbaccess.orm.base` 包中，业务接口继承 [IService<T>](src/main/java/easy4j/infra/dbaccess/orm/base/IService.java)，实现继承 [ServiceImpl<M, T>](src/main/java/easy4j/infra/dbaccess/orm/base/ServiceImpl.java)。构造器将 Spring 注入的具体 Mapper 传给 `super(mapper)`。子类可通过 `baseMapper` 调用自己的组合查询。业务实现自行标注 `@Service`，无需额外扫描服务基类。
+业务接口继承 [IService<T>](src/main/java/easy4j/infra/dbaccess/orm/base/IService.java)，`@Service` 实现继承 [ServiceImpl<M, T>](src/main/java/easy4j/infra/dbaccess/orm/base/ServiceImpl.java)。构造器调用 `super(mapper)`，用 `baseMapper` 执行自定义查询。无需扫描服务基类。
 
 单条 `save` 返回可回填主键的实体，`updateById` 默认忽略空属性，更新、删除和批量写入返回影响行数。批量写入经 Spring 事务代理调用，按需在业务入口指定事务管理器。常用接口见[服务方法对照](../../.agents/skills/easy4j/references/database.md#通用业务服务)，完整业务示例见[订单增删改查](../../.agents/skills/easy4j/references/application.md#业务接口与实现)。
 
 ### 扫描和方法扩展
 
-- `@OrmMapperScan` 默认扫描配置类当前包及子包。可用 `@OrmMapperScan("com.example.order.mapper")` 指定包名，或用 `basePackageClasses` 指定标记类型。按接口简单类名生成 Bean 名，如 `purchaseOrderMapper`。重名会报错。
-- 可以抽出 `interface BusinessMapper<T> extends IDBAccessBase<T>`。扫描器跳过带类型变量的父接口，在具体子接口解析实体。业务组合查询优先写成 `default` 方法。
-- 多数据源项目分别声明 `IDBAccess` Bean，例如用 `OrmFactory.getInternal(source, config -> config.setInTransaction(true))` 创建，按包使用 `@OrmMapperScan(value = "com.example.audit", dbAccessRef = "auditAccess")`。每组使用独立配置类。默认按类型和 `@Primary` 选择。手动创建的 `getInternal` 实例需要自行配置插件。
-- `@OrmQuery` 可按位置或名称绑定参数，返回实体、首列标量、对应的 `List` 或 `Optional`。单对象缺少记录时返回 `null`，可能为空时使用包装类型或 `Optional`。SQL 由开发者编写，避免拼接用户输入。多租户或逻辑删除表须在原生 SQL、联表中显式限定每个相关表。
-- 接口方法在创建代理时绑定一次。内置 CRUD 和 Java 默认方法优先，其余方法按 Spring 顺序尝试 `OrmMethodResolver`，最后使用 `@OrmQuery`。扩展无法处理时返回 `null`，没有任何处理器匹配时拒绝创建代理。处理器可被多个线程调用，连接、参数及用户状态只在执行时获取。
+- `@OrmMapperScan` 扫描当前包及子包，也可指定包名或 `basePackageClasses`。Bean 名按接口简单类名生成，如 `purchaseOrderMapper`，重名报错。
+- 扫描器跳过泛型父接口 `BusinessMapper<T> extends IDBAccessBase<T>`，从具体子接口解析实体。组合查询优先用 `default` 方法。
+- 多数据源按包拆配置类。用 `OrmFactory.getInternal(source, config -> config.setInTransaction(true))` 创建各库的 `IDBAccess`，自行配置插件。`@OrmMapperScan(value = "com.example.audit", dbAccessRef = "auditAccess")` 指定实例，默认按类型和 `@Primary` 选择。
+- `@OrmQuery` 支持位置或命名参数，返回实体、首列标量、`List` 或 `Optional`。单条查无记录返回 `null`，选包装类型或 `Optional`。禁止拼接用户输入。原生 SQL 和联表须显式限定各表的租户与逻辑删除条件。
+- 创建代理时依次绑定内置 CRUD、默认方法、按 Spring 排序的 `OrmMethodResolver`、`@OrmQuery`。解析器不支持时返回 `null`，全部未匹配则拒绝创建代理。处理器并发复用，执行时再取连接、参数和用户状态。
 
-下面的扩展示范为自定义父接口中的 `String entityName()` 提供实现。实际业务可以通过 `method.getAnnotation(...)` 识别自己的方法注解，使用传入的 `access` 执行对应库的操作。
+为父接口的 `String entityName()` 注册解析器。可用 `method.getAnnotation(...)` 识别注解，使用 `access` 操作对应库。
 
 ```java
 /**
@@ -92,9 +92,9 @@ public easy4j.infra.dbaccess.orm.mapper.OrmMethodResolver entityNameResolver() {
 
 ## SQL 构造与命名参数
 
-[SQL](src/main/java/easy4j/infra/dbaccess/jdbc/SQL.java) 按 JDBC 子句组织查询、插入、更新和删除。每次构建使用独立实例，渲染不连接数据库。ORM 使用同一构造器生成单表、联表及批量语句，DDL 的模板和方言约束由 [DDL](src/main/java/easy4j/infra/dbaccess/jdbc/DDL.java) 渲染。应用的自动建表入口仍为 `DynamicDDL`。
+[SQL](src/main/java/easy4j/infra/dbaccess/jdbc/SQL.java) 离线构造增删改查，每次操作独享实例。[DDL](src/main/java/easy4j/infra/dbaccess/jdbc/DDL.java) 渲染建表模板和方言约束，应用通过 `DynamicDDL` 自动建表。
 
-下面的单表查询使用已有的 `IDBAccess access`，按订单编号稳定排序，取 PostgreSQL 第二页。表名、列名和排序表达式由应用确定，参数值由 JDBC 绑定。
+用 `IDBAccess access` 按订单编号查询 PostgreSQL 第二页。表名、列名和排序由应用控制，值交给 JDBC 绑定。
 
 ```java
 import easy4j.infra.common.enums.DbType;
@@ -114,11 +114,13 @@ var rows = access.query(sql, PurchaseOrder.class,
         Map.of("customerId", 7L, "statuses", List.of("PAID", "SHIPPED")));
 ```
 
-- `query`、`queryOne`、`queryMapListBySql`、条件构造器的 `sql` 和更新构造器的 `setSql` 支持位置参数或单个命名参数 Map。每个片段可以独立选择绑定方式。同一片段混用问号和命名参数、缺少键或传入空集合都会抛出 `AccessException`。值允许为 null，使用支持空值的 Map。非空集合和数组按元素展开，`byte[]` 作为单值。
-- 同一名称可以多次使用。引号、注释和 PostgreSQL 的 `::` 转换符不占用参数。模板缓存最多保留 256 条解析结果，不保留调用参数。`last` 和脚本入口只接受受信任的 SQL 文本，不进行命名绑定。
+### 参数与分页边界
+
+- `query`、`queryOne`、`queryMapListBySql`、`sql`、`setSql` 每段可选位置参数或一个命名 Map。混用、缺键或传空集合抛 `AccessException`。允许 `null`，Map 须支持空值。集合与数组展开，`byte[]` 按单值绑定。
+- 名称可重复，引号、注释与 PostgreSQL `::` 不占参数。缓存至多 256 条模板，不缓存实参。`last` 和脚本只接受可信 SQL，不支持命名绑定。
 - 组合多个条件时，`sql("a = :a or b = :b", params).eq("id", id)` 会先给原生条件加括号，确保两个分支都受主键约束。`setIncrBy`、`setDecrBy` 的数值通过 JDBC 参数传递，顺序与 SET 子句一致。
-- `@OrmQuery` 可配合单个 Map、`@OrmParam("customerId")` 或 Java 编译选项 `-parameters`。显式注解优先。原生查询支持首列为基础类型及其包装类、字符串、数值、枚举或字节数组。可参考[真实 Mapper 测试](src/test/java/easy4j/infra/dbaccess/orm/OrmNamedSqlTest.java)。
-- `PageDialect.of(DbType)` 和 `PageDialect.of(String)` 均无需连接。离线 H2 使用标准 OFFSET FETCH，Db2 按 11 及以上版本处理。SQL Server 建议显式指定排序，无排序时沿用 id 降序，带绑定参数的排序需要 SQL Server 2012 及以上版本。实际 ORM 分页仍复用当前方言和会话能力。手工分页只生成取数语句，需要总数时用 `queryPage` 或 `queryPageJoin`。
+- `@OrmQuery` 接受单个 Map、`@OrmParam("customerId")` 或 `-parameters` 编译保留的名称，注解优先。首列支持基础类型及包装类、字符串、数值、枚举和字节数组。见 [Mapper 测试](src/test/java/easy4j/infra/dbaccess/orm/OrmNamedSqlTest.java)。
+- `PageDialect.of(DbType)` 与 `PageDialect.of(String)` 支持离线分页。H2 用 OFFSET FETCH，Db2 按 11+ 处理。SQL Server 缺少排序时按 id 降序，带参数的排序需 2012+。手工分页只取数，总数用 `queryPage` 或 `queryPageJoin`。
 - `queryOne` 和 `exists` 会限制驱动最多返回一行。`exists` 查询常量 1，分组分页按分组数量统计。联表渲染保留原始表项，包装器和条件仍由单次请求独占。
 - 普通 `in` 传空集合时不会匹配记录，`notIn` 的空集合会被拒绝，避免删除或更新意外扩大范围。批量写入按首行校验各行列名，JDBC 批处理还要求占位符一致。
 
@@ -132,7 +134,7 @@ easy4j.orm.max-page-size=1000
 easy4j.orm.query-timeout-seconds=30
 ```
 
-需要租户、逻辑删除和版本检查时，可以替换为下面的配置。实体字段注解位于 `easy4j.infra.dbaccess.orm.plugin` 包。应用需提供 `IObtainTenantId` Bean，从当前请求或任务上下文获取真实租户，不能将一个固定租户保存在单例插件字段中。
+启用租户、逻辑删除和版本检查时替换配置。字段注解位于 `easy4j.infra.dbaccess.orm.plugin`。提供 `IObtainTenantId` Bean 从请求或任务取租户，禁止在单例插件保存租户。
 
 ```properties
 easy4j.orm.plugins=tenantIdPlugin,logicDeletePlugin,versionLockPlugin,blockAttackPlugin,pageLimitPlugin,queryTimeoutPlugin
@@ -164,11 +166,11 @@ var access = OrmFactory.getInternal(dataSource, config -> config.addPlugin(metri
 var counters = metrics.snapshot(OperateType.SELECT);
 ```
 
-`snapshot()` 返回各操作的累计快照。可读取执行次数、成功与失败次数、行数、慢语句数、累计和最大耗时（纳秒）。指标按操作类型聚合，不存 SQL 原文、实参或连接。普通 SQL 日志仍由原日志开关单独管理。统计从语句准备开始，包含 SQL 生成、驱动执行、结果转换及回调，不包含借还连接和事务提交。分页统计与取数分别记录，批处理按一次 ORM 语句记录。慢语句复用已有的毫秒阈值。
+`snapshot()` 按操作累计次数、成功与失败、行数、慢语句数、总耗时和最大耗时（纳秒）。包含语句准备、SQL 生成、驱动执行、结果转换和回调，排除连接借还与事务提交。分页统计与取数分计，批处理计一次。复用毫秒慢查询阈值。指标不保存 SQL、实参或连接，SQL 日志独立控制。
 
 ### 自定义插件
 
-实现 `IPlugin`，注册为 Spring Bean，将 `getName()` 返回的名称写入 `easy4j.orm.plugins`。同名配置只生效一次，未知名称会报错。Spring Bean 优先于同名内置实现。也可通过 `AccessConfig.addPlugin` 为单个 ORM 配置插件。Java SPI 注册的 `IPlugin` 作为全局扩展自动参与，按名称去重。
+Spring Bean 实现 `IPlugin`，将 `getName()` 加入 `easy4j.orm.plugins`。同名去重，未知名称报错，Bean 优先于内置实现。单实例用 `AccessConfig.addPlugin`，全局用 Java SPI。
 
 1. `init` 接收调用参数，`getDataSource` 首个非空结果决定路由。每次操作固定插件列表，嵌套调用结束后恢复外层路由。
 2. `contextPrepared` 在生成 SQL 前运行。实体过滤可调用 `context.restrict("department_id", departmentId)`，它会与原条件分组后以 AND 合并。只对能够生成 WHERE 的操作使用。扩展值通过 `putParam` 和 `param` 在本次上下文共享。
@@ -176,7 +178,7 @@ var counters = metrics.snapshot(OperateType.SELECT);
 
 ## 字段类型映射
 
-MySQL、PostgreSQL、Oracle、SQL Server、Db2、H2、SQLite、Doris、StarRocks 和 openGauss 的字段类型枚举都实现了 [FieldType](src/main/java/easy4j/infra/dbaccess/dll/FieldType.java)。在具体枚举上调用 `getFromDataType(String)` 查找 SQL 类型，或调用 `getByClass(Class<?>)` 推断实体字段类型。空值和未知名称返回 `null`。
+各数据库的类型枚举实现 [FieldType](src/main/java/easy4j/infra/dbaccess/dll/FieldType.java)。`getFromDataType(String)` 查 SQL 类型，`getByClass(Class<?>)` 推断字段类型。空值或未知名称返回 `null`。
 
 ```java
 import easy4j.infra.dbaccess.dll.DB2FieldType;
@@ -200,7 +202,7 @@ String titleTemplate = title.sqlTemplate();          // VARCHAR({0})
 
 ## MariaDB 与 SQLite
 
-应用需要自行引入对应 JDBC 驱动。本模块仅在测试范围引入这两个驱动。配置数据源后沿用 `DynamicDDL` 和 ORM 的现有入口。
+应用自行引入 JDBC 驱动（模块仅测试时引入），沿用 `DynamicDDL` 和 ORM。
 
 | 数据库 | 驱动依赖 | JDBC 地址示例 |
 | --- | --- | --- |
@@ -225,11 +227,15 @@ String titleTemplate = title.sqlTemplate();          // VARCHAR({0})
 | MySQL | `starrocks` | 有主键时使用 `PRIMARY KEY`，单列普通索引使用 `BITMAP` |
 | PostgreSQL | `opengauss` | 沿用小写命名、双引号、分页和独立注释，整数自增使用序列类型，清表保留序列进度 |
 
-识别优先读取产品名、版本和驱动名。共享协议且信息不足时，MySQL 查询 `SELECT @@version_comment`，PostgreSQL 查询 `SELECT version()`。部分 StarRocks 只返回构建编号，这时还会检查 `SELECT current_version()`。识别结果按连接弱引用缓存。没有明确证据或探测受限时保留基础方言，自动建表前可用 `preview()` 检查目标 SQL。
+先查产品名、版本、驱动名。信息不足时，MySQL 协议探测 `SELECT @@version_comment`，PostgreSQL 协议探测 `SELECT version()`。StarRocks 仅返回构建号时再查 `SELECT current_version()`。结果按连接弱引用缓存。证据不足或权限受限时保留基础方言，建表前用 `preview()` 核对。
 
 Doris 和 StarRocks 分别使用 `DorisDialect`、`StarRocksDialect` 及对应的 DDL 实现。列类型、驱动别名和键列资格分别由 `DorisFieldType` 和 `StarRocksFieldType` 维护。`OpenGaussFieldType` 维护 openGauss 的序列类型，其余兼容列沿用 `PgSQLFieldType`。
 
-Doris 和 StarRocks 使用 `ENGINE=OLAP`，键列按键序前置并用于哈希分桶。副本数、桶数沿用集群默认值。无主键时选择首个可排序和分桶的字段作为 `DUPLICATE KEY`，允许重复数据。需要按键修改数据时请声明主键。两种库的自增列生成为 `BIGINT NOT NULL AUTO_INCREMENT`，ORM 不推算生成键，需要写后立即使用主键时请在应用中分配。独立唯一约束、检查约束和复合二级索引需要自行设计迁移。索引及列变更可能异步生效。手写 SQL 和事务能力以目标库为准。
+Doris 和 StarRocks 建表注意事项
+
+- 使用 `ENGINE=OLAP`，键列前置并用于哈希分桶，副本数与桶数沿用集群默认。无主键时首个可排序、可分桶字段作为 `DUPLICATE KEY`，允许重复。按键更新需声明主键。
+- 自增列生成 `BIGINT NOT NULL AUTO_INCREMENT`，ORM 不推算生成键。写后立即使用的主键由应用分配。
+- 独立唯一约束、检查约束和复合二级索引须另行迁移。索引及列变更可能异步生效。手写 SQL 与事务能力取决于目标库。
 
 启动时先查找同名产品的 SQL 文件。缺少 `mariadb.sql` 时复用 `mysql.sql`，缺少 `opengauss.sql` 时复用 `postgresql.sql`。分析库不直接复用 MySQL 脚本；缺少产品脚本时，若模块的 `SqlFileSpi.models` 提供了对应实体，则使用 `DynamicDDL` 建表或补列，否则记录缺少脚本的告警并跳过。`ej-seed` 为号段表和雪花节点表提供后备实体。
 
@@ -249,7 +255,7 @@ mvn -pl :ej-db-access -am test "-Dtest=DatabaseVariant*Test" -Dsurefire.failIfNo
 
 `IDBAccess` 和 `IDBAccessBase<T>` 共同继承 [IDBAccessCommon](src/main/java/easy4j/infra/dbaccess/orm/IDBAccessCommon.java)。获取连接、执行脚本和按表名查询的签名只在父接口声明。应用仍按原方式注入 `IDBAccess` 或具体 Mapper。通过反射枚举全部操作时使用 `getMethods()`，以包含继承的方法。
 
-维护实体操作时，`IDBAccess` 显式接收 `Class<T>`，`IDBAccessBase<T>` 省略该参数，`DBAccess<T>` 负责转发。Maven 在 `compile` 阶段调用 [OrmAccessContract](src/checks/java/OrmAccessContract.java) 双向核对签名、泛型约束、可变参数和异常声明。运行 `mvn -pl :ej-db-access -am compile "-Dmaven.test.skip=true"` 仍会检查差异。检查器不随应用发布。使用 IDE 内置编译器时，请将构建委托给 Maven 或单独运行该命令。
+实体操作中 `IDBAccess` 接收 `Class<T>`，`IDBAccessBase<T>` 省略类型，`DBAccess<T>` 转发。Maven 编译时由 [OrmAccessContract](src/checks/java/OrmAccessContract.java) 双向检查签名、泛型、可变参数和异常。检查器不随应用发布。IDE 可委托 Maven 或运行 `mvn -pl :ej-db-access -am compile "-Dmaven.test.skip=true"`。
 
 - `dynamicSave`、`dynamicUpdate`、`queryMapJoin` 和 `queryMapListBySql` 仅在 `IDBAccess` 一侧声明方法泛型。为兼容已有实现，两端保留各自的声明，仍由编译检查核对参数和返回值。
 - 仅绑定接口保留兼容重载 `update(IUpdateBuild)`，两个入口都支持通过 `IWhere` 传入 `FUpdateBuild<T>`。

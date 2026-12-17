@@ -1,16 +1,16 @@
 # dubbo3-spring-boot-starter
 
-为 Easy4j Servlet 应用接入 Dubbo 3、Nacos 注册发现、Nacos 应用配置和 Sentinel。Starter 保留 DNS 和 Jaeger，并包含标准应用的功能模块，包括数据源、MyBatis-Plus、Flyway、控制台、加密、Redis、缓存、认证、Quartz 和本地消息事务。使用这些功能时按模块配置开关。已经有业务基础设施、只需要服务治理的项目可以单独使用 [ej-dnspom](../../ej-modules/ej-dns/README.md)。
+在[标准 Starter](../ej-spring-boot-starter/README.md)的 Servlet 功能基础上集成 Dubbo 3、Nacos 注册与配置、Sentinel 和 Jaeger。仅需服务治理时可单用 [ej-dnspom](../../ej-modules/ej-dns/README.md)。
 
 ## 1. 引入依赖
 
-提供端和消费端都使用 Java 17、同一版本的共享接口和以下依赖。Starter 已通过 `ej-dnspom` 引入 DNS 组件。应用只需要选择所用数据库的 JDBC 驱动，按环境提供连接参数。下文用 H2 演示，本地重启后数据会消失。
+两端使用 Java 17、同一版共享契约和实际 JDBC 驱动。示例由 Boot BOM 管理内存 H2 版本，重启丢失数据。
 
 ```xml
 <dependency>
     <groupId>io.github.lbk-ones</groupId>
     <artifactId>dubbo3-spring-boot-starter</artifactId>
-    <version>2.1.7</version>
+    <version>3.0.0</version>
 </dependency>
 <dependency>
     <groupId>com.h2database</groupId>
@@ -19,11 +19,11 @@
 </dependency>
 ```
 
-这里假设应用已通过 Boot BOM 管理 H2 版本。仓库自带的 H2 是 Starter 的测试依赖，不会随 Starter 传递给应用。
+Starter 只在测试时依赖 H2，应用需显式声明。
 
 ## 2. 准备两个进程
 
-示例直接使用[可运行的测试源码](src/test/java/easy4j/dns)。自己的应用按以下职责组织。
+[双进程测试源码](src/test/java/easy4j/dns)中，两端各自只扫描自己的实现包。
 
 | 位置 | 入口和作用 |
 | --- | --- |
@@ -32,7 +32,7 @@
 | [提供端实现](src/test/java/easy4j/dns/provider/EchoProvider.java) | `@DubboService(version = "1.0.0")` 导出接口。启动时注入 `probe.message`，订阅变更后从环境重读 |
 | [消费端](src/test/java/easy4j/dns/consumer/ConsumerApplication.java) | 在 Spring Bean 上用 `@DubboReference(version = "1.0.0", retries = 0, timeout = 3000)` 注入代理。超时单位为毫秒，通过 Nacos 发现提供者 |
 
-两个应用只扫描各自实现包。启动类使用 `easy4j.infra.base.starter.Easy4JStarter`、`org.apache.dubbo.config.spring.context.annotation.EnableDubbo`。服务注解位于 `org.apache.dubbo.config.annotation`。生产应用正常调用 `SpringApplication.run`，不需要测试中的进程等待逻辑。
+启动注解来自 `easy4j.infra.base.starter`、`org.apache.dubbo.config.spring.context.annotation`，服务注解来自 `org.apache.dubbo.config.annotation`。应用直接调用 `SpringApplication.run`。
 
 ## 3. 配置注册发现和配置中心
 
@@ -43,7 +43,7 @@
 | `provider.properties` | `probe.message=initial` | 应用值 |
 | `common.yaml` | `probe.message: shared` | 公共回退值 |
 
-以下两种配置任选其一。示例使用本机 Nacos 的服务端口 8848，客户端还要能访问 gRPC 端口 9848。使用外部映射时保留 1000 的端口差。启用认证时将地址写成 `127.0.0.1:8848@${NACOS_USERNAME}:${NACOS_PASSWORD}`。
+开放 Nacos 8848 和 gRPC 9848，映射后保持端口差 1000。启用认证时用 `127.0.0.1:8848@${NACOS_USERNAME}:${NACOS_PASSWORD}`。
 
 ### 提供端 application.properties
 
@@ -61,33 +61,6 @@ dubbo.application.qos-enable=false
 dubbo.protocol.port=-1
 ```
 
-### 提供端 application.yml
-
-```yaml
-easy4j:
-  server-name: dns-provider
-  data-source-url: "jdbc:h2:mem:provider@sa:"
-  disabled:
-    db:
-      autoddl: true
-  nacos-url: "127.0.0.1:8848"
-  nacos-group: DNS_DEMO
-  data-ids:
-    - provider.properties
-    - common.yaml
-  nacos-config-strict: true
-server:
-  port: 8081
-spring:
-  flyway:
-    enabled: false
-dubbo:
-  application:
-    qos-enable: false
-  protocol:
-    port: -1
-```
-
 ### 消费端 application.properties
 
 ```properties
@@ -102,52 +75,29 @@ dubbo.application.qos-enable=false
 dubbo.protocol.port=-1
 ```
 
-### 消费端 application.yml
-
-```yaml
-easy4j:
-  server-name: dns-consumer
-  data-source-url: "jdbc:h2:mem:consumer@sa:"
-  disabled:
-    db:
-      autoddl: true
-  nacos-discovery-url: "127.0.0.1:8848"
-  nacos-discovery-group: DNS_DEMO
-server:
-  port: 8082
-spring:
-  flyway:
-    enabled: false
-dubbo:
-  application:
-    qos-enable: false
-  protocol:
-    port: -1
-```
-
-这里消费端只做服务发现。`server.port` 是 HTTP 端口，`dubbo.protocol.port=-1` 由 Dubbo 选择可用的 RPC 端口。部署时让消费端能访问提供端实际注册的地址和端口。示例中的关闭建表和迁移设置仅用于隔离演示数据源。
+消费端只做发现。`server.port` 是 HTTP 端口，`dubbo.protocol.port=-1` 自动选 RPC 端口，两端须能互通。关闭建表和迁移仅用于隔离演示库。
 
 ## 4. 调用、热更新和限流
 
-1. 先启动提供端，在 Nacos 的 `DNS_DEMO` 中确认 `dns-provider` 上线，再启动消费端。调用 `echoService.echo()` 可得到 `initial`。
-2. 删除应用 Data ID，下一次通知后调用返回 `shared`。重新发布 `probe.message=updated` 后返回 `updated`。提供者使用 `@EventListener` 处理 `NacosConfigChangedEvent`，也可以通过 `ConfigCenterFactory.get(environment).subscribe(...)` 订阅单键。普通 `@Value` 只提供初值。分组、配置格式、简写和优先级见 [DNS 配置中心](../../ej-modules/ej-dns/README.md#启用-nacos-配置中心)。
-3. 远程 `EasyResult` 契约返回失败或抛出 `EasyException` 时，消费端收到业务类 `RpcException`，可用 `isBiz()` 判断。网络和超时异常继续由 Dubbo 处理。非幂等写入显式设置重试策略。
-4. Sentinel 适配器通过 Dubbo SPI 加载。默认方法资源名形如 `easy4j.dns.EchoService:echo()`。测试在消费端给这个资源设置零 QPS，断言 `BlockException.isBlockException` 成立，恢复原规则后再次成功调用。生产环境由业务配置策略维护规则，应用 Data ID 的普通键值不会自动变成 Sentinel 规则。
-5. 关闭提供端后确认注册实例消失。若查不到服务，先核对接口版本、分组、命名空间、双方网络和扫描包。若配置更新无效，检查 Data ID、配置分组、同名本地属性和监听回调。
+1. 提供端在 `DNS_DEMO` 上线后启动消费端，`echoService.echo()` 应返回 `initial`。
+2. `@Value` 只读初值。热更新用 `@EventListener` 监听 `NacosConfigChangedEvent` 或 `ConfigCenterFactory.get(environment).subscribe(...)` 订阅单键。检查 [Data ID、分组和覆盖顺序](../../ej-modules/ej-dns/README.md#启用-nacos-配置中心)。
+3. `EasyResult` 失败或 `EasyException` 对应 `RpcException.isBiz()`。网络和超时异常由 Dubbo 处理，非幂等写入显式设置重试策略。
+4. Sentinel 由 Dubbo SPI 加载。消费端为 `easy4j.dns.EchoService:echo()` 配置零 QPS，检查 `BlockException.isBlockException`，恢复规则后再调用。应用配置不会自动转成规则。
+5. 停止提供端，确认实例注销。服务发现异常时核对接口版本、分组、命名空间、网络和扫描包。
 
 ## 可选的 Seata 分布式事务
 
-Starter 默认不引入 Seata。需要分布式事务时，在参与事务的两端手动增加 `io.github.lbk-ones:ej-seata-dubbo3`，配置 `easy4j.seata-enable=true`。直连、Nacos 注册中心简写、AT 代理和 TCC 提交回滚示例见 [Seata 模块](../../ej-modules/ej-dns/ej-seata-dubbo3/README.md)。
+两端显式引入 `io.github.lbk-ones:ej-seata-dubbo3`，设 `easy4j.seata-enable=true`。见 [TC 连接、AT 与 TCC](../../ej-modules/ej-dns/ej-seata-dubbo3/README.md)。
 
 ## 双进程验证
 
-使用专用的本机测试 Nacos，避免向共享环境发布测试配置。在仓库根目录执行以下命令，端口按本机实例调整。
+在仓库根目录指定本机独立、免认证的测试 Nacos。省略地址将跳过测试。
 
 ```text
 mvn -pl :dubbo3-spring-boot-starter -am test "-Dtest=DnsIntegrationTest" "-Ddns.nacos=127.0.0.1:18848" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
-[DnsIntegrationTest](src/test/java/easy4j/dns/DnsIntegrationTest.java) 使用本机免认证实例、随机分组和进程内 H2。提供进程读取 YAML，消费容器读取 properties。独立的 Naming 客户端检查上线和注销。测试用同一个 Dubbo 引用验证下列配置变化，并检查业务错误、限流及恢复。
+[DnsIntegrationTest](src/test/java/easy4j/dns/DnsIntegrationTest.java) 使用随机分组和内存 H2，验证上下线、业务错误、限流恢复及同一 Dubbo 引用的配置变化。
 
 | 操作 | `echo()` 预期值 |
 | --- | --- |
@@ -157,15 +107,13 @@ mvn -pl :dubbo3-spring-boot-starter -am test "-Dtest=DnsIntegrationTest" "-Ddns.
 | 修改公共 YAML | `公共配置更新` |
 | 重新发布应用 properties | `updated` |
 
-提供端从 `bootstrap.yaml` 读取 Nacos 入口，仅由远端 `common.yaml` 提供 `easy4j.disabled.db.autoddl=true`。消费端从本地 properties 读取同一开关。测试还会检查两端 H2 的系统表和 SQL 记录。配置优先级见[系统表初始化](../../ej-modules/ej-dns/README.md#关闭系统表初始化)。
-
-结束时删除两份测试文件。未传入本机测试地址时跳过该测试。提供进程日志位于本模块的 `target/dns-provider.log`。
+提供端从 `bootstrap.yaml` 读取 Nacos 入口，由远端 `common.yaml` 设置 `easy4j.disabled.db.autoddl=true`。消费端从本地 properties 读取。核对两端 [H2 系统表与 SQL](../../ej-modules/ej-dns/README.md#关闭系统表初始化)，结束后删除测试文件。日志见 `target/dns-provider.log`。
 
 ### Spring Boot 新旧进程互通
 
-测试还对同一个接口启用 `@EnableEasy4jRpc`、`@RpcService` 和 `@RpcProxy`，独立于 Dubbo 的服务发现。提供端在回环地址绑定随机 RPC 端口，消费端只启用客户端。Dubbo 和 Easy4j RPC 的 Kryo、Jackson 二进制及 HTTP 调用都需返回提供进程的真实 Spring Boot 版本、中文标记和大于 JavaScript 安全整数范围的原始 ID。各条连接还需在收到远端异常后读到更新后的配置。仅使用 Dubbo 的应用无需添加这些 RPC 注解。
+测试另用 `@EnableEasy4jRpc`、`@RpcService`、`@RpcProxy` 验证独立的 Easy4j RPC。仅用 Dubbo 无需这些注解。两端核对 Boot 版本、中文标记、大整数 ID 和异常后配置更新，覆盖 Kryo、Jackson 二进制与 HTTP。
 
-在 Java 17、PowerShell 7 和 Git 仓库根目录运行。准备一个本机免认证的独立 Nacos，并确保其 gRPC 端口的映射保持与服务端口相差 1000。以下命令在旧源码副本中只更新测试夹具。两代应用都通过各自的 Maven reactor 解析依赖，`dns.provider.classpath` 只接受来自自己可信构建的纯文本类路径。提供端在独立 JVM 运行，消费端使用当前一次 Maven 测试进程。
+用 Java 17、PowerShell 7 在仓库根目录运行。下列命令仅向旧源码副本复制测试夹具。两代应用独立解析依赖，提供端使用独立 JVM。只向 `dns.provider.classpath` 传入可信构建的纯文本类路径。
 
 ```powershell
 $nacos = '127.0.0.1:18848'

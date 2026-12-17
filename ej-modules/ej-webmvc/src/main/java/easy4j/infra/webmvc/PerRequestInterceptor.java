@@ -15,6 +15,7 @@
 package easy4j.infra.webmvc;
 
 import io.github.lbkones.pure.system.ServiceLoaderUtil;
+import io.github.lbkones.pure.text.SP;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.exception.EasyException;
@@ -188,31 +189,38 @@ public class PerRequestInterceptor implements AsyncHandlerInterceptor {
         if (failure != null) throw failure;
     }
 
+    /**
+     * 初始化当前分发的请求标识、链路标识和日志上下文，完成时由拦截器统一清理。
+     *
+     * @param request 携带可选上游标识的请求
+     * @param response 需要写入请求标识的响应
+     */
     private static void setAttribute(HttpServletRequest request, HttpServletResponse response) {
         String requestId = request.getHeader(SysConstant.SERVER_TRACE_NAME);
         String easy4jTraceId = request.getHeader(THConstant.EASY4J_RPC_TRACE);
 
-        // 标记已拦截
         request.setAttribute(INTERCEPTOR_MARK, true);
+        /*
+         * 继续使用随机 UUID 和原有的无短横线格式，按字面量删除分隔符。
+         * 两个上游标识都缺省时共享本次生成的请求标识。
+         */
         if (StrUtil.isBlank(requestId)) {
-            // 生成唯一请求ID（用于日志追踪）
-            requestId = UUID.randomUUID().toString().replaceAll("-", "");
+            requestId = UUID.randomUUID().toString().replace(SP.DASH, SP.EMPTY);
             request.setAttribute(REQUEST_ID_KEY, requestId);
-            // 如果使用简单的分布式链路id那么这个值和SysConstant.TRACE_ID_NAME这个值一样
             if (StrUtil.isBlank(easy4jTraceId)) {
                 easy4jTraceId = requestId;
             }
         }
 
-        // 记录请求开始时间
         long startTime = System.currentTimeMillis();
         request.setAttribute(START_TIME_KEY, startTime);
         boolean isPrintLog = Easy4j.getProperty(SysConstant.EASY4J_PRINT_REQUEST_LOG, boolean.class);
         request.setAttribute(REQUEST_PRINT_LOG, isPrintLog);
-        // 多放一个用于向下传递  TRACE_ID_NAME 是其他标准的分布式链路ID (它可能并不能证明是这一次请求的传递) EASY4J_RPC_TRACE 给自己系统使用的
-
+        /*
+         * 仅外部请求标识存在时，单独生成供内部 RPC 传递的链路标识。
+         */
         if (StrUtil.isBlank(easy4jTraceId)) {
-            easy4jTraceId = UUID.randomUUID().toString().replaceAll("-", "");
+            easy4jTraceId = UUID.randomUUID().toString().replace(SP.DASH, SP.EMPTY);
         }
         request.setAttribute(THConstant.EASY4J_RPC_TRACE, easy4jTraceId);
 

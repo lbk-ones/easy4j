@@ -1,15 +1,10 @@
 # 微服务 RPC 监控
 
-`ej-rpc-monitor` 提供内嵌监控页面和只读查询后台，可以随 `ej-console` 单独部署。首页的「微服务 RPC 监控」在新标签页打开，页面和查询接口共用控制台认证。指标由 [ej-rpc 采集与写入](../ej-rpc/readme.md#rpc-指标采集与存储)。
+[ej-rpc](../ej-rpc/readme.md#rpc-指标采集与存储) 写入指标，`ej-rpc-monitor` 提供只读查询。随 `ej-console` 部署时，页面与接口共用控制台认证。可在「监控分析」按服务、实例、口径和时段查看趋势，或从「服务资源」进入实例详情。
 
 ## 前端
 
-监控后台使用 React、TypeScript、Ant Design、React Router 和 Vite，样式使用 Less 与 UnoCSS。
-
-- **监控分析**包含「监控总览」和「调用趋势」，分别查看服务端概况与按服务、实例、口径和时段筛选的趋势。
-- **服务资源**包含「实例列表」，从实例详情可直接打开该实例的服务端趋势。
-
-在 `ej-modules/ej-rpc-monitor/frontend` 运行 `npm ci` 和 `npm run build`。构建会生成内嵌入口和带哈希的静态资源，Maven 打包时随模块一起发布。前端开发可运行 `npm run dev`，默认代理到示例的 `http://127.0.0.1:9096/e4j/console`，也可用 `VITE_CONSOLE_BACKEND` 指定控制台地址。
+在 `ej-modules/ej-rpc-monitor/frontend` 执行 `npm ci`、`npm run build`，Maven 打包内嵌页面。开发用 `npm run dev`，`VITE_CONSOLE_BACKEND` 默认指向 `http://127.0.0.1:9096/e4j/console`。前端使用 React、TypeScript、Ant Design、React Router、Vite、Less 和 UnoCSS。
 
 ## 查询数据源
 
@@ -37,6 +32,6 @@ easy4j:
 
 ## 数据口径
 
-服务端口径记录已解析的 RPC 处理结果。客户端口径记录一次同步传输调用的最终结果，并提供首次发送尝试、同地址重试、跨实例切换、异步发送和进程内调用视图。异步发送视图中的成功率代表发送成功。客户端响应超时与服务端处理成功可能同时出现。
-
-实例视图复用 RPC 心跳字段。连续三个采集周期未收到快照时显示失联。已上报的零流量窗口显示 0 QPS，缺报窗口留空。查询接口通过 `ej-db-access` ORM 按环境和时间段读取窗口，再按展示粒度汇总计数、耗时和去重实例数。`/e4j/console/api/rpc-monitor/instances` 查询快照，`/e4j/console/api/rpc-monitor/trend` 可按 `minutes`、`service`、`instance` 和 `kind` 筛选趋势。
+- 服务端统计处理结果，客户端统计同步传输最终结果。响应超时与服务端成功可同时出现。客户端另分首次发送、同址重试、跨实例切换、异步发送和进程内调用。异步成功只表示发送成功。
+- 实例快照复用 RPC 心跳，连续三个周期缺报显示失联。零流量显示 0 QPS，缺报留空。按环境与时段汇总计数、耗时和去重实例数。
+- `/e4j/console/api/rpc-monitor/instances` 查快照，`/e4j/console/api/rpc-monitor/trend` 按 `minutes`、`service`、`instance`、`kind` 筛选。

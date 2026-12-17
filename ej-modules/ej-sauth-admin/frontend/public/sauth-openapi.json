@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Easy4j 身份与访问管理",
-    "version": "2.1.7",
+    "version": "3.0.0",
     "description": "登录成功后使用 data.token 作为 X-Access-Token。除登录、当前身份、退出外的接口需要内置 RBAC。服务地址填写实际应用根路径。"
   },
   "servers": [

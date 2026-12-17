@@ -1,38 +1,36 @@
 # Vue3 Arco SuperTable 组件文档
 
-基于 Arco Design Vue 封装的高级表格组件，集成了配置化列、搜索、分页、CRUD 表单、本地配置持久化等功能，旨在通过 JSON 配置快速构建标准化的后台管理表格。
-
-## 1. 组件功能概述
-
-`SuperTable` (Table.vue) 是一个功能强大的数据展示和管理组件。
-
-### 核心功能
-*   **配置驱动**：通过 `config` 对象完全控制表格行为，无需写大量模板代码。
-*   **智能分页**：支持**前端分页**（一次性加载）和**后端分页**（API 驱动）两种模式一键切换。
-*   **自动搜索**：根据配置自动生成搜索栏，支持多种输入类型（文本、下拉、日期、范围等）。
-*   **CRUD 集成**：内置新增、编辑、查看、删除逻辑，自动生成表单弹窗。
-*   **列配置增强**：支持列显隐、排序、列宽调整、固定列（左侧、右侧）、文本超出隐藏，并支持**本地持久化存储**（LocalStorage）。
-*   **高度可定制**：提供丰富的插槽（单元格、表单项、搜索栏、工具栏）。
-*   **复杂表单支持**：支持表单验证、联动、多列布局、子表格（One-to-Many）等高级特性。
-
-### 依赖与技术栈
-*   Vue 3.x (Composition API)
-*   Arco Design Vue 2.x
+适用于 Vue 3.x（Composition API）和 Arco Design Vue 2.x。`config` 定义列、搜索、分页、表单、操作与本地偏好。高级控件可用插槽或子表格。
 
 ### 快速开始
-1. 安装依赖
-   ```bash
-   npm install arco-vue3-supertable
-   ```
-2. 引入组件
-   ``` javascript
+
+```bash
+npm install arco-vue3-supertable
+```
+
+在入口注册组件、图标和样式。只在局部使用时，在页面中导入 `SuperTable` 及样式即可。
+
+```javascript
+   import { createApp } from 'vue'
+   import './style.css'
+   import App from './App.vue'
+   import ArcoVue from '@arco-design/web-vue';
+   import Supertable from 'arco-vue3-supertable';
+   import ArcoVueIcon from '@arco-design/web-vue/es/icon';
+   import '@arco-design/web-vue/dist/arco.css';
+   import "arco-vue3-supertable/dist/arco-vue3-supertable.css";
+   const app = createApp(App);
+   Supertable.install(app)
+   app.use(ArcoVue);
+   app.use(ArcoVueIcon);
+   app.mount('#app');
+```
+
+下面以用户列表演示前端分页。编辑和删除回调按业务实现。
+
+```vue
    <script setup>
     import { reactive, ref } from 'vue';
-    // 全局注册之后就不用每个组件引入了
-    import {SuperTable} from 'arco-vue3-supertable';
-    // 全局引入css之后就不用每个组件引入了
-    import "arco-vue3-supertable/dist/arco-vue3-supertable.css";
-
     const tableData = ref([]);
     const loading = ref(false);
     const selectedKeys = ref([]);
@@ -43,20 +41,9 @@
       rowKey: 'id',
       columns: [
         { title: 'ID', dataIndex: 'id', width: 80 },
-        { 
-          title: '姓名', 
-          dataIndex: 'name', 
-          width: 150,
-          form: { type: 'input', required: true, creatable: true, editable: true } 
-        },
-        {
-          title: '角色',
-          dataIndex: 'role',
-          form: { 
-            type: 'select', 
-            options: [{label: '管理员', value: 'admin'}, {label: '用户', value: 'user'}] 
-          }
-        }
+        { title: '姓名', dataIndex: 'name', width: 150, form: { type: 'input', required: true } },
+        { title: '角色', dataIndex: 'role', form: { type: 'select',
+          options: [{label: '管理员', value: 'admin'}, {label: '用户', value: 'user'}] } }
       ],
       searchFields: [
         { title: '姓名', dataIndex: 'name', type: 'input' }
@@ -65,67 +52,24 @@
         { key: 'edit', label: '编辑' }, // 自动关联 form
         { key: 'delete', label: '删除', type: 'confirm', status: 'danger' }
       ],
-      // 表单提交处理
-      handleFormSubmit: async ({ mode, data }) => {
-        console.log(mode, data);
-        // 模拟 API 调用
-        if (mode === 'create') tableData.value.push({ id: Date.now(), ...data });
-        else { /* 更新逻辑 */ }
+      handleFormSubmit: async ({ mode, data, record }) => {
+        if (mode === 'create') tableData.value.push({ ...data, id: Date.now() });
+        else Object.assign(record, data);
       },
-      // 自定义按钮处理
       executeAction: async (action, records) => {
-        if (action.key === 'delete') {
-          // 模拟删除
-          tableData.value = tableData.value.filter(item => item.id !== records[0].id);
-        }
+        if (action.key !== 'delete') return;
+        const ids = new Set(records.map(row => row.id));
+        tableData.value = tableData.value.filter(row => !ids.has(row.id));
       }
     });
     </script>
     <template>
-      <div class="app-container">
-        <SuperTable 
-          :config="config" 
-          v-model:data="tableData" 
-          v-model:loading="loading"
-          v-model:selectedKeys="selectedKeys"
-        >
-          <template #table-top>
-            <a-alert>这是一个表格上方插槽示例</a-alert>
-          </template>
-          <template #table-bottom>
-            <div style="padding: 10px; background: #f0f0f0;">
-              这是一个表格下方插槽示例
-            </div>
-          </template>
-        </SuperTable>
-      </div>
+     <SuperTable :config="config" v-model:data="tableData"
+       v-model:loading="loading" v-model:selectedKeys="selectedKeys" />
     </template>
-   ```
-3. 启动全局配置
-   ```javascript
-   import { createApp } from 'vue'
-   import './style.css'
-   import App from './App.vue'
-   import ArcoVue from '@arco-design/web-vue';
-   import Supertable from 'arco-vue3-supertable';
-   import ArcoVueIcon from '@arco-design/web-vue/es/icon';
-   import '@arco-design/web-vue/dist/arco.css';
-   // 引入css之后就不用每个组件引入了
-   import "arco-vue3-supertable/dist/arco-vue3-supertable.css";
-   const app = createApp(App);
-   // 安装之后不用每个组件就引入了
-   Supertable.install(app)
-   app.use(ArcoVue);
-   // 不要忘记icon 否则不会显示按钮图标
-   app.use(ArcoVueIcon);
-   app.mount('#app');
-
-   ```
----
+```
 
 ## 2. config 配置详解
-
-`config` 是组件的核心配置对象，以下是完整参数说明：
 
 ### 2.1 基础外观与交互 (UI/UX)
 
@@ -212,7 +156,7 @@
 | 参数 | 类型 | 默认值 | 说明 |
 | :--- | :--- | :--- | :--- |
 | `type` | `String` | `'input'` | 控件类型：`'input'`, `'select'`, `'number'`, `'date'`, `'radio'`, `'switch'`, `'textarea'`, `'slot'`, `'table'` |
-| `slotName` | `String` | - | 自定义表单项插槽名 （当 `type` 为 `'slot'` 时必填）   |
+| `slotName` | `String` | - | 自定义表单项插槽名 （当 `type` 为 `'slot'` 时必填） |
 | `creatable` | `Boolean` | `true` | 新增时是否显示 |
 | `editable` | `Boolean` | `true` | 编辑时是否显示 |
 | `required` | `Boolean` | `false` | 是否必填 |
@@ -227,51 +171,20 @@
 | `tableConfig` | `Object` | - | 子表格配置（当 `type` 为 `'table'` 时生效），结构同根配置 |
 | `enterFunction` | `Function` | - | 回车后触发的函数 `(field, formData) => void` |
 | `attrs` | `Object` | `{}` | 透传给 Arco 组件的属性或事件 |
-### 示例
+
+只有配置 `form` 的字段才进入弹窗。校验函数返回空串表示通过。
 
 ```javascript
-columns: [
-  {
-    title: '姓名',           // 列标题
-    dataIndex: 'name',      // 数据字段名
-    width: 160,             // 列宽
-    visible: true,          // 默认是否显示
-    fixed: 'left',          // 固定列 'left' | 'right'
-    align: 'left',          // 对齐方式 'left' | 'right' | 'center'
-    ellipsis: true,         // 超出省略
-    sortable: {             // 排序配置
-      compare: (a, b) => a.localeCompare(b)
-    },
-    slotName: 'name-cell',  // 自定义单元格插槽名（可选）
-    // 如果要显示tag，比如状态字段 当columns.[].slotName === 'status-cell' 才生效 这是个预留插槽
-    statusMap: {
-      active: { label: "在职", color: "green" },
-      inactive: { label: "离职", color: "red" },
-    },
-    // 表单配置（用于新增/编辑弹窗） 没有这个字段就代表弹窗里面不会出现这个字段
-    form: {
-      type: 'input',        // 控件类型：'input', 'select', 'number', 'date', 'radio', 'switch', 'textarea', 'slot', 'table'
-      slotName: 'name-form',// 定义表单项插槽名 （当 `type` 为 `'slot'` 时必填）
-      creatable: true,      // 新增时是否显示
-      editable: true,       // 编辑时是否显示
-      required: true,       // 是否必填
-      placeholder: '请输入',
-      defaultValue: null,    // 默认值
-      enterNext: 'age',     // 回车后跳转到的下一个字段名（提升录入体验）
-      oneRow: true,         // 表单是否独占一行
-      columns: 0,           // 这个表单项所占列数 0代表不生效
-      disabled: ( formData, field ) => formData.status === 'inactive', // 是否禁用可以是函数返回布尔值也可以直接是布尔值
-      validator: ( value, field, mode ) => { return '参数不合法' }, // 表单验证的时候使用的校验函数，返回错误信息字符串或空字符串表示通过
-      attrs: { },             // 透传给 Arco 组件的属性或者事件
-      // type==='select' 或 'radio' 或 'checkbox' 时需要 可以是函数返回数组
-      options: [
-        { label: '选项A', value: 'A' }
-      ],
-      tableConfig:{} // 只有 type === 'table' 的时候生效 定义子表格的配置，这个配置是嵌套配置，和最外层的配置是一样的
-    }
-  }
-]
+columns: [{
+  title: '姓名', dataIndex: 'name', fixed: 'left', width: 160,
+  sortable: { compare: (a, b) => a.localeCompare(b) },
+  form: { type: 'input', required: true, enterNext: 'age',
+    disabled: data => data.status === 'inactive',
+    validator: value => value ? '' : '请输入姓名' }
+}]
 ```
+
+预留插槽 `status-cell` 可使用 `statusMap` 按状态映射 `label` 和 `color`。
 
 ### 2.7 搜索配置 (searchFields)
 
@@ -287,25 +200,9 @@ columns: [
 | `attrs` | `Object` | `{}` | 透传给 Arco 组件的属性或事件 |
 | `options` | `Array \| Function` | - | 选项数组（用于 `select`, `radio`, `checkbox`） |
 
-### 示例
-
 ```javascript
-searchFields: [
-  {
-    title: '姓名',
-    dataIndex: 'name',
-    type: 'input',          // 类型：'input', 'select', 'date', 'date-range', 'number', 'slot'
-    slotName: 'name-search',// 自定义搜索插槽名（可选）当type==='slot' 的时候必填 
-    placeholder: '搜索姓名',
-    // 透传给 Arco 组件的属性或者事件
-    attrs: {},
-    // 只有type === 'select' 或 'radio' 或 'checkbox' 时才生效 可以是函数返回数组
-    options: () => [
-      { label: '启用', value: 1 },
-      { label: '禁用', value: 0 }
-    ],
-  }
-]
+searchFields: [{ title: '状态', dataIndex: 'status', type: 'select',
+  options: () => [{ label: '启用', value: 1 }, { label: '禁用', value: 0 }] }]
 ```
 
 ### 2.8 操作按钮 (actions)
@@ -328,30 +225,10 @@ searchFields: [
 | `params` | `Function` | - | 参数处理函数 `(records) => object` |
 | `attrs` | `Object` | `{}` | 透传给 Arco 组件的属性或事件 |
 
-### 示例
-
 ```javascript
-actions: [
-  {
-    key: 'delete',
-    label: '删除',
-    status: 'danger',
-    icon:'delete',// 图标 暂时不生效
-    type: 'confirm',       // 按钮类型 primary - 主要按钮、secondary - 次要按钮（默认）、dashed - 虚线按钮、outline - 线形按钮、text - 文本按钮五种类型。 confirm 和 secondary 一样
-    confirmMessage: '确定删除?',// type === 'confirm' 时生效
-    disabled:false, // 是否禁用 可以是函数返回布尔值也可以直接是布尔值
-    isFetchData: true, // 执行完之后是否刷新数据表格 默认是true
-    needSelect:true,// 是否需要选择数据默认为true,为false则不会校验是否选择了数据
-    isClearSelect: true, // 需要选择行的时候，执行完之后是否清除选择的行 默认是true
-    // 点击后触发 executeAction 回调
-    apiUrl:'',// 这个操作的接口地址只是在executeAction 回调中使用，不会自动调用
-    params: (records)=>{}, // params 处理方法 第一个参数是选中行数据必须返回一个对象，返回对象会在executeAction 回调中作为参数
-    attrs:{}// 透传给 Arco 组件的属性或者事件
-  }
-]
+actions: [{ key: 'delete', label: '删除', type: 'confirm', status: 'danger',
+  confirmMessage: '确定删除？', params: records => ({ ids: records.map(row => row.id) }) }]
 ```
-
----
 
 ## 3. 插槽使用指南
 
@@ -364,8 +241,6 @@ actions: [
 | `record` | `Object` | - | 当前行数据 |
 | `column` | `Object` | - | 当前列配置 |
 | `rowIndex` | `Number` | - | 当前行索引 |
-
-### 示例
 
 ```html
 <!-- 配置 -->
@@ -391,8 +266,6 @@ columns: [{ title: '状态', dataIndex: 'status', slotName: 'status-cell' }]
 | `disabled` | `Boolean` | - | 当前是否禁用 |
 | `attrs` | `Object` | - | 透传属性 |
 | `handleEnter` | `Function` | - | 处理回车事件的函数 |
-
-### 示例
 
 ```html
 <!-- 配置 -->
@@ -428,8 +301,6 @@ form: { type: 'slot', slotName: 'phone-input', required: true }
 | `config` | `Object` | - | 全局配置对象 |
 | `handleSearch` | `Function` | - | 触发搜索的方法 |
 
-### 示例
-
 ```html
 <!-- 配置 -->
 searchFields: [{ dataIndex: 'custom', type: 'slot', slotName: 'custom-search' }]
@@ -448,102 +319,30 @@ searchFields: [{ dataIndex: 'custom', type: 'slot', slotName: 'custom-search' }]
 </template>
 ```
 
-### 3.4 操作按钮插槽 (actions-left)
+### 工具栏与表格上下方
 
-在操作按钮左侧添加自定义按钮。
-
-| 参数 | 类型 | 默认值 | 说明 |
-| :--- | :--- | :--- | :--- |
-| `size` | `String` | - | 当前按钮尺寸 |
-
-### 示例
+`actions-left` 和 `actions-right` 都接收按钮尺寸 `size`。`table-top` 和 `table-bottom` 无作用域参数。
 
 ```html
 <template #actions-left="{ size }">
   <a-button :size="size">自定义操作</a-button>
 </template>
-```
-
-### 3.5 操作按钮插槽 (actions-right)
-
-在操作按钮右侧添加自定义按钮。
-
-| 参数 | 类型 | 默认值 | 说明 |
-| :--- | :--- | :--- | :--- |
-| `size` | `String` | - | 当前按钮尺寸 |
-
-### 示例
-
-```html
-<template #actions-right="{ size }">
-  <a-button :size="size">导出 Excel</a-button>
-</template>
-```
-
-### 3.6 表格上方插槽 (table-top)
-
-在表格上方添加自定义内容。
-
-| 参数 | 类型 | 默认值 | 说明 |
-| :--- | :--- | :--- | :--- |
-| - | - | - | 无特定作用域参数 |
-
-### 示例
-
-```html
 <template #table-top>
   <a-alert>这是一个表格上方插槽示例</a-alert>
 </template>
-```
-
-### 3.7 表格下方插槽 (table-bottom)
-
-在表格下方添加自定义内容。
-
-| 参数 | 类型 | 默认值 | 说明 |
-| :--- | :--- | :--- | :--- |
-| - | - | - | 无特定作用域参数 |
-
-### 示例
-
-```html
 <template #table-bottom>
   <a-alert>这是一个表格下方插槽示例</a-alert>
 </template>
 ```
 
----
-
 ## 4. 高级功能说明
 
 ### 4.1 数据交互回调
 
-组件通过 props 传递的方法处理业务逻辑：
-
-*   **`pageFetchData(url, params)`**: 后端分页模式下，组件请求数据的回调。
-    *   `params`: `{ pageNo, pageSize, searchValues }`
-    *   **必须返回**: `Promise`，Resolve 结果需包含 `{ records: [], total: 100 }` 结构。
-
-*   **`handleFormSubmit({ config, mode, data, record })`**: 表单提交回调。
-    *   `mode`: `'create'` (新增) | `'edit'` (编辑)
-    *   `data`: 表单数据对象
-    *   在此处调用后端保存接口，成功后组件会自动刷新列表。
-
-*   **`executeAction(action, records, params)`**: 自定义操作按钮点击回调。
-    *   `action`: 按钮配置对象
-    *   `records`: 选中的行数据数组
-    *   常用于批量删除、审核等操作。
+- `pageFetchData(url, params)` 负责后端分页。`params` 包含 `pageNo`、`pageSize` 和 `searchValues`，返回解析为 `{ records, total }` 的 Promise。
+- `handleFormSubmit({ config, mode, data, record })` 保存表单。`mode` 为 `create` 或 `edit`，成功后刷新。
+- `executeAction(action, records, params)` 处理操作，参数依次是按钮配置、选中行和自定义参数。`apiUrl` 需在回调中自行调用。
 
 ### 4.2 本地持久化 (LocalStorage)
 
-开启 `enableLocalStorage: true` 并设置 `uniqueId` 后，组件会自动保存用户的以下偏好：
-*   列的显示/隐藏状态
-*   列的顺序 (拖拽排序)
-*   列的宽度 (拖拽调整)
-*   列是否固定 (fixed)
-*   列超长是否显示... (overflowTooltip)
-
-组件加载时会自动合并：`最新本地配置` > `初始本地配置` > `代码默认配置`。
-列配置弹窗中提供了“重置”按钮，可一键恢复到初始状态。
-
----
+开启 `enableLocalStorage` 并设置 `uniqueId` 后，记录列显隐、顺序、宽度、固定和溢出提示。优先级为最新本地配置 > 初始本地配置 > 代码默认配置。可在列配置弹窗重置。

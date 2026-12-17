@@ -59,11 +59,43 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
-        <!-- https://mvnrepository.com/artifact/io.netty/netty-all -->
+        <!--
+            二进制协议和 HTTP 共用 Netty 的基础编解码、NIO 传输和超时处理。
+            只引入实际使用的协议模块，避免将 HTTP/3 和各平台的 QUIC 原生库传递给调度应用。
+        -->
         <dependency>
             <groupId>io.netty</groupId>
-            <artifactId>netty-all</artifactId>
-<!--            <version>4.1.128.Final</version>-->
+            <artifactId>netty-codec-http</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.netty</groupId>
+            <artifactId>netty-handler</artifactId>
+        </dependency>
+        <!--
+            NettyBootStrap 直接调用 Epoll.isAvailable()，所有平台都需要 epoll 的 Java 类。
+            保留原有三种 Linux 架构的运行库，其他平台或原生库不可用时仍回退到 NIO。
+        -->
+        <dependency>
+            <groupId>io.netty</groupId>
+            <artifactId>netty-transport-classes-epoll</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.netty</groupId>
+            <artifactId>netty-transport-native-epoll</artifactId>
+            <classifier>linux-x86_64</classifier>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.netty</groupId>
+            <artifactId>netty-transport-native-epoll</artifactId>
+            <classifier>linux-aarch_64</classifier>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.netty</groupId>
+            <artifactId>netty-transport-native-epoll</artifactId>
+            <classifier>linux-riscv64</classifier>
+            <scope>runtime</scope>
         </dependency>
 
         <dependency>
@@ -131,6 +163,7 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-configuration-processor</artifactId>
+            <optional>true</optional>
         </dependency>
 
         <dependency>

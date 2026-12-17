@@ -20,18 +20,36 @@ import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.module.sauth.domain.SecuritySession;
 import jakarta.annotation.Resource;
+import org.springframework.beans.factory.BeanFactory;
+import org.springframework.beans.factory.BeanFactoryAware;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
+
 /**
- * RedisSessionStrategy
+ * 通过所属应用的指定 Redis 缓存管理器读写认证会话，连接由管理器持有并释放。
  *
  * @author bokun.li
  * @date 2025-05
  */
-public class RedisSessionStrategy extends AbstractSessionStrategy {
+public class RedisSessionStrategy extends AbstractSessionStrategy implements BeanFactoryAware {
 
     @Resource(name = SysConstant.REDIS_CACHE_MANAGER)
     CacheManager cacheManager;
+
+    /**
+     * 在 AOT 工厂只声明会话接口时补齐 Redis 管理器，已有的资源注入保持不变。
+     *
+     * @param factory 当前应用的 Bean 工厂
+     */
+    @Override
+    public void setBeanFactory(BeanFactory factory) {
+        /*
+         * 保持显式资源名约束。未配置专用管理器时应在启动期失败，避免误用其他缓存。
+         */
+        if (cacheManager == null) {
+            cacheManager = factory.getBean(SysConstant.REDIS_CACHE_MANAGER, CacheManager.class);
+        }
+    }
 
     @Override
     public SecuritySession getSession(String token) {

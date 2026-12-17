@@ -1,6 +1,6 @@
 # ej-rpc 服务发现
 
-`ej-rpc` 通过 [ej-registry](../ej-registry/README.md) 按**服务名**发现实例。提供方绑定端口后，把实例地址和心跳写入注册中心。消费方按服务名加载并缓存实例列表，每次调用从心跳未过期、未禁用且支持当前协议的实例中选址。
+[ej-registry](../ej-registry/README.md) 按服务名维护实例。消费者订阅快照，每次调用先筛选再选址。
 
 ```mermaid
 flowchart LR
@@ -16,15 +16,15 @@ flowchart LR
 
 ## 提供方注册
 
-Spring 容器刷新时，`SpringIntegrated` 启动注册中心，导出 `@RpcService`，再调用 `RpcServer.bind()`。导出的服务取 `@RpcService.serviceName`，留空时取 `easy4j.rpc.server.server-name`，后者再回退到 `spring.application.name`。配置了应用名时，服务端也会注册该名称，同一个地址可以出现在多个服务名下。设置 `easy4j.rpc.server.disabled=true` 可以只启动消费端。 [Spring 启动与服务导出](src/main/java/easy4j/infra/rpc/integrated/spring/SpringIntegrated.java#L119) · [应用名配置](src/main/java/easy4j/infra/rpc/config/E4jServerConfig.java#L64)
+`SpringIntegrated` 刷新时启动注册中心，导出 `@RpcService`，调用 `RpcServer.bind()`。名称依次取 `@RpcService.serviceName`、`easy4j.rpc.server.server-name`、`spring.application.name`。应用名也会注册，同址可有多个服务名。纯消费端设 `easy4j.rpc.server.disabled=true`。 [Spring 启动与服务导出](src/main/java/easy4j/infra/rpc/integrated/spring/SpringIntegrated.java#L119) · [应用名配置](src/main/java/easy4j/infra/rpc/config/E4jServerConfig.java#L64)
 
-Netty 绑定成功后，以实际绑定端口注册 `/e4j/node/<服务名>/<IP:端口>`。监听端口就绪后立即尝试首次注册，之后默认每 5 秒上报一次，更新上报时间、支持的协议、禁用标记、权重和连接数。正常关闭时停止上报并删除节点。 [端口绑定](src/main/java/easy4j/infra/rpc/server/RpcServer.java#L286) · [心跳注册与注销](src/main/java/easy4j/infra/rpc/server/DefaultServerNode.java#L373) · [心跳内容](src/main/java/easy4j/infra/rpc/heart/NodeHeartbeatManager.java#L104)
+Netty 绑定后立即按实际端口注册 `/e4j/node/<服务名>/<IP:端口>`，默认每 5 秒更新心跳时间、协议、禁用标记、权重和连接数。 [端口绑定](src/main/java/easy4j/infra/rpc/server/RpcServer.java#L286) · [心跳注册与注销](src/main/java/easy4j/infra/rpc/server/DefaultServerNode.java#L373) · [心跳内容](src/main/java/easy4j/infra/rpc/heart/NodeHeartbeatManager.java#L104)
 
-进程正常退出时，`ej-rpc` 的 JVM 停机钩子关闭 Spring 容器或独立 RPC 服务端，停止心跳并尝试注销节点。强制终止进程时，由 Nacos 临时实例机制和消费者心跳过期判断兜底。
+正常退出时 JVM 钩子关闭容器或独立服务端、停止心跳并尝试注销。强制退出依赖 Nacos 临时实例回收和消费者过期判断。
 
 ## 消费方读取和更新实例
 
-首次查询某个服务时，`DefaultServerNode` 建立订阅并读取当前实例。后续变更在后台更新完整快照，调用线程直接从本地快照筛选。注册中心读取失败时，在本地快照有效期内继续按心跳和本地摘除状态筛选。首次读取、成员变化和重复心跳分别通过 `loadNodes` 和订阅变更日志定位。
+`DefaultServerNode` 首次查询时订阅并读取实例，后台更新完整快照，调用线程从本地筛选。读取失败时继续使用有效快照，仍检查心跳与本地摘除状态。
 
 | 注册模式 | 变更来源 | 默认检查间隔 | 默认心跳过期阈值 |
 | --- | --- | ---: | ---: |
@@ -32,13 +32,13 @@ Netty 绑定成功后，以实际绑定端口注册 `/e4j/node/<服务名>/<IP:�
 | Nacos 3.2.2 | 订阅 Naming 服务的实例推送，重连时补拉 | 5 秒，仅检查连接状态 | 15 秒，即三倍心跳间隔 |
 | `NONE` | 关闭服务发现，远程调用使用显式地址 | — | — |
 
-过期判断使用消费者本地配置，可以通过 `easy4j.rpc.server.heart-death-fix-rate-milli` 覆盖。JDBC 提供方异常退出后，即使数据库中仍有节点记录，消费者也会在选址时排除心跳已过期的实例。 [注册中心配置](readme.md#注册中心) · [JDBC 快照](../ej-registry/src/main/java/easy4j/infra/registry/jdbc/JdbcRegistryStore.java) · [Nacos 快照](../ej-registry/src/main/java/easy4j/infra/registry/nacos/NacosRegistry.java) · [心跳过期判断](src/main/java/easy4j/infra/rpc/server/Node.java#L33)
+消费者可用 `easy4j.rpc.server.heart-death-fix-rate-milli` 覆盖过期阈值。JDBC 残留记录过期后不再参与选址。 [注册中心配置](readme.md#注册中心) · [JDBC 快照](../ej-registry/src/main/java/easy4j/infra/registry/jdbc/JdbcRegistryStore.java) · [Nacos 快照](../ej-registry/src/main/java/easy4j/infra/registry/nacos/NacosRegistry.java) · [心跳过期判断](src/main/java/easy4j/infra/rpc/server/Node.java#L33)
 
 ## 调用选址
 
-1. **先解析本地调用和直连。** `@RpcProxy` 优先注入能按接口类型取得的本地 Bean。进入远程代理后，显式 `Host`、注解的 `url` 或 `easy4j.rpc.reference.<服务名>.url` 可直接确定目标，跳过实例筛选和负载均衡。 [代理注入](src/main/java/easy4j/infra/rpc/integrated/spring/SpringIntegrated.java#L274) · [直连地址解析](src/main/java/easy4j/infra/rpc/client/RpcClientWrapper.java#L103)
-2. **按服务名筛选，再选址。** 消费端排除心跳过期、已禁用、能力不匹配和处于本地冷却期的节点。能力包括协议、目标服务版本和实际使用的序列化方式。默认协议为 `easy4j`。普通调用默认轮询选一个实例，广播遍历全部可用实例。普通调用没有候选时抛出 `No available <协议> provider for <服务名>`。 [健康和协议判断](src/main/java/easy4j/infra/rpc/server/Node.java#L33) · [负载均衡](src/main/java/easy4j/infra/rpc/server/DefaultServerNode.java#L273) · [普通调用](src/main/java/easy4j/infra/rpc/client/RpcClient.java#L307) · [广播调用](src/main/java/easy4j/infra/rpc/client/RpcClient.java#L615)
-3. **启动时检查远程引用。** `easy4j.rpc.client.check` 默认为 `true`。Spring 在启动时检查需要发现的远程引用，缺少可用实例会导致启动失败。设为 `false` 只跳过启动检查，实际调用仍会执行服务发现。 [客户端默认配置](src/main/java/easy4j/infra/rpc/config/E4jClientConfig.java#L11) · [启动检查](src/main/java/easy4j/infra/rpc/integrated/spring/SpringIntegrated.java#L243)
+1. `@RpcProxy` 优先注入本地同类型 Bean。显式 `Host`、注解 `url` 或 `easy4j.rpc.reference.<服务名>.url` 直连，跳过筛选与负载均衡。 [代理注入](src/main/java/easy4j/infra/rpc/integrated/spring/SpringIntegrated.java#L274) · [直连地址解析](src/main/java/easy4j/infra/rpc/client/RpcClientWrapper.java#L103)
+2. 排除过期、禁用、冷却中以及协议、版本、序列化不匹配的节点。默认 `easy4j` 协议，单播轮询，广播遍历。单播无候选抛出 `No available <协议> provider for <服务名>`。 [健康和协议判断](src/main/java/easy4j/infra/rpc/server/Node.java#L33) · [负载均衡](src/main/java/easy4j/infra/rpc/server/DefaultServerNode.java#L273) · [普通调用](src/main/java/easy4j/infra/rpc/client/RpcClient.java#L307) · [广播调用](src/main/java/easy4j/infra/rpc/client/RpcClient.java#L615)
+3. `easy4j.rpc.client.check=true` 默认启动检查，缺实例则失败。设为 `false` 仅跳过启动检查。 [客户端默认配置](src/main/java/easy4j/infra/rpc/config/E4jClientConfig.java#L11) · [启动检查](src/main/java/easy4j/infra/rpc/integrated/spring/SpringIntegrated.java#L243)
 
 ## 故障转移
 
@@ -54,14 +54,13 @@ Netty 绑定成功后，以实际绑定端口注册 `/e4j/node/<服务名>/<IP:�
 | `RPC node subscription` | 查看实例的 `ADD`、`UPDATE`、`REMOVE` 事件。例行心跳更新使用 `DEBUG`。 |
 | `RPC failover` | 查看服务版本、协议、序列化方式和切换前后的地址。 |
 
-
 ## 本地压测
 
 ### 环境和口径
 
 - 使用 Docker Desktop 的隔离 Linux 网络，消费者与提供者基准使用 JDK 21，消费者容器限制为 4 个 CPU。注册后端分别为独立的 Nacos 3.2.2 服务和 H2 内存库。每个场景 6 个并发采样任务，预热样本不计入统计，P99 采用最近秩法。
 - **发现耗时**从实例写入注册中心返回开始，到消费者已订阅的节点列表首次可选为止。采样查询间隔约 5 毫秒。Nacos 连接状态检查周期设为 60 秒，实例变化由 Naming 推送驱动。JDBC 轮询周期设为 1 秒。
-- **故障转移耗时**从消费者发起请求开始，到收到备用实例的成功响应为止。备用连接先预热，故障节点继续保留在发现列表中。故障转移场景使用 JDBC 发现，每个样本使用新建消费者，避免继承前一个样本的摘除状态。宕机场景强制终止独立 Java 提供者进程，建连黑洞使用隔离容器的防火墙丢弃 SYN。建连预算 500 毫秒，总调用预算 1,250 毫秒。整次调用耗时包含备用节点成功响应，比仅计故障增加耗时更严格。
+- **故障转移耗时**从发起请求到备用实例成功响应。JDBC 发现保留故障节点，每个样本新建消费者并预热备用连接。强杀提供者模拟宕机，隔离容器丢弃 SYN 模拟建连黑洞。建连预算 500 毫秒，总预算 1,250 毫秒。
 - **发送后无响应**使用测试端点读取业务帧但丢弃响应。前两次调用各自返回超时，第三次调用走备用节点。该场景统计从第一次调用到备用节点响应的总耗时，并核验原请求没有自动重放。
 
 基准入口位于 [RpcDiscoveryBenchmark.java](src/test/java/easy4j/infra/rpc/benchmark/RpcDiscoveryBenchmark.java)。使用模块测试类路径手动运行，模式为 `nacos <地址> <命名空间>`、`jdbc` 或 `failover <丢包地址> <端口>`。

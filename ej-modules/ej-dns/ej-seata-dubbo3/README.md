@@ -1,24 +1,24 @@
 # ej-seata-dubbo3
 
-本模块将 Apache Seata 2.5.0 接入 Dubbo 3。发起端在 `@GlobalTransactional` 所在的线程读取 XID，通过 Dubbo 附件传递给提供端。提供端在调用范围内绑定 XID 和 TCC 分支类型，结束时恢复原事务。跨线程异步业务需自行管理上下文传递。
+Apache Seata 2.5.0 在 `@GlobalTransactional` 线程读取 XID，经 Dubbo 3 附件传递。提供端在调用期间绑定 XID 和 TCC 分支类型，结束后恢复原事务。跨线程须自行传递上下文。
 
 ## 手动引入
 
-在参与全局事务的消费端和提供端分别增加依赖。`ej-dnspom` 和 `dubbo3-spring-boot-starter` 都不会传递引入它。模块直接使用 Apache Seata 的 Spring Boot Starter，无需引入 SCA。
+消费端和提供端都要显式添加下列依赖。`ej-dnspom` 与 `dubbo3-spring-boot-starter` 均不传递此模块，无需 SCA。
 
 ```xml
 <dependency>
     <groupId>io.github.lbk-ones</groupId>
     <artifactId>ej-seata-dubbo3</artifactId>
-    <version>2.1.7</version>
+    <version>3.0.0</version>
 </dependency>
 ```
 
-未配置时默认关闭。接入时在两端设置 `easy4j.seata-enable=true`，并为各自的应用设置不同的服务名。以下配置只涉及事务协调器（TC）。Dubbo 服务注册与 Nacos 应用配置仍按 [DNS 指南](../README.md) 配置。
+两端设置不同服务名，均开启 `easy4j.seata-enable=true`。事务协调器（TC）连接二选一，注册与应用配置见 [DNS 指南](../README.md)。
 
 ## 方式一 通过 Nacos 查找 TC
 
-假设 TC 在 `public` 命名空间，服务名为 `seata-server`，分组为 `SEATA_GROUP`，集群为 `blue`。应用事务组为 `order_tx`。下列示例会生成 `seata.service.vgroup-mapping.order_tx=blue`。
+TC 注册名为 `seata-server`。下例生成 `seata.service.vgroup-mapping.order_tx=blue`。
 
 ```properties
 easy4j.server-name=orders
@@ -31,19 +31,7 @@ easy4j.nacos-url=127.0.0.1:8848@${NACOS_USERNAME}:${NACOS_PASSWORD}
 easy4j.nacos-namespace=public
 ```
 
-```yaml
-easy4j:
-  server-name: orders
-  seata-enable: true
-  seata-registry-type: nacos
-  seata-tx-group: order_tx
-  seata-nacos-cluster: blue
-  seata-nacos-group: SEATA_GROUP
-  nacos-url: "127.0.0.1:8848@${NACOS_USERNAME}:${NACOS_PASSWORD}"
-  nacos-namespace: public
-```
-
-TC 使用独立注册中心时，增加 `easy4j.seata-nacos-url=tc1:8848,tc2:8848@${TC_USERNAME}:${TC_PASSWORD}`。YAML 中在 `easy4j` 下写 `seata-nacos-url: "tc1:8848,tc2:8848@${TC_USERNAME}:${TC_PASSWORD}"`。省略认证时沿用公共凭据。使用无认证的本地实例且没有公共凭据时，直接写地址即可。
+独立注册中心可设 `easy4j.seata-nacos-url=tc1:8848,tc2:8848@${TC_USERNAME}:${TC_PASSWORD}`。省略认证时沿用公共凭据。
 
 ## 方式二 直连 TC
 
@@ -55,16 +43,7 @@ easy4j.seata-tx-group=order_tx
 easy4j.seata-tc-url=${SEATA_TC:127.0.0.1:8091}
 ```
 
-```yaml
-easy4j:
-  server-name: orders
-  seata-enable: true
-  seata-registry-type: file
-  seata-tx-group: order_tx
-  seata-tc-url: "${SEATA_TC:127.0.0.1:8091}"
-```
-
-`default` 是集群名。若 `seata.service.vgroup-mapping.order_tx=blue`，直连地址会写入 `seata.service.grouplist.blue`。多个 TC 以逗号分隔。需要同时定义多个集群时，可配置 `easy4j.seata-grouplist.blue=tc1:8091,tc2:8091` 和 `easy4j.seata-grouplist.green=tc3:8091`。同一集群的原生地址优先，其次为具名地址，最后使用当前事务组的 `easy4j.seata-tc-url`。Nacos 注册方式不派生直连地址。
+按集群配置多个 TC 时用 `easy4j.seata-grouplist.blue=tc1:8091,tc2:8091`。若 `seata.service.vgroup-mapping.order_tx=blue`，直连地址写入 `seata.service.grouplist.blue`。同集群优先级为原生地址、具名地址、`easy4j.seata-tc-url`。Nacos 模式不派生直连地址。
 
 ## 参数优先级
 
@@ -95,7 +74,7 @@ easy4j:
 
 ## 复现验证
 
-在仓库根目录运行。第一条不需要外部服务。第二条需要测试 TC，第三条额外需要免认证的本机 Nacos。示例端口 18091、18848 对应本机测试映射，请按实际端口调整。
+在仓库根目录依次验证本地逻辑、直连测试 TC、经本机免认证 Nacos 发现 TC。按实际映射替换端口 `18091` 和 `18848`。
 
 ```text
 mvn -pl :ej-seata-dubbo3 -am test "-Dtest=SeataEnvironmentTest" "-Dsurefire.failIfNoSpecifiedTests=false"
@@ -103,4 +82,4 @@ mvn -pl :ej-seata-dubbo3 -am test "-Dtest=SeataTransactionTest" "-Ddns.seata=127
 mvn -pl :ej-seata-dubbo3 -am test "-Dtest=SeataTransactionTest" "-Ddns.seata=127.0.0.1:18091" "-Ddns.nacos=127.0.0.1:18848" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
-Nacos 用例将指定的本地 TC 登记到随机测试分组，通过 Nacos 查询该分组的实例。测试结束撤销登记。两种模式均使用 Dubbo 远程协议，检查 XID 一致、分支确认、分支撤销及下一次调用没有遗留事务。
+Nacos 用例在随机测试分组注册 TC，结束后注销。两种远程用例均检查 XID、分支确认与撤销，以及后续调用的事务隔离。

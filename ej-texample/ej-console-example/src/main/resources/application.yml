@@ -13,7 +13,7 @@ easy4j:
 
   operate-log-enable: true
   db-request-log-enable: true
-  # 默认环境使用 Db2 与单节点 Redis，sauth-demo 单独使用 H2。
+  # 默认使用 MySQL 和单节点 Redis，sauth-demo 使用 H2。切换到 Db2 需添加 com.ibm.db2:jcc。
 #  data-source-url: jdbc:db2://127.0.0.1:50000/DEVDB:sslConnection=false;@db2inst1:DevDb2026
   data-source-url: jdbc:mysql://127.0.0.1:13306/console_example?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai@console:console-password
   redis-enable: true

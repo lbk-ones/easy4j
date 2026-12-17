@@ -1,0 +1,2 @@
+org.springframework.beans.factory.aot.BeanRegistrationAotProcessor=\
+easy4j.infra.dbaccess.orm.mapper.OrmMapperAotProcessor

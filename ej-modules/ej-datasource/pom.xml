@@ -36,6 +36,27 @@
             <artifactId>druid-spring-boot-4-starter</artifactId>
         </dependency>
 
+        <!--
+            保留带主库的 Starter 原有驱动，已有应用切换数据库时仍可沿用原配置。
+            仅使用框架公共模块的应用按实际连接的数据库自行选择驱动。
+        -->
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.oracle.database.jdbc</groupId>
+            <artifactId>ojdbc8</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.microsoft.sqlserver</groupId>
+            <artifactId>mssql-jdbc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.ibm.db2</groupId>
+            <artifactId>jcc</artifactId>
+        </dependency>
+
         <!-- 通过真实 ORM 执行 H2 的标准分页语句，验证切换后 SQL 能到达目标库。 -->
         <dependency>
             <groupId>io.github.lbk-ones</groupId>

@@ -1,5 +1,1 @@
-- 这个主要用来在不动spring-cloud大版本的情况下升级nacos-client版本，完成对接高版本nacos-server的目的
-- 从配置中心获取启动参数 
-- 兼容bootstrap模式
-- 监听配置中心变更
-- 动态刷新上下文 @RefreshScope的配置也会同步更新生效
+在现有 Spring Cloud 版本上独立升级 Nacos 客户端。支持 bootstrap、配置监听和 `@RefreshScope` 刷新。见[接入示例](../readme.md#独立-nacos-配置客户端)。

@@ -14,6 +14,7 @@
  */
 package easy4j.module.sauth.controller;
 
+import easy4j.infra.base.properties.SauthProperties;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.utils.BusCode;
@@ -32,6 +33,7 @@ import easy4j.module.sauth.authorization.DefaultAuthorizationStrategy;
 import easy4j.module.sauth.core.Easy4jAuth;
 import easy4j.module.sauth.domain.OnlineUserInfo;
 import easy4j.module.sauth.domain.SecurityUser;
+import easy4j.module.sauth.filter.Easy4jSecurityFilterInterceptor;
 import easy4j.module.sauth.rbac.RbacService;
 import easy4j.module.sauth.rbac.RbacTables;
 import easy4j.module.sauth.rbac.RbacTables.Member;
@@ -45,14 +47,17 @@ import io.github.lbkones.pure.system.ServiceLoaderUtil;
 import io.github.lbkones.pure.system.SysConstant;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
+import org.springframework.boot.context.properties.bind.BindException;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.mock.env.MockPropertySource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
@@ -72,6 +77,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -131,6 +137,74 @@ class SauthMvcBoundaryTest {
         assertEquals(BusCode.A00029, denied(get("/orders")));
         assertEquals(BusCode.A00041, denied(get("/orders").header(SysConstant.EASY4J_NO_NEED_TOKEN, "1")));
         assertEquals(BusCode.A00034, denied(get("/orders").header("Authorization", "Bearer invalid")));
+    }
+
+    /**
+     * 关闭认证的普通查询只读取开关，后续开启认证的请求仍须通过权限校验。
+     * 同一环境内的配置更新应当立即生效，不能复用上次请求的认证结论。
+     *
+     * @throws Exception 请求分发失败时抛出
+     */
+    @Test
+    void checksOnlyRequiredSettingsAndHonorsChanges() throws Exception {
+        /*
+         * 给无关配置加上访问探针，捕获每次进入认证拦截器都绑定整个 easy4j 配置的回归。
+         * 先验证关闭状态，再通过同一个 MVC 入口恢复登录要求。
+         */
+        var source = spy(new MockPropertySource("request-settings")
+                .withProperty(SysConstant.EASY4J_SAUTH_ENABLE, "false")
+                .withProperty("easy4j.server-port", "8180"));
+        application.getEnvironment().getPropertySources().addFirst(source);
+        mvc.perform(get("/orders")).andExpect(content().string("null"));
+        verify(source, never()).getProperty("easy4j.server-port");
+        source.setProperty(SysConstant.EASY4J_SAUTH_ENABLE, "true");
+        assertEquals(BusCode.A00029, denied(get("/orders")));
+    }
+
+    /**
+     * 令牌来源跟随当前环境。驼峰参数仍能绑定，错误的开关不能被当成关闭认证。
+     *
+     * @throws NoSuchMethodException 测试控制器入口不存在时抛出
+     */
+    @Test
+    void readsTokenSourcePerEnvironmentAndRejectsInvalidSwitches() throws NoSuchMethodException {
+        var interceptor = new Easy4jSecurityFilterInterceptor();
+        var request = new MockHttpServletRequest("GET", "/orders");
+        request.addHeader(SysConstant.X_ACCESS_TOKEN, "from-header");
+        request.setCookies(new Cookie(SysConstant.X_ACCESS_TOKEN, "from-cookie"));
+        assertEquals("from-header", interceptor.getToken(request));
+        /*
+         * 对同一个拦截器临时绑定另一个环境，退出后应恢复原应用的默认令牌来源。
+         */
+        var other = new MockEnvironment().withProperty("easy4j.sauth.tokenUseCookie", "true");
+        try (var ignored = Easy4j.useEnvironment(other)) {
+            assertEquals("from-cookie", interceptor.getToken(request));
+            other.setProperty("easy4j.sauth.tokenUseCookie", "false");
+            assertEquals("from-header", interceptor.getToken(request));
+            other.setProperty(SysConstant.EASY4J_SAUTH_ENABLE, "invalid");
+            var handler = new HandlerMethod(new Orders(), "orders");
+            assertThrows(BindException.class,
+                    () -> interceptor.preHandle(request, new MockHttpServletResponse(), handler));
+        }
+        assertEquals("from-header", interceptor.getToken(request));
+    }
+
+    /**
+     * 应用可直接把完整认证对象放入属性源。缺少扁平子键时仍要按对象中的配置取令牌。
+     */
+    @Test
+    void honorsProgrammaticAuthenticationProperties() {
+        var options = new SauthProperties();
+        options.setTokenUseCookie(true);
+        var environment = new MockEnvironment();
+        environment.getPropertySources().addFirst(new MockPropertySource("object-settings")
+                .withProperty("easy4j.sauth", options));
+        var request = new MockHttpServletRequest();
+        request.setCookies(new Cookie(SysConstant.X_ACCESS_TOKEN, "cookie-value"));
+        try (var ignored = Easy4j.useEnvironment(environment)) {
+            assertTrue(Easy4j.getEjSysProperties().getSauth().isTokenUseCookie());
+            assertEquals("cookie-value", new Easy4jSecurityFilterInterceptor().getToken(request));
+        }
     }
 
     /**

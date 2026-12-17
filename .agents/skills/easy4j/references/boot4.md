@@ -1,13 +1,13 @@
 # 从 Spring Boot 3.5 升级 Easy4j 应用
 
-适用于 Easy4j 2.1.7 迁移分支、Spring Boot 4.2.0、Spring Framework 7.1.0 和 Java 17。生成工程内可直接使用本页和[启动参考](startup.md)。迁移分支与原 Boot 3.5.16 基线暂时使用相同 Maven 版本号，不能仅通过 `2.1.7` 判断实际版本。
+适用 Easy4j 3.0.0、Spring Boot 4.2.0、Spring Framework 7.1.0、Java 17。生成工程另见[启动参考](startup.md)。
 
 ## 先保留可回退版本
 
-1. 留存线上应用的完整可执行 JAR、SHA-256、配置快照、镜像、数据库迁移记录和对应依赖树。保存数据库备份，确定恢复点。密钥留在原密钥管理系统。
-2. 框架源码用 JDK 17 和 Maven 3.9 构建。建立独立的候选仓库，在框架源码根目录运行 `mvn -Dmaven.repo.local=/absolute/path/boot4-repo -DskipTests install`。应用编译和依赖检查都传同一绝对路径。旧版使用单独仓库。正式发布时分配新版本，不覆盖已有坐标。
+1. 保存线上可执行 JAR、SHA-256、配置快照、镜像、迁移记录和依赖树。备份数据库并确定恢复点，密钥留在原管理系统。
+2. 用 JDK 17、Maven 3.9 在框架根目录执行 `mvn -Dmaven.repo.local=/absolute/path/boot4-repo -DskipTests install`。应用编译和依赖检查使用同一绝对路径，旧版另用独立仓库。发布用新版本，勿覆盖旧坐标。
 3. 应用父 POM 使用 `org.springframework.boot:spring-boot-starter-parent:4.2.0`，设置 `java.version=17`。Easy4j 组名为 `io.github.lbk-ones`。Starter、模块及 BOM 取同一次构建。使用 Cloud 时导入同版本的 `ej-bom-springboot`，检查 Cloud 2026.0.0、Alibaba 2025.1.0.0。移除对旧 Boot、Spring、Commons Lang 3.18.0 和 Druid 1.2.27 的覆盖。编译器开启参数名，MapStruct 1.6.3 搭配父 POM 的 Lombok 和 lombok-mapstruct-binding 0.2.0。
-4. 在应用根目录执行下列命令，替换绝对路径和文件名。检查依赖树及可执行包里的实际版本，特别是同名构件来源、传递依赖和注解处理器。使用部署时的启动参数在隔离环境验证。
+4. 替换路径和文件名，在应用根目录执行以下命令。核对依赖树和包内版本，重点查同名构件来源、传递依赖和注解处理器。在隔离环境用部署参数验证。
 
 ```shell
 mvn -Dmaven.repo.local=/absolute/path/boot4-repo clean verify
@@ -15,6 +15,27 @@ mvn -Dmaven.repo.local=/absolute/path/boot4-repo dependency:tree -Dscope=runtime
 jar tf target/app.jar
 java -jar target/app.jar --server.address=127.0.0.1 --server.port=0
 ```
+
+## 精简 Spring Boot 4 应用的运行依赖
+
+初始化器在 `dependencyManagement.dependencies` 中先导入下列 BOM，再按需导入 `ej-bom-springboot`。现有工程可沿用顺序，选同批 Easy4j 3.0.0 构件。部分构建须安装 `-pl :ej-bom-slim`。它只管理 `ej-common`、`ej-datasource` 传递依赖，保留 Boot 和 Cloud 版本清单。
+
+```xml
+<dependency>
+    <groupId>io.github.lbk-ones</groupId>
+    <artifactId>ej-bom-slim</artifactId>
+    <version>${easy4j.version}</version>
+    <type>pom</type>
+    <scope>import</scope>
+</dependency>
+```
+
+- **数据库**　精简工程和仅依赖公共模块的工程须显式声明驱动。切库时将模板的 `com.h2database:h2` 换成 `com.mysql:mysql-connector-j`、`com.oracle.database.jdbc:ojdbc8`、`com.microsoft.sqlserver:mssql-jdbc` 或 `com.ibm.db2:jcc`，版本由 Boot 父 POM 管理。ORM 直接引用 PGobject，保留 `org.postgresql:postgresql`。无精简 BOM 时，带主库的 Starter 仍由 `ej-datasource` 提供原驱动。
+- **Excel**　精简 BOM 排除 EasyExcel 和 POI。使用 `EasyExcelUtils` 时移除该 BOM，或依次声明 `org.apache.poi:poi-ooxml:5.4.0` 和 `com.alibaba:easyexcel:4.0.3`，确认依赖树中 POI 版本一致。
+- **接口文档**　公共模块保留 Swagger 注解，MVC 自动文档另需 `ej-knife4j`。聚合界面有独立依赖。WebFlux 网关默认不加载 MVC 文档组件。
+- **通信**　Easy4j RPC 使用 Netty HTTP、基础编解码和 Linux epoll，其他平台回退 NIO。Dubbo Starter 不再通过 DNS 引入 HTTP/3 和 QUIC。直接使用时须声明 Netty 模块和平台原生库。网关保留 Reactor Netty 协议依赖。
+
+多 BOM 顺序影响排除项。核对运行依赖树和 `BOOT-INF/lib` 并实测启动。
 
 ## 选择一个应用入口
 
@@ -32,15 +53,15 @@ java -jar target/app.jar --server.address=127.0.0.1 --server.port=0
 
 ## 迁移应用代码和配置
 
-- 替换旧 Servlet、校验和持久化 API 的 `javax` 导入为相应的 `jakarta` 类型。JDK 的 `javax.sql` 保持不变。检查 `spring.autoconfigure.exclude`，Boot 4 的数据源自动配置是 `org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration`。启动注解的 `excludeName` 会替换默认列表。
-- Web 使用 Jackson 3，核对自定义模块、序列化器和消息转换器的类型。现有 JacksonUtil、XML 与部分缓存链路仍使用 Jackson 2。两者允许并存，分别验证日期、长整数、小数、空值和错误响应。检查 OpenAPI 中的字段类型与真实响应。
+- Servlet、校验和持久化 API 从 `javax` 改为 `jakarta`，保留 JDK `javax.sql`。核对 `spring.autoconfigure.exclude`，Boot 4 数据源自动配置为 `org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration`。启动注解 `excludeName` 替换默认列表。
+- Boot Web 默认 Jackson 3，核对自定义模块、序列化器和转换器类型。JacksonUtil、XML 与部分缓存仍用 Jackson 2。两者可并存，分别验证日期、长整数、小数、空值和错误响应，对照 OpenAPI 字段与真实响应。
 - 使用 MyBatis-Plus 和 Druid 时检查 Boot 4 对应 Starter。Druid Starter 和核心均为 1.2.28。H2 示例遇到 WallFilter 拒绝标准 identity 语法时，先复核 SQL 和方言，隔离样例可配置 `easy4j.druid-enable=false` 使用 HikariCP。生产保留已审核的 SQL 安全策略。
 - `easy4j.disabled.db.autoddl=true` 关闭内部建表，不会停用独立开启的 Flyway。验证迁移历史、动态切库、异常回滚和旧程序读取新记录。沿用 Redis 键前缀、序列化和 TTL。检查新旧节点互读、会话、权限、锁和定时任务注册。
 - 对齐 Nacos 的配置与发现地址、命名空间、分组、Data ID 和权限。检查 HTTP 与 gRPC 连通。Dubbo 3 使用 Seata 时显式添加 `ej-seata-dubbo3`。两端启用 `easy4j.seata-enable=true`，配置可用 TC。AT 还需 `seata.enable-auto-data-source-proxy=true` 和各业务库的回滚表。验证 XID 透传和故障回滚。
 
 ### 文档聚合
 
-去掉旧的 `knife4j-aggregation-spring-boot-starter`。使用 `easy4j.nacos-url` 及 `easy4j.data-ids` 指定配置。单服务模板读取应用同名 YAML，多服务模板分别读取 `orders.yaml`、`users.yaml`。在 orders.yaml 中填写如下内容，另一个文件改用实际服务名和展示名。
+移除 `knife4j-aggregation-spring-boot-starter`，配置 `easy4j.nacos-url` 和 `easy4j.data-ids`。单服务读应用同名 YAML，多服务读 `orders.yaml`、`users.yaml`。以下为 orders.yaml，另一份替换服务名和展示名。
 
 ```yaml
 easy4j:
@@ -48,7 +69,7 @@ easy4j:
     - path: 'orders?displayName::Orders&locationUrl::/v3/api-docs'
 ```
 
-如果下游要求 Basic 认证，在聚合应用中按实际路由编号设置下列属性。对每个受保护的服务单独配置。外层聚合入口可使用 `knife4j.basic-auth.enable`、`username` 和 `password`，也可在反向代理统一保护整个文档站点及静态资源。请覆盖示例账号，凭据通过密钥管理服务注入。
+下游 Basic 认证按受保护服务的路由编号分别配置。外层用 `knife4j.basic-auth.enable`、`username` 和 `password`，或由反向代理保护全站及静态资源。替换示例账号，通过密钥管理服务注入凭据。
 
 ```properties
 knife4j.nacos.routes[0].route-auth.enable=true
@@ -56,8 +77,17 @@ knife4j.nacos.routes[0].route-auth.username=${ORDERS_DOC_USER}
 knife4j.nacos.routes[0].route-auth.password=${ORDERS_DOC_PASSWORD}
 ```
 
-模板在启动时读取路由，修改后重启。检查 `/doc.html`、`/swagger-resources` 和 `/v3/api-docs/swagger-config`。按目录返回的地址读取 `/swagger-instance?group=0`，编号随配置变化。仅支持 GET 读取已配置服务的文档，不转发任意业务请求或来访者的凭据。需要在线调试时使用业务网关和业务认证。仅允许可信配置和注册实例，限制管理网络的访问范围。
+路由变更后重启。检查 `/doc.html`、`/swagger-resources`、`/v3/api-docs/swagger-config`，按目录地址读取 `/swagger-instance?group=0`，编号以配置为准。仅支持 GET 已配置服务的文档，不转发业务请求或来访凭据。在线调试走业务网关和业务认证。仅接入可信配置和注册实例，限制管理网络访问。
+
+### JVM 启动优化
+
+Java 17 标准 API 样例已在 Boot 4.2.0 验证以下可选方式。普通 JAR 保持默认打包与启动。按实际版本重新生成并验证，勿复用其他构建产物。
+
+- 应用类数据共享（CDS）使用 `java -Djarmode=tools -jar app.jar extract --destination extracted` 解包。在解包目录，以相同 JDK、类路径和业务配置运行 `java -XX:ArchiveClassesAtExit=app.jsa -Dspring.context.exit=onRefresh -jar app.jar` 训练，再用 `java -Xshare:on -XX:SharedArchiveFile=app.jsa -jar app.jar` 验证。将文件名替换为实际文件名。训练会创建 Spring 上下文，使用独立测试资源并核对启动副作用。
+- JVM AOT 在独立构建目录用 `mvn clean compile spring-boot:process-aot package` 生成，再以 `java -Dspring.aot.enabled=true -jar target/app.jar` 启动。构建与运行环境的组件选择和条件装配应一致。保留 `ej-db-access` 的 `META-INF/spring/aot.factories`，核对 Mapper 按类型注入、会话存储的初始化与关闭，以及文档认证和普通接口的会话行为。当前验证范围是 JVM 模式，原生镜像需单独验证。
 
 ## 灰度与回退
 
-先切少量流量，核对状态码、错误率、延时、序列化、数据库读写、消息和后台任务。发现不兼容时停止放量，摘除新实例，暂停重复调度与写入并处理在途事务。复核旧应用能否使用当前表结构和缓存。若存在破坏性变更，先执行已演练的逆向迁移或按恢复点恢复和核对增量数据。切回保存的配置及原始 JAR 或镜像，复核哈希，重新验证登录、权限、读写、注册发现及任务唯一性，再恢复流量。避免原地替换嵌套依赖或只降级父 POM。
+1. 小流量核对状态码、错误率、延时、序列化、数据库读写、消息和后台任务。
+2. 不兼容时停止放量、摘除新实例、暂停重复调度与写入，处理在途事务。确认旧应用兼容当前表结构和缓存。破坏性变更先执行已演练的逆向迁移，或按恢复点恢复并核对增量数据。
+3. 切回原配置及 JAR 或镜像，复核哈希。验证登录、权限、读写、注册发现和任务唯一性后恢复流量。勿原地替换嵌套依赖或仅降级父 POM。

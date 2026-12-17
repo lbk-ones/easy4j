@@ -1,16 +1,16 @@
 # 本地消息表
 
-`ej-ltl-transactional` 为使用 Spring JDBC 事务的应用提供本地发件箱。业务写入与消息入表同事务提交，后台投递器从数据库领取已提交的消息，调用应用注册的主题处理器。支持 H2、MySQL、PostgreSQL、Oracle、SQL Server 和 Db2。
+`ej-ltl-transactional` 将业务写入和消息入表放在同一 Spring JDBC 事务中。后台领取已提交消息，交给主题处理器。支持 H2、MySQL、PostgreSQL、Oracle、SQL Server 和 Db2。
 
 ## 接入
 
-在应用中引入与项目 Easy4j 版本一致的模块，配置 Spring JDBC 数据源和对应的事务管理器。本文示例使用仓库版本 `2.1.7`。
+模块版本与 Easy4j 对齐，下例使用 `3.0.0`。
 
 ```xml
 <dependency>
     <groupId>io.github.lbk-ones</groupId>
     <artifactId>ej-ltl-transactional</artifactId>
-    <version>2.1.7</version>
+    <version>3.0.0</version>
 </dependency>
 ```
 
@@ -20,7 +20,7 @@ easy4j:
     enable: true
 ```
 
-在通过 Spring 代理调用的事务方法内完成业务写入和发件。示例中的订单和消息使用同一个 JDBC 数据源。多数据源应用需要让业务事务管理器和本地消息模块使用同一个主数据源 Bean。后台线程使用该 Bean 的默认路由，消息表和订单发件应位于同一个实际数据库中。
+通过 Spring 代理调用事务方法。业务事务管理器与消息模块须共用主数据源 Bean，后台默认路由也须指向发件的实际数据库。
 
 ```java
 @Transactional
@@ -33,7 +33,7 @@ public String place(Order order) {
 
 `publish(topic, businessKey, payload)` 将负载转换为 JSON，返回稳定的消息 ID。主题区分大小写，长度为 1 至 255 个 Java 字符。业务键可空，最长 255 个 Java 字符，用于关联业务记录。可用四参数重载为单条消息指定重试次数。业务事务回滚时，业务记录和消息一起撤销。负载大小受数据库字段定义约束，Db2 默认使用 `CLOB(1048576)`。
 
-为每个主题注册一个 `LocalMessageHandler` Bean。通过 `getContent()` 取得 JSON，通过 `getMsgId()` 实现幂等。例如消费端可为消息 ID 建唯一约束，并将去重记录和消费侧业务写入一起提交。处理成功时正常返回，失败时抛出异常。如果调用外部服务，可把消息 ID 作为该服务的幂等键。
+每个主题注册一个 `LocalMessageHandler` Bean。用 `getContent()` 读取 JSON，`getMsgId()` 作幂等键。去重记录与消费写入同事务提交，外部调用传同一键。成功正常返回，失败抛异常。
 
 完整实现见 [订单示例](../../ej-texample/ej-ltl-example/README.md)。
 
@@ -55,10 +55,9 @@ stateDiagram-v2
     SENT --> [*]: 分批清理
 ```
 
-- 多实例可共享一张消息表。每次领取更新消息状态、尝试次数及租约令牌，回执必须匹配当前令牌。
-- 处理器在领取事务结束后执行。如果进程在产生消费效果后退出，回执可能尚未写入，后续投递会使用同一个消息 ID。因此处理器需要支持重复调用。跨实例和重试期间可能乱序。
-- 租期应覆盖处理器的最长执行时间。租约到期后，其他实例可接管，原实例的迟到回执无法覆盖新实例的结果。多实例部署时应同步节点时钟，消息表中的时间统一使用 Unix 毫秒。
-- 首次失败等待 `retry-delay`，后续失败间隔翻倍，直到 `max-retry-delay`。例如默认最多尝试四次，三次重试分别等待 2 秒、4 秒和 8 秒。最后一次领取后进程退出的消息会在租约到期后进入死信。
+- 多实例共表时，领取原子更新状态、次数和租约令牌。领取事务结束后才执行处理器。回执必须匹配当前令牌，消费成功但未回执时可能重复投递，跨实例或重试可能乱序。
+- 租期应覆盖最长处理时间，到期可接管，迟到回执无效。同步节点时钟，表内时间使用 Unix 毫秒。
+- 首次失败等待 `retry-delay`，之后翻倍至 `max-retry-delay`。默认共尝试四次，间隔 2、4、8 秒。最后一次领取后进程退出，租约到期转死信。
 - 缺少对应主题的处理器按投递失败处理。只负责生产的实例可关闭后台投递。启用投递的实例应部署该表所用的全部主题处理器。
 
 ## 配置
@@ -77,11 +76,10 @@ stateDiagram-v2
 | `max-retry-delay` | `5m` | 重试退避上限 |
 | `max-retries` | `3` | 首发之外的默认重试次数，`0` 表示只尝试一次 |
 
-如果设置 `easy4j.disabled.db.autoddl=true` 或 `initialize-schema=false`，先在业务数据库执行 [对应方言的初始化脚本](src/main/resources/db/lt)。脚本会创建消息表和三个投递索引。启动时会核对表结构。
+新表结构和显式发件 API 请从新库或空模式部署。关闭自动建表时先执行[对应方言脚本](src/main/resources/db/lt)，创建消息表和三个投递索引，启动时检查结构。
 
-全局禁用自动建表还会禁止后台轮询，仍可主动调用 `dispatchOnce()`。预建表后需要继续自动投递时，只设置 `easy4j.ltl.initialize-schema=false`，保持全局开关为默认值。
-
-此版本使用新表结构和显式发件 API。使用新库或空模式开始部署。
+- `easy4j.ltl.initialize-schema=false` 仅关闭本模块建表，保留后台轮询。
+- `easy4j.disabled.db.autoddl=true` 同时禁止轮询，仍可手动 `dispatchOnce()`。
 
 ## 运维
 

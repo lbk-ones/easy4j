@@ -14,28 +14,60 @@
  */
 package easy4j.infra.dbaccess.orm.vendor;
 
-import io.github.lbkones.pure.collection.MapUtil;
-import io.github.lbkones.pure.text.StrUtil;
-import io.github.lbkones.pure.text.SP;
 import easy4j.infra.dbaccess.annotations.JdbcColumn;
 import easy4j.infra.dbaccess.annotations.JdbcIgnore;
 import easy4j.infra.dbaccess.annotations.JdbcTable;
 import easy4j.infra.dbaccess.dll.DDLField;
 import easy4j.infra.dbaccess.dll.DDLTable;
+import io.github.lbkones.pure.text.StrUtil;
 import jakarta.persistence.*;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
-import java.util.Map;
-import java.util.Objects;
 
 /**
- * 读取 JDBC、JPA 和 DDL 注解。字段注解按实际声明解析，ORM 在实体类型级别缓存解析后的字段元数据。
+ * 读取 JDBC、JPA 和 DDL 注解。表映射由同一实体类的并发调用共享，随类卸载释放。
+ * 字段注解按实际声明解析，ORM 在实体类型级别缓存解析后的字段元数据。
  */
 public class DefaultVendorSpi extends AbsVendorSpi {
-    private static final String NA = "df-";
 
-    private static final Map<String, Object> CACHE = MapUtil.weakKeyMap();
+    /**
+     * 保存单个实体的不可变表映射，区分未声明的空值与注解显式返回的空字符串。
+     *
+     * @param name 表名，未指定时可为空
+     * @param schema JDBC 模式名，未指定有效 JDBC 表名时为 null
+     */
+    private record TableMapping(String name, String schema) {
+    }
+
+    private static final ClassValue<TableMapping> TABLE_MAPPINGS = new ClassValue<>() {
+        /**
+         * 按类身份解析表映射，不同类加载器下的同名实体分别缓存。
+         *
+         * @param type 当前实体类，不能为空
+         * @return 按 JDBC、JPA、DDL 优先级解析的表映射
+         */
+        @Override
+        protected TableMapping computeValue(Class<?> type) {
+            /*
+             * 只有非空白的 JDBC 表名才能启用其模式名。回退到 JPA 或 DDL 时，
+             * 保留最后一个注解的原始表名，由 Vendor 统一决定是否继续查找其他 SPI。
+             */
+            JdbcTable jdbc = type.getAnnotation(JdbcTable.class);
+            if (jdbc != null && StrUtil.isNotBlank(jdbc.name())) {
+                return new TableMapping(jdbc.name(), jdbc.schema());
+            }
+            Table table = type.getAnnotation(Table.class);
+            String name = table == null ? null : table.name();
+            if (StrUtil.isBlank(name)) {
+                DDLTable ddl = type.getAnnotation(DDLTable.class);
+                if (ddl != null) {
+                    name = ddl.tableName();
+                }
+            }
+            return new TableMapping(name, null);
+        }
+    };
 
     @Override
     public Integer getPriority() {
@@ -97,42 +129,26 @@ public class DefaultVendorSpi extends AbsVendorSpi {
         return ddl != null && ddl.isPrimary() && ddl.isAutoIncrement();
     }
 
+    /**
+     * 读取有效 JDBC 表映射的模式名。
+     *
+     * @param clazz 实体类，不能为空
+     * @return 注解中的模式名，未声明有效 JDBC 表名时为 null
+     */
     @Override
     public String getSchema(Class<?> clazz) {
-        String s = NA + clazz.getName() + SP.HASH + "getSchema";
-        return (String) CACHE.computeIfAbsent(s, object -> {
-            JdbcTable annotation = clazz.getAnnotation(JdbcTable.class);
-            String schema = null;
-            if (null != annotation && StrUtil.isNotBlank(annotation.name())) {
-                schema = annotation.schema();
-            }
-            return schema;
-        });
-
+        return TABLE_MAPPINGS.get(clazz).schema();
     }
 
+    /**
+     * 读取实体的注解表名，不执行类名回退。
+     *
+     * @param clazz 实体类，不能为空
+     * @return JDBC、JPA 或 DDL 表名，未指定时可能为 null 或空白
+     */
     @Override
     public String getTableName(Class<?> clazz) {
-        String s = NA + clazz.getName() + SP.HASH + "getTableName";
-        return (String) CACHE.computeIfAbsent(s, object -> {
-            JdbcTable annotation = clazz.getAnnotation(JdbcTable.class);
-            String tableName = null;
-            if (null != annotation && StrUtil.isNotBlank(annotation.name())) {
-                tableName = annotation.name();
-            }
-            if (StrUtil.isBlank(tableName) && clazz.isAnnotationPresent(Table.class)) {
-                Table table = clazz.getAnnotation(Table.class);
-                if (Objects.nonNull(table)) {
-                    tableName = table.name();
-                }
-            }
-            if (StrUtil.isBlank(tableName) && clazz.isAnnotationPresent(DDLTable.class)) {
-                DDLTable annotation2 = clazz.getAnnotation(DDLTable.class);
-                tableName = annotation2.tableName();
-            }
-            return tableName;
-        });
-
+        return TABLE_MAPPINGS.get(clazz).name();
     }
 
     /**

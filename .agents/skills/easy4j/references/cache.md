@@ -1,8 +1,8 @@
 # Redis 缓存
 
-- 查应用现有的缓存抽象、键前缀、序列化和过期策略。已有 Spring Cache 或应用封装时沿用其调用路径。手动读写可用 `RedisEasy4jCache`，需要 Redis 未命中或读取失败时调用数据库查询，可核对本节的 [RedisCacheWithFallback](#redis-cache-with-fallback) 用法。
-- 在参考版本的默认 Redis 实现中，`getOptional` 用空值表示未命中，`put(key, null, ttl)` 会删除该键。过期时长使用 `Duration`。向缓存写入应用 DTO 前，检查已配置的 Redis 序列化器及同一键的历史数据格式。
-- 更新数据库后，按应用的既有策略在事务提交成功后失效对应键。失败时沿用应用的降级和告警策略。缓存读取和回源之间允许并发时，按业务需求核对当前回源 API 的并发语义。
+- 沿用应用的缓存抽象、键前缀、序列化及过期策略。手动读写用 `RedisEasy4jCache`，未命中或读失败需回源时用 [RedisCacheWithFallback](#redis-cache-with-fallback)。
+- 默认 Redis 实现的 `getOptional` 以空值表示未命中，`put(key, null, ttl)` 删除键。TTL 用 `Duration`。写 DTO 前核对序列化器和历史格式。
+- 数据库事务提交成功后失效对应键。沿用应用降级和告警策略，核对并发回源行为。
 
 ## Boot 4.2 升级与混合部署
 
@@ -84,7 +84,7 @@ class OrderStatusCache {
 
 ### 依赖和装配
 
-- 类型是 `easy4j.module.redis.RedisCacheWithFallback<K>`，由 `io.github.lbk-ones:ej-redis` 提供。以目标应用实际构件确认构造器和行为。参考源码中需要由应用创建实例，按业务缓存命名空间长期复用。泛型 `K` 表示回源查询的入参，`get(K)` 返回 `Object`，由应用封装为实际业务类型。
+- 核对 `io.github.lbk-ones:ej-redis` 中 `easy4j.module.redis.RedisCacheWithFallback<K>` 的构造器和行为。应用按命名空间创建并复用实例。`K` 为回源参数，`get(K)` 返回 `Object`，由应用封装业务类型。
 - 在已绑定 Easy4j 环境中明确配置 `easy4j.redis-enable`。启用时沿用应用现有 Redis 连接配置和序列化设置，Easy4j 的模板 Bean 名为 `redisTemplate`。显式关闭时查询直接回源。如果应用关闭 Redis 时也要正常启动，使用带限定名的 `ObjectProvider` 获取可选模板。
 - 四参数构造器默认使用普通键并设置 5 分钟 TTL，五参数构造器可指定至少 1 毫秒的 `Duration`。第六参数传 `true` 才启用 Hash。普通键的命名空间可以带尾冒号，组件仍会拼接业务键。应用若使用旧版，先验证尾冒号前缀是否影响键隔离。
 
@@ -177,7 +177,7 @@ class OrderStatusFallbackCache {
 | 强制刷新 | `setForceFlush(true)` 设置实例级状态。查询跳过缓存读取，回源后在 Redis 可用时尝试立即回填。共享实例上的设置会影响其他请求。 |
 | Hash 模式 | 前缀对应整个 Hash，业务键对应 field。正常数据写入的 Hash TTL 为 24 小时，空结果写入的 Hash TTL 为 60 秒，写入会刷新整个对应 Hash 的 TTL。普通键构造器的 `Duration` 用于普通键。 |
 
-参考源码按实例维护连续失败计数，达到 5 次时熔断。30 秒后允许一次 Redis 操作探测恢复，其余请求直接回源。探测失败会重新计时，探测成功会退出熔断状态。数据库查询异常独立于 Redis 故障计数。需要依赖自动恢复时，按应用版本验证连续失败和 Redis 恢复后的行为。
+每实例连续失败 5 次熔断，30 秒后放行一次 Redis 探测，其余直接回源。探测失败重新计时，成功解除熔断。数据库异常不计入 Redis 失败。
 
 ### 回填、失效和工厂
 
@@ -188,6 +188,6 @@ class OrderStatusFallbackCache {
 
 ## 在控制台查看缓存指标
 
-- 参考源码在启用 Easy4j 控制台时启动采样，可用 `easy4j.redis-monitor.enabled` 单独覆盖。默认每 15 秒采集、保存当前进程最近 1 小时的样本。按应用实际依赖确认配置存在。
+- 启用控制台即启动采样，`easy4j.redis-monitor.enabled` 可覆盖。默认每 15 秒采集，保留本进程最近 1 小时样本。核对实际依赖是否支持。
 - 普通缓存和 `RedisCacheWithFallback` 在首次使用后出现在「业务缓存」列表，默认普通缓存 Bean 会在装配时登记。长期复用缓存实例，使用稳定业务前缀或工厂注册名，业务键和值留在缓存中。
 - 业务命中率按正常命中和空结果命中计算。读错误、熔断旁路与强制刷新可在业务详情查看。Redis 断开时，查看回源原因、回源失败和熔断状态，再对照 Redis 实例快照。

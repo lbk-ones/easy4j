@@ -1,5 +1,5 @@
 {
-  "version": "2.1.7",
+  "version": "3.0.0",
   "boot": "4.2.0",
   "starters": {
     "ej-spring-boot-starter": {

@@ -9,12 +9,12 @@ description: 从当前 Git 提交创建发布分支和标签并一起推送。�
 
 | 调用 | 新分支 | 新标签 |
 | --- | --- | --- |
-| `$release boot3-2.1.7` | `boot3-2.1.7` | `boot3-2.1.7` |
-| `$release 2.1.7 xxx` | `2.1.7` | `xxx` |
+| `$release boot3-3.0.0` | `boot3-3.0.0` | `boot3-3.0.0` |
+| `$release 3.0.0 xxx` | `3.0.0` | `xxx` |
 
 1. 在仓库根目录用 `git rev-parse HEAD` 取得完整提交号。运行 [发布脚本](scripts/release.py)，按原顺序传入用户给出的一到两个参数和实际提交号。脚本会先检查再发布。
    ```sh
-   python .agents/skills/release/scripts/release.py 2.1.7 xxx --publish <完整提交号>
+   python .agents/skills/release/scripts/release.py 3.0.0 xxx --publish <完整提交号>
    ```
 2. 用户明确要求只预检时，去掉 `--publish` 和提交号。只询问用法或修改技能时不发布。远端默认 `origin`，可用 `--remote` 指定。没有 `origin` 时用唯一的已配置远端，有歧义再询问。
 3. 成功后保留在新分支，报告分支、标签、提交号和远端核验结果。工作区不干净或名称冲突时停止。推送失败时核对本地和远端状态，保留现场，不覆盖、不拆分推送。

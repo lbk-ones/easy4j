@@ -1,8 +1,8 @@
 # S3 全桶分片扫描与断点续扫
 
-[可运行案例](../src/test/java/example/s3scan/)按对象键的顺序并行盘点当前对象数和总字节数。无需改名、迁移对象或约定目录结构，也不下载对象内容。已有四位十六进制目录的桶仍可选用文末的[前缀模式](#保留的前缀模式)。
+[示例](../src/test/java/example/s3scan/)用 LIST 并行统计当前对象数和总字节，不下载内容。有四位十六进制目录可用[前缀模式](#保留的前缀模式)。
 
-**适用边界**　通用 S3 桶在整个盘点期间保持不变，包含中断到恢复之间的时间。此时所有区间完成后，每个键的统计结果恰好提交一次。网络重试、故障接管和分页越界可能再次读到同一条元数据，因此不能承诺每个键在网络上只返回一次。
+**通用桶在扫描与中断恢复期间须保持不变。** 所有区间完成后每个键只计一次。重试、接管或越界分页可能重复读取元数据。
 
 ## 任意键怎样划分
 
@@ -14,13 +14,13 @@ S3 通用桶按 [UTF-8 字节序](https://docs.aws.amazon.com/AmazonS3/latest/us
 | 1 | `a` | `a` < 键 ≤ `m` | `a/1.jpg`、`m` |
 | 2 | `m` | 键 > `m` | `z.txt`、`图片/春天.png` |
 
-首尾没有外侧边界，每个内部边界只归左片。某个切分键不存在也不影响覆盖。服务端没有上界参数，某页可能返回下一片的键，[读取器](../src/test/java/example/s3scan/S3Pages.java)只累计本片内容，达到或越过上界就结束。每次请求最多读 1,000 条，后续页从已提交末键之后开始。键的大小写、空格、斜线、加号、百分号和 Unicode 原样保留。
+首尾无界，内部边界归左片，切分键可不存在。每页最多 1,000 条，下一页从已提交末键之后开始。服务端无上界参数，[读取器](../src/test/java/example/s3scan/S3Pages.java)仅累计本片，达到或越过上界即停。保留大小写、空格、斜线、加号、百分号和 Unicode。
 
-目录桶不支持这套有序定位方式。对其他 S3 兼容服务，先验证其排序、编码和 `StartAfter` 语义。检测到重复、乱序或截断却无法推进的页面时，处理器报错并保留上次断点。
+目录桶不支持。兼容服务先验证排序、编码和 `StartAfter`。重复、乱序或截断后无法推进时，报错并保留上次断点。
 
 ## 接入和运行
 
-1. 参照[节点部署](../README.md#节点部署)启用中心和 Worker，连接同一注册中心和共享业务库。示例基于 Java 17、Easy4j 2.1.7、Quartz 2.5.2，使用 `ej-db-access` 建表和读写。
+1. 参照[节点部署](../README.md#节点部署)启用中心和 Worker，连接同一注册中心和共享业务库。示例基于 Java 17、Easy4j 3.0.0、Quartz 2.5.2，使用 `ej-db-access` 建表和读写。
 2. 将 [S3RangePlan](../src/test/java/example/s3scan/S3RangePlan.java)、[S3KeyOrder](../src/test/java/example/s3scan/S3KeyOrder.java)、[RangeProgress](../src/test/java/example/s3scan/RangeProgress.java)、[S3RangeScanHandler](../src/test/java/example/s3scan/S3RangeScanHandler.java) 和 [S3Pages](../src/test/java/example/s3scan/S3Pages.java) 放入应用共享源码。仅 Worker 的组件扫描和调度扫描覆盖该包，中心只创建计划并注册任务。
 3. Worker 使用 MinIO 8.6.0 的受保护单页入口。本仓 `ej-schedule` 解析到 `com.squareup.okhttp3:okhttp:4.12.0`。若应用依赖树选中了缺少 `okhttp3.Callback` 的多平台包，请在 Worker 显式引入已验证的 OkHttp 4.12.0，或选用兼容的 JVM 构件后重跑测试。中心不加载存储客户端。
 4. Worker 从环境读取 `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` 和可选的 `AWS_SESSION_TOKEN`，只需目标桶的列举权限。不要把凭据或对象键写入调度参数。断点表内的十六进制键可还原为明文，应限制访问权限。
@@ -55,9 +55,9 @@ int count = plan.create(scanId, 65_536, List.of());
 scheduler.scheduleJob(plan.job(scanId, "0 0 2 * * ?"));
 ```
 
-- **没有样本**时传入 `List.of()`，直接生成有序分界，覆盖全部键，无需预扫。冷启动按可打印 ASCII、其他基本平面字符和补充平面字符分配切分点。若键集中在相同开头，少数分片可能承担大部分工作。
-- **有键样本**时，将第三个参数换成来自写入日志、业务索引或上轮清单的 `Iterable<String>`。规划端最多保留目标片数四倍的样本，排序后取分位点。样本缺失、过期只影响负载分布。重复分界会合并，以返回的实际片数为准。避免只拿桶首几页作样本。
-- 每次盘点创建一个新编号，最长 64 位，首位为小写字母或数字，其余可包含点、短横线和下划线。示例一次计划支持 1 到 65,536 片，每 256 行批量写入，同一事务发布全部边界。插入失败整体回滚，已发布的编号禁止覆盖。
+- **无样本**用 `List.of()`，按可打印 ASCII、其他基本平面和补充平面字符分界，无需预扫。相同前缀过多可能造成负载倾斜。
+- **有样本**传写入日志、业务索引或上轮清单的 `Iterable<String>`，避免只取桶首几页。最多保留目标片数四倍的样本，排序取分位点并合并重复边界。以返回片数为准。样本过期只影响负载。
+- 每次用新编号，最长 64 位，以小写字母或数字开头，后续可含点、短横线和下划线。支持 1 至 65,536 片，每 256 行一批，同一事务发布，失败整体回滚，禁止覆盖。
 
 ### 停止、补跑和恢复
 
@@ -85,7 +85,7 @@ select shard_count, count(*) as planned,
 
 100 亿个对象均匀分成 65,536 片，平均每片约 15.3 万个对象。满页估算约需 1,000 万次 LIST 和相近次数的进度提交。8 个 Worker 各限每秒 50 次，仅请求配额就约需 7 小时。实际还受分布、页面填充率、重试、网络和数据库影响。每个 Worker 最多并发 8 个请求，临时网络故障、429 和服务端错误至多尝试 4 次。中心 `easy4j.schedule.timeout-millis` 应覆盖最慢区间，中心超时不保证远端已经停止。
 
-**桶一直有写入怎么办？** 多次 LIST 之间没有共用的快照。已经越过游标才写入的键可能遗漏，扫描前半程读到的对象之后也可能被删除。要求严格时间点结果时，应冻结写入、覆盖、删除及生命周期变更直到盘点完成，或改为读取业务侧固定版本的完整清单，按文件或行组分片并保存对应断点。[S3 Inventory](https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-inventory.html#storage-inventory-contents) 存在生成延迟和最终一致性，使用时只能对选定清单中的内容作保证。此案例使用实时 LIST，统计当前可见对象，不统计历史版本。
+多次 LIST 无共同快照，游标之前的新键可能遗漏，已统计对象也可能被删除。严格盘点须冻结写入、覆盖、删除及生命周期变更，或对固定版本清单按文件或行组分片续扫。[S3 Inventory](https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-inventory.html#storage-inventory-contents) 有延迟且最终一致，只能保证选定清单内的结果。实时 LIST 不计历史版本。
 
 ## 本地验证
 

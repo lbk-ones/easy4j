@@ -1,21 +1,21 @@
 # 配置
 
-- 先定位配置的所有者。应用配置沿用现有前缀、类型化绑定和配置源。框架 `easy4j.*` 从当前版本的 `EjSysProperties`、嵌套对象及启动逻辑确认定义、默认值和兼容别名。
-- 查应用已有的 Profile、配置导入、本地与远程来源的优先级，以及启动阶段的消费时点。运行时读取用应用已有的类型化 Bean。启动早期获取属性时，沿用相应阶段传入的 `Environment` 或框架绑定入口。
+- 应用配置沿用已有前缀、类型绑定和来源。`easy4j.*` 的定义、默认值和别名查对应版本 `EjSysProperties`、子对象和启动逻辑。
+- 核对 Profile、导入、本地和远程优先级及读取时点。运行时用类型化 Bean，启动早期用当前 `Environment` 或框架绑定入口。
 - 配置改动测试实际绑定、缺省值和文件或环境覆盖，涉及配置中心时确认是否支持运行时刷新。密钥和凭证使用应用已配置的秘密来源。
 - Servlet 应用使用 `ej-webmvc` 时，`easy4j.default-i18n` 默认值为 `zh_CN`。应用模板默认只维护 `zh_CN`、`en_US` 两套文案，语言选择和资源文件见[中英文国际化](application.md#中英文国际化)。
 
-参考源码的 `@Easy4jSchedule` 支持 `allowConcurrent = false`，使同一个 Quartz `JobKey` 的多次触发串行执行。该约束在单节点内生效，在共享 JDBC JobStore 的同名 Quartz 集群内也跨节点生效。默认 `true` 沿用 Quartz 原有策略。修改已持久化的任务后，通过默认的 `restartRefresh` 在重启时同步并发策略。
+`@Easy4jSchedule(allowConcurrent = false)` 串行触发同一 Quartz `JobKey`，适用于单节点及共享 JDBC JobStore 的同名集群。默认 `true` 沿用 Quartz 策略。持久化任务通过默认 `restartRefresh` 在重启时同步。
 
 在提供分片能力的参考源码中，注解和动态处理器的 `shardCount` 默认 1，最多 16,777,216。动态处理器可设 `JobInfo.setAllowConcurrent(false)` 串行执行同键批次。中心的 `easy4j.schedule.shard-max-in-flight` 默认 128，`shard-retry-limit` 默认 3，`shard-retry-delay-millis` 默认 100，`shard-failure-threshold` 默认 32，`shard-history-sample` 默认 1。后四项也使用 `easy4j.schedule.` 前缀。请按目标构件确认支持的上限和配置，参见[分片调度与单片补跑](../../job/SKILL.md#分片调度与单片补跑)。
 
 调度分发由 `easy4j.schedule` 配置，默认角色为 `CENTER`。固定间隔任务的 `delay` 只延迟首次执行。使用 `easy4j.schedule.print-log` 控制全局起止日志，使用 `easy4j.schedule.restart-check-delete` 控制重启时清理旧注解触发器，默认均为 true。开启 `dispatch` 后，Worker 通过 `easy4j.schedule.register-type` 选择共享 JDBC 注册库（默认）或 `NACOS`。Nacos 自动继承 Easy4j 的注册连接、命名空间、分组及凭据，`easy4j.schedule.registry-nacos.*` 可覆盖。Worker 可不配置数据源。中心与 Worker 的调度端口默认 19010，同机冲突时只改一端的 `easy4j.schedule.port`。没有数据源地址的中心默认内存调度。Handler 从 `TaskContext.getParameters()` 读取本次业务参数，中心通过 ORM 按命名空间隔离执行历史。关闭自动建表时内置历史与 JDBC 节点注册停用。动态任务可通过 `JobInfo.setDispatch(true).setHandler(name).setWorkerOnly(true)` 限定仅在 Worker 执行，默认允许本机回退。启动读表时可逐行创建一次性或 Cron 任务，已完成行由业务事务标记，参见[启动加载示例](../../../../ej-modules/ej-schedule/README.md#启动读表并按行分发)。角色、回传超时和控制台操作见 [Job Skill](../../job/SKILL.md)。
 
-参考源码的 Quartz 默认工作池使用 `Easy4jThreads` 创建平台线程，每个调度器默认 25 个。调整工作线程数继续使用 `spring.quartz.properties.org.quartz.threadPool.threadCount`。线程名称前缀、优先级和守护属性沿用 Quartz 配置。
+Quartz 每个调度器默认由 `Easy4jThreads` 创建 25 个平台线程。用 `spring.quartz.properties.org.quartz.threadPool.threadCount` 调整数量，名称前缀、优先级和守护属性沿用 Quartz 配置。
 
 ## Logback 日志采集
 
-本仓 Easy4j 2.1.7 的 `ej-log` 统一提供 Logback 输出、请求日志和操作日志。确认应用使用包含 `easy4j.infra.log.logback` 包的构件，`EjSysProperties` 有 `logback` 子对象。本分支使用 Spring Boot 4.2.0 默认 Logback 配置时，控制台和文件默认均为文本。关闭数据库自动建表不会关闭 Logback。
+Easy4j 3.0.0 的 `ej-log` 提供 Logback、请求和操作日志。核对 `easy4j.infra.log.logback` 和 `EjSysProperties.logback`。Boot 4.2.0 默认控制台和文件均输出文本，关闭数据库自动建表不影响 Logback。
 
 容器只采集标准输出时，下列 Properties 和 YAML 配置任选一种。
 
@@ -49,7 +49,6 @@ Boot 4.2.0 上 SCA 服务发现与别名使用 `easy4j.nacos-discovery-group`，
 
 当前 SCA 的 Sentinel MVC 资源使用路径（如 `/orders`），注解资源使用 `@SentinelResource` 指定的名称。开启 Nacos 配置中心后可订阅 `sentinel-flow-rules` 和 `sentinel-degrade-rules`。网关设置 `spring.cloud.sentinel.enabled=false` 时不安装 Easy4j 流控过滤器和默认规则。跨版本的 RestTemplate 请求显式声明 `Content-Type: application/json`，用例见 [Cloud 接入说明](../../../../ej-modules/ej-spring-cloud/readme.md)。
 
-
 ## 关闭自动建表和后台轮询
 
 本仓单体与 DNS 应用默认查找 `bootstrap` 和 `application` 的 properties、YAML 文件，同目录同一层级下 `application` 的同名属性优先。显式指定 `spring.config.name` 或具体文件时按指定来源读取。配置中心的开关需要在启动时加载成功。检查所属应用的 `Easy4j.isDbAutoDdlDisabled(environment)` 和实际 Data ID、分组及属性优先级。开关变更后重启，已存在的表不会被删除。
@@ -73,7 +72,7 @@ Boot 4.2.0 上 SCA 服务发现与别名使用 `easy4j.nacos-discovery-group`，
 
 ## 中间件连接简写
 
-本仓 Easy4j 2.1.7 源码的连接语法由 `ej-pure` 的 `io.github.lbkones.pure.net.ConnectionString` 统一处理。配置优先写 `地址@用户名:密码`。例如 `easy4j.data-source-url=jdbc:h2:mem:demo@sa:` 表示空密码。只需要密码或令牌且值可能包含冒号时，用 `地址@:密码`。多个节点用逗号分隔，凭据只在末尾写一次。Spring 配置通过 `${变量名}` 引用凭据。直接调用 `ConnectionString.parse(value)` 时传入已解析的值，使用 `url()`、`username()`、`password()` 读取各字段。原始连接串含凭据，不要写入日志。
+本仓 Easy4j 3.0.0 源码的连接语法由 `ej-pure` 的 `io.github.lbkones.pure.net.ConnectionString` 统一处理。配置优先写 `地址@用户名:密码`。例如 `easy4j.data-source-url=jdbc:h2:mem:demo@sa:` 表示空密码。只需要密码或令牌且值可能包含冒号时，用 `地址@:密码`。多个节点用逗号分隔，凭据只在末尾写一次。Spring 配置通过 `${变量名}` 引用凭据。直接调用 `ConnectionString.parse(value)` 时传入已解析的值，使用 `url()`、`username()`、`password()` 读取各字段。原始连接串含凭据，不要写入日志。
 
 Redis 要配置 `easy4j.redis-enable=true`。Nacos 配置中心和注册中心的独立连接优先于公共连接。动态库保留非空分项优先的旧规则。配置迁移时核对[中间件连接简写指南](../../../../docs/connections.md)中的模块、配置键和优先级，原生客户端只接收该客户端支持的地址格式。
 
@@ -91,7 +90,7 @@ Redis 要配置 `easy4j.redis-enable=true`。Nacos 配置中心和注册中心�
 
 ## 控制台文案
 
-参考源码的 `ej-console` 从 `easy4j.console.appearance` 读取顶部品牌、首页标题区和页脚文案。应用可仅覆盖需要修改的字段，例如 `easy4j.console.appearance.home-title=订单运维中心`。设为 `""` 可隐藏对应文字。首页页脚默认隐藏。完整键名和 YAML 示例见 [ej-console 模块说明](../../../../ej-modules/ej-console/README.md#控制台文案)。
+`easy4j.console.appearance` 控制顶部品牌、首页标题和页脚。按需覆盖，如 `easy4j.console.appearance.home-title=订单运维中心`。空串 `""` 隐藏文字，首页页脚默认隐藏。见 [ej-console 模块说明](../../../../ej-modules/ej-console/README.md#控制台文案)。
 
 ## 应用自有的订单配置
 
@@ -132,7 +131,7 @@ orders:
 
 ## 读取框架绑定的配置
 
-参考版本由 `ej-base` 注册 `EjSysProperties` Bean。以下示例读取声明的 `easy4j.redis-enable` 布尔值。实际 Redis 启用条件还受启动阶段配置转换影响，判断运行期是否有缓存服务时应核对 Bean 装配条件。
+`ej-base` 注册 `EjSysProperties`。下例读取 `easy4j.redis-enable` 声明值。启动转换也影响 Redis 启用条件，运行时核对缓存 Bean 是否装配。
 
 ```java
 import easy4j.infra.base.properties.EjSysProperties;

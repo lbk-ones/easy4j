@@ -1,19 +1,17 @@
 # ej-registry 共享注册中心
 
-只需要注册发现的模块直接依赖 `io.github.lbk-ones:ej-registry`，版本由 `ej-bom` 管理。依赖链为 `ej-schedule → ej-rpc → ej-registry`。引入 RPC 或 Easy4j Schedule 的项目已包含注册模块。独立使用注册中心无需启动 RPC 服务端。
-
-[Registry](src/main/java/easy4j/infra/registry/Registry.java) 统一提供按路径注册与订阅、按业务名称心跳与发现两组操作。两组操作共享同一个客户端的连接、启动和清理流程。默认 JDBC，支持 Nacos Naming。
+单独使用 [Registry](src/main/java/easy4j/infra/registry/Registry.java) 只需 `io.github.lbk-ones:ej-registry`（`ej-bom` 管理版本）。`ej-schedule → ej-rpc → ej-registry` 已包含此依赖。路径订阅和节点发现共用客户端，默认 JDBC，也支持 Nacos Naming。
 
 | 创建入口 | 适用场景 | 谁负责关闭 |
 | --- | --- | --- |
 | `factory.get(config, connections)` | 同一工厂复用客户端，提供服务治理缓存。按名称操作默认使用业务命名空间 `default`，租期 15 秒 | 调用 `factory.close()` |
 | `RegistryFactory.createNodeRegistry(config, dataSource, namespace, ttlMillis)` | 指定业务命名空间和租期，独立管理应用或 Worker 的生命周期 | 调用 `registry.close()` |
 
-两种入口均返回 `Registry`。业务命名空间只影响节点心跳和发现，路径注册仍使用传入的完整路径。先前直接使用 `NodeRegistry` 的代码应改为导入 `easy4j.infra.registry.Registry`，并重新编译。原有心跳、查询和停发方法签名不变。
+业务命名空间只影响心跳与发现，路径注册始终使用完整路径。原 `NodeRegistry` 调用改用 `easy4j.infra.registry.Registry` 并重新编译，方法签名不变。
 
 ## 路径注册和订阅
 
-示例中的 `dataSource` 是调用方持有的注册库数据源。每个独立注册库创建一个工厂，在服务启动时创建和启动客户端，服务关闭时统一关闭工厂。以下代码用一个作用域展示完整生命周期。
+每个注册库用一个工厂。应用持有 `dataSource`，在启动和关闭时管理工厂及客户端。
 
 ```java
 import easy4j.infra.registry.RegisterInfoType;
@@ -34,11 +32,11 @@ try (RegistryFactory factory = new RegistryFactory()) {
 }
 ```
 
-业务名称应与既有 RPC 服务隔离。示例中的 `ready` 是自定义节点值，RPC 服务由 `ej-rpc` 定期写入其约定的心跳内容。注册键按主机和端口区分，IPv6 端口前的地址用方括号包裹。节点路径为 `/e4j/node/<服务名>/<地址>`，策略路径为 `/e4j/service/<服务名>/<地址>`。
+自定义节点值（如 `ready`）须与 RPC 心跳使用不同业务名。节点路径为 `/e4j/node/<服务名>/<地址>`，策略为 `/e4j/service/<服务名>/<地址>`。地址含端口，IPv6 主机加方括号。
 
-- 独立数据库可调用 `config.setRegistryJdbcUrl(url)` 后使用 `factory.get(config)`。显式地址优先，支持 `地址@用户名:密码`，也可分别设置账号和密码。JDBC 在首次登记订阅或连接监听器时启用后台轮询，默认每 10 秒批量读取订阅路径。仅心跳和主动发现无需轮询线程。正常关闭时清理本客户端登记的临时记录，持久策略保留。
-- Nacos 应用额外引入可选 SDK `com.alibaba.nacos:nacos-client`，本仓使用 3.2.2。将 `config.setRegisterType(RegisterType.NACOS)` 和 `config.getRegistryNacos().setServerAddr(address)` 放在首次 `factory.get(config)` 之前。发布方和订阅方使用同一命名空间与分组。节点使用临时实例，策略保存在 `<group>_POLICY` 分组，重连后补拉快照。业务节点客户端也支持这组连接参数。
-- 同一工厂重复获取相同类型的后端会复用客户端。变更地址、分组或切换后端时先调用 `factory.close()`，再获取并启动新客户端。不同工厂的服务策略缓存相互隔离。选择 `RegisterType.NONE` 的直连应用应跳过注册初始化。
+- **JDBC**。独立连接用 `config.setRegistryJdbcUrl(url)` 和 `factory.get(config)`，显式地址优先。支持 `地址@用户名:密码` 或分项凭据。首次订阅或监听连接时启动轮询，默认每 10 秒批量读取。仅心跳、主动发现无需轮询。关闭时清理临时记录，保留策略。
+- **Nacos**。引入 `com.alibaba.nacos:nacos-client`（本仓 3.2.2），首次 `factory.get(config)` 前按下文配置。双方使用相同命名空间和分组，重连后补拉快照。
+- **切换后端**。同一工厂按后端类型复用客户端，不同工厂的策略缓存隔离。地址、分组或后端变化时先 `factory.close()`，再获取并启动客户端。`RegisterType.NONE` 跳过初始化。
 
 ## 从旧版 RPC 迁移
 
@@ -62,7 +60,7 @@ try (RegistryFactory factory = new RegistryFactory()) {
 
 ### 最小调用
 
-下面展示一次心跳和发现，`dataSource` 为应用提供的 `javax.sql.DataSource`。实际部署时，提供者和调用者各自创建长生命周期的注册客户端，共用注册后端、命名空间和租期。先完成服务端监听，再发布可供其他进程访问的真实地址。
+双方各自持有长生命周期客户端，共用注册后端、命名空间和租期。先监听，再发布其他进程可达的地址。
 
 ```java
 import easy4j.infra.registry.Registry;
@@ -88,7 +86,7 @@ try (Registry registry = RegistryFactory.createNodeRegistry(config, dataSource, 
 }
 ```
 
-默认配置使用 JDBC。切换 Nacos 时，引入可选 SDK，导入 `easy4j.infra.registry.RegisterType`，在创建节点客户端前设置以下选项。此时 `createNodeRegistry` 的数据源参数可以传 `null`。
+Nacos 模式下，创建节点客户端前设置以下参数，`createNodeRegistry` 可传 `null` 数据源。
 
 ```java
 config.setRegisterType(RegisterType.NACOS);
@@ -96,9 +94,9 @@ config.getRegistryNacos().setServerAddr("nacos.internal:8848");
 config.getRegistryNacos().setGroup("ORDERS");
 ```
 
-Nacos 在指定分组中按 `e4j-nodes-<业务命名空间摘要>` 发布临时节点。中心按元数据中的业务名称建立索引。停发策略位于同名服务的 `<group>_POLICY` 分组，使用稳定的节点编号关联。节点客户端独立持有生命周期，关闭时调用 `Registry.close()`。Easy4j Schedule 应用直接设置 `easy4j.schedule.register-type`，参见[双方配置](../ej-schedule/README.md#切换-worker-注册中心)。
+Nacos 临时实例以 `e4j-nodes-<业务命名空间摘要>` 发布，按元数据业务名索引。停发策略以节点编号关联，使用 `<group>_POLICY` 分组。
 
-调用方负责周期性执行 `heartbeat`，例如每 5 秒发送一次，租期取 15 秒。心跳覆盖该编号当前会话的全部服务名和元数据。框架内部创建周期任务时使用 `Easy4jThreads`，关闭时先停止心跳，再关闭注册客户端，最后由应用释放数据源。JVM 停机钩子也会尝试注销仍在运行的客户端。使用 [ej-schedule](../ej-schedule/) 时由调度模块负责这些步骤。
+定期调用 `heartbeat`（例如租期 15 秒、每 5 秒一次），覆盖当前会话的全部服务名和元数据。框架任务用 `Easy4jThreads`。关闭顺序为停止心跳、`Registry.close()`、释放数据源。JVM 停机钩子也会尝试注销。[ej-schedule](../ej-schedule/README.md#切换-worker-注册中心) 自动管理这些步骤，用 `easy4j.schedule.register-type` 切换后端。
 
 ### 发现和治理
 
@@ -110,7 +108,7 @@ Nacos 在指定分组中按 `e4j-nodes-<业务命名空间摘要>` 发布临时�
 | `setEnabled(id, true)` | 移除停用标识。需要有效心跳才能重新进入候选列表。 |
 | `close()` | 幂等关闭，只删除本客户端会话的临时记录。再次使用需新建实例。 |
 
-同一命名空间中每个工作节点应使用唯一且稳定的编号。重叠启动期间按相同编号的最新心跳去重。各服务器应保持时钟同步。发现缓存最长 1 秒，且不超过最近一条租约的剩余时间。本客户端提交启停操作后立即使缓存失效，其他进程在下次刷新后可见。异常终止留下的心跳到期即停止参与路由，Nacos 由 Naming 回收临时实例，JDBC 在后续查询发现过期记录时按分钟限频回收，保留额外 2 秒以兼容数据库时间精度。
+同一命名空间用唯一稳定编号并同步各机时钟，重叠启动取最新心跳。缓存最多 1 秒且不超过最近租约剩余时间，启停后本地立即失效，跨进程下次刷新生效。租约过期即摘除。Nacos 由 Naming 回收，JDBC 查询时按分钟限频回收，额外保留 2 秒兼容时间精度。
 
 ## JDBC 注册库
 
@@ -124,6 +122,7 @@ JDBC 后端通过 `ej-db-access` 的 ORM 访问 `sys_e4j_jdbc_reg_data`。启动
 
 ## 注册中心验证
 
-默认单元测试使用 H2 和模拟的 Nacos Naming 服务。可将环境变量 `EASY4J_TEST_NACOS` 指向独立的 Nacos 测试实例后运行 `NacosRegistryTest`，验证真实的临时实例、跨客户端发现、策略写入、恢复与注销。该用例会在随机测试分组中写入数据，需要对应的读写权限。
+默认测试用 H2 和模拟的 Nacos Naming。真实联调使用独立环境，另见[调度联调](../ej-schedule/README.md#真实注册中心与数据库联调)。
 
-真实关系库测试使用 `JdbcDatabaseRegistryTest`，分别读取 `EASY4J_TEST_MYSQL` 和 `EASY4J_TEST_POSTGRES` 前缀下的 `_URL`、`_USER`、`_PASSWORD` 环境变量。URL 使用完整 JDBC 地址。请使用独立的空测试库，账号应有建表和索引权限。首次运行验证建表及大字段读写，重复运行验证已有表复用。用例关闭后清理临时记录并恢复停发策略，保留表结构。与 Easy4j Schedule 一起联调见[真实注册中心与数据库联调](../ej-schedule/README.md#真实注册中心与数据库联调)。
+- `NacosRegistryTest` 读取 `EASY4J_TEST_NACOS`，需能读写随机测试分组。验证临时实例、跨客户端发现、停发恢复和注销。
+- `JdbcDatabaseRegistryTest` 读取 `EASY4J_TEST_MYSQL` 或 `EASY4J_TEST_POSTGRES` 加 `_URL`、`_USER`、`_PASSWORD`。提供完整 JDBC 地址及空库建表、索引权限。首次验证建表和大字段，重跑验证复用。结束时清理临时记录、恢复策略、保留表结构。

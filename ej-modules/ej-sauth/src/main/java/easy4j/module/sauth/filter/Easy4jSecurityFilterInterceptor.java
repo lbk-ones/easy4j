@@ -18,6 +18,7 @@ import io.github.lbkones.pure.system.ServiceLoaderUtil;
 import io.github.lbkones.pure.bean.ReflectUtil;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.spring.SpringUtil;
+import easy4j.infra.base.properties.SauthProperties;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.utils.BusCode;
@@ -43,15 +44,30 @@ import easy4j.module.sauth.domain.SecurityUser;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.jetbrains.annotations.Nullable;
+import org.springframework.boot.context.properties.bind.BindException;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.ConfigurationPropertyName;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
+import org.springframework.core.env.Environment;
 import org.springframework.web.method.HandlerMethod;
 
 import java.lang.reflect.Method;
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
- * 获取用户信息
+ * 在 MVC 请求进入控制器前按当前应用的配置执行认证、授权或网关身份传递。
+ * 拦截器由框架复用，认证开关和令牌来源每次从当前环境读取，不保存请求的配置快照。
  */
 public class Easy4jSecurityFilterInterceptor extends AbstractEasy4JWebMvcHandler {
+
+    private static final SauthProperties DEFAULTS = new SauthProperties();
+    private static final ConfigurationPropertyName ENABLED =
+            ConfigurationPropertyName.of(SysConstant.EASY4J_SAUTH_ENABLE);
+    private static final ConfigurationPropertyName USE_COOKIE =
+            ConfigurationPropertyName.of(SysConstant.EASY4J_SAUTH_IS_USE_COOKIE);
+    private static final Bindable<Boolean> SWITCH_TYPE = Bindable.of(boolean.class);
 
     SecurityAuthorization authorizationStrategy;
 
@@ -71,30 +87,84 @@ public class Easy4jSecurityFilterInterceptor extends AbstractEasy4JWebMvcHandler
     public Easy4jSecurityFilterInterceptor() {
     }
 
-    public String getToken(HttpServletRequest request) {
-        boolean useCookies = Easy4j.getEjSysProperties().getSauth().isTokenUseCookie();
-        String token = null;
-        if (!useCookies) {
-            token = StrUtil.blankToDefault(request.getHeader(SysConstant.X_ACCESS_TOKEN), request.getParameter(SysConstant.X_ACCESS_TOKEN));
-        } else {
-            token = CookieUtil.getCookie(request, SysConstant.X_ACCESS_TOKEN);
+    /**
+     * 仅绑定本次判断使用的认证开关，保留 Spring Boot 的宽松绑定及类型转换规则。
+     *
+     * @param key 认证配置的规范键名
+     * @param option 从默认配置或应用直接提供的配置对象中读取同一开关
+     * @return 当前环境的开关值，无环境或未配置时返回默认值
+     * @throws BindException 已配置的值无法解析为布尔值时抛出
+     */
+    private static boolean readSwitch(ConfigurationPropertyName key, Predicate<SauthProperties> option) {
+        /*
+         * 请求线程可能切换应用，配置源也可在运行期刷新。
+         * 只查询单个键，避免反复构建整个 EjSysProperties 对象树。
+         * 绑定失败时继续抛出异常，防止错误配置导致认证被关闭。
+         */
+        Environment environment = Easy4j.currentEnvironment();
+        if (environment == null) {
+            return option.test(DEFAULTS);
         }
-        return token;
+        /*
+         * 编程式配置源可直接提供整个配置对象。此时单独查找子键可能遗漏启用状态，
+         * 须沿用完整绑定，保留对象与显式子键的覆盖顺序。
+         */
+        if (environment.containsProperty(SysConstant.PARAM_PREFIX)
+                || environment.containsProperty("easy4j.sauth")) {
+            return option.test(Easy4j.getEjSysPropertiesFromEnv(environment).getSauth());
+        }
+        /*
+         * 未配置开关的请求无需创建 Binder。用 Boot 的配置源查找规范键以兼容
+         * 环境变量和驼峰写法，实际值仍由 Binder 处理占位符及布尔转换。
+         */
+        for (var source : ConfigurationPropertySources.get(environment)) {
+            if (source.getConfigurationProperty(key) != null) {
+                return Binder.get(environment).bind(key, SWITCH_TYPE).orElse(option.test(DEFAULTS));
+            }
+        }
+        return option.test(DEFAULTS);
     }
 
+    /**
+     * 按当前应用配置读取访问令牌。启用 Cookie 时仅查询 Cookie，
+     * 否则优先使用请求头并在值为空白时回退到请求参数。
+     *
+     * @param request 当前 HTTP 请求
+     * @return 命中的令牌，未提供时返回 {@code null}
+     * @throws BindException 令牌来源开关配置无效时抛出
+     */
+    public String getToken(HttpServletRequest request) {
+        if (readSwitch(USE_COOKIE, SauthProperties::isTokenUseCookie)) {
+            return CookieUtil.getCookie(request, SysConstant.X_ACCESS_TOKEN);
+        }
+        return StrUtil.blankToDefault(request.getHeader(SysConstant.X_ACCESS_TOKEN),
+                request.getParameter(SysConstant.X_ACCESS_TOKEN));
+    }
+
+    /**
+     * 在处理器调用前检查当前请求的身份及访问权限，并将已验证的身份绑定到请求上下文。
+     *
+     * @param request 当前 HTTP 请求
+     * @param response 当前 HTTP 响应
+     * @param handler 即将执行的控制器方法
+     * @return 请求通过时返回 {@code true}
+     * @throws BindException 认证开关配置无效时抛出
+     * @throws EasyException 认证或授权未通过时抛出
+     */
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, HandlerMethod handler) {
-        if (!Easy4j.getEjSysProperties().getSauth().isEnabled()) {
-            // 未开启sauth模块的时候，检测一下网关
+        if (!readSwitch(ENABLED, SauthProperties::isEnabled)) {
+            /*
+             * 未开启本地认证的应用仍可使用网关身份。沿用已有扩展失败后的退让规则。
+             */
             try {
-                // 出现过异常就直接跳过了
-                if(hasGatewayError){
-                   return true;
+                if (hasGatewayError) {
+                    return true;
                 }
                 if (gatewayFilter == null) {
                     gatewayFilter = SpringUtil.getBean(IGatewayUserContext.class);
                 }
-                if(gatewayFilter!=null){
+                if (gatewayFilter != null) {
                     UserContext userContext = gatewayFilter.handlerFilter(request, response, handler);
                     if (userContext != null) {
                         userContext.setGateWay(true);
@@ -110,12 +180,13 @@ public class Easy4jSecurityFilterInterceptor extends AbstractEasy4JWebMvcHandler
         SecurityAuthorization authorizationStrategy1 = getAuthorizationStrategy();
         Method method = handler.getMethod();
         Class<?> beanType = handler.getBeanType();
-        // 开放api授权
+        /*
+         * 开放接口由其声明的认证方式处理，普通接口按原有顺序检查登录与访问权限。
+         */
         if (method.isAnnotationPresent(OpenApi.class) || beanType.isAnnotationPresent(OpenApi.class)) {
             handlerOpenApi(request, handler, authorizationStrategy1);
         } else {
 
-            // take session
             String token = getToken(request);
             if (!authorizationStrategy1.isNeedLogin(handler, request, response)) {
                 return true;
@@ -155,7 +226,6 @@ public class Easy4jSecurityFilterInterceptor extends AbstractEasy4JWebMvcHandler
                 bindUserCtx(user);
                 request.setAttribute(SysConstant.SESSION_USER, user);
             } else {
-                // 先不做这种功能
                 throw EasyException.wrap(BusCode.A00041);
             }
             authorizationStrategy1.authorization(request, onlineUserInfo, handler);

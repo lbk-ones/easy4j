@@ -28,7 +28,6 @@ import org.springframework.boot.context.properties.NestedConfigurationProperty;
 import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 /**
  * 驼峰转短横线
@@ -48,7 +47,8 @@ import java.util.Optional;
         prefix = SysConstant.PARAM_PREFIX
 )
 /**
- * EjSysProperties
+ * 绑定 Easy4j 的配置项与各模块的默认值。不同环境各自持有配置实例，
+ * 同一类型只共享只读的别名元数据，配置刷新时仍从所属环境获取最新值。
  *
  * @author bokun.li
  * @date 2025-05
@@ -849,33 +849,74 @@ public class EjSysProperties {
     }
 
     /**
-     * 根据常量获取 对应的springboot变量
+     * 按当前实例的实际类型查询别名，保留子类扩展与字段遮蔽规则。
      *
-     * @param constant
-     * @return
+     * @param constant 含 easy4j 前缀的短横线配置键，可为空
+     * @return 声明顺序的别名数组，未匹配到注解时返回 null
      */
     public String[] getVs(String constant) {
-        return getVsWith(ReflectUtil.getFields(this.getClass()), constant);
+        return getVsWith(getClass(), constant);
     }
 
+    /**
+     * 在框架标准配置中查找别名，供环境中缺少配置值时回退使用。
+     *
+     * @param constant 含 easy4j 前缀的短横线配置键，可为空
+     * @return 调用方可修改的别名数组，保留注解默认的空字符串，未匹配到注解时返回 null
+     */
     public static String[] getStaticVs(String constant) {
-        return getVsWith(ReflectUtil.getFields(EjSysProperties.class), constant);
+        return getVsWith(EjSysProperties.class, constant);
     }
 
-    private static String[] getVsWith(Field[] Fields, String constant) {
-        for (Field field : Fields) {
-            String name = field.getName();
-            String lowerCase = SysConstant.PARAM_PREFIX + SP.DOT + StrUtil.replace(
-                    StrUtil.toUnderlineCase(name), SP.UNDERSCORE, SP.DASH
-            ).toLowerCase();
-            if (StrUtil.equals(constant, lowerCase)) {
-                if (field.isAnnotationPresent(SpringVs.class)) {
-                    SpringVs annotation = field.getAnnotation(SpringVs.class);
-                    return Optional.ofNullable(annotation).map(SpringVs::vs).orElse(null);
+    /**
+     * 复用配置类型的字段索引，避免请求处理中重复遍历字段并转换名称。
+     *
+     * @param type 非空配置类型
+     * @param constant 原始配置键，可为空，严格区分大小写
+     * @return 当前注解声明的别名数组，空键或未匹配时返回 null
+     */
+    private static String[] getVsWith(Class<? extends EjSysProperties> type, String constant) {
+        if (StrUtil.isEmpty(constant)) {
+            return null;
+        }
+        /*
+         * 仅索引注解，由注解访问器为调用方提供独立数组，避免修改别名影响后续请求。
+         */
+        SpringVs annotation = AliasIndex.INSTANCE.get(type).get(constant);
+        return annotation == null ? null : annotation.vs();
+    }
+
+    /**
+     * 按配置类惰性建立只读索引，供并发请求共享，随配置类卸载释放。
+     * 索引与配置字段分离，避免 getBeanMap 将缓存当作配置值读出。
+     */
+    private static final class AliasIndex extends ClassValue<Map<String, SpringVs>> {
+        private static final AliasIndex INSTANCE = new AliasIndex();
+
+        /**
+         * 只收录声明了映射的字段，不保留任何环境或运行期配置值。
+         *
+         * @param type 需要索引的非空配置类型
+         * @return 从标准配置键到注解的只读映射
+         */
+        @Override
+        protected Map<String, SpringVs> computeValue(Class<?> type) {
+            Map<String, SpringVs> aliases = MapUtil.newHashMap();
+            /*
+             * 反射工具按子类到父类的顺序保留同名字段的首个声明。
+             * 不同字段转成同一短横线键时，沿用原遍历中首次命中注解的规则。
+             */
+            for (Field field : ReflectUtil.getFieldMap(type).values()) {
+                SpringVs annotation = field.getAnnotation(SpringVs.class);
+                if (annotation != null) {
+                    String key = SysConstant.PARAM_PREFIX + SP.DOT + StrUtil.replace(
+                            StrUtil.toUnderlineCase(field.getName()), SP.UNDERSCORE, SP.DASH
+                    ).toLowerCase();
+                    aliases.putIfAbsent(key, annotation);
                 }
             }
+            return Map.copyOf(aliases);
         }
-        return null;
     }
 
     public static SpringVs getSpringVs(String sysName) {

@@ -21,10 +21,10 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
 /**
- * 提供接口文档的默认元信息，并确保 Springdoc 已生成的 JSON 只编码一次。
+ * 提供接口文档的默认元信息，避免重复编码文档响应或为普通请求创建文档认证会话。
  */
 @Configuration
-@Import(OpenApiResponseAdvice.class)
+@Import({OpenApiResponseAdvice.class, Knife4jFilterPostProcessor.class})
 public class OpenAPIConfig {
 
     /**

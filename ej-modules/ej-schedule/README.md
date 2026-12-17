@@ -1,6 +1,6 @@
 # Easy4j Schedule 调度与任务分发
 
-单机应用可以直接运行定时任务。工作量增大时，把同一批数据按编号划分，让多个 Worker 并行处理。可在[运维控制台](../ej-console/README.md)调整分片数、观察进度、停止派发和补跑单片。
+先在单机验证任务，再按数据范围拆片交给 Worker。分片数、进度、停发和补跑由[运维控制台](../ej-console/README.md)管理。
 
 ## 调度架构
 ![Quartz 触发任务，中心按分片派发，Worker 执行并回传结果](docs/architecture.svg)
@@ -9,9 +9,9 @@
 
 ## 接入
 
-本仓使用 Easy4j 2.1.7、Java 17 和 Quartz 2.5.2。应用需要 `io.github.lbk-ones:ej-schedule` 和 `org.quartz-scheduler:quartz`。前者已由 Starter 引入时，只需补充 Quartz 核心依赖。也可用[项目初始化器](../ej-initializr/README.md#在控制台验证任务分片)生成定时任务示例。
+本仓使用 Easy4j 3.0.0、Java 17、Quartz 2.5.2。确认有 `io.github.lbk-ones:ej-schedule` 和 `org.quartz-scheduler:quartz`，缺哪个补哪个。可用[初始化器](../ej-initializr/README.md#在控制台验证任务分片)生成示例。
 
-在配置类上添加 `@EnableEasy4jSchedule`（包名 `easy4j.infra.schedule`），把以下组件放在同包或子包中。默认角色为 `CENTER`，无主库地址时使用内存调度。首次触发等待 5 秒，之后每分钟执行一批。
+配置类加 `easy4j.infra.schedule.EnableEasy4jSchedule` 注解，组件放同包或子包。默认 `CENTER`，无主库地址用内存调度。下例 5 秒后首次触发，之后每分钟一批。
 
 ```java
 import easy4j.infra.schedule.Easy4jSchedule;
@@ -62,17 +62,17 @@ public class OrderTasks {
 
 ## 分片执行与控制台管理
 
-**先让业务按片查询，再增加分片数。** 框架对每一片调用一次业务入口。上例在本机依次执行 4 片，编号从 0 开始，第一片负责 `[100, 125)`。分片数与节点数相互独立，默认 1，最大 16,777,216。
+**业务必须按片查询**。每片调用一次入口。上例本机依次执行 4 片，首片为 0，范围 `[100, 125)`。片数与节点数无关，默认 1，最大 16,777,216。
 
-1. 在中心启用 `ej-console`，打开「任务调度 → 任务定义」，找到 `order.OrderTasks_rundaily`。点击分片数，改为 2 后「手动触发」。本次应得到 `[100, 150)` 和 `[150, 200)`。设为 1 关闭分片。
-2. 在「分片批次」查看本中心的进度、吞吐、在途和失败数。点击「停止派发」可停止领取后续片，已受理的片继续收尾，下一周期仍会触发。批次进度保存在内存中。
-3. 中心配置数据源并开启自动建表后，在「执行历史」点击「查看同批」核对每片的状态和日志。补跑前确认原分片数、业务参数及幂等性，再选「手动触发 → 仅补跑单片」。补跑使用当前定义并创建新批次。
+1. 中心启用 `ej-console`，在「任务调度 → 任务定义」将 `order.OrderTasks_rundaily` 改为 2 片并手动触发，核对 `[100, 150)` 和 `[150, 200)`。改为 1 关闭分片。
+2. 「分片批次」只显示本中心内存进度。停止派发不影响已受理片及后续周期。
+3. 中心配置数据源并启用自动建表后，在「执行历史 → 查看同批」核对各片。确认原片数、参数和幂等性后，选「手动触发 → 仅补跑单片」，使用当前定义创建新批次。
 
 调整分片数仅影响后续触发。重启刷新注解或重新注册动态任务可能覆盖在线修改。大批次请先评估[并发、重试和历史采样](docs/operations.md#分片批次)。
 
 ## 节点部署
 
-在示例的 `@Easy4jSchedule` 中增加 `dispatch = true`，两端都启用 `@EnableEasy4jSchedule` 并部署上述组件。默认共用 JDBC 注册库，Worker 另设 `easy4j.schedule.role=WORKER`。同机运行可给 Worker 设置 `easy4j.schedule.port=19011`，避开中心的默认端口 19010。启动后在「工作节点」确认 `order.scan` 已上线。
+注解加 `dispatch=true`，两端启用 `@EnableEasy4jSchedule` 并部署上述组件。默认共用 JDBC 注册库。Worker 设 `easy4j.schedule.role=WORKER`，同机另设 `easy4j.schedule.port=19011` 避开默认 19010。在「工作节点」确认 `order.scan` 上线。
 
 ### 切换 Worker 注册中心
 两端引入 `com.alibaba.nacos:nacos-client` 并设置 `easy4j.schedule.register-type=NACOS`，可沿用 Easy4j 启动连接。参见[连接与命名空间](docs/operations.md#切换-worker-注册中心)。无可用节点时上例会在中心执行，停发全部节点也会触发回退。

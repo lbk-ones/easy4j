@@ -4,12 +4,12 @@
 
 ## 节点部署
 
-中心的 Quartz 决定触发时刻，`RoutingJob` 把任务交给 `DispatchCenter`。中心通过 [ej-registry](../../ej-registry/README.md#按业务名管理节点) 查找处理器，通过 [ej-rpc](../../ej-rpc/readme.md) 将请求发往 Worker 并接收结果，无需启用业务 RPC 注解。
+Quartz 触发后，`RoutingJob` 交给 `DispatchCenter`。中心通过 [ej-registry](../../ej-registry/README.md#按业务名管理节点) 查处理器，用 [ej-rpc](../../ej-rpc/readme.md) 分发并接收结果，无需业务 RPC 注解。
 
-- 中心默认使用 `CENTER`。有主库地址时默认使用 JDBC 调度，无主库地址时默认使用内存调度。显式要求 JDBC 但连接失败会报错。Quartz 配置使用 `spring.quartz.*`。
-- Worker 配置 `easy4j.schedule.role=WORKER`，与中心使用同一注册中心和业务命名空间，至少登记一个处理器。启动后核对日志中 `[Easy4j Schedule]` 的角色、通信地址和处理器。
-- 两端默认端口均为 19010。可设置 `easy4j.schedule.port=0` 自动分配。多网卡或容器环境可用 `easy4j.schedule.host` 公布对端可达的地址。确保双向连接、节点时钟同步，端点和注册库只对可信内网开放。
-- 在「工作节点」停发只影响后续请求，已受理的任务继续执行。为节点设置稳定且唯一的 `node-id` 可跨重启保留停发策略。正常关闭时 Worker 停止接收和心跳、注销会话，等待工作池收尾后排空队列。异常退出的节点由租约过期剔除。
+- `CENTER` 默认有主库地址用 JDBC，否则用内存。显式指定 JDBC 时连接失败报错。引擎用 `spring.quartz.*`。
+- `easy4j.schedule.role=WORKER` 须与中心共用注册中心和业务命名空间，至少登记一个处理器。核对 `[Easy4j Schedule]` 日志中的角色、地址与处理器。
+- 两端默认 19010，`easy4j.schedule.port=0` 自动分配。用 `easy4j.schedule.host` 公布可达地址。保持双向互通、时钟同步，仅向可信内网开放端点和注册库。
+- 停发只影响后续请求。稳定且唯一的 `node-id` 可跨重启保留策略。正常关闭时停止接收和心跳、注销会话、等待工作池并排空队列。异常退出靠租约剔除。
 
 ### 切换 Worker 注册中心
 
@@ -34,11 +34,11 @@ Worker 在 Nacos 发布临时实例，并附带处理器和负载信息。停发
 | 动态 Handler `dispatch=true` | 默认回退到中心同名处理器，找不到则失败 |
 | 动态 Handler 另设 `workerOnly=true` | 禁止本机执行。原始一次性触发器可限时延后，周期任务和手动触发只拒绝本次 |
 
-`workerOnly` 还要求提供任务名、分组和处理器名。在注册中心可用且没有任何分片可能已受理时，节点未上线、全部停发、明确拒绝或请求确定未发出，可按 `heartbeat-millis` 重排原始一次性触发器。等待上限为 `timeout-millis`，不占用工作线程睡眠。未配置注册中心或等待超时会拒绝任务。查询注册库失败按故障处理。
+`workerOnly` 须指定任务名、分组与处理器。注册中心可用且所有片都确定未受理时，节点未上线、全部停发、明确拒绝或请求未发出可按 `heartbeat-millis` 重排原始一次性触发器，不阻塞线程。超过 `timeout-millis` 或未配置注册中心则拒绝，查询失败按故障处理。
 
-中心按心跳和未完成调用量估算负载，优先选压力比例低的节点，同等压力轮转。仅在明确拒绝或确认请求未发出时尝试其他节点。受理结果不明时等待原节点回传或超时，避免重复执行业务。超时只结束中心等待，远端可能仍在运行。
+中心按心跳和未完成调用量优先选低负载节点，同等压力轮转。仅明确拒绝或确定未发出时换节点。受理状态不明则等待回传或超时。**超时后远端可能仍在执行。**
 
-未分片且允许并发的任务收到受理响应后即可释放 Quartz 线程。注解 `allowConcurrent=false`、动态处理器 `job.setAllowConcurrent(false)` 或原类 `@DisallowConcurrentExecution` 将同一 `JobKey` 的触发串行化，在共享同一 JDBC JobStore 的同名 Quartz 集群也生效。串行任务和分片批次均占用工作线程直到收尾。中心默认使用 25 个 Quartz 平台工作线程，可用 `spring.quartz.properties.org.quartz.threadPool.threadCount` 调整。
+未分片并发任务受理后释放 Quartz 线程。注解 `allowConcurrent=false`、动态 `job.setAllowConcurrent(false)` 或原类 `@DisallowConcurrentExecution` 串行化同一 `JobKey`，覆盖共享 JDBC JobStore 的同名集群。串行任务和分片批次持有线程至结束。`spring.quartz.properties.org.quartz.threadPool.threadCount` 默认 25。
 
 ## 分片批次
 
@@ -52,7 +52,7 @@ Worker 在 Nacos 发布临时实例，并附带处理器和负载信息。停发
 
 ### 控制台与指标
 
-在执行任务的中心打开[任务调度](../../ej-console/README.md)的「分片批次」，查看进度、吞吐、在途数、并发上限、重试、拒绝、超时、未派发数和最近错误。每个中心保留活动批次和最近结束的 100 个批次。停止派发只影响当前批次。要阻止后续周期，请暂停任务。单片补跑使用当前定义和新参数，先核实原分片总数、数据范围和业务结果。
+[控制台](../../ej-console/README.md)「分片批次」保留本中心活动批次及最近 100 个结束批次。停止派发只影响当前批次，停止后续周期须暂停任务。单片补跑沿用当前定义和新参数，先核实原片数、范围与业务结果。
 
 控制台页面为 `#/schedule`，以下接口均使用 `/api/schedule` 前缀。写操作通过已认证的同源 JSON 请求提交。
 
@@ -106,7 +106,7 @@ Worker 在后台回传明细。队列满时，分片终态在工作线程同步�
 
 ## 验证
 
-仓库根目录使用 Java 17 和 Maven。[分片集成测试](../src/test/java/easy4j/infra/schedule/ScheduleShardingTest.java)使用 H2、独立 Spring 容器和回环端口验证双 Worker 协作、回传丢失、停止派发与单片补跑。[游标测试](../src/test/java/easy4j/infra/schedule/dispatch/ShardBatchTest.java)完整领取并结算一百万片。
+仓库根目录使用 Java 17 和 Maven。[H2 双 Worker 测试](../src/test/java/easy4j/infra/schedule/ScheduleShardingTest.java)覆盖回传丢失、停发和补跑，[游标测试](../src/test/java/easy4j/infra/schedule/dispatch/ShardBatchTest.java)结算一百万片。
 
 ```shell
 mvn -pl :ej-schedule -am test "-Dtest=*Schedule*Test,Dispatch*Test,JobHistoryTest,Shard*Test,S3Scan*Test,JdbcNodeRegistryTest,NacosNodeRegistryTest,RegistryShutdownTest" "-Dsurefire.failIfNoSpecifiedTests=false"

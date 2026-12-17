@@ -1,10 +1,8 @@
 # ej-base 参数系统
 
-`ej-base` 负责启动期配置处理和 `easy4j.*` 参数绑定。**业务组件优先注入 [EjSysProperties](src/main/java/easy4j/infra/base/properties/EjSysProperties.java)，启动期显式传入所属环境，需要兼容 Spring 原生键时用 [Easy4j](src/main/java/easy4j/infra/base/starter/env/Easy4j.java) 单键读取。**
+业务代码注入 [EjSysProperties](src/main/java/easy4j/infra/base/properties/EjSysProperties.java)。启动期显式传入当前环境，兼容 Spring 原生键时用 [Easy4j](src/main/java/easy4j/infra/base/starter/env/Easy4j.java) 单键读取。
 
 ## 配置和读取
-
-在 `application.yml` 中使用小写短横线命名，嵌套对象按层级展开。
 
 ```yaml
 easy4j:
@@ -13,9 +11,9 @@ easy4j:
     retention-days: 7
 ```
 
-通过构造器注入 `EjSysProperties properties` 后，`properties.getServerName()` 返回 `order-service`，`properties.getSchedule().getRetentionDays()` 返回 `7`。省略 `retention-days` 时使用 [ScheduleProperties](src/main/java/easy4j/infra/base/properties/ScheduleProperties.java) 定义的默认值 `30` 天。
+注入 `EjSysProperties properties` 后，`properties.getServerName()` 返回 `order-service`，`properties.getSchedule().getRetentionDays()` 返回 `7`。省略 `retention-days` 时取 [ScheduleProperties](src/main/java/easy4j/infra/base/properties/ScheduleProperties.java) 的默认值 30 天。
 
-## 获取参数怎么选
+## 读取方式
 
 下表中 `env` 是当前应用的 Spring `Environment`，`key` 是完整配置键。除第一行和最后一行外，方法均由 `Easy4j` 提供。
 
@@ -28,16 +26,16 @@ easy4j:
 | 没有显式环境且当前应用明确 | `getEjSysProperties()`、`getProperty(key, Integer.class)`、`getRequiredProperty(key)` | 使用当前环境，省略类型的单键方法返回字符串 |
 | 只查 Spring 环境中已存在的键 | `env.getProperty(key, Integer.class)` | 不额外执行 Easy4j 的别名和字段默认值回退 |
 
-## 读取时注意
+## 回退与隔离
 
-- **单键回退顺序**：环境中的原键 → 顶层字段 `@SpringVs.vs` 的第一个映射键 → 顶层字段默认值 → 调用方传入的默认值。中间值为空才继续，类型转换失败不会触发兜底。中间两步仅适用于 `easy4j.*`。
-- **别名与绑定**：仅配置 `spring.application.name` 时，`Easy4j.getEnvProperty("easy4j.server-name", String.class, env)` 能读到服务名。Binder 只绑定 `easy4j.*`，不会按 `@SpringVs` 反查。相同含义的键只配一个。
-- **嵌套默认值**：单键读取不会展开子对象的默认值。要取得上例的默认 30 天，应读 `getSchedule().getRetentionDays()`。必填方法允许框架默认值，若要求显式提供，应检查对应配置源。
-- **启动与多应用**：Profile、导入或远程配置加载前读取不到后续值。启动注解提供低优先级默认值，`getExtProperties()` 仅返回该来源的副本。多个独立环境并存时，未绑定环境的线程调用无环境参数的方法可能抛出 `IllegalStateException`。
+- 单键依次读取原键 → 顶层 `@SpringVs.vs` 的首个映射键 → 顶层默认值 → 调用方默认值。中间两步仅适用于 `easy4j.*`。空值才回退，转换失败不回退。
+- 只配 `spring.application.name` 时，`Easy4j.getEnvProperty("easy4j.server-name", String.class, env)` 可读到服务名。Binder 只绑定 `easy4j.*`，不反查别名。
+- 嵌套默认值通过子对象读取。必填方法接受框架默认值，要求显式配置时检查配置源。
+- Profile、导入和远程配置须加载后才能读取。启动注解提供低优先级默认值，`getExtProperties()` 只返回该来源的副本。多环境下，线程未绑定环境且调用时未传环境可能抛出 `IllegalStateException`。
 
-## 如何扩展参数
+## 扩展参数
 
-1. **确定归属**。应用私有配置用业务前缀和独立的 `@ConfigurationProperties`。框架参数统一在 `EjSysProperties` 或已有子对象中定义，模块直接消费绑定结果。
-2. **定义键和默认值**。例如在 `ScheduleProperties` 中增加 `int batchSize = 100` 并提供访问器，对应 `easy4j.schedule.batch-size`。新分组参照 `schedule`，在根对象中用 `@NestedConfigurationProperty` 标注并初始化子对象。注明用途、单位、范围和默认值。
-3. **按需接入启动流程**。顶层简写可用 `@SpringVs(desc = ..., vs = ...)` 声明原生键映射。若第三方组件需要在启动时读取原生键，确认[解析器](src/main/java/easy4j/infra/base/resolve/AbstractEasy4jResolve.java)在组件初始化前完成写入。跨模块共享的键放入 `SysConstant`。
-4. **验证行为**。参考 [EnvironmentChainTest](src/test/java/easy4j/infra/base/starter/env/EnvironmentChainTest.java)，覆盖缺省、显式覆盖、非法值和适用的别名回退。影响启动时再通过实际启动入口验证生效顺序。
+1. 业务配置用独立前缀和 `@ConfigurationProperties`。框架参数放入 `EjSysProperties` 或其子对象，注明用途、单位、范围和默认值。
+2. 例如在 `ScheduleProperties` 增加 `int batchSize = 100` 和访问器，对应 `easy4j.schedule.batch-size`。新分组在根对象初始化并标注 `@NestedConfigurationProperty`。
+3. 顶层简写用 `@SpringVs(desc = ..., vs = ...)` 映射原生键，确保[解析器](src/main/java/easy4j/infra/base/resolve/AbstractEasy4jResolve.java)在第三方组件初始化前写入。共享键放入 `SysConstant`。
+4. 参考 [EnvironmentChainTest](src/test/java/easy4j/infra/base/starter/env/EnvironmentChainTest.java) 验证缺省、覆盖、非法值和别名回退。涉及启动顺序时从实际入口验证。

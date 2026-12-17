@@ -9,6 +9,19 @@
     <artifactId>ej-console-example</artifactId>
 
     <dependencies>
+        <!--
+            默认演示连接 MySQL，权限与 Redis 的独立演示配置使用 H2。
+        -->
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>runtime</scope>
+        </dependency>
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-spring-boot-starter</artifactId>

@@ -1,8 +1,6 @@
 # Java 17 集成测试
 
-本目录独立构建，包含 8 个 Maven 项目。请先使用 JDK 17 和 Maven 3.9 把当前分支的框架安装到隔离仓库。不要与 Boot 3.5.16 的同版本 Easy4j 制品混用。详见[升级指南](../.agents/skills/easy4j/references/boot4.md)。
-
-在仓库根目录使用 PowerShell 执行以下命令。若已运行过[主工程回归](../docs/boot42/phase4.ps1)的 `-Install` 模式，可跳过安装。
+8 个 Maven 项目独立构建。用 JDK 17、Maven 3.9 在仓库根目录运行 PowerShell。按[升级指南](../.agents/skills/easy4j/references/boot4.md)隔离 Boot 3.5.16 同版本制品。已执行[主工程回归](../docs/boot42/phase4.ps1)的 `-Install` 可跳过安装。
 
 ```powershell
 $repo = "-Dmaven.repo.local=$PWD/target/phase2-repo"
@@ -16,6 +14,6 @@ mvn $repo -f ej-test/pom.xml dependency:tree "-Dscope=runtime"
 | ej-spring-boot-starter-test | H2、ORM、MyBatis XML、事务、异常及 MVC |
 | ej-sca-spring-boot-starter-test | 经三个服务入口分别启动订单、库存、账户，检查账户页面 |
 | ej-spring-boot-admin | 登录页、实例接口拒绝匿名访问、Basic 认证 |
-| ej-nacos-server | 替换会下载并启动程序的组件，验证入口调用。实际的注册发现、配置加载及鉴权由主工程和生成工程联调覆盖 |
+| ej-nacos-server | 替换下载和启动组件，仅测入口。真实注册、配置和鉴权由主工程及生成工程联调 |
 
-默认测试使用独立内存库和本机端口。手工入口可能连接外部服务，联调前先检查各自配置。示例工程和独立启动验证见 [ej-texample](../ej-texample/README.md)。
+默认使用内存库与本机端口。手动联调前检查外部连接，独立应用见 [ej-texample](../ej-texample/README.md)。

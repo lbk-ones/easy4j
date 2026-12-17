@@ -19,7 +19,23 @@
         <mapstruct.version>1.6.3</mapstruct.version>
         <lombok-mapstruct-binding.version>0.2.0</lombok-mapstruct-binding.version>
     </properties>
-{{cloudBom}}
+
+    <dependencyManagement>
+        <dependencies>
+            <!--
+                先导入精简规则，避免后续 BOM 覆盖同名模块的依赖排除。
+                外部数据库驱动按需在下方声明，Excel 恢复方法见 README。
+            -->
+            <dependency>
+                <groupId>io.github.lbk-ones</groupId>
+                <artifactId>ej-bom-slim</artifactId>
+                <version>${easy4j.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>{{cloudBom}}
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
 {{dependencies}}
         <dependency>

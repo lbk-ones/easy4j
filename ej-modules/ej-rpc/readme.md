@@ -1,192 +1,25 @@
 # ej-rpc
-基于 Netty 的轻量 RPC，默认使用 Easy4j 二进制协议。可在同一个端口同时提供 Easy4j 和 HTTP/JSON。Easy4j 二进制协议支持 Kryo、Hessian 和 Jackson 序列化。
 
-Kryo 类型编号按类名生成，使用 Kryo 的提供者和消费者需一起升级。
+基于 Netty，默认使用 Easy4j 二进制协议，可同端口提供 HTTP/JSON。二进制协议支持 Kryo、Hessian 和 Jackson。**Kryo 编号按类名生成，提供者与消费者须一起升级。**
 
-### 服务发现
+先看[快速开始](#快速开始)和[协议配置](#协议配置)。注册后可配置[服务治理](#服务治理)、[重试](#客户端超时与重试)和[监控](#rpc-指标采集与存储)。
 
-客户端读取并订阅服务实例，JDBC 通过轮询更新，Nacos 通过 Naming 推送更新。详见[服务发现逻辑](service-discovery.md)。
+## 快速开始
 
-### 服务注册
+引入 `io.github.lbk-ones:ej-rpc:3.0.0` 并启用 `@EnableEasy4jRpc`，两端共享契约。默认端口 `9898`。有 Spring 数据源时默认用共享 JDBC 注册库发现实际端口。无注册库和宿主数据源时默认只直连或本地调用，显式选 `jdbc` 仍须可用数据库。
 
-服务提供者将自身元数据信息定时上报到注册中心去（√）
-- 单服务注册（大粒度）（√）
-- 自定义服务注册（细粒度）（√）
-- [自定义 ServerHandler 调用](#serverhandler-扩展)
-
-### 服务调用
-
-以动态代理的方式代理接口，然后组装请求体，发起网络通讯，并等待结果（√）
-- 泛化调用（√）
-- 广播调用（√）
-- 直连调用（√）
-- spring代理调用（√）
-
-框架模块只依赖 `ej-context` 时，宿主应用引入 `ej-rpc` 并启用 `@EnableEasy4jRpc`。上下文刷新完成后可按类型获取单播代理。服务发现和直连引用沿用普通 RPC 配置，连接由 RPC 容器统一回收。
-
-```java
-Easy4jRpcClient client = context.get(Easy4jRpcClient.class);
-OrderApi orders = client.reference("orders", OrderApi.class);
-```
-
-`context` 是注入的 `Easy4jContext`，接口位于 `easy4j.infra.context.api.rpc`。客户端回调在关闭服务监听时仍可用。内置模块可用 Java SPI `RpcPayloadTypes` 显式声明需要序列化的 DTO，双方保持同一契约。仅本机直连时，服务端可设置 `easy4j.rpc.server.bind-address=127.0.0.1`，默认留空使用原有通配监听。
-
-直连地址可配置在 `@RpcProxy(url = "...")` 或 `easy4j.rpc.reference.<服务名>.url`。例如 `http://127.0.0.1:9898` 选择 HTTP，`easy4j://127.0.0.1:9898` 选择 Easy4j。旧的 `127.0.0.1:9898` 写法继续使用客户端默认协议。
-
-#### 按引用配置协议、版本和序列化
-
-`@RpcProxy` 可以设置 `protocol`、`serialization` 和 `version`。`@RpcService(version = "2.0.0")` 导出指定版本。未指定版本时使用 `1.0.0`，查找时精确匹配。直连地址的 scheme 与 `@RpcProxy.protocol` 互斥，Spring 启动时会校验。URL 的其他显式参数优先于注解默认值。
-
-```java
-@RpcProxy(value = "orders", protocol = "easy4j", version = "2.0.0", serialization = "kryo")
-private OrderApi orders;
-
-OrderApi direct = RpcUrlClient.createProxy(OrderApi.class,
-        "http://127.0.0.1:9898/rpc?service=orders&version=2.0.0&serialization=jackson");
-RpcResponse probe = RpcUrlClient.echo("easy4j://127.0.0.1:9898?service=orders&version=2.0.0");
-```
-
-| 参数 | 含义 |
-| --- | --- |
-| `service` | 直连远端服务名。发现和 `injvm` 使用路径中的服务名，例如 `easy4j:///orders`。 |
-| `version` | 目标服务版本。 |
-| `serialization` | `kryo`、`hessian` 或 `jackson`。HTTP 使用 `jackson`。 |
-| `timeoutMillis` | 调用总超时，单位为毫秒。 |
-| `retryMaxCount` | 额外尝试次数，`0` 禁用自动重试。 |
-| `broadcast`、`broadcastAsync` | 仅用于服务发现的广播选项。异步广播需要同时启用广播。 |
-
-当前应用已导出匹配的服务名、版本与接口，并且引用没有指定远程协议或直连地址时，代理使用 `injvm`。例如 `injvm:///orders?version=2.0.0`。本地请求也会经过 RPC 过滤链，但不进行网络传输和序列化。内置 `echo` 可探测已导出服务的具体版本。
-
-Easy4j 使用 V1 报文头。请求、响应和框架错误统一使用 `CALL_REQUEST`、`CALL_RESPONSE` 和 `CALL_ERROR`。每个业务请求都携带服务版本、序列化器标识和由 Maven 写入的 `ej-rpc` 包版本。HTTP 继续使用 `POST /rpc`。服务端通过 `easy4j.rpc.server.serializations` 控制 Easy4j 调用可用的序列化器。
-
-#### 调用失败与配置校验
-
-- 配置错误会在引用初始化时报告。常见原因包括同时填写 `@RpcProxy.protocol` 和 URL scheme、URL 参数重复、HTTP 指定非 Jackson 序列化，以及显式选择 `injvm` 时找不到匹配导出。
-- 服务发现没有匹配实例时，错误信息包含服务名、协议、版本和序列化要求。Spring 默认在启动阶段检查远程引用。`easy4j.rpc.client.check=false` 可允许消费者先启动，调用时仍会执行匹配。
-- 直连请求的目标服务存在但版本缺失时，服务端返回 `SERVICE_VERSION_NOT_FOUND`。Easy4j 提供方未启用请求的序列化方式时返回 `UNSUPPORTED_SERIALIZATION`。
-
-### 服务治理
-
-服务治理以**服务名和实例地址**为粒度。提供者将心跳、上报的连接数、权重及支持的协议写入节点路径 `/e4j/node/<服务名>/<IP:端口>`。治理策略单独保存到 `/e4j/service/<服务名>/<IP:端口>`，由 JDBC 或 Nacos 持久保存。Nacos 节点位于配置的分组，治理策略位于 `<group>_POLICY`。使用 `register-type=none` 时走直连，不读取注册中心策略。
-
-#### 可配置的策略
-
-| 字段 | 生效方式 |
-| --- | --- |
-| `disabled` | 提供者将禁用状态带入心跳，消费者发现该状态后停止为这个服务选择该实例。显式 URL 直连不经过节点筛选，也不会中断已经发出的请求。 |
-| `weight` | 实例上报的基础权重，至少为 1。未设置实例权重时取 `easy4j.rpc.server.weight`。加权轮询使用上报的权重。 |
-| `lbType` | 通过注册中心选节点时使用的算法。消费者取第一个可用候选实例上的算法配置，缺省使用 `easy4j.rpc.lb-type`。建议对整个服务的实例设置同一种算法，避免候选列表变化时切换算法。 |
-| `invokeTimeOutMillis` | 该实例的传输阶段总超时，单位为毫秒，覆盖代理参数和全局配置。 |
-| `invokeRetryMaxCount` | 该实例允许的额外重试次数，`0` 表示禁用自动重试。 |
-| `retryType` | `BLOCK` 只在确认请求未发送且仍有预算时重试。服务发现调用最多切换一次，直连继续使用指定地址。旧值 `ASYNC` 不再触发后台重放。 |
-
-`qps` 当前仅作为策略字段保存。QPS 限流和熔断需要由应用层实现。
-
-负载均衡在通过注册中心发现并筛出健康、未禁用、支持所选协议的实例之后执行。
-
-| 算法 | 路由依据 |
-| --- | --- |
-| `ROUND_ROBIN` | 默认算法，在候选实例间轮询。 |
-| `WEIGHT_ROUND_BING` | 平滑加权轮询，枚举值按此拼写填写。 |
-| `RANDOM` | 在候选实例间随机选择。 |
-| `LEAST_CONNECTIONS` | 选择最近一次心跳中连接数最少的实例，连接数随心跳刷新。 |
-| `PERFORMANCE_BASED` | 使用平滑加权轮询，提供者根据系统 CPU 使用率调整上报权重。 |
-
-#### 配置示例
-
-`application.properties` 示例：
-
-```properties
-easy4j.rpc.lb-type=ROUND_ROBIN
-easy4j.rpc.server.weight=1
-easy4j.rpc.server.heart-info-report-fix-rate-milli=5000
-# 可选，显式设置消费者判定心跳过期的阈值（毫秒）
-# easy4j.rpc.server.heart-death-fix-rate-milli=20000
-```
-
-心跳上报间隔默认 5 秒。未设置过期阈值时，消费者使用本地的心跳间隔配置计算阈值。JDBC 模式取两倍心跳间隔加 JDBC 轮询周期，其他模式取三倍心跳间隔。提供者和消费者应使用一致的心跳间隔配置。
-
-#### 动态更新实例策略
-
-在已启动注册中心的应用中，通过 `IntegratedFactory.getServiceControl()` 取得当前客户端的治理入口，通过 `control(服务名, 实例地址, 更新回调)` 更新策略。服务名和地址应使用注册中心里的值，地址格式是 `IP:端口`。
-
-```java
-import easy4j.infra.registry.RetryType;
-import easy4j.infra.registry.ServiceControl;
-import easy4j.infra.rpc.enums.LbType;
-import easy4j.infra.rpc.integrated.IntegratedFactory;
-import easy4j.infra.rpc.utils.Host;
-
-ServiceControl governance = IntegratedFactory.getServiceControl();
-Host provider = Host.of("10.0.0.12:9898");
-
-/*
- * 暂停向该实例分配这个服务的新请求。恢复时将 disabled 设为 false。
- */
-boolean disabled = governance.control("hello", provider,
-        policy -> policy.setDisabled(true));
-
-/*
- * 将算法和客户端策略应用到这个服务当前发现的全部实例。
- */
-boolean updated = governance.control("hello", null, policy -> {
-    policy.setLbType(LbType.WEIGHT_ROUND_BING.name());
-    policy.setInvokeTimeOutMillis(3000L);
-    policy.setInvokeRetryMaxCount(2);
-    policy.setRetryType(RetryType.BLOCK);
-});
-```
-
-`host=null` 会逐个更新当前注册的实例。后续新注册的实例使用自身地址对应的策略或全局默认值。返回 `true` 表示至少更新了一个实例且本次循环无异常。返回 `false` 时应核对匹配实例和服务端日志，批量写入中途失败可能已更新部分实例。
-
-治理策略由 JDBC 轮询或 Nacos Naming 订阅同步。写入进程会立即更新本地策略缓存，其他应用监听到变化后刷新，单条策略缓存也会在写入约 30 秒后过期。禁用和权重变更还要等待提供者上报新心跳，以及消费者观察到节点更新。用于发布摘流时，应确认消费者已经停止选择该实例，再关闭服务。
-
-### RPC 指标采集与存储
-
-服务端和客户端通过 `RpcObserver` 提交调用结果，后台采集器封存窗口和实例快照。内置 JDBC 存储按采集进程和窗口幂等写入，并维护分钟和五分钟汇总。
-
-```yaml
-easy4j:
-  rpc:
-    monitor:
-      enabled: true
-      environment: production
-      interval: 15s
-      retention: 7d
-      minute-retention: 30d
-      five-minute-retention: 90d
-      storage:
-        type: jdbc
-        url: "jdbc:postgresql://db-host:5432/rpc_monitor@rpc_writer:${RPC_MONITOR_WRITE_PASSWORD}"
-```
-
-- 采集默认关闭。启用后，采集间隔为可整除 60 秒的正整数秒。同一环境的写入者应使用相同的粒度和保留配置。
-- JDBC 写入使用 `ej-db-access` ORM，由 ORM 根据实际连接选择数据库方言。Spring 启动时，内置写入端默认使用 `DynamicDDL` 从实体初始化窗口表和快照表，沿用已有表及复合键。启动时建表失败会在后续采集时重试。预先建表时可配置 `initialize-schema: false`，写入账号只需数据访问权限。
-- 新建 `rpc_monitor_instance` 表的 CPU、内存和磁盘使用率列采用 `DECIMAL(24,18)`。已有浮点列可继续读写，转换列类型由应用数据库迁移处理。
-- 写入连接使用 `storage.url` 简写，原来的 `storage.username` 和 `storage.password` 可补齐缺少的凭据。省略 `storage.url` 时，采集器使用应用中可唯一选定的数据源。
-- 采集线程会有界重试失败批次。若由一个采集节点负责清理，其余节点可配置 `cleanup: false`。
-- Elasticsearch、MongoDB 等写入后端可提供自己的 `RpcMetricStore` Bean。默认采集器提交不可变的 `RpcMetricBatch`，后端根据窗口和实例身份幂等写入，自主管理文档结构、索引和保留策略。替换采集策略时可提供自己的 `RpcObserver` Bean。程序化使用时可构造 `RpcMonitorCollector`，通过 `E4jRpcConfig.setObserver` 装配，由调用方负责关闭。
-
-监控页面和独立查询数据源见 [ej-rpc-monitor](../ej-rpc-monitor/README.md)。
-
-### 快速开始
-
-在应用中引入 `io.github.lbk-ones:ej-rpc:2.1.7`。下面的默认版本示例可以配合[双协议直连配置](#协议配置)运行。提供者暴露契约，消费者引用同一个接口。
-
-启用 `@EnableEasy4jRpc` 后，服务端和直连客户端共用默认端口 `9898`。已有 Spring 数据源时默认使用 JDBC 注册和发现，提供方与消费方共享注册库即可，注册中心会返回服务端实际端口。未指定注册类型且缺少注册库和宿主数据源时，Spring 应用默认启用直连和本地调用。显式配置 `easy4j.rpc.register-type=jdbc` 仍要求数据库可用。
-
-纯消费端直连同一台机器上的服务时可使用以下配置。
+同机纯消费端直连配置如下。
 
 ```properties
 easy4j.rpc.server.disabled=true
 easy4j.rpc.client.host=127.0.0.1
 ```
 
-同机多个提供端发生端口冲突时，修改冲突实例的 `easy4j.rpc.server.port`，直连它的客户端同步设置 `easy4j.rpc.client.port`。服务端显式使用 `0` 可由系统分配端口。启动日志列出实际地址、服务名以及可复制的客户端配置。跨主机直连请使用客户端可达的地址。
+端口冲突时调整 `easy4j.rpc.server.port` 和直连端的 `easy4j.rpc.client.port`。服务端设为 `0` 自动分配，启动日志提供实际地址、服务名和客户端配置。跨主机须用可达地址。
 
-远程单播优先使用注解或调用者传入的地址，其次使用 `easy4j.rpc.reference.<服务名>.url`，最后才使用 `easy4j.rpc.client.host`。统一主机不参与广播和显式 `injvm` 路由。使用服务发现时请留空统一主机。
+远程单播依次使用显式地址、`easy4j.rpc.reference.<服务名>.url`、`easy4j.rpc.client.host`。统一主机不参与广播与显式 `injvm`，使用服务发现时留空。
 
-#### 提供者
+### 提供者
 
 ```java
 
@@ -217,7 +50,8 @@ public class IApiServiceImpl implements IApiService {
     }
 }
 ```
-#### 消费者
+
+### 消费者
 
 ```java
 
@@ -235,14 +69,11 @@ public class Consumer {
         System.out.println(res);
     }
 }
-
-
 ```
-### 协议配置
 
-服务端通过 `easy4j.rpc.server.protocols` 启用协议，消费者通过 `easy4j.rpc.client.protocol` 选择服务发现时使用的协议。两端默认都是 `easy4j`。开启注册中心时，消费者按协议、服务版本和实际使用的序列化方式筛选健康实例。Easy4j 默认使用 `easy4j.rpc.serializable-type`（`KRYO`），也可通过引用单独指定；HTTP 固定使用 Jackson JSON。
+## 协议配置
 
-下面的配置在同一个端口监听 Easy4j 和 HTTP。配置中的 `hello` 引用通过 HTTP 直连。切换为 Easy4j 时，将引用 URL 改为 `easy4j://127.0.0.1:9898`。
+`easy4j.rpc.server.protocols` 和 `easy4j.rpc.client.protocol` 默认 `easy4j`，序列化默认 `easy4j.rpc.serializable-type=KRYO`，可按引用覆盖。HTTP 固定 Jackson JSON。下例在同一端口启用双协议，`hello` 通过 HTTP 直连。
 
 ```yaml
 spring:
@@ -259,18 +90,6 @@ easy4j:
     reference:
       hello:
         url: http://127.0.0.1:9898
-```
-
-对应的 `application.properties`：
-
-```properties
-spring.application.name=hello
-easy4j.rpc.register-type=none
-easy4j.rpc.server.port=9898
-easy4j.rpc.server.protocols[0]=easy4j
-easy4j.rpc.server.protocols[1]=http
-easy4j.rpc.client.protocol=easy4j
-easy4j.rpc.reference.hello.url=http://127.0.0.1:9898
 ```
 
 只运行消费端时可设置 `easy4j.rpc.server.disabled=true`。Easy4j 和 HTTP 的普通调用都要求目标方法已导出。Spring 中使用 `@RpcService` 导出契约，独立运行时在 `RpcServer.bind()` 前使用 `server.export("hello", IApiService.class, implementation)` 导出接口。指定版本时使用 `server.export("hello", "2.0.0", IApiService.class, implementation)`。HTTP 服务通过 `POST /rpc` 接收 `application/json`。
@@ -293,14 +112,163 @@ Content-Type: application/json
 
 响应遵循 `RpcResponse`，其中 `code: 200` 表示 RPC 调用成功，`result` 包含结果。声明 `parameterTypes` 可以精确匹配重载方法。
 
-### RPC 过滤链
+## 服务发现
 
-过滤器适用于请求检查、链路标识透传和响应处理。通过 `RpcProxyFactory` 创建的代理（包括 `@RpcProxy` 注入的代理）和泛化代理会进入客户端过滤链。直接调用 `RpcClient.sendRequestSync(...)` 或 `sendRequestASync(...)` 会从传输入口发送，请求若需要客户端过滤器，可使用代理或 `RpcClientWrapper`。服务端在业务方法或 `ServerHandler` 执行前后运行服务端过滤器。
+消费者按服务名订阅实例，JDBC 轮询，Nacos Naming 推送。[选址、故障转移与压测](service-discovery.md)
 
-- **选择执行端**：使用 `@Activate(group = ExecutorSide.CLIENT)`、`SERVER` 或 `ALL`。未使用注解时，框架读取 `getExecutorSide()`，默认是 `ALL`。可选的 `hasValue` 在选链时检查上下文属性或上下文附件，要求列出的键均有值。如果条件取决于当前链前序过滤器写入的值，在 `invoke` 内判断。
-- **请求阶段**：按 `getPriority()` 从小到大执行。调用 `chain.invoke(context)` 继续下一个过滤器。需要直接返回时，先 `context.setRpcResponse(response)`，再 `context.interrupted()`。这种提前返回会跳过后续请求处理和响应回调。
-- **响应阶段**：通过 `onResponse(...)` 按同样的优先级顺序处理结果。请求阶段的异常进入 `onError(...)`，默认记录到上下文。响应回调抛出异常会结束本阶段。客户端的内置异常过滤器会把失败响应转换为异常。
-- **附件透传**：客户端可用 `context.setAttachment(key, value)` 写入上下文，内置附件过滤器随后合并到 `RpcRequest`。服务端通过 `context.getRpcRequest().takeAttachmentValue(key)` 读取。自定义透传过滤器应在内置附件过滤器之前执行。
+## 服务注册
+
+提供者可按应用或自定义服务名注册，定期上报心跳。无需共享 Java 接口的命令见 [ServerHandler 扩展](#serverhandler-扩展)。
+
+## 服务调用
+
+支持 Spring 代理、泛化、广播与直连。模块只依赖 `ej-context` 时，由宿主引入 `ej-rpc` 并启用 `@EnableEasy4jRpc`，容器刷新后可取得单播代理。连接由 RPC 容器回收。
+
+```java
+Easy4jRpcClient client = context.get(Easy4jRpcClient.class);
+OrderApi orders = client.reference("orders", OrderApi.class);
+```
+
+注入的 `context` 为 `Easy4jContext`，接口位于 `easy4j.infra.context.api.rpc`。关闭服务监听后仍可回调。通过 Java SPI `RpcPayloadTypes` 声明 DTO，双方保持相同契约。
+
+`@RpcProxy(url = "...")` 或 `easy4j.rpc.reference.<服务名>.url` 支持 `http://`、`easy4j://`，旧式 `127.0.0.1:9898` 使用客户端默认协议。仅本机直连时设 `easy4j.rpc.server.bind-address=127.0.0.1`，默认通配监听。
+
+### 按引用配置协议、版本和序列化
+
+`@RpcProxy` 可指定 `protocol`、`serialization`、`version`。`@RpcService(version = "2.0.0")` 按版本导出，默认 `1.0.0`，精确匹配。URL 显式参数优先于注解默认值。
+
+```java
+@RpcProxy(value = "orders", protocol = "easy4j", version = "2.0.0", serialization = "kryo")
+private OrderApi orders;
+
+OrderApi direct = RpcUrlClient.createProxy(OrderApi.class,
+        "http://127.0.0.1:9898/rpc?service=orders&version=2.0.0&serialization=jackson");
+RpcResponse probe = RpcUrlClient.echo("easy4j://127.0.0.1:9898?service=orders&version=2.0.0");
+```
+
+| 参数 | 含义 |
+| --- | --- |
+| `service` | 直连远端服务名。发现和 `injvm` 使用路径中的服务名，例如 `easy4j:///orders`。 |
+| `version` | 目标服务版本。 |
+| `serialization` | `kryo`、`hessian` 或 `jackson`。HTTP 使用 `jackson`。 |
+| `timeoutMillis` | 调用总超时，单位为毫秒。 |
+| `retryMaxCount` | 额外尝试次数，`0` 禁用自动重试。 |
+| `broadcast`、`broadcastAsync` | 仅用于服务发现的广播选项。异步广播需要同时启用广播。 |
+
+本地导出的服务名、版本、接口匹配且未指定远端协议或地址时走 `injvm`，也可显式指定 `injvm:///orders?version=2.0.0`。本地调用经过过滤链，跳过网络与序列化。用 `echo` 探测版本。
+
+V1 报文头区分 `CALL_REQUEST`、`CALL_RESPONSE`、`CALL_ERROR`。请求携带服务版本、序列化器标识和 Maven 写入的 `ej-rpc` 版本。服务端通过 `easy4j.rpc.server.serializations` 限定可用序列化器。
+
+### 调用失败与配置校验
+
+- 初始化拒绝 URL 参数重复、scheme 与 `@RpcProxy.protocol` 并存、HTTP 指定非 Jackson 和 `injvm` 无匹配导出。
+- 找不到实例时核对服务名、协议、版本和序列化器。`easy4j.rpc.client.check=false` 仅跳过 Spring 启动检查。
+- 直连服务存在但缺少版本返回 `SERVICE_VERSION_NOT_FOUND`，提供者未启用指定序列化器返回 `UNSUPPORTED_SERIALIZATION`。
+
+## 服务治理
+
+按服务名和地址治理。`/e4j/node/<服务名>/<IP:端口>` 上报心跳、连接数、权重和协议，`/e4j/service/<服务名>/<IP:端口>` 持久化策略。Nacos 策略使用 `<group>_POLICY`。`register-type=none` 不读策略。
+
+| 字段 | 生效方式 |
+| --- | --- |
+| `disabled` | 提供者上报后，消费者停止选用该实例。直连和在途请求不受影响。 |
+| `weight` | 权重至少为 1，缺省用 `easy4j.rpc.server.weight`。 |
+| `lbType` | 使用首个可用候选的算法，缺省用 `easy4j.rpc.lb-type`。建议同服务各实例保持一致。 |
+| `invokeTimeOutMillis` | 该实例的传输阶段总超时，单位为毫秒，覆盖代理参数和全局配置。 |
+| `invokeRetryMaxCount` | 该实例允许的额外重试次数，`0` 表示禁用自动重试。 |
+| `retryType` | `BLOCK` 只在确认请求未发送且仍有预算时重试。服务发现调用最多切换一次，直连继续使用指定地址。旧值 `ASYNC` 不再触发后台重放。 |
+
+`qps` 仅保存，限流和熔断由应用实现。以下算法只对[筛选后的实例](service-discovery.md#调用选址)生效。
+
+| 算法 | 路由依据 |
+| --- | --- |
+| `ROUND_ROBIN` | 默认算法，在候选实例间轮询。 |
+| `WEIGHT_ROUND_BING` | 平滑加权轮询，枚举值按此拼写填写。 |
+| `RANDOM` | 在候选实例间随机选择。 |
+| `LEAST_CONNECTIONS` | 选择最近一次心跳中连接数最少的实例，连接数随心跳刷新。 |
+| `PERFORMANCE_BASED` | 使用平滑加权轮询，提供者根据系统 CPU 使用率调整上报权重。 |
+
+### 配置示例
+
+```properties
+easy4j.rpc.lb-type=ROUND_ROBIN
+easy4j.rpc.server.weight=1
+easy4j.rpc.server.heart-info-report-fix-rate-milli=5000
+# 可选，显式设置消费者判定心跳过期的阈值（毫秒）
+# easy4j.rpc.server.heart-death-fix-rate-milli=20000
+```
+
+心跳默认每 5 秒一次，两端配置应一致。消费者按本地间隔计算过期阈值，JDBC 取两倍间隔加轮询周期，其余取三倍。
+
+### 动态更新实例策略
+
+注册中心启动后调用 `control(服务名, 实例地址, 更新回调)`，地址用注册中心中的 `IP:端口`。
+
+```java
+import easy4j.infra.registry.RetryType;
+import easy4j.infra.registry.ServiceControl;
+import easy4j.infra.rpc.enums.LbType;
+import easy4j.infra.rpc.integrated.IntegratedFactory;
+import easy4j.infra.rpc.utils.Host;
+
+ServiceControl governance = IntegratedFactory.getServiceControl();
+Host provider = Host.of("10.0.0.12:9898");
+
+/*
+ * 暂停向该实例分配这个服务的新请求。恢复时将 disabled 设为 false。
+ */
+boolean disabled = governance.control("hello", provider,
+        policy -> policy.setDisabled(true));
+
+/*
+ * 将算法和客户端策略应用到这个服务当前发现的全部实例。
+ */
+boolean updated = governance.control("hello", null, policy -> {
+    policy.setLbType(LbType.WEIGHT_ROUND_BING.name());
+    policy.setInvokeTimeOutMillis(3000L);
+    policy.setInvokeRetryMaxCount(2);
+    policy.setRetryType(RetryType.BLOCK);
+});
+```
+
+`host=null` 逐个更新现有实例，新实例按自身策略或默认值执行。至少更新一个且无异常才返回 `true`，`false` 可能已写入部分实例，需查日志。
+
+本地立即刷新，其他进程通过 JDBC 轮询或 Nacos 订阅同步，单条缓存约 30 秒过期。禁用或改权重还需等待新心跳。摘流时确认消费者已停止选址再停服务。
+
+## RPC 指标采集与存储
+
+服务端和客户端通过 `RpcObserver` 提交调用结果，后台采集器封存窗口和实例快照。内置 JDBC 存储按采集进程和窗口幂等写入，并维护分钟和五分钟汇总。
+
+```yaml
+easy4j:
+  rpc:
+    monitor:
+      enabled: true
+      environment: production
+      interval: 15s
+      retention: 7d
+      minute-retention: 30d
+      five-minute-retention: 90d
+      storage:
+        type: jdbc
+        url: "jdbc:postgresql://db-host:5432/rpc_monitor@rpc_writer:${RPC_MONITOR_WRITE_PASSWORD}"
+```
+
+- 采集默认关闭。间隔取能整除 60 的正整数秒，同环境统一粒度和保留策略。失败批次有界重试。集中清理时其他节点设 `cleanup: false`。
+- JDBC 用 `ej-db-access` 识别方言。`storage.url` 缺失凭据由 `storage.username`、`storage.password` 补齐。省略 URL 时复用唯一可选数据源。
+- `DynamicDDL` 默认启动时建表，失败后采集时重试，复用已有表和复合键。预建表可设 `initialize-schema: false`，只授数据访问权限。`rpc_monitor_instance` 新表用 `DECIMAL(24,18)` 存 CPU、内存和磁盘使用率，旧浮点列可沿用，转换须单独迁移。
+- 自定义 `RpcMetricStore` 按窗口和实例幂等写入不可变 `RpcMetricBatch`，管理结构、索引和保留策略。替换采集用 `RpcObserver` Bean。手动创建 `RpcMonitorCollector` 时用 `E4jRpcConfig.setObserver` 装配，由调用方关闭。
+
+监控页面和独立查询数据源见 [ej-rpc-monitor](../ej-rpc-monitor/README.md)。
+
+## RPC 过滤链
+
+`RpcProxyFactory` 创建的代理、`@RpcProxy` 和泛化代理均执行客户端过滤链。`RpcClient.sendRequestSync(...)` 与 `sendRequestASync(...)` 直接发送，需过滤时用代理或 `RpcClientWrapper`。服务端过滤器环绕业务方法或 `ServerHandler`。
+
+1. 用 `@Activate(group = ExecutorSide.CLIENT)`、`SERVER` 或 `ALL` 选端。无注解时读 `getExecutorSide()`，默认 `ALL`。`hasValue` 要求选链时所有键均有属性或附件值，依赖前序过滤器时在 `invoke` 中判断。
+2. 请求按 `getPriority()` 升序执行。`chain.invoke(context)` 继续。先 `context.setRpcResponse(response)` 再 `context.interrupted()` 可跳过后续请求与响应回调。
+3. `onResponse(...)` 同序执行，抛异常则终止。请求异常进入 `onError(...)`，默认记入上下文。客户端内置过滤器将失败响应转为异常。
+4. 在内置附件过滤器前用 `context.setAttachment(key, value)` 写入，框架合并到 `RpcRequest`。服务端用 `context.getRpcRequest().takeAttachmentValue(key)` 读取。
 
 示例为每次代理调用添加链路 ID。
 
@@ -331,7 +299,7 @@ public class TraceIdFilter implements RpcFilter {
 com.example.rpc.TraceIdFilter
 ```
 
-### 客户端超时与重试
+## 客户端超时与重试
 
 ```yaml
 easy4j:
@@ -343,24 +311,15 @@ easy4j:
       invoke-time-out-millis: 3000
 ```
 
-对应的 `application.properties`：
-
-```properties
-easy4j.rpc.retry-type=BLOCK
-easy4j.rpc.invoke-retry-max-count=2
-easy4j.rpc.client.connect-time-out-millis=1000
-easy4j.rpc.client.invoke-time-out-millis=3000
-```
-
-- **参数优先级**：调用超时和最大重试次数依次取实例治理策略、URL 或注解中的引用参数、全局配置。重试模式依次取实例治理策略和全局 `retry-type`。示例中的 `2` 对直连表示最多重试两次，服务发现调用最多切换一次实例。
-- **总预算**：同步调用在选定目标后，为传输阶段分配一份总预算。建连、发送、等待响应和阻塞重试共用这份预算。每次尝试只拿到剩余时间。服务发现调用确认请求未发送后可以切换到其他候选，直连仍使用指定地址。默认建连预算为 500 毫秒，可用 `easy4j.rpc.client.connect-time-out-millis` 调整。
-- **允许重试的失败**：仅在 `BLOCK` 下，协议确认请求尚未开始发送并抛出 `RpcNotSentException` 时才重试，例如连接被拒绝。收到业务失败响应、发送后断连、写入结果不明或响应超时均不会触发自动重试。
-- **结果未知**：收到 `RpcOutcomeUnknownException` 或等待响应超时时，服务端可能已经执行完毕。写操作可通过业务单号查询处理状态，或使用服务端认可的幂等键再提交。
+- 超时和次数依次取实例策略、URL 或注解、全局配置。模式取实例策略或全局 `retry-type`。
+- 选址后，建连、发送、等待和阻塞重试共用总预算。建连默认 500 毫秒，可用 `easy4j.rpc.client.connect-time-out-millis` 调整。
+- 仅 `BLOCK` 且协议以 `RpcNotSentException` 确认未发送时重试。上例直连原址最多重试两次，服务发现最多切换一次。
+- 业务失败、发送后断连、写入不明和响应超时均不自动重试。遇 `RpcOutcomeUnknownException` 或超时，写操作须先查业务单号或用服务端认可的幂等键重提。
 - **异步调用**：`sendRequestASync` 只尝试一次，失败通过返回的 `ChannelFuture` 通知。Easy4j 的 Future 反映写入状态，HTTP 的 Future 等待响应交换结束。故障转移流程与实测结果见[服务发现文档](service-discovery.md#故障转移)。旧配置 `ASYNC` 仍可读取，后台重放已停用。
 
-### ServerHandler 扩展
+## ServerHandler 扩展
 
-`ServerHandler` 是 Easy4j 二进制协议的自定义处理入口，适合定义不依赖 Java 服务接口的小型命令。调用方通过 `RpcRequest.serverHandler("命令名")` 设置处理器标识。服务端先执行请求过滤器，再按 `getPriority()` 从小到大检查 `support(...)`，由首个匹配的处理器执行 `handler(...)`。返回结果继续进入服务端响应阶段。找不到处理器时返回 `SERVER_HANDLER_NOT_FOUND_ERROR`。HTTP RPC 支持内置探活处理器 `easy4j.echo`，其他处理器返回 `UNSUPPORTED_OPERATION`。
+二进制协议用 `RpcRequest.serverHandler("命令名")` 分发命令。请求过滤后按 `getPriority()` 升序检查 `support(...)`，首个匹配者执行 `handler(...)`，结果进入响应阶段。无匹配返回 `SERVER_HANDLER_NOT_FOUND_ERROR`。HTTP 仅支持探活 `easy4j.echo`，其他返回 `UNSUPPORTED_OPERATION`。
 
 ```java
 package com.example.rpc;
@@ -406,11 +365,9 @@ RpcResponse response = RpcClientFactory.getClient()
 
 处理器按 SPI 显式注册，和普通方法使用的 `@RpcService` 导出表是两个入口。处理器标识只用于分发。需要访问控制的命令应在服务端过滤器或处理器中校验调用方权限，并验证参数。
 
-### 注册中心
+## 注册中心
 
-[ej-registry](../ej-registry/README.md) 提供注册工厂、JDBC 轮询、Nacos Naming、订阅快照、策略读写与缓存。`ej-rpc` 依赖该模块，用 `IntegratedFactory` 接入宿主数据源和停机流程。RPC 负责服务导出、心跳、选址与调用。原有配置键、注册路径、表结构和 Nacos 分组继续有效。
-
-直接使用过注册类型或工厂的应用需[更新 Java 导入和调用入口](../ej-registry/README.md#从旧版-rpc-迁移)。启动后可通过 `IntegratedFactory.getRegistry()` 访问当前注册客户端。Spring 和 JVM 停机流程会关闭 RPC 持有的工厂，业务调用不要单独关闭这个共享客户端。
+[ej-registry](../ej-registry/README.md) 负责注册、订阅与策略缓存。通过 `IntegratedFactory.getRegistry()` 取得共享客户端，由 Spring 或 JVM 停机流程关闭。旧调用见[迁移表](../ej-registry/README.md#从旧版-rpc-迁移)。
 
 - **JDBC** 是默认后端。使用 `registry-jdbc-url` 指定独立数据库，原来的 `registry-jdbc-username` 和 `registry-jdbc-password` 仍可补齐缺失的凭据。也可以复用 Spring `DataSource`。注册表首次启动时自动创建，已有 `sys_e4j_jdbc_reg_data` 表可以继续使用。
 - **Nacos** 使用 Naming 服务。应用需引入 `com.alibaba.nacos:nacos-client`，本模块以 3.2.2 验证。节点注册为临时实例，治理配置写入独立的持久实例分组。Nacos 用原生订阅接收节点和策略变化，`check-period` 配置连接状态检查间隔，恢复连接后主动补拉。
@@ -455,7 +412,7 @@ easy4j.rpc.registry-jdbc-check-period=10000
 
 设置 `easy4j.disabled.db.autoddl=true` 后，JDBC 注册中心按 `none` 运行，不建表、不轮询、不上报心跳。跨进程调用可使用直连或 Nacos。内置 JDBC 监控也会停止自动采集和清理，应用自定义的指标存储仍可采集。
 
-### 扩展协议
+## 扩展协议
 
 实现 `easy4j.infra.rpc.protocol.RpcProtocol` 并在 `META-INF/services/easy4j.infra.rpc.protocol.RpcProtocol` 中声明实现类。用 `name()` 返回唯一协议名，用 `match()` 判断连接首包并处理分段到达，用 `configureServer()` 安装 Netty 编解码器和请求处理器。客户端调用通过 `invoke()` 和 `sendAsync()` 进入协议实现，仍可复用 RPC 代理、注册发现、负载均衡和重试。
 

@@ -1,6 +1,6 @@
 # ej-pure
 
-工具以 JDK 实现为主，日志使用 SLF4J API，由应用选择日志实现。
+工具主要基于 JDK，使用 SLF4J API，日志实现由应用选择。
 
 ## 工具包
 
@@ -22,13 +22,13 @@
 | `time` | `DateUtil`、`LocalDateTimeUtil`、`SystemClock`、`EStopWatch` |
 | `tree` | `TreeUtil`、`Tree`、`TreeNode`、`TreeNodeConfig` |
 
-使用 `TreeUtil.build` 构建森林，或用 `buildSingle` 获取带虚拟根的树。相同权重保持输入顺序，重复标识及环会报错，缺少父节点的分支不会进入森林。输出层级映射可调用 `Tree.toMap`。
+`TreeUtil.build` 构建森林，`buildSingle` 添加虚拟根，`Tree.toMap` 输出层级映射。同权重保留顺序，重复 ID 或环报错，缺父节点的分支不进入森林。
 
-`ServiceLoaderUtil.loadList` 按服务类型和类加载器复用发现结果。每次调用返回独立列表，并按 JDK 提供者的实例化规则取得服务。插件更新后可用 `clearCache` 让下一次调用重新发现。
+`ServiceLoaderUtil.loadList` 按类型与类加载器缓存发现结果，按 JDK 规则实例化，每次返回独立列表。插件更新后用 `clearCache` 触发下次重新发现。
 
 ## 连接字符串
 
-`io.github.lbkones.pure.net.ConnectionString` 可在没有 Spring 容器的代码中直接使用。解析结果包含 `url()`、`username()` 和 `password()`。服务地址可用 `host()` 和 `port(默认端口)` 读取首个节点。
+`io.github.lbkones.pure.net.ConnectionString` 可脱离 Spring 使用。结果含 `url()`、`username()`、`password()`。`host()` 与 `port(默认端口)` 返回首个节点信息。
 
 ```java
 ConnectionString db = ConnectionString.parse("jdbc:h2:mem:demo@sa:");
@@ -39,7 +39,7 @@ ConnectionString cache = ConnectionString.parse("cache:6379@:p@ss:word");
 
 ## JDBC 数据库识别
 
-用 `io.github.lbkones.pure.jdbc.SqlType.resolve` 一次取得数据库类型、驱动类名和连接校验语句。解析只需要 JDK 和 `ej-pure`，不加载驱动，也不连接数据库。建立连接时仍需应用提供相应的 JDBC 驱动。
+`io.github.lbkones.pure.jdbc.SqlType.resolve` 仅依赖 JDK 与本模块，离线解析产品、驱动和校验语句。实际连接须引入 JDBC 驱动。
 
 ```java
 import io.github.lbkones.pure.jdbc.SqlType;
@@ -50,9 +50,9 @@ String driver = database.driverClassName();
 String query = database.validationQuery();
 ```
 
-上例的产品标识为 `db2`，驱动是 `com.ibm.as400.access.AS400JDBCDriver`。有地址时直接解析原始协议，按产品名反查只能得到该产品的默认驱动。`tc`、`aws-wrapper`、`jtds` 等包装协议保留外层驱动，按内层协议选择产品与校验语句。
+上例识别为 `db2` 和 `com.ibm.as400.access.AS400JDBCDriver`。按产品名反查只能得到默认驱动。`tc`、`aws-wrapper`、`jtds` 保留外层驱动，产品与校验语句取内层协议。
 
-空值或未知协议返回 `DbType.OTHER`，无法确定的驱动和校验语句为 `null`。识别范围覆盖 `DbType` 的全部具体类型。共用 MySQL 协议的 Doris、StarRocks 和共用 PostgreSQL 协议的 openGauss 仍由 `ej-db-access` 在连接后识别实际产品，分页和建表能力以已注册的方言为准。
+覆盖 `DbType` 全部具体类型。空值或未知协议返回 `DbType.OTHER`，未知驱动和校验语句为 `null`。共用 MySQL 协议的 Doris、StarRocks 和共用 PostgreSQL 协议的 openGauss 由 `ej-db-access` 连接后识别，分页与 DDL 取决于已注册方言。
 
 原有 `easy4j.infra.common.utils.SqlType` 和 `JdbcUrlUtil.identifyDriver` 保留为兼容入口。新入口对 Oracle 返回 `oracle.jdbc.OracleDriver`，旧包保留 `oracle.jdbc.driver.OracleDriver`。
 

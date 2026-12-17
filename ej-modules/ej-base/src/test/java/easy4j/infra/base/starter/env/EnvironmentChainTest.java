@@ -16,6 +16,7 @@ package easy4j.infra.base.starter.env;
 
 import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.base.properties.NacosPropetiesParse;
+import easy4j.infra.base.properties.SpringVs;
 import easy4j.infra.base.starter.Easy4JStarter;
 import easy4j.infra.base.starter.Easy4JStarterNd;
 import io.github.lbkones.pure.system.SysConstant;
@@ -63,12 +64,55 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.Assert.*;
 
 /**
- * 验证各启动入口的配置加载顺序、自动装配和多上下文隔离。
+ * 验证各启动入口的配置加载顺序、别名回退、自动装配和多上下文隔离。
  * 每个用例使用单独的临时配置目录，启动的应用上下文由用例关闭。
  */
 public class EnvironmentChainTest {
     @Rule
     public TemporaryFolder files = new TemporaryFolder();
+
+    /**
+     * 使用与父类字段归一化后重名的端口和直接同名的服务名，复现扩展配置的两种遮蔽场景。
+     */
+    private static final class ExtendedProperties extends EjSysProperties {
+        @SpringVs(vs = {"custom.port", "fallback.port"})
+        private int serverPORT;
+
+        private String serverName;
+    }
+
+    /**
+     * 同一配置键在不同类型间保留各自的映射，调用方更改返回数组不能污染共享元数据。
+     */
+    @Test
+    public void isolatesAliasesByConfigurationType() {
+        var extension = new ExtendedProperties();
+        String key = SysConstant.EASY4J_SERVER_PORT;
+        /*
+         * 子类端口的短横线键优先于父类，未标注映射的同名服务名则遮蔽父类声明。
+         * 之后再查框架基础类型，仍应返回最初的 Spring 配置键。
+         */
+        String[] aliases = extension.getVs(key);
+        assertArrayEquals(new String[]{"custom.port", "fallback.port"}, aliases);
+        aliases[0] = "changed";
+        assertArrayEquals(new String[]{"custom.port", "fallback.port"}, extension.getVs(key));
+        assertNull(extension.getVs(SysConstant.EASY4J_SERVER_NAME));
+        assertArrayEquals(new String[]{SysConstant.SPRING_SERVER_NAME},
+                EjSysProperties.getStaticVs(SysConstant.EASY4J_SERVER_NAME));
+        assertArrayEquals(new String[]{SysConstant.SPRING_SERVER_PORT}, EjSysProperties.getStaticVs(key));
+    }
+
+    /**
+     * 未知键、空键和未声明映射的字段没有别名，显式注解的默认空字符串仍交给环境读取方处理。
+     */
+    @Test
+    public void distinguishesMissingAndEmptyAliases() {
+        assertNull(EjSysProperties.getStaticVs(null));
+        assertNull(EjSysProperties.getStaticVs(""));
+        assertNull(EjSysProperties.getStaticVs("easy4j.unknown"));
+        assertNull(EjSysProperties.getStaticVs("easy4j.boot"));
+        assertArrayEquals(new String[]{""}, EjSysProperties.getStaticVs(SysConstant.EASY4J_PRINT_REQUEST_LOG));
+    }
 
     /**
      * 云配置重建环境可能出现值为布尔字符串的空键。未声明别名的端口应沿用框架默认值，

@@ -1,10 +1,10 @@
 # Easy4j Schedule 调度 API
 
-[模块文档](../../../README.md)介绍 `@Easy4jSchedule`、固定间隔初始化延时、`@Easy4jTaskHandler`、工作节点部署及执行历史。启动注解为 `@EnableEasy4jSchedule`。应用直接引入 `org.quartz-scheduler:quartz`。
+引入 `org.quartz-scheduler:quartz`，用 `@EnableEasy4jSchedule` 启动。见[注解任务与节点部署](../../../README.md)。
 
 ## 运行时任务
 
-在中心应用注入 `easy4j.infra.schedule.Easy4jScheduler`。任务名与分组构成 Quartz 的 `JobKey`。任务参数使用 `JobDataMap`，需要持久化时遵守 Quartz JobStore 的序列化规则。在 `JobInfo.setJobDataMap` 中设置默认值，`startJob(name, group, map)` 的同名键只覆盖本次触发。处理器通过 `TaskContext.getParameters()` 取得合并后的 JSON 对象快照。
+中心注入 `easy4j.infra.schedule.Easy4jScheduler`。任务名和分组构成 `JobKey`。`JobInfo.setJobDataMap` 提供默认参数，`startJob(name, group, map)` 仅本次覆盖同名键。`TaskContext.getParameters()` 返回合并的 JSON 快照。持久化时遵守 JobStore 序列化规则。
 
 | 入口 | 使用方式 |
 | --- | --- |
@@ -19,9 +19,8 @@
 | `updateCronTrigger(name, group, expression)`、`replaceCronTrigger(TriggerKey, expression)` | 替换计划并保留暂停状态。显式设置了初始化延时的任务拒绝转为 Cron |
 | `getRunningJobs()`、`getAllJobs()` | 查看本中心尚在执行的调度或所有任务计划，跨 Worker 的执行结果通过历史查询 |
 
-动态定义使用 `JobInfo.setHandler("report.refresh").setDispatch(true)` 按名分发，或使用 `setJobClass(...)` 直接执行 Quartz 类任务。两者只能选一种。关闭分发的动态处理器任务需要本机提供同名处理器。
-
-设置 `JobInfo.setWorkerOnly(true)` 时需同时指定分组、任务名、Handler 并开启分发。无节点时禁止中心回退，原始一次性触发器最多等待 `easy4j.schedule.timeout-millis`，周期任务仅拒绝本次触发。默认值为 `false`。
+- `JobInfo.setHandler("report.refresh").setDispatch(true)` 按名称分发，关闭分发时中心须有同名处理器。直接执行 Quartz 类用 `setJobClass(...)`，两者互斥。
+- `workerOnly` 默认关闭。开启须指定分组、任务名、Handler 并启用分发。无节点时禁止本机回退，原始一次性触发器最多等待 `easy4j.schedule.timeout-millis`，周期任务只拒绝本次。
 
 参见[调度架构图](../../../docs/architecture.svg)、[在注解方法内创建子任务并传参](../../../README.md#注解任务拆分并传参)和[启动读表按行创建 ONCE 或 CRON 任务](../../../README.md#启动读表并按行分发)。
 

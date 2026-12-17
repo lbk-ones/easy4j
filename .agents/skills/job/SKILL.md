@@ -5,7 +5,7 @@ description: 在 Easy4j 应用中使用 ej-schedule 注册、配置、验证或�
 
 # Easy4j 定时任务
 
-先核对目标应用实际解析的 `ej-schedule`、`org.quartz-scheduler:quartz` 版本和启动 Profile。以下用法以本仓 Easy4j 2.1.7、Quartz 2.5.2 和 Java 17 源码为参考。应用直接添加 `org.quartz-scheduler:quartz` 核心运行时，无需额外的 Quartz Starter。`ej-schedule` 对 Quartz 的依赖为 `provided`。已有 Starter 管理依赖时沿用应用实际解析的版本。
+先核对目标应用实际解析的 `ej-schedule`、`org.quartz-scheduler:quartz` 版本和启动 Profile。以下用法以本仓 Easy4j 3.0.0、Quartz 2.5.2 和 Java 17 源码为参考。应用直接添加 `org.quartz-scheduler:quartz` 核心运行时，无需额外的 Quartz Starter。`ej-schedule` 对 Quartz 的依赖为 `provided`。已有 Starter 管理依赖时沿用应用实际解析的版本。
 
 ## 选择任务入口
 

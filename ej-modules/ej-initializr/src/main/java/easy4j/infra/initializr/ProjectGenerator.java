@@ -93,7 +93,7 @@ final class ProjectGenerator {
     }
 
     /**
-     * 合并 Starter、模板和可选功能。顺序由目录固定，避免点击次序影响配置覆盖和文件内容。
+     * 合并 Starter、模板和可选功能。依赖管理先应用精简规则，再按需导入 Cloud 版本。
      * 预览与下载均调用此方法，目录条目用末尾斜线标记。
      *
      * @param request 一个项目的完整选项
@@ -222,7 +222,7 @@ final class ProjectGenerator {
          */
         boolean usesCloud = Stream.concat(starter.includes.stream(), dependencies.stream())
                 .anyMatch(id -> id.startsWith("ej-spring-cloud-"));
-        values.put("{{cloudBom}}", usesCloud ? "\n" + templates.get("cloud-bom.xml").stripTrailing() + "\n" : "");
+        values.put("{{cloudBom}}", usesCloud ? "\n" + templates.get("cloud-bom.xml").stripTrailing() : "");
         values.put("{{dependencies}}", pom.toString().stripTrailing());
         if (request.features().contains("crud")) {
             bindCrud(values, starter, dependencies, config, request.packageName());

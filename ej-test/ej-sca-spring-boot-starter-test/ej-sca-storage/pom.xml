@@ -19,7 +19,7 @@
 
     <properties>
         <java.version>17</java.version>
-        <easy4j.version>2.1.7</easy4j.version>
+        <easy4j.version>3.0.0</easy4j.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 

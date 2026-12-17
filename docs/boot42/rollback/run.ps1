@@ -46,13 +46,13 @@ function Invoke-LocalJar([string] $Jar, [string] $Stage, [string[]] $Arguments, 
 function Build-NotesApplication([string] $Name, [string] $Repo, [string] $Boot) {
     $out = New-Item -ItemType Directory -Path "$work/$Name"
     $group = "$Repo/io/github/lbk-ones"
-    $generator = "$group/ej-initializr-spring-boot-starter/2.1.7/ej-initializr-spring-boot-starter-2.1.7-exec.jar"
+    $generator = "$group/ej-initializr-spring-boot-starter/3.0.0/ej-initializr-spring-boot-starter-3.0.0-exec.jar"
     if (!(Test-Path $generator)) { throw "缺少初始化器 $generator" }
     # 两次请求使用相同的功能选择与应用坐标，直接编译解压后的原始工程。
     Invoke-LocalJar $generator "$Name-generator" @() {
         param($url)
         $catalog = Invoke-RestMethod "$url/catalog" -TimeoutSec 15
-        if ($catalog.boot -ne $Boot -or $catalog.version -ne '2.1.7') { throw "初始化器目录版本异常 $Name" }
+        if ($catalog.boot -ne $Boot -or $catalog.version -ne '3.0.0') { throw "初始化器目录版本异常 $Name" }
         $request = @{
             starter='ej-spring-boot-starter'; template='api'; group='com.example'; artifact='notes'
             version='1.0'; packageName='com.example.notes'; format='yaml'; port=8080
@@ -66,7 +66,7 @@ function Build-NotesApplication([string] $Name, [string] $Repo, [string] $Boot) 
     $pom = "$out/notes/pom.xml"
     $project = ([xml](Get-Content -LiteralPath $pom -Raw)).project
     if ($project.parent.version -ne $Boot -or $project.properties.'java.version' -ne '17' -or
-            $project.properties.'easy4j.version' -ne '2.1.7') { throw "生成的 POM 版本异常 $Name" }
+            $project.properties.'easy4j.version' -ne '3.0.0') { throw "生成的 POM 版本异常 $Name" }
     & mvn @options -f $pom "-Dmaven.repo.local=$out/cache" "-Dmaven.repo.local.tail=$Repo,$HOME/.m2/repository" `
         package org.apache.maven.plugins:maven-dependency-plugin:3.8.1:tree '-Dscope=runtime' `
         "-DoutputFile=$out/tree.txt" *> "$out/package.log"
@@ -88,12 +88,12 @@ function Build-NotesApplication([string] $Name, [string] $Repo, [string] $Boot) 
         $bootJar = @($libraries.Name | Where-Object { $_ -match '^spring-boot-[0-9]' })
         if ($bootJar.Count -ne 1 -or $bootJar[0] -ne "spring-boot-$Boot.jar") { throw "Boot 依赖异常 $bootJar" }
         $modules = @($libraries | Where-Object Name -like 'ej-*.jar')
-        if ('ej-base-2.1.7.jar' -notin $modules.Name -or 'ej-spring-boot-starter-2.1.7.jar' -notin $modules.Name) {
+        if ('ej-base-3.0.0.jar' -notin $modules.Name -or 'ej-spring-boot-starter-3.0.0.jar' -notin $modules.Name) {
             throw "生成制品缺少 Starter 或 ej-base"
         }
         foreach ($module in $modules) {
             if ($module.Name -notmatch '^(.+)-2[.]1[.]7[.]jar$') { throw "框架版本异常 $($module.Name)" }
-            $expected = (Get-FileHash "$group/$($Matches[1])/2.1.7/$($module.Name)").Hash
+            $expected = (Get-FileHash "$group/$($Matches[1])/3.0.0/$($module.Name)").Hash
             $stream = $module.Open()
             try { $actual = (Get-FileHash -InputStream $stream).Hash } finally { $stream.Dispose() }
             if ($expected -ne $actual) { throw "装入了其他构建的 $($module.Name)" }

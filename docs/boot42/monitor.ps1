@@ -22,13 +22,24 @@ function Get-ApplicationJar([string] $Name) {
     return (Resolve-Path -LiteralPath "$Work/$Name/target/$Name-1.0.jar").Path
 }
 
-# 读取同批生成的标准应用中自带的采集端与驱动，监控应用本身仅提供查询功能。
+# 标准 API 包提供采集端和 PostgreSQL 驱动，MySQL 驱动统一从同批监控模板读取。
+# 兼容旧版标准包已带驱动的情况，避免写入类路径上出现两份 MySQL 驱动。
 $libs = (New-Item -ItemType Directory "$results/lib").FullName
 $jar = [IO.Compression.ZipFile]::OpenRead((Get-ApplicationJar $source.Name))
 try {
     foreach ($entry in $jar.Entries | Where-Object FullName -like 'BOOT-INF/lib/*.jar') {
+        if ($entry.Name -like 'mysql-connector-j-*.jar') { continue }
         [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, "$libs/$($entry.Name)")
     }
+} finally {
+    $jar.Dispose()
+}
+$mysql = $monitors | Where-Object Template -eq 'mysql' | Select-Object -First 1
+$jar = [IO.Compression.ZipFile]::OpenRead((Get-ApplicationJar $mysql.Name))
+try {
+    $drivers = @($jar.Entries | Where-Object FullName -like 'BOOT-INF/lib/mysql-connector-j-*.jar')
+    if ($drivers.Count -ne 1) { throw "MySQL 监控包应包含一个 MySQL 驱动 $($mysql.Name)" }
+    [IO.Compression.ZipFileExtensions]::ExtractToFile($drivers[0], "$libs/$($drivers[0].Name)")
 } finally {
     $jar.Dispose()
 }

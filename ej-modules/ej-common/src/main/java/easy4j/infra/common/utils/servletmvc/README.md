@@ -1,10 +1,10 @@
 # Servlet MVC
 
-`easy4j.infra.common.utils.servletmvc` 位于 `ej-common` 模块。它通过一个 Jakarta Servlet 提供注解路由、ClassPath 静态资源、JSON 响应和模板渲染。
+`ej-common` 的 `easy4j.infra.common.utils.servletmvc` 用一个 Jakarta Servlet 提供注解路由、静态资源、JSON 和模板渲染。
 
 ## 快速开始
 
-在使用 Jakarta Servlet 的 Spring Boot 应用中，用 `ServletRegistrationBean` 注册 `Easy4jServlet`。以下示例挂载在 `/demo/*`，资源根目录为 `src/main/resources/demo-ui`。
+Spring Boot 中用 `ServletRegistrationBean` 挂载 `/demo/*`，资源放在 `src/main/resources/demo-ui`。
 
 ```java
 import easy4j.infra.common.utils.servletmvc.*;
@@ -49,7 +49,7 @@ public class ServletMvcExample {
 }
 ```
 
-在资源目录放置首页 `index.html` 和 Thymeleaf 模板 `preview.html`。模板可以使用以下内容。
+将首页 `index.html` 与 Thymeleaf 模板 `preview.html` 放入该目录。模板示例
 
 ```html
 <!doctype html>
@@ -64,7 +64,7 @@ public class ServletMvcExample {
 </html>
 ```
 
-应用启动后，`GET /demo/` 会跳转到首页。以下命令使用默认端口和空应用上下文路径。
+默认端口、空上下文路径下，`GET /demo/` 跳转到首页。
 
 ```bash
 curl 'http://localhost:8080/demo/api/hello?name=Ana'
@@ -75,13 +75,13 @@ curl 'http://localhost:8080/demo/api/preview'
 
 ## 路由
 
-- 请求路径由应用上下文路径、Servlet 映射前缀、控制器类上的 `@UrlMap.url` 和方法上的 `@UrlMap.url` 组成。示例中的类级 `/api` 和方法级 `/hello` 对应 `/demo/api/hello`。
-- 路由按请求方法和路径匹配。可用 `/users/{id}` 捕获一个完整路径段。精确路径优先，多个模板匹配时优先选择固定路径段更多的模板。处理方法使用 `public` 实例方法，默认响应类型为 `APPLICATION_JSON`。
-- `@UMapping` 省略 `method` 时等同于 `MethodType.ANY`，接受 `GET`、`POST`、`PUT`、`PATCH`、`DELETE` 和 `OPTIONS`。`HEAD` 复用 `GET` 映射。同等路径优先级下，显式请求方法优先于 `ANY`。
-- 控制器优先匹配。路径已注册但请求方法未匹配时返回 `405` 和 `Allow`。已注册路径的 `OPTIONS` 请求没有显式处理方法时，返回 `204` 和 `Allow`。
-- `setObtainClasses(...)` 注册控制器类型。Servlet 优先获取对应的 Spring Bean，普通控制器可通过无参构造器实例化。控制器实例会被复用，请求级数据适合放在方法参数或局部变量中。
+- 路径 = 上下文 + Servlet 前缀 + 类级与方法级 `@UMapping.url`，如 `/demo/api/hello`。
+- `public` 实例方法默认返回 `APPLICATION_JSON`。`/users/{id}` 捕获一个完整路径段，精确路径优先，其次按固定段数从多到少匹配。
+- `@UMapping` 默认 `MethodType.ANY`（GET、POST、PUT、PATCH、DELETE、OPTIONS）。HEAD 复用 GET。同等路径下显式方法优先。
+- 控制器优先。已注册路径不匹配方法时返回 `405` 和 `Allow`，无显式处理的 OPTIONS 返回 `204` 和 `Allow`。
+- `setObtainClasses(...)` 注册控制器，优先取 Spring Bean，回退到无参构造。实例复用，避免用字段保存请求数据。
 
-[查看路由注解](UrlMap.java) · [查看 Servlet 实现](Easy4jServlet.java)
+[查看路由注解](UMapping.java) · [查看 Servlet 实现](Easy4jServlet.java)
 
 ## 参数绑定
 
@@ -97,9 +97,9 @@ curl 'http://localhost:8080/demo/api/preview'
 | `ServletHandler handler` | 获取请求、响应、表单数据和 JSON 读写方法。 |
 | `HttpServletRequest request` 或 `HttpServletResponse response` | 注入当前 Servlet 请求或响应。 |
 
-Easy4j 的 Maven 父 POM 会保留 Java 参数名。使用其他构建配置的项目可开启 `-parameters`，让命名绑定注解在省略名称时使用 Java 参数名。
+省略绑定名称时依赖 Java 参数名。Easy4j Maven 父 POM 已保留，其他构建开启 `-parameters`。
 
-控制器参数可使用 `Optional<T>` 表示可选值。基本类型、路径变量及声明了 `required = true` 的参数必须有值。一个参数只能声明一种绑定来源。路径变量名称须在当前路由模板中声明。
+每个参数限一个来源，可选值用 `Optional<T>`。基本类型、路径变量和 `required = true` 参数必填。路径变量名须在模板中声明。
 
 ```java
 @UMapping(url = "/users/{id}", method = MethodType.GET)
@@ -114,7 +114,7 @@ public SRes user(@UPath long id, @UCookie("locale") Optional<String> locale) {
 
 | 控制器返回值 | 写入方式 |
 | --- | --- |
-| 普通对象、集合、`SRes` | 序列化为 JSON，使用 `@UrlMap.returnContentType` 设置响应类型。 |
+| 普通对象、集合、`SRes` | 序列化为 JSON，使用 `@UMapping.returnContentType` 设置响应类型。 |
 | `String` 或其他 `CharSequence` | 按原文本写入。如果返回纯文本，可设置 `returnContentType = MimeType.TEXT_PLAIN`。 |
 | `byte[]` | 按原始字节写入。通用文件内容可使用 `MimeType.APPLICATION_OCTET_STREAM`。 |
 | `ModalView` | 渲染模板，默认响应类型为 `text/html`。 |
@@ -122,7 +122,7 @@ public SRes user(@UPath long id, @UCookie("locale") Optional<String> locale) {
 
 `SRes.success(data)` 的业务状态为 `1`，`SRes.error(message)` 的业务状态为 `0`。需要自定义 HTTP 状态时，可通过 `HttpServletResponse.setStatus(...)` 设置。[查看 SRes](SRes.java)
 
-缺少必填值、参数转换失败或 JSON 无效时，框架返回 HTTP `400` 和 `SRes` 错误响应。Basic Auth 校验失败返回 `401`，没有匹配的 GET 路由和静态资源时返回 `404`。绑定声明无效或控制器抛出异常时，Servlet 会记录异常，并在响应尚未提交时返回 HTTP `500`。
+缺少必填值、转换失败或非法 JSON 返回 `400` 和 `SRes`。Basic Auth 失败返回 `401`，GET 路由和资源都未命中返回 `404`。绑定声明无效或控制器异常时记录日志，未提交的响应返回 `500`。
 
 ## 静态资源和模板
 

@@ -1,7 +1,5 @@
 # ej-log 使用指南
 
-`ej-log` 统一提供应用日志、请求日志和操作日志。根据日志来源选择入口。
-
 | 能力 | 适用场景 | 使用入口 | 输出位置 |
 | --- | --- | --- | --- |
 | [应用日志](#logback-应用日志) | 业务消息、异常、链路标识和采集器接入 | SLF4J、`@Slf4j` | 控制台、滚动文件 |
@@ -21,15 +19,13 @@
 </dependency>
 ```
 
-请求日志依赖 Spring MVC。操作日志使用 Spring AOP，需要 AOP 自动配置和相应依赖。两类数据库日志需要配置可用的数据源。请求日志表由内部 ORM 初始化，操作日志启用后会初始化操作日志表，数据库账号需要具备项目所需的建表权限。
+请求日志需要 Spring MVC，操作日志需要 Spring AOP 及其自动配置。写库须有数据源及建表权限。请求表由内部 ORM 初始化，操作表在启用后初始化。
 
-Logback 实现已并入 `easy4j.infra.log.logback` 包，配置键保持不变。直接声明模块依赖时只需保留 `ej-log`。自定义 XML 中使用的格式化器类名见[格式和优先级](#格式和优先级)。使用默认配置时无需引入 XML。
+Logback 已并入 `easy4j.infra.log.logback`，保留 `ej-log` 即可，配置键不变。自定义 XML 见[格式和优先级](#格式和优先级)。
 
 ## Logback 应用日志
 
-本仓 Easy4j 2.1.7 使用 Java 17、Spring Boot 4.2.0 和 Logback 1.6.6。应用继续使用 SLF4J 或 Lombok 的 `@Slf4j`。日志组件在启动时读取配置，负责控制台和滚动文件输出。采集器负责转发、缓冲和重试。修改格式后重启应用。
-
-不设置任何新属性时，控制台和文件均为文本。下面每组 Properties 与 YAML 的效果相同，选一种格式合并到现有应用配置即可。使用 YAML 时把同名根节点下的属性合并在一起。
+Easy4j 3.0.0 使用 Java 17、Spring Boot 4.2.0、Logback 1.6.6。应用用 SLF4J 或 `@Slf4j`，采集器负责转发、缓冲和重试。修改格式后重启。
 
 | 配置键 | 默认值 | 作用 |
 | --- | --- | --- |
@@ -50,43 +46,15 @@ easy4j.logback.file-enabled=false
 easy4j.logback.mdc-keys=tenantId,requestId
 ```
 
-**application.yaml**
-
-```yaml
-easy4j:
-  server-name: orders
-  logback:
-    console-format: json
-    file-enabled: false
-    mdc-keys: [tenantId, requestId]
-```
-
 也可以通过环境变量 `EASY4J_LOGBACK_CONSOLEFORMAT=json` 和 `EASY4J_LOGBACK_FILEENABLED=false` 设置输出方式。
 
-每条 Logback 事件输出一行 UTF-8 JSON。换行和异常堆栈在字符串内转义，按行解析即可。通过 `easy4j.logback.console-format` 选择结构化格式时，模块默认关闭 Spring 启动横幅。应用显式设置的 `spring.main.banner-mode` 仍然优先。直接调用 `System.out` 的输出不经过编码器，采集时保持 `easy4j.boot.debug` 关闭。容器运行时若另加了日志外层，先解开外层再解析应用 JSON。
+每条事件输出一行 UTF-8 JSON，换行与堆栈已转义。容器有外层包装时先解包。`easy4j.logback.console-format` 选择结构化格式会默认关闭启动横幅，显式 `spring.main.banner-mode` 优先。`System.out` 绕过编码器，采集时关闭 `easy4j.boot.debug`。
 
 `file-enabled=false` 关闭 Easy4j 自动提供的日志文件。要让 Boot 只写控制台，还需确保应用没有显式配置 `logging.file.name`、`logging.file.path` 或自定义文件 appender。
 
 ### 模板二 · 控制台文本和滚动 JSON 文件
 
 示例把事件写到 `/var/log/orders/app.log`，按日期和 100 MB 大小滚动。请按部署环境调整目录并确保应用有写入权限。
-
-**application.properties**
-
-```properties
-easy4j.server-name=orders
-easy4j.logback.console-format=text
-easy4j.logback.file-enabled=true
-easy4j.logback.file-format=json
-easy4j.logback.mdc-keys=tenantId
-logging.file.name=/var/log/orders/app.log
-logging.logback.rollingpolicy.file-name-pattern=/var/log/orders/app.%d{yyyy-MM-dd}.%i.log
-logging.logback.rollingpolicy.max-file-size=100MB
-logging.logback.rollingpolicy.max-history=14
-logging.logback.rollingpolicy.total-size-cap=5GB
-logging.structured.json.add.region=east
-logging.structured.json.stacktrace.max-length=16384
-```
 
 **application.yaml**
 
@@ -115,7 +83,7 @@ logging:
         max-length: 16384
 ```
 
-同一批事件通常只选一个采集入口，避免控制台和文件重复入库。切换格式时建议换新文件，避免同一个文件混入历史文本。多个实例共享目录时分别指定文件名和归档名。
+同一事件只选一个采集入口。切换格式换新文件。多实例共享目录时分别指定文件名与归档名。
 
 ### 模板三 · 使用原生采集格式
 
@@ -130,21 +98,6 @@ easy4j.logback.file-format=logstash
 logging.structured.json.context.include=false
 ```
 
-**application.yaml**
-
-```yaml
-easy4j:
-  server-name: orders
-  logback:
-    console-format: ecs
-    file-format: logstash
-logging:
-  structured:
-    json:
-      context:
-        include: false
-```
-
 ### 格式和优先级
 
 | 输出格式 | 用途与字段 |
@@ -155,7 +108,7 @@ logging:
 | `gelf` | Boot 原生 Graylog 扩展日志格式，例如 `host`、`short_message`。仅输出 JSON 内容，网络传输由采集器配置。 |
 | `logstash` | Boot 原生 Logstash JSON，例如 `@timestamp`、`logger_name` 和 `stack_trace`。可通过 `logging.structured.json.add.application` 补充应用名。 |
 
-- `easy4j.logback.console-format` 和 `easy4j.logback.file-format` 独立选择，默认均为 `text`。格式名忽略大小写，拼写错误会在启动时报告配置键。原生 `logging.structured.format.console` 和 `logging.structured.format.file` 优先于对应简写。结构化编码器不使用文本 `logging.pattern.*`。
+- 两端格式独立，忽略大小写，拼写错误在启动时报告。`logging.structured.format.console` 和 `logging.structured.format.file` 优先于简写。结构化输出忽略 `logging.pattern.*`。
 - 默认根级别为 `INFO`，可用 `logging.level.*`、`logging.threshold.console` 和 `logging.threshold.file` 调整。默认启用文件，写入 `logs/<主机名>.log`，按日期和 200 MB 大小滚动，归档名为 `<主机名>.yyyy-MM-dd.序号.log`。`easy4j.log-path` 在 Windows 和 Linux 均可修改默认目录。
 - 显式的 `logging.file.name` 优先。只有 `logging.file.path` 时 Boot 在该目录下写 `spring.log`。这两种情况下归档位置由 Boot 根据实际文件推导，可用 `logging.logback.rollingpolicy.file-name-pattern` 覆盖。升级时若采集器还指向旧的主机名归档，请一并核对路径。
 - 使用自定义 `logback-spring.xml` 或 `logging.config` 时，输出端、滚动和编码器由 XML 决定。模块不会改写应用的 XML。要在其中使用 Easy4j JSON，可在对应 appender 内配置以下编码器。
@@ -250,22 +203,7 @@ public class Application {
 }
 ```
 
-在配置文件中**显式设置** `easy4j.operate-log-enable=true`。虽然 `EjSysProperties` 中的默认值为 `true`，操作日志自动配置使用 `@ConditionalOnProperty`，该条件要求配置项存在且值为 `true`。
-
-**application.yaml**
-
-```yaml
-easy4j:
-  operate-log-enable: true
-```
-
-**application.properties**
-
-```properties
-easy4j.operate-log-enable=true
-```
-
-切面通过 Spring AOP 生效，需要通过 Spring 管理的代理调用方法。同一个对象内部直接调用自身方法时，调用不会经过代理。开关在启动时也控制切面是否创建，启动时未启用的应用需要重新启动才能创建切面。
+启动时还须**显式配置** `easy4j.operate-log-enable=true`，否则 `@ConditionalOnProperty` 不匹配。修改后重启。通过 Spring 代理调用业务方法，同对象内自调用不触发切面。
 
 ### 标注业务方法
 
@@ -348,36 +286,13 @@ public class OrderController {
 
 ### 全部配置
 
-以下 YAML 和 Properties 示例表达相同配置。路径规则从上到下匹配第一条，将具体规则放在通配规则前。
-
-**application.yaml**
+规则按声明顺序取第一条，具体路径放在通配规则前。下例仅覆盖路径和清理时区，其余默认值见表。
 
 ```yaml
 easy4j:
-  operate-log-enable: true
-  db-request-log-enable: true
-  print-request-log: false
-  cache-http-content-length: 5242880
   request-log:
-    write-mode: async
-    sample-rate: 1.0
-    slow-millis: 1000
-    max-parameter-bytes: 16384
-    batch:
-      queue-size: 10000
-      size: 100
-      flush-millis: 1000
-    executor:
-      core-size: 2
-      max-size: 4
-      queue-size: 500
     cleanup:
-      enabled: true
-      cron: "0 0 2 * * *"
       zone: Asia/Shanghai
-      retention-days: 7
-      batch-size: 500
-      max-batches: 20
     rules:
       - method: GET
         path: /api/temporary/**
@@ -394,47 +309,6 @@ easy4j:
         mode: DB
         sample-rate: 0.2
 ```
-
-**application.properties**
-
-```properties
-easy4j.operate-log-enable=true
-easy4j.db-request-log-enable=true
-easy4j.print-request-log=false
-easy4j.cache-http-content-length=5242880
-easy4j.request-log.write-mode=async
-easy4j.request-log.sample-rate=1.0
-easy4j.request-log.slow-millis=1000
-easy4j.request-log.max-parameter-bytes=16384
-easy4j.request-log.batch.queue-size=10000
-easy4j.request-log.batch.size=100
-easy4j.request-log.batch.flush-millis=1000
-easy4j.request-log.executor.core-size=2
-easy4j.request-log.executor.max-size=4
-easy4j.request-log.executor.queue-size=500
-easy4j.request-log.cleanup.enabled=true
-easy4j.request-log.cleanup.cron=0 0 2 * * *
-easy4j.request-log.cleanup.zone=Asia/Shanghai
-easy4j.request-log.cleanup.retention-days=7
-easy4j.request-log.cleanup.batch-size=500
-easy4j.request-log.cleanup.max-batches=20
-easy4j.request-log.rules[0].method=GET
-easy4j.request-log.rules[0].path=/api/temporary/**
-easy4j.request-log.rules[0].include-unannotated=true
-easy4j.request-log.rules[0].mode=PRINT
-easy4j.request-log.rules[0].sample-rate=0.1
-easy4j.request-log.rules[1].method=POST
-easy4j.request-log.rules[1].path=/api/orders/preview
-easy4j.request-log.rules[1].mode=PRINT
-easy4j.request-log.rules[2].path=/api/orders/internal/**
-easy4j.request-log.rules[2].mode=OFF
-easy4j.request-log.rules[3].method=POST
-easy4j.request-log.rules[3].path=/api/orders/**
-easy4j.request-log.rules[3].mode=DB
-easy4j.request-log.rules[3].sample-rate=0.2
-```
-
-写入模式默认是 `async`。示例指定了 `Asia/Shanghai` 和路径规则，缺省时使用系统时区和空规则列表。
 
 | 配置项（`easy4j.` 前缀） | 默认值 | 说明 |
 | --- | --- | --- |

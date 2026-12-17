@@ -1,6 +1,6 @@
 # 中间件连接简写
 
-以下用法对应本仓库 Easy4j 2.1.7 源码。各模块仍按原来的依赖和开关启用。把地址和凭据放在同一个键中，客户端会分别收到原始地址和认证参数。
+Easy4j 3.0.0 支持把地址和凭据写在同一配置项中。各模块仍需单独引入并启用。
 
 ```yaml
 easy4j:
@@ -23,14 +23,12 @@ easy4j:
 | `地址@用户名:` | 显式空密码，常用于本地 H2 | `jdbc:h2:mem:demo@sa:` |
 | `节点1,节点2@用户名:密码` | 多个节点共用一组凭据，保持原顺序 | `n1:8848,n2:8848@nacos:secret` |
 
-- 凭据写在完整地址末尾，位于路径、JDBC 参数和查询串之后。只按凭据里的第一个冒号拆分，之后的冒号、空格、`@` 都属于密码。没有用户名且密码来源不确定时，建议写 `@:${PASSWORD}`。
-- Oracle Thin 和 OCI 地址保留第一个 `@`，例如 `jdbc:oracle:thin:@//db:1521/service@reader:${DB_PASSWORD}`。Gauss 的 `jdbc:zenith:@` 前缀也会完整保留。其余地址中的原始 `@` 会被视作凭据起点，URL 参数中的字面量 `@` 应按协议编码为 `%40`。解析器不负责 URL 解码。用户名含分隔符时使用分项配置。
-- 使用 `[2001:db8::1]:6379` 表示带端口的 IPv6 节点。单机 Redis 省略端口时使用 6379。多节点模式要写全每个端口。
-- YAML 建议对整个值加双引号，尤其是以冒号结尾的 H2 空密码。Spring 在绑定时解析 `${...}`，直接调用 Java 解析器时传入已取值的字符串。凭据应通过环境变量或密钥配置源注入，避免记录原始连接串或将真实密码提交到仓库。
+- 凭据放在路径和查询串之后，以首个冒号分隔账号和密码。后续冒号、空格和 `@` 都属于密码。仅传密码时用 `@:${PASSWORD}`，用户名含分隔符时用分项配置。
+- Oracle Thin、OCI 和 `jdbc:zenith:@` 保留首个 `@`，如 `jdbc:oracle:thin:@//db:1521/service@reader:${DB_PASSWORD}`。其他地址中的字面量 `@` 按协议写成 `%40`，解析器不做 URL 解码。
+- IPv6 带端口写作 `[2001:db8::1]:6379`。Redis 单机默认端口 6379，多节点须逐个写端口。
+- YAML 值建议加双引号，尤其是冒号结尾的空密码。Spring 绑定时解析 `${...}`，Java 调用须先取值。密钥由环境变量或密钥配置源注入，勿记录或提交含凭据的连接串。
 
 ## 各模块的配置入口
-
-下表的键已包含完整前缀。示例各自独立，按需选用。
 
 | 组件 | 配置键 | 示例值 |
 | --- | --- | --- |
@@ -57,11 +55,9 @@ easy4j:
 
 ## 数据库方言与连接池选择
 
-`ej-datasource` 默认使用 Druid。遇到数据库支持、Druid 无法解析的 SQL 时，在现有配置中加上 `easy4j.druid-enable=false` 并重启。主库和全部动态库会一起改用 HikariCP，原有的连接简写、原生 `spring.datasource.url` 和路由标识可以保留。
+`ej-datasource` 默认使用 Druid。若其无法解析特定方言的 SQL，设置 `easy4j.druid-enable=false` 并重启，主库和全部动态库一起切换到 HikariCP。连接串和路由标识保持不变，单库可省略下例的动态库配置。
 
-关闭时，[模块的禁用配置](../ej-modules/ej-datasource/src/main/resources/easy4j-module-datasource-hikari.properties)会覆盖遗留的 `spring.datasource.type` 和 Druid 开关。模块清空过滤器列表、连接属性和 AOP 匹配规则，关闭 SQL 防火墙、统计、慢 SQL 记录、SQL 合并、日志、编码转换、配置解密以及 Web 监控。若应用原先通过 Druid 的 ConfigFilter 解密密码，切换前请改由应用的密钥配置源提供可用凭据。
-
-单库只需设置开关和主库连接。下面的多库示例还配置了独立的报表库。
+**先迁移密码。** 使用 Druid ConfigFilter 解密的应用须改用密钥配置源。[禁用配置](../ej-modules/ej-datasource/src/main/resources/easy4j-module-datasource-hikari.properties)会覆盖旧的 `spring.datasource.type` 和 Druid 开关，清空连接属性、AOP 规则和过滤器，停用防火墙、统计、慢 SQL、日志、解密和 Web 监控等功能。
 
 ```yaml
 easy4j:
@@ -83,17 +79,16 @@ spring:
       connection-timeout: 5000
 ```
 
-主库使用 `spring.datasource.hikari.*`。动态库的 `max-active`、`min-idle`、`max-wait` 分别覆盖上例的 `maximum-pool-size`、`minimum-idle`、`connection-timeout`。未指定时继承这三项全局设置，再回退到 HikariCP 默认值。等待时间单位为毫秒，正数需满足 HikariCP 的最小值要求。动态库的 `initial-size` 和 `spring.datasource.druid.*` 仅在 Druid 模式下生效。
-
-无法自动识别驱动时，主库指定 `spring.datasource.driver-class-name`，动态库指定对应库的 `driver-class-name`。应用仍需引入目标 JDBC 驱动，并确认 ORM 和自动建表支持目标数据库的方言。
+- 动态库 `max-active`、`min-idle`、`max-wait` 分别覆盖 `spring.datasource.hikari` 下的 `maximum-pool-size`、`minimum-idle`、`connection-timeout`。缺省时先取全局配置，再用 HikariCP 默认值。等待时间以毫秒计，正数须满足 HikariCP 下限。
+- `initial-size` 和 `spring.datasource.druid.*` 仅适用于 Druid。驱动识别失败时，主库设 `spring.datasource.driver-class-name`，动态库逐库设 `driver-class-name`。需引入 JDBC 驱动并确认 ORM、自动建表支持该方言。
 
 ## 迁移和覆盖规则
 
-1. 主库从原生 `spring.datasource.url`、`username`、`password` 迁移时，将三项合并到 `easy4j.data-source-url`。保留连接池等其他设置。未迁移的原生配置仍可用。H2 使用原有启用开关，动态库需要 `easy4j.dynamic-data-source.enabled=true`，表中的 `report` 可替换为实际数据源名。动态库和 Flyway 保留非空分项优先的旧规则。
-2. [Redis](../ej-modules/ej-redis/README.md) 使用 `easy4j.redis-enable=true`，`easy4j.redis-connection-type` 可选 `Single`（默认）、`Cluster`、`Sentinel`。单机和集群支持 ACL 用户名。Sentinel 中的 `mymaster` 表示主节点组名，密码用于数据节点。哨兵独立密码仍写在 `easy4j.redis-sentinel-password`。
-3. [Nacos](../ej-modules/ej-spring-cloud/readme.md) 配置中心和注册中心分别读取本组简写，再用本组分项和公共连接逐项补齐。Data ID、分组和命名空间单独配置。Seata 使用 `seata.registry.type=nacos` 时，可指定独立连接，省略时复用公共 Nacos。只有独立模块 `ej-spring-cloud-pure-nacos` 直接解析表中的两个原生地址键，其他 Spring Cloud 应用使用 Easy4j 键。
-4. [RPC](../ej-modules/ej-rpc/readme.md) 独立注册库、Nacos、监控写入库和查询库仍接收原分项，简写中指定的凭据优先。同组地址省略时仍按原规则选择数据源。复用整条连接可直接写 `url: "${easy4j.rpc.registry-jdbc-url}"`。不要依赖原先的用户名、密码占位符自动生成。
-5. MinIO 仍支持 `easy4j.minio-access-key` 和 `easy4j.minio-secret-key`。XXL-JOB 仍支持 `easy4j.xxl-job-access-token`。Elasticsearch 由 `ej-elasticsearch` 映射至 `spring.elasticsearch.uris`、`username`、`password`。Jaeger 保留 HTTP 用户名密码和令牌分项。每个 `EasyMinio` 实例单独复用自己的 SDK 客户端，不同端点和凭据彼此隔离。
+- **数据库** 可把 `spring.datasource` 的 `url`、`username`、`password` 合为 `easy4j.data-source-url`，也可保留原配置。H2 沿用原开关。动态库开启 `easy4j.dynamic-data-source.enabled=true`，将 `report` 换成库名。动态库和 Flyway 优先使用非空分项。
+- **[Redis](../ej-modules/ej-redis/README.md)** 设 `easy4j.redis-enable=true`。`easy4j.redis-connection-type` 可选 `Single`（默认）、`Cluster`、`Sentinel`。前两者支持 ACL。哨兵模式下 `mymaster` 是主节点组名，密码用于数据节点，哨兵密码另设 `easy4j.redis-sentinel-password`。
+- **[Nacos](../ej-modules/ej-spring-cloud/readme.md)** 配置和注册各按本组简写 → 本组分项 → 公共连接补齐。Data ID、分组、命名空间另配。`seata.registry.type=nacos` 时先取独立连接，再取公共连接。仅 `ej-spring-cloud-pure-nacos` 直接解析表中两个 Spring Cloud 原生键。
+- **[RPC](../ej-modules/ej-rpc/readme.md)** 注册库、Nacos、监控读写库均优先使用简写凭据。缺省地址沿用原选库规则。复用整条连接写 `url: "${easy4j.rpc.registry-jdbc-url}"`，不要依赖自动生成的账号密码占位符。
+- **其他** MinIO 保留 `easy4j.minio-access-key`、`easy4j.minio-secret-key`，每个 `EasyMinio` 实例独立复用客户端。XXL-JOB 保留 `easy4j.xxl-job-access-token`，Jaeger 保留 HTTP 账号和令牌分项。`ej-elasticsearch` 映射至 `spring.elasticsearch` 下的 `uris`、`username`、`password`。
 
 ## Java 中直接使用
 
@@ -107,12 +102,11 @@ String username = connection.username();
 String password = connection.password();
 ```
 
-`ConnectionString.parse(value).withDefaults(user, password)` 从分项补齐缺失的凭据，显式空密码仍保留为空串。结果不可变，不连接服务器。原 `AbstractEasy4jResolve` 的辅助方法可继续调用，旧的 `getUsername("host@token")` 仍返回第二段，新的 `username()` 对这种单段写法返回 `null`。
+`ConnectionString.parse(value).withDefaults(user, password)` 只补缺失凭据，保留显式空密码。结果不可变，不发起连接。对 `host@token`，旧版 `AbstractEasy4jResolve.getUsername` 返回 `token`，新版 `username()` 返回 `null`。
 
-在引入相应模块后，可直接用 `new TempDataSource("jdbc:h2:mem:demo@sa:")` 创建临时数据源，也可将简写交给 MyBatis-Plus 的 `DbGenSetting.setUrl(...)`、`EasyMinio`、`NacosConfigClient` 等入口。取得的 JDBC 连接仍由调用方关闭。
+`new TempDataSource("jdbc:h2:mem:demo@sa:")`、`DbGenSetting.setUrl(...)`、`EasyMinio`、`NacosConfigClient` 均接受简写。JDBC 连接由调用方关闭。
 
 ## 代码生成与测试环境
 
-MyBatis-Plus 生成器的 JDBC 地址栏可直接粘贴完整简写，旧的用户名和密码输入框也可继续使用。打开“生成前端界面”时，已包含凭据的连接会原样带入弹窗。Oracle JDBC 地址自带的第一个 `@` 会保留。
-
-在 `DBAccessImplTest` 中，`MYSQL_DB_URL`、`PG_DB_URL`、`MS_DB_URL` 都可填写完整 JDBC 简写，例如 `jdbc:postgresql://localhost:5432/ts_schema@reader:example`。只填写 `主机:端口` 时继续沿用原测试库名和参数，并从对应的 `*_DB_USERNAME`、`*_DB_PASSWORD` 补齐凭据。直接读取的环境变量需包含实际值。
+- MyBatis-Plus 生成器支持简写和分项。选择“生成前端界面”会把含凭据的连接串原样带入弹窗。
+- `DBAccessImplTest` 的 `MYSQL_DB_URL`、`PG_DB_URL`、`MS_DB_URL` 支持完整 JDBC 简写。只填 `主机:端口` 时沿用测试库名和参数，从 `*_DB_USERNAME`、`*_DB_PASSWORD` 补齐凭据。环境变量需提供实际值。

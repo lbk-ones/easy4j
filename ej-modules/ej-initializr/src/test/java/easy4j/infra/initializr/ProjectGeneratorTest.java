@@ -56,7 +56,7 @@ class ProjectGeneratorTest {
     }
 
     /**
-     * 覆盖每个模板的两种配置格式，核对依赖版本和随包升级指南，逐项解压比较预览并验证 Spring 配置。
+     * 覆盖每个模板的两种配置格式，核对精简规则、依赖版本和升级指南，解压比较预览并验证 Spring 配置。
      *
      * @throws Exception 读取模板、解压或配置解析失败
      */
@@ -92,13 +92,17 @@ class ProjectGeneratorTest {
                     assertTrue(pom.contains("<java.version>17</java.version>"));
                     assertTrue(pom.contains("<easy4j.version>" + catalog.version + "</easy4j.version>"));
                     /*
-                     * 仅 SCA 和网关的预设工程需要统一 Spring Cloud 版本。
-                     * 普通应用没有 Cloud 模块时仍只依赖 Boot 父 POM 管理版本。
+                     * 同一模块由先导入的 BOM 管理，精简规则必须在 Cloud 版本清单之前生效。
+                     * 所有模板共用一段依赖管理，普通应用无需加载 Cloud。
                      */
                     boolean cloud = entry.getKey().startsWith("sca-");
-                    assertEquals(cloud, pom.contains("<dependencyManagement>"));
+                    assertEquals(2, StrUtil.splitLiteral(pom, "<dependencyManagement>").length);
+                    assertTrue(pom.contains("<artifactId>ej-bom-slim</artifactId>"));
                     assertEquals(cloud, pom.contains("<artifactId>ej-bom-springboot</artifactId>"));
-                    assertEquals(cloud, pom.contains("<scope>import</scope>"));
+                    assertEquals(cloud ? 3 : 2, StrUtil.splitLiteral(pom, "<scope>import</scope>").length);
+                    if (cloud) {
+                        assertTrue(pom.indexOf("ej-bom-slim") < pom.indexOf("ej-bom-springboot"));
+                    }
                     /*
                      * Boot 4.2 的父 POM 已管理 Commons Lang 3.21.0，保留原来的
                      * 3.18.0 覆盖会让独立工程回退，并阻止后续父 POM 更新生效。

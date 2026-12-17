@@ -1,103 +1,108 @@
-[中间件连接简写与迁移规则](docs/connections.md)
+# Easy4j 常用配置
 
-- **easy4j.dev**: 是否是开发环境，如果是开发环境那么有些参数会降低提升应用启动速度 (true|false)
-- **easy4j.author**: 业务模块负责人
-- **easy4j.server-port**: 服务端口 默认8080 等同于server.port
-- **easy4j.server-name**: 服务名称 等同于 spring.application.name
-- **easy4j.server-desc**: 服务描述
-- **easy4j.data-source-url**: 数据源简写，例如：“jdbc:postgresql://localhost:5432/postgres@root:123456”
-- **easy4j.seed-ip-segment**: seed模块的雪花算法 ip前缀，用于多网卡确定ip的 例如 10.“设置了ip前缀之后会按照ip来分配工作ID 分布式系统则不会主键重复”
-- **easy4j.cors-reject-enable**: 是否开启全局允许跨域 默认true 但是可以关闭
-- **easy4j.cors-allow-domains**: 跨域允许的domain,多个用逗号隔开
-- **easy4j.h2-enable**: 是否启用h2数据库 (true|false)
-- **easy4j.h2-url**: h2 数据库地址
-- **easy4j.h2-console-username**: h2控制台用户名 默认 easy4j
-- **easy4j.h2-console-password**: H2 控制台密码 默认 easy4j
-- **easy4j.enable-sca**: 是否启用sca 如果引用了 sca模块的starter那么这个默认是开启的 (true|false)
-- **easy4j.env**: env 类似于 spring.profiles.active 用于在nacos远程配置文件名称加后缀
-- **easy4j.nacos-url**: nacos 地址 如果有密码 可以 地址@username:password简写
-- **easy4j.nacos-username**: nacos用户名
-- **easy4j.nacos-password**: nacos用户密码
-- **easy4j.nacos-config-url**: Nacos 配置中心地址，可追加 `@用户名:密码`
-- **easy4j.nacos-config-username**: nacos配置中心用户名
-- **easy4j.nacos-config-password**: nacos配置中心密码
-- **easy4j.nacos-config-group**: nacos配置中心group
-- **easy4j.nacos-config-namespace**: nacos配置中心命名空间
-- **easy4j.nacos-config-strict**: nacos配置中心严格模式 (true|false)
-- **easy4j.nacos-config-file-extension**: nacos 远程配置文件后缀默认为：properties
-- **easy4j.nacos-discovery-url**: Nacos 注册中心地址，可追加 `@用户名:密码`
-- **easy4j.nacos-discovery-username**: nacos 注册中心用户名
-- **easy4j.nacos-discovery-password**: nacos 注册中心密码
-- **easy4j.nacos-discovery-group**: nacos 注册中心group
-- **easy4j.nacos-discovery-namespace**: nacos 注册中心命名空间
-- **easy4j.data-ids**: nacos配置中心data-ids 多个,逗号分割如果属于不同组那么就 data-id?group=XXX_GROUP
-- **easy4j.nacos-group**: nacos配置中心group，如果设置了这个 则配置中心和注册中心可以不用填group
-- **easy4j.nacos-name-space**: nacos配置中心namespace，如果设置了这个 则配置中心和注册中心可以不用填namespace
-- **easy4j.sauth.jwt-secret**: jwt签名密钥串
-- **easy4j.sauth.session-expire-time-seconds**: 会话有效期，默认 10800 秒
-- **easy4j.sauth.session-refresh-time-remaining**: 会话续期窗口，默认 600 秒
-- **easy4j.simple-link-tracking**: 单服务简单链路追踪，默认未开启，true为开启 (true|false)
-- **easy4j.print-request-log**: 是否打印简单的请求日志，默认不打印，true为打印 (true|false)
-- **easy4j.sauth.enabled**: 简单权限认证 默认没开启 true为开启 (true|false)
-- **easy4j.sauth.server**: 简单权限认证服务端，默认不是，如果是服务端那么会自动建表，自动注册服务暴露 (true|false)
-- **easy4j.sauth.session-storage-type**: 权限session存储类型：db代表数据库，redis代表redis
-- **easy4j.sauth.username**: 简单权限认证的用户名
-- **easy4j.sauth.username-cn**: 简单权限认证的用户名中文
-- **easy4j.sauth.password**: 简单权限认证的密码，以$开头代表从环境变量中获取
-- **easy4j.sauth.user-impl-type** 默认使用 `default` 内置账号，选择 `extra` 时由应用提供加载器。
-- **easy4j.sauth.cache-authority**: 简单权限是否缓存权限列表 (true|false)
-- **easy4j.sauth.register-to-nacos**: 服务端是否将权限注册到nacos去远程调用 (true|false)
-- **easy4j.sauth.scan-package-prefix**: 权限扫描包名，比如org.springframework这种前缀,只有处于这个包前缀的类才会被权限验证，默认是启动类所在包路径
-- **easy4j.sauth.session-repeat-strategy**: 认证时会话重复策略,默认default也就是共用会话,new新建会话,reject不允许重复，public共用会话，kick把已存在的会话踢下线 (default|new|reject|public|kick)
-- **easy4j.sauth.access-tokens**: 认证时会话口令集合，可以以环境变量的形式配在服务器上，以$开头代表从环境变量中获取
-- **easy4j.sauth.token-use-cookie**: 不使用header的方式来携带token,启用cookie来进行token携带
-- **easy4j.sauth.token-use-cookie-httponly**: cookie是否使用httponly模式
-- **easy4j.sauth.token-use-cookie-secure**: cookie是否使用secure模式,如果是则强制要求https
-- **easy4j.sauth.token-use-cookie-domain**: cookie是否设置domain
-- **easy4j.sauth.token-use-cookie-path**: cookie是否设置path默认为/
-- **easy4j.sauth.token-use-cookie-same-site**: cookie的samesite策略默认为Lax
-- **easy4j.db-request-log-enable**: 是否启用RequestLog注解进行请求日志收集 默认启用false关闭 (true|false)
-- **easy4j.enable-print-sys-db-sql**: 是否开启系统sql日志记录 true 代表开启，默认开启 (true|false)
-- **easy4j.cache-http-content-length**: 请求体缓存字节流最大大小，默认5M
-- **easy4j.admin-server-url**: BootAdmin监控地址,配置了代表自动开启admin-client
-- **easy4j.redis-server-url**: redis server 地址 127.0.0.1:6379@user:123456 用户名如果省略第一位就是密码
-- **easy4j.redis-connection-type**: Redis连接方式: Single、Sentinel、Cluster 默认单点
-- **easy4j.redis-enable**: 是否启用 Redis 连接配置转换，默认关闭 (true|false)
-- **easy4j.redis-min-ide-size**: redis最小空闲连接数 默认30
-- **easy4j.redis-connection-pool-size**: redis连接池最大连接数量 默认500
-- **easy4j.flyway-enable**: 是否启用flyway默认没启动，但是如果在linux服务器上默认是启用了的，开发环境需要置为true才会生效 (true|false)
-- **easy4j.flyway-checksum-disabled**: 是否启用flyway启动时的内容检查，默认禁用，如果不禁用，已执行脚本更改过之后则启动失败 (true|false)
-- **easy4j.sca-gateway-flow-qps**: spring-cloud-gateway 流控规则
-- **easy4j.seata-enable**: 是否启用seata (true|false)
-- **seata.registry.nacos.server-addr**: Seata 使用的 Nacos 地址，默认复用 Easy4j 的 Nacos 地址
-- **easy4j.seata-nacos-cluster**: seata注册中心集群名称，通常和vgroup-mapping对应起来
-- **seata.tx-service-group**: Seata 事务组
-- **seata.registry.nacos.group**: Seata 使用的 Nacos 分组
-- **seata.registry.type**: Seata 注册中心类型，使用 Nacos 时设置为 `nacos`
-- **easy4j.seata-tx-log**: seata事务日志是否整合到logback（true代表整合false代表不整合），默认不整合 (true|false)
-- **easy4j.xxl-job-enable**: 是否使用xxlJob (true|false)
-- **easy4j.xxl-job-admin-url**: XXL-JOB 调度中心地址，可追加 `@令牌`
-- **easy4j.xxl-job-access-token**: xxlJob的accessToken默认值为default_token
-- **easy4j.sentinel-dashboard-enable**: 是否开启sentinel的控制台，默认不开启 (true|false)
-- **easy4j.sentinel-dashboard-url**: sentinel控制台地址，示例（localhost:8080）
-- **easy4j.sentinel-flow-count**: (非SCA架构生效)每秒允许通过的请求数
-- **easy4j.sentinel-flow-grade-type**: (非SCA架构生效)限流模式为 1、QPS 0、THREAD
-- **easy4j.sentinel-degrade-count**: (非SCA架构生效)降级规则 熔断阈值比例，这里表示异常比例阈值
-- **easy4j.sentinel-degrade-grade-type**: (非SCA架构生效)降级模式 0：平均响应时间，1：异常比例，2：异常次数
-- **easy4j.sentinel-degrade-time**: (非SCA架构生效)熔断时长，单位为秒
-- **easy4j.sentinel-runtime-port**: (非SCA架构生效)本地服务要起哪一个端口和控制台通讯
-- **easy4j.metrics-enable**: 是否开启指标采集 默认开启 (true|false)
-- **easy4j.default-i18n**: 默认i18n，默认中文
-- **easy4j.db-access-not-cache-schema**: 是否不缓存动态表查询的schema信息，默认false也就是要缓存 (true|false)
-- **easy4j.log-path**: 日志所在目录,默认程序运行当前目录logs文件夹下面
-- **easy4j.elasticsearch-url**: Elasticsearch HTTP 节点列表，可追加 `@用户名:密码`
-- **easy4j.minio-url**: MinIO 端点，可追加 `@访问键:密钥`
-- **easy4j.minio-access-key**: minio访问key
-- **easy4j.minio-secret-key**: minio访问密钥
-- **easy4j.schedule.print-log**: 调度任务全局日志打印 (true|false)
-- **easy4j.force-register-to-registry**: 强制将本机服务注册到注册中心,本机启动的服务默认不会注册到中心了 (true|false)
-- **easy4j.schedule.restart-check-delete**: 针对调度任务，如果任务被从代码层面删除，那么重启服务之后是否删除所有触发器和任务明细，默认true会删除 (true|false)
-- **easy4j.knife4j-nacos-aggregation**: knife4j通过nacos进行聚合，默认不聚合 (true|false)
-- **easy4j.knife4j-nacos-routers**: knife4j要聚合的路由信息，和nacos整合
-- **easy4j.dynamic-data-source**: 动态数据源
-- **easy4j.code-gen**: 代码生成相关配置
+[中间件连接简写与迁移规则](docs/connections.md) · [完整配置定义](ej-modules/ej-base/src/main/java/easy4j/infra/base/properties/EjSysProperties.java) · [认证配置](ej-modules/ej-base/src/main/java/easy4j/infra/base/properties/SauthProperties.java)
+
+按功能查找完整键名。默认值受所选 Starter 和启动参数影响。连接凭据用环境变量或密钥配置源提供。
+
+## 应用与 Web
+
+| 配置键 | 用途与默认值 |
+| --- | --- |
+| `easy4j.dev` | 开发模式，默认关闭 |
+| `easy4j.author` | 业务负责人 |
+| `easy4j.server-port` | 端口，对应 `server.port`，通常为 8080 |
+| `easy4j.server-name` | 应用名，对应 `spring.application.name` |
+| `easy4j.server-desc` | 服务描述 |
+| `easy4j.seed-ip-segment` | 多网卡时按 IP 前缀选择雪花 ID 节点，如 `10.` |
+| `easy4j.cors-reject-enable`、`easy4j.cors-allow-domains` | 全局跨域策略和允许域名，多个域名用逗号分隔 |
+| `easy4j.cache-http-content-length` | 请求体缓存上限，默认 5 MiB |
+| `easy4j.default-i18n` | 默认语言 `zh_CN` |
+| `easy4j.code-gen` | 代码生成选项 |
+
+## 数据库与迁移
+
+| 配置键 | 用途与默认值 |
+| --- | --- |
+| `easy4j.data-source-url` | 数据源，格式为 `JDBC 地址@用户名:密码` |
+| `easy4j.dynamic-data-source` | 动态数据源列表 |
+| `easy4j.db-access-not-cache-schema` | 设为 `true` 跳过动态表 schema 缓存，默认缓存 |
+| `easy4j.h2-enable`、`easy4j.h2-url` | 启用 H2 并指定地址，默认关闭 |
+| `easy4j.h2-console-username`、`easy4j.h2-console-password` | H2 控制台账号和密码，默认均为 `easy4j`，仅限本机演示 |
+| `easy4j.flyway-enable` | Flyway 开关。Linux 环境处理器默认启用，其他环境按需设为 `true` |
+| `easy4j.flyway-checksum-disabled` | 默认 `true`，跳过校验和检查。启用校验后修改已执行脚本可能导致启动失败 |
+
+## Nacos 与服务发现
+
+| 配置键 | 用途与默认值 |
+| --- | --- |
+| `easy4j.enable-sca` | 启用 Spring Cloud Alibaba，SCA Starter 默认启用 |
+| `easy4j.env` | 远程配置文件的环境后缀 |
+| `easy4j.nacos-url`、`easy4j.nacos-username`、`easy4j.nacos-password` | 注册和配置中心的公共地址、用户名、密码 |
+| `easy4j.nacos-group`、`easy4j.nacos-namespace` | 公共分组与命名空间，命名空间默认 `public` |
+| `easy4j.nacos-config-url`、`easy4j.nacos-config-username`、`easy4j.nacos-config-password` | 配置中心专用地址与凭据 |
+| `easy4j.nacos-config-group`、`easy4j.nacos-config-namespace` | 配置中心分组与命名空间 |
+| `easy4j.nacos-config-strict` | 严格加载配置，默认关闭 |
+| `easy4j.nacos-config-file-extension` | 远程文件扩展名，默认 `properties` |
+| `easy4j.data-ids` | 多个 Data ID 用逗号分隔。跨组写作 `data-id?group=XXX_GROUP` |
+| `easy4j.nacos-discovery-url`、`easy4j.nacos-discovery-username`、`easy4j.nacos-discovery-password` | 注册中心专用地址与凭据 |
+| `easy4j.nacos-discovery-group`、`easy4j.nacos-discovery-namespace` | 注册中心分组与命名空间 |
+| `easy4j.force-register-to-registry` | 强制注册本机服务 |
+| `easy4j.knife4j-nacos-aggregation`、`easy4j.knife4j-nacos-routers` | 文档聚合开关及路由，默认关闭 |
+
+## 认证与会话
+
+| 配置键 | 用途与默认值 |
+| --- | --- |
+| `easy4j.sauth.enabled`、`easy4j.sauth.server` | 启用认证、作为认证服务端，默认均关闭 |
+| `easy4j.sauth.jwt-secret` | JWT 签名密钥 |
+| `easy4j.sauth.session-expire-time-seconds`、`easy4j.sauth.session-refresh-time-remaining` | 有效期 10800 秒，续期窗口 600 秒 |
+| `easy4j.sauth.session-storage-type` | 默认 `db`，使用 `redis` 还须启用 Redis |
+| `easy4j.sauth.username`、`easy4j.sauth.username-cn`、`easy4j.sauth.password` | 账号、中文名、密码。密码以 `$` 开头时读取环境变量 |
+| `easy4j.sauth.user-impl-type` | `default` 使用内置账号，`extra` 由应用提供加载器 |
+| `easy4j.sauth.cache-authority` | 缓存权限列表 |
+| `easy4j.sauth.register-to-nacos` | 服务端向 Nacos 注册，默认开启 |
+| `easy4j.sauth.scan-package-prefix` | 权限检查包前缀，默认启动类所在包 |
+| `easy4j.sauth.session-repeat-strategy` | `default` / `public` 共用，`new` 新建，`reject` 拒绝重复，`kick` 踢出旧会话 |
+| `easy4j.sauth.access-tokens` | 访问令牌列表。以 `$` 开头时从环境变量取值 |
+| `easy4j.sauth.token-use-cookie` | 改用 Cookie 传递令牌 |
+| `easy4j.sauth.token-use-cookie-httponly`、`easy4j.sauth.token-use-cookie-secure` | HttpOnly 和 Secure 开关，Secure 要求 HTTPS |
+| `easy4j.sauth.token-use-cookie-domain`、`easy4j.sauth.token-use-cookie-path`、`easy4j.sauth.token-use-cookie-same-site` | 域名、路径（默认 `/`）、SameSite（默认 `Lax`） |
+
+## 缓存与存储
+
+| 配置键 | 用途与默认值 |
+| --- | --- |
+| `easy4j.redis-enable`、`easy4j.redis-server-url` | Redis 配置转换默认关闭。地址支持 `host:port@用户:密码` |
+| `easy4j.redis-connection-type` | `Single`（默认）、`Sentinel` 或 `Cluster` |
+| `easy4j.redis-min-ide-size`、`easy4j.redis-connection-pool-size` | 最小空闲连接数 30，连接池上限 500 |
+| `easy4j.elasticsearch-url` | Elasticsearch HTTP 节点，可追加 `@用户名:密码` |
+| `easy4j.minio-url`、`easy4j.minio-access-key`、`easy4j.minio-secret-key` | MinIO 端点及密钥，支持 `端点@访问键:密钥` |
+
+## Seata、网关与 Sentinel
+
+| 配置键 | 用途与默认值 |
+| --- | --- |
+| `easy4j.seata-enable` | 启用 Seata，需引入相应事务模块 |
+| `seata.tx-service-group`、`seata.registry.type` | 事务组和注册中心类型，使用 Nacos 时填 `nacos` |
+| `seata.registry.nacos.server-addr`、`seata.registry.nacos.group`、`easy4j.seata-nacos-cluster` | Nacos 地址、分组和集群。地址默认复用公共设置，集群与事务组映射对应 |
+| `easy4j.seata-tx-log` | 整合事务日志到 Logback，默认关闭 |
+| `easy4j.sca-gateway-flow-qps` | Spring Cloud Gateway 的 QPS 限制 |
+| `easy4j.sentinel-dashboard-enable`、`easy4j.sentinel-dashboard-url` | 控制台开关与地址（如 `localhost:8080`），默认关闭 |
+| `easy4j.sentinel-flow-count`、`easy4j.sentinel-flow-grade-type` | 非 SCA 流控阈值与模式。`1` 按 QPS，`0` 按线程数 |
+| `easy4j.sentinel-degrade-count`、`easy4j.sentinel-degrade-grade-type` | 非 SCA 熔断阈值与模式。`0` 平均响应时间，`1` 异常比例，`2` 异常次数 |
+| `easy4j.sentinel-degrade-time`、`easy4j.sentinel-runtime-port` | 非 SCA 熔断时长（秒）与本地通信端口 |
+
+## 日志、监控与任务
+
+| 配置键 | 用途与默认值 |
+| --- | --- |
+| `easy4j.simple-link-tracking`、`easy4j.print-request-log` | 单服务链路追踪、简单请求日志，默认均关闭 |
+| `easy4j.db-request-log-enable` | `@RequestLog` 数据库日志，默认开启 |
+| `easy4j.enable-print-sys-db-sql` | 系统 SQL 日志，默认开启 |
+| `easy4j.log-path` | 日志目录，默认工作目录下的 `logs` |
+| `easy4j.admin-server-url` | 配置后启用 Spring Boot Admin 客户端 |
+| `easy4j.metrics-enable` | 指标采集，默认开启 |
+| `easy4j.schedule.print-log` | 任务全局日志，默认开启 |
+| `easy4j.schedule.restart-check-delete` | 重启时清理已移除任务的定义和触发器，默认开启 |
+| `easy4j.xxl-job-enable`、`easy4j.xxl-job-admin-url` | XXL-JOB 开关及调度中心地址，可追加 `@令牌` |
+| `easy4j.xxl-job-access-token` | 访问令牌，默认 `default_token`，部署时请替换 |

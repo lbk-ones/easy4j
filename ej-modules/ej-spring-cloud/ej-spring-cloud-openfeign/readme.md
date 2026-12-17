@@ -1,1 +1,1 @@
-简单处理一下依赖和默认参数不做其他更改
+提供 OpenFeign 依赖与默认配置。见[客户端配置](../readme.md#openfeign)。

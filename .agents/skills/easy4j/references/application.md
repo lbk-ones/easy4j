@@ -4,9 +4,7 @@
 
 ## 文件放在哪里
 
-订单示例按职责划分包，持久层使用 Easy4j 2.1.7 的 ORM。
-
-新服务以 [AppApplication 启动类](startup.md)所在包为根包。已有项目先对照相邻功能，复用已有类型，按需创建文件。以下目录展示订单业务的文件位置。
+订单示例使用 Easy4j 3.0.0 ORM，以 [AppApplication 启动类](startup.md)所在包为根包。已有项目沿用相邻功能的包和类型。
 
 ```text
 src/main/java/<应用根包>/
@@ -33,25 +31,25 @@ src/main/java/<应用根包>/
 └── utils/                           模块内复用的辅助逻辑，复杂集成按用途分子包
 ```
 
-- HTTP 入参放 `controller.req`，下游契约放 `feign.req`。分开维护外部可写字段、内部实体字段和允许返回的 DTO 字段。业务编排、权限范围和事务放在 `service.impl`，数据库条件收在 `mapper`。
+- HTTP 入参、下游契约分别放 `controller.req`、`feign.req`。区分可写字段、实体字段和 DTO 公开字段。`service.impl` 管理业务、权限和事务，`mapper` 管理数据库条件。
 - `src/main/resources` 中按项目需要使用 `db/migration/<方言>`、`i18n/`、`META-INF/services/`。Easy4j ORM Mapper 无需生成 XML。测试在 `src/test/java` 下镜像对应业务包。
-- 下面每个公开类型单独保存。示例需要 Java 17、Spring MVC、ej-idempotent、ej-log、Jakarta Validation、OpenAPI 3 注解、Lombok、MapStruct、ej-mapstruct 和[数据库示例](database.md)中的 `OrderOrmConfig`、`PurchaseOrder`、`PurchaseOrderMapper`。限流示例还需 Sentinel。示例假定入口已校验当前用户对客户的访问权限，实际接入时按应用授权范围校验客户编号。
+- 准备 Java 17、Spring MVC、ej-idempotent、ej-log、Jakarta Validation、OpenAPI 3、Lombok、MapStruct、ej-mapstruct 和[数据库示例](database.md)的 `OrderOrmConfig`、`PurchaseOrder`、`PurchaseOrderMapper`。限流另需 Sentinel。
 
 ## 请求实体和返回模型
 
-- 控制器请求模型以 `ControllerReq` 结尾，放在 `controller.req`。数据库实体放在 `domains`，接口返回模型放在 `dto` 或项目已有的 VO 包。各自声明为独立 Java 文件中的顶层 `public class`，禁止用 `record`、内部类或匿名类。列表、分页和嵌套响应中的业务对象也遵循此规则。配置和内部临时值可以按需使用 `record`。
-- ControllerReq、数据库实体和返回模型使用 Lombok 的 `@Getter`、`@Setter`。其他类的普通访问器也优先用 Lombok，保留只读约束和确有校验、计算等逻辑的自定义方法。实体要保留 ORM 可用的无参构造。
-- 使用 OpenAPI 3.0 的 `@Schema` 标注类和各字段。类说明业务含义，字段说明用途、状态值、单位或取值范围。数据库注解仅放在实体上，返回模型按接口允许公开的字段单独定义。
+- `controller.req` 下的请求类以 `ControllerReq` 结尾，实体放 `domains`，返回模型放 `dto` 或已有 VO 包。三者及列表、分页、嵌套响应中的业务对象均独立成文件，使用顶层 `public class`。`record` 仅用于配置或内部临时值。
+- 请求、实体、返回模型用 Lombok `@Getter`、`@Setter`，实体保留无参构造。其他类优先用 Lombok，保留只读约束和自定义校验、计算。
+- 用 OpenAPI 3.0 `@Schema` 标注类和字段，说明业务含义、状态值、单位或范围。仅实体加数据库注解。
 
 ## 接口返回
 
-业务 Controller 使用 `easy4j.infra.common.header.EasyResult<T>`，在 HTTP 边界包装一次。单条、列表和分页分别用 `EasyResult<PurchaseOrderDto>`、`EasyResult<List<PurchaseOrderDto>>` 和 `EasyResult<PageRes>`。成功无数据用 `EasyResult<Void>` 返回 `EasyResult.ok(null)`。已有统一结果直接返回，避免嵌套。
+HTTP 边界只包装一层 `easy4j.infra.common.header.EasyResult<T>`。单条、列表、分页分别返回 `EasyResult<PurchaseOrderDto>`、`EasyResult<List<PurchaseOrderDto>>`、`EasyResult<PageRes>`。无数据用 `EasyResult<Void>` 和 `EasyResult.ok(null)`。
 
 业务校验失败沿用应用异常和统一异常处理。直接返回业务失败时按[中英文国际化](#中英文国际化)解析消息。不要手拼响应 Map、复制框架的 `EasyResult` 源码或硬编码消息字段名。文件流及已有外部协议遵守原始响应契约。
 
 ## 新增修改和分页请求
 
-新增只接收客户编号，状态由服务初始化。修改的主键来自路径，避免请求体覆盖主键或更换客户。分页条件单独校验。请求字段用 `@Schema(title = ...)` 提供文档标题。需要在错误提示中展示双语字段名时，参见[字段与校验提示](webmvc.md#字段与校验提示)。
+新增只收客户编号，服务初始化状态。修改从路径取主键，禁止改客户。分页条件独立校验。字段标题用 `@Schema(title = ...)`，双语提示见[字段与校验提示](webmvc.md#字段与校验提示)。
 
 ```java
 package com.example.orders.controller.req;
@@ -132,7 +130,7 @@ public class PurchaseOrderPageControllerReq {
 
 新增、删除、修改都在方法上同时标注 `@WebIdempotent` 和 `@RequestLog`。查询包括按主键读取和联表分页。客户端使用 JSON，写请求携带有效的 `X-Access-Token`。
 
-下例展示已启用 Sentinel 限流的应用。每个接口都标注 `@SentinelResource`，`value` 使用该接口最终确定的名称。示例将方法名、OpenAPI 的 `operationId` 和 Sentinel 资源名统一为同一个值。接口改名时同步核对流控规则，路径变量的实际值不参与命名。确认应用已加载 [Sentinel 切面](startup.md#可选启动注解)。未使用 Sentinel 时省略该注解及其导入。
+使用 Sentinel 时加载 [Sentinel 切面](startup.md#可选启动注解)，每个接口的 `@SentinelResource` 值、方法名和 OpenAPI `operationId` 同名，排除路径变量值。改名时同步流控规则。未启用时省略注解和导入。
 
 ```java
 package com.example.orders.controller;
@@ -262,7 +260,7 @@ public class PurchaseOrderController {
 
 ## 对象映射
 
-优先扩展现有 MapStruct 接口。引入 `ej-mapstruct`，在 `MapperStruct` 上使用 `@Mapper(uses = {TransferMapper.class})`。先核对 `TransferMapper` 已有的字符串、数字和日期时间转换及空值处理。例如 `Long` 转 `String` 可直接复用 `longToString`。已有其他转换器时将 `TransferMapper.class` 加入同一个 `uses` 列表。
+优先扩展现有 `MapperStruct`。引入 `ej-mapstruct`，将 `TransferMapper.class` 加入 `@Mapper(uses = {TransferMapper.class})` 的 `uses` 列表。核对字符串、数字、日期时间和空值处理，`Long` 转 `String` 复用 `longToString`。
 
 下例通过 `MapperStruct.instance` 获取转换器。若应用采用 Spring 注入，保留 `@Mapper(componentModel = "spring", uses = {TransferMapper.class})` 并使用构造器注入。核对 `org.mapstruct:mapstruct` 和注解处理器 `org.mapstruct:mapstruct-processor` 的实际版本及生成目录。下面的映射示例使用 1.5.5.Final 验证。
 
@@ -342,7 +340,7 @@ public interface MapperStruct {
 
 ## 业务接口与实现
 
-业务接口绑定数据库实体，业务方法返回 DTO。已有基类或旧版构件的处理见[通用业务服务](database.md#通用业务服务)。示例使用单主键订单表，假定调用方已验证当前用户对客户和订单的访问权限。应用接入时必须按实际权限范围限制读写，特别是按主键操作。
+业务接口绑定实体，业务方法返回 DTO。基类与旧版兼容见[通用业务服务](database.md#通用业务服务)。示例为单主键订单，假设已验证客户及订单权限。接入时所有读写均须限制权限范围，包括主键操作。
 
 ```java
 package com.example.orders.service;
@@ -514,7 +512,7 @@ public class PurchaseOrderServiceImpl
 
 ## 中英文国际化
 
-新应用默认只提供简体中文 `zh_CN` 和美式英文 `en_US`。本仓 `ej-webmvc` 的 `EasyLocaleResolver` 依次读取请求参数 `lang`、同名请求头、`easy4j.default-i18n`（默认 `zh_CN`）。例如 `POST /orders/page?lang=en_US`。当前实现也接受 `en-US`、`en`、`zh-CN` 和 `zh`。JSON 请求体中的同名字段不会切换语言。旧版兼容和缺失翻译见[全局异常处理与校验](webmvc.md)。
+新应用默认支持 `zh_CN` 和 `en_US`。`ej-webmvc` 的 `EasyLocaleResolver` 依次查 `lang` 请求参数、同名请求头、`easy4j.default-i18n`（默认 `zh_CN`），忽略 JSON 字段。例 `POST /orders/page?lang=en_US`，也支持 `en-US`、`en`、`zh-CN`、`zh`。兼容和缺译见[全局异常处理与校验](webmvc.md)。
 
 应用在 `src/main/resources/i18n/` 下使用 UTF-8 维护以下资源。若使用 `messages.properties` 作为基础资源，内容与中文版同步。框架的 `sys` 资源优先加载，业务键避免与系统码重名。
 
@@ -555,4 +553,4 @@ ORDER_QUANTITY_INVALID=Order quantity must be positive. Received {0}.
 
 用目标模块实际构建命令确认 Lombok 生成访问器、MapStruct 生成并填充目标属性、Spring 能注入业务 Mapper。核对 OpenAPI 模型和字段说明。准备一个有多条订单的启用客户和一个有订单的停用客户。验证第二页记录和总数、停用客户空页、非法页码和错误响应。检查序列化结果只有一层 `EasyResult`，记录包含 `id` 和 `status`，未暴露 `customerId` 或实体原始字段 `orderStatus`。
 
-分别在不传语言、指定 `zh_CN` 和指定 `en_US` 时验证成功和失败消息。确认错误码一致，参数被正确替换，英文请求未因漏翻译回退到中文。
+覆盖默认语言、`zh_CN`、`en_US` 的成功与失败响应，核对错误码、参数替换和英文漏译回退。

@@ -30,12 +30,29 @@
             <artifactId>ej-base</artifactId>
             <version>${revision}</version>
         </dependency>
-        <!--DNS-->
+        <!--
+            Dubbo 通过 netty-all 引入了未使用的 HTTP/3 和 QUIC 原生库。
+            仅在 DNS 聚合依赖上排除，保留 Dubbo 的 HTTP/2 和 Gateway 经 Reactor Netty 引入的 HTTP/3。
+        -->
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-dnspom</artifactId>
             <version>${revision}</version>
             <type>pom</type>
+            <exclusions>
+                <exclusion>
+                    <groupId>io.netty</groupId>
+                    <artifactId>netty-codec-http3</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>io.netty</groupId>
+                    <artifactId>netty-codec-classes-quic</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>io.netty</groupId>
+                    <artifactId>netty-codec-native-quic</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <!--datasource-->
         <dependency>

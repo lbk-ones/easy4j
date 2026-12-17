@@ -107,6 +107,25 @@ function Test-Archive([string]$Path, [string]$Name, [string]$Starter) {
         if ($names -like 'druid-spring-boot*' -and ('druid-1.2.28.jar' -notin $names -or
                 'druid-spring-boot-4-starter-1.2.28.jar' -notin $names)) { throw "$Name Druid 版本不一致" }
         if ($Starter -like 'sca-*' -and 'spring-cloud-commons-5.1.0.jar' -notin $names) { throw "$Name Cloud 版本异常" }
+        # 在实际归档检查精简规则，防止新增模块从另一条路径重新带回已排除的依赖。
+        $unexpected = $names -match '^(easyexcel-|poi-|ojdbc8-|mssql-jdbc-|jcc-|spring-boot-configuration-processor-)'
+        if ($unexpected) { throw "$Name 意外引入 $($unexpected -join ', ')" }
+        $mysql = $Name -like 'ej-rpc-monitor-mysql-*'
+        if ($mysql -ne [bool]($names -like 'mysql-connector-j-*')) { throw "$Name 的 MySQL 驱动与模板不符" }
+        $jdbc = $Starter -in 'ej-spring-boot-starter','jpa-spring-boot-starter','dubbo3-spring-boot-starter','sca-spring-boot-starter'
+        if ($jdbc -ne [bool]($names -like 'h2-*')) { throw "$Name 的 H2 驱动与模板不符" }
+        if ($Starter -eq 'sca-gateway-spring-boot-starter') {
+            if ($names -match '^(spring-webmvc-|springdoc-openapi-starter-webmvc-|knife4j-openapi3-ui-)') {
+                throw "$Name 在 WebFlux 网关引入了 MVC 文档组件"
+            }
+        } elseif ($names -match '^netty-codec-(native-quic|classes-quic|http3)-') {
+            throw "$Name 非网关模板不应携带 QUIC"
+        }
+        if ("ej-rpc-$version.jar" -in $names) {
+            foreach ($arch in 'linux-x86_64','linux-aarch_64','linux-riscv64') {
+                if (!($names -like "netty-transport-native-epoll-*-$arch.jar")) { throw "$Name 缺少 $arch epoll" }
+            }
+        }
         if ($Starter -eq 'ej-spring-nd-boot-starter' -and $names -match '^(spring-jdbc-|h2-|ej-datasource-)') {
             throw "$Name 意外引入数据源"
         }
@@ -124,7 +143,7 @@ function Test-Archive([string]$Path, [string]$Name, [string]$Starter) {
             $actual = @($starterIds | Where-Object { "$_-$version.jar" -in $names })
             if ($actual.Count -ne 1 -or $actual[0] -ne $Starter) { throw "$Name 应用 Starter 异常 $actual" }
         }
-        # 候选版与旧基线同为 2.1.7，逐个比对安装仓库，防止只看文件名误判。
+        # 候选版与旧基线同为 3.0.0，逐个比对安装仓库，防止只看文件名误判。
         $modules = @($libraries | Where-Object { $_.Name -like 'ej-*' -or $_.Name -eq "$Starter-$version.jar" })
         if (!$modules.Count) { throw "$Name 缺少框架模块" }
         foreach ($module in $modules) {
@@ -136,7 +155,8 @@ function Test-Archive([string]$Path, [string]$Name, [string]$Starter) {
             try { $actual = (Get-FileHash -InputStream $stream).Hash } finally { $stream.Dispose() }
             if ($actual -ne $expected) { throw "$Name 模块与隔离仓库内容不符 $artifact" }
         }
-        [pscustomobject]@{Name=$Name; Starter=$Starter; Boot=$boot; Libraries=$names.Count; Matched=$modules.Count; SHA256=(Get-FileHash $Path).Hash}
+        [pscustomobject]@{Name=$Name; Starter=$Starter; Boot=$boot; Libraries=$names.Count; Matched=$modules.Count;
+            Bytes=(Get-Item -LiteralPath $Path).Length; SHA256=(Get-FileHash $Path).Hash}
     } finally { $archive.Dispose() }
 }
 

@@ -1,6 +1,6 @@
 # 常用工具
 
-表中的相对包名以 `io.github.lbkones.pure` 开头。导入和方法签名以应用当前解析的版本为准。看到同名工具时核对全限定类名。
+相对包名以 `io.github.lbkones.pure` 开头。按实际版本核对签名和同名类的完整包名。
 
 | 场景 | 优先查找 | 核对项 |
 | --- | --- | --- |
@@ -19,17 +19,17 @@
 | HTTP、流和 JDBC | `net.HttpUtil`、`io.IoUtil`、`jdbc.JdbcResultUtil` | 超时、编码、游标位置及资源关闭 |
 | 加解密 | `crypto.SecureUtil`、`DigestUtil`、`KeyUtil` | 应用已有算法和协议、密钥来源、可选 Provider |
 
-参考源码的 `concurrent.NamedThreadFactory` 在构造时读取 `Easy4jThreads` 的 JVM 开关 `-Deasy4j.virtual-threads.enable=true`。支持虚拟线程的 JVM 启用后创建命名虚拟线程，否则按传入的线程组和守护属性创建平台线程。需要固定使用平台线程属性的组件可调用 `NamedThreadFactory.platform(prefix, group, daemon, handler)`。
+`concurrent.NamedThreadFactory` 构造时读取 `Easy4jThreads` 的 `-Deasy4j.virtual-threads.enable=true`。启用且 JVM 支持时创建命名虚拟线程，否则按线程组和守护属性创建平台线程。固定平台线程用 `NamedThreadFactory.platform(prefix, group, daemon, handler)`。
 
 ## JDBC 数据库识别
 
-参考源码使用 `io.github.lbkones.pure.jdbc.SqlType.resolve(url)`，通过结果的 `dbType()`、`driverClassName()` 和 `validationQuery()` 读取识别信息。该入口只依赖 JDK 和 `ej-pure`，实际连接仍需应用引入驱动。旧版应用先核对解析到的 `ej-pure` 是否有此入口，原包 `easy4j.infra.common.utils.SqlType` 与 `JdbcUrlUtil.identifyDriver` 保留兼容。
+`io.github.lbkones.pure.jdbc.SqlType.resolve(url)` 只需 JDK 和 `ej-pure`，建连接另需驱动。用 `dbType()`、`driverClassName()`、`validationQuery()` 取结果。旧版先核对入口，兼容 API 有 `easy4j.infra.common.utils.SqlType` 和 `JdbcUrlUtil.identifyDriver`。
 
-未知产品返回 `DbType.OTHER`，未识别的驱动和校验语句为 `null`。包装协议可单独识别外层驱动。MySQL、PostgreSQL 兼容产品需在取得连接后由 `ej-db-access` 确认，支持识别驱动不代表已提供该产品的 ORM 或建表方言。
+未知产品返回 `DbType.OTHER`，未知驱动或校验语句返回 `null`。包装协议可单独识别外层驱动。MySQL、PostgreSQL 兼容产品由 `ej-db-access` 在连接后确认，ORM 和建表方言需另查支持范围。
 
 ## 订单分组和索引
 
-示例中先滤除空元素和不参与分组的数据。索引使用参考版本 `ListTs.toMap` 的重复键保留首项行为。业务校验用失败条件调用 `checkTrue`，参考版本中失败条件为真且消息键非空时抛出异常。示例消息键及参数见[中英文国际化](application.md#中英文国际化)。
+先过滤空元素和无关数据。`ListTs.toMap` 遇重复键保留首项。`checkTrue` 在失败条件为真且消息键非空时抛异常，参数见[中英文国际化](application.md#中英文国际化)。
 
 ```java
 import easy4j.infra.common.exception.EasyException;
@@ -91,11 +91,11 @@ final class OrderGroupingExample {
 
 ## MapStruct 无法处理的动态拷贝
 
-源类型和目标类型在编译期已知时，按[对象映射](application.md#对象映射)使用 `@Mapper(uses = {TransferMapper.class})` 复用预置转换，更新已有对象时使用 `@MappingTarget` 和空值策略。字段异名、需要自定义转换、未生成实现类时，先检查映射声明、转换方法或注解处理器。
+编译期已知类型按[对象映射](application.md#对象映射)用 `@Mapper(uses = {TransferMapper.class})`。更新用 `@MappingTarget` 和空值策略。异名字段、自定义转换或缺少实现类时先查映射、转换方法和注解处理器。
 
-当运行时加载的扩展决定源和目标类型，MapStruct 无法预先生成映射时，可使用下面的 `BeanUtil` 示例。调用方应先校验可写字段白名单。示例跳过源空值，允许覆盖同名字段，保留标识和版本。显式清空字段沿用应用的更新协议。
+仅在运行时才确定类型、MapStruct 无法生成映射时用 `BeanUtil`。先校验可写字段白名单。下例跳过空值、覆盖同名字段，保留标识和版本。显式清空按应用协议处理。
 
-参考源码支持与 getter 成对、返回 Bean 类型的链式 setter。对于 `isPrimary()` 这样的布尔 getter，映射键可用 `primary` 或 `isPrimary`。使用这些行为前，按应用实际解析的版本核对。
+核对实际版本是否支持与 getter 成对且返回 Bean 的链式 setter。布尔 getter `isPrimary()` 可用 `primary` 或 `isPrimary` 映射。
 
 `toBean`、`mapToBean` 和 `copyToList` 可映射到 Record。框架按组件名匹配来源，支持下划线转驼峰及配置启用的大小写匹配，显式组件名优先。缺失、排除或跳过的组件使用 Java 默认值，最终由规范构造器执行校验。
 

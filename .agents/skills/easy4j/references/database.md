@@ -1,12 +1,12 @@
 # Easy4j ORM 数据库访问
 
-本页基于本仓 Easy4j 2.1.7、Java 17 和 `io.github.lbk-ones:ej-db-access`。先检查目标构件中的 `IDBAccessBase`、`orm.mapper.OrmMapperScan` 及所需方法。以下订单示例的根包为 `com.example.orders`，每个公开类型单独保存。[应用接口模板](application.md)复用这些类型。
+示例用 Easy4j 3.0.0、Java 17、`io.github.lbk-ones:ej-db-access`。核对 JAR 的 `IDBAccessBase`、`orm.mapper.OrmMapperScan` 及所需方法。根包 `com.example.orders`，公开类型单独成文件，供[应用接口模板](application.md)复用。
 
 ## 优先接入 Spring Mapper
 
-1. 配置数据源并核对自动配置提供的 `IDBAccess`。在启动类或已被应用加载的配置类上声明扫描。多数据源按包分别配置 `dbAccessRef`，与业务事务管理器使用同一数据源。
+1. 配置数据源，核对自动装配的 `IDBAccess`。在启动类或生效的配置类声明扫描。多数据源按包指定 `dbAccessRef`，与业务事务管理器共用数据源。
 2. 在 `mapper` 包声明 `PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder>`，由 Service 构造器注入。基础读写复用[通用业务服务](#通用业务服务)，组合条件和联表写入 Mapper 的 `default` 方法。多个写操作的事务边界放在 Service。
-3. 若已有 MyBatis、MyBatis-Plus 或 JPA，维护原功能时保留其既有入口。Easy4j ORM Mapper 不需要 MyBatis 的 `@Mapper` 或 XML。共存时隔离扫描包，避免将 ORM 接口、MyBatis 接口和 MapStruct 转换器重复注册。
+3. MyBatis、MyBatis-Plus、JPA 原功能保留既有入口。ORM 无需 MyBatis `@Mapper` 或 XML。隔离 ORM、MyBatis、MapStruct 扫描包，避免重复注册。
 
 ```java
 package com.example.orders.config;
@@ -42,7 +42,7 @@ CREATE TABLE purchase_order (
 );
 ```
 
-`@JdbcTable` 指定表名，`@JdbcColumn` 指定列名。主键列上的 `isPrimaryKey` 供按主键查询、更新及删除使用，`autoIncrement` 声明主键由数据库生成。实体单独保存为 `domains/PurchaseOrder.java`，使用隐式无参构造和 Lombok 生成的访问器。接口通过 MapStruct 转成[独立的返回 DTO](application.md#对象映射)。
+`domains/PurchaseOrder.java` 保留隐式无参构造和 Lombok 访问器。`@JdbcTable`、`@JdbcColumn` 指定表、列名，`isPrimaryKey` 标记主键供查改删，`autoIncrement` 表示数据库生成。用 MapStruct 转成[独立的返回 DTO](application.md#对象映射)。
 
 ```java
 package com.example.orders.domains;
@@ -84,7 +84,7 @@ public class PurchaseOrder {
 | 联表分页 | `queryPageJoin(sql, page)` | `PageRes`，传入 `Page<PurchaseOrder>`，页码从 1 开始 |
 | 跨表动态列、别名或报表 | `queryMapJoin(sql, true)` | `List<EasyMap<String, Object>>`，第二个参数控制结果键是否转驼峰 |
 
-三种联表均使用 `SqlWrapper`。表项与连接符交替排列，两个相邻表项的第一个参数分别给出等值连接的两端。示例使用 `o.customer_id = c.id`，只查启用的客户。仅需 `ON` 过滤时可省略外层 `where(...)`，本仓实现仍会绑定各表的条件参数。当前源码渲染时不再回写别名、投影和连接列，同一线程可以用同一个包装器先统计再取数。表项和条件仍然可变，避免在单例中跨请求共享。旧构件可能回写表项，使用前核对版本。
+三种联表均用 `SqlWrapper`，表项与连接符交替，相邻表项首参数构成等值连接（`o.customer_id = c.id`）。示例仅查启用客户。仅过滤 `ON` 可省略外层 `where(...)`，各表条件仍绑定。当前版渲染不回写别名、投影和连接列，同线程可复用包装器统计、取数。表项和条件可变，勿跨请求共享。旧版先检查是否回写。
 
 ```java
 package com.example.orders.mapper;
@@ -179,7 +179,7 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 
 ## 通用业务服务
 
-本仓 2.1.7 源码在 `easy4j.infra.dbaccess.orm.base` 下提供 `IService<T>` 与 `ServiceImpl<M extends IDBAccessBase<T>, T>`。先核对目标 JAR 是否含这两个类。业务接口继承 `IService<PurchaseOrder>`，实现继承 `ServiceImpl<PurchaseOrderMapper, PurchaseOrder>` 并实现业务接口，构造器调用 `super(mapper)`。通过 Spring 注入业务接口。完整示例见[订单业务服务](application.md#业务接口与实现)。
+本仓 3.0.0 源码在 `easy4j.infra.dbaccess.orm.base` 下提供 `IService<T>` 与 `ServiceImpl<M extends IDBAccessBase<T>, T>`。先核对目标 JAR 是否含这两个类。业务接口继承 `IService<PurchaseOrder>`，实现继承 `ServiceImpl<PurchaseOrderMapper, PurchaseOrder>` 并实现业务接口，构造器调用 `super(mapper)`。通过 Spring 注入业务接口。完整示例见[订单业务服务](application.md#业务接口与实现)。
 
 | 用途 | 服务入口 | 行为 |
 | --- | --- | --- |
@@ -209,7 +209,7 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 
 ### Boot 4.2 本地事务和切库
 
-- 本分支在 JPA Starter 中验证了 Hibernate 7、Easy4j ORM 和 MyBatis-Plus 使用同一数据源与 Spring 事务管理器时共享事务连接。通过 Spring 代理调用业务方法。数据库校验失败或业务异常需要沿事务边界抛出，受检异常按业务需要配置 `rollbackFor`。
+- JPA Starter 下 Hibernate 7、Easy4j ORM 和 MyBatis-Plus 共用数据源和 Spring 事务管理器时共享事务连接。经 Spring 代理调用，数据库校验或业务异常须抛出事务边界，受检异常按需配置 `rollbackFor`。
 - 使用 `easy4j.module.datasource.dynamic.DataSource` 标注目标库。嵌套代理调用正常返回或异常退出时会恢复外层路由。已绑定的事务连接不会因切换标识而更换。跨库独立提交使用 `REQUIRES_NEW`，各事务独立回滚，不能保证跨库原子性。未配置的标识仍回退到主库。
 - 内部日志与锁使用非事务 ORM。应用重启或多个上下文并存时，以所属应用当前连接池为准，避免复用已关闭的连接池。多应用线程应绑定所属的 Easy4j 上下文。
 
@@ -221,7 +221,7 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 
 ### MariaDB 与 SQLite
 
-先确认目标构件已注册对应方言，并在应用中引入 JDBC 驱动。两者都沿用 `DynamicDDL` 和 ORM 入口，建议先用 `preview()` 检查建表与增列计划。详见[驱动和使用限制](../../../../ej-modules/ej-db-access/readme.md#mariadb-与-sqlite)。
+确认构件已注册方言，应用已装 JDBC 驱动。沿用 `DynamicDDL` 和 ORM，先用 `preview()` 核对建表、增列计划。见[驱动和使用限制](../../../../ej-modules/ej-db-access/readme.md#mariadb-与-sqlite)。
 
 - MariaDB 使用 `org.mariadb.jdbc:mariadb-java-client` 和 `jdbc:mariadb://` 地址。方言标识为 `mariadb`，字段类型复用 `MySQLFieldType`，缺少 `mariadb.sql` 时可复用 `mysql.sql`。
 - SQLite 使用 `org.xerial:sqlite-jdbc` 和 `jdbc:sqlite:app.db` 等文件地址。方言标识为 `sqlite`，字段类型使用 `SQLiteFieldType`。自增要求单列整数主键，增加主键或唯一列需要单独迁移。清表保留自增序列进度，需要启动脚本时提供 `sqlite.sql`。
@@ -243,11 +243,11 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 
 全局禁用也覆盖 `OrmInternal.autoDDL` 和相关后台轮询，范围及雪花节点号配置见[配置说明](configuration.md#关闭自动建表和后台轮询)。业务代码直接调用 `DynamicDDL` 执行脚本时仍由调用方控制。
 
-使用 `DynamicDDL` 从实体生成 MySQL 表时，`float` / `Float` 和 `double` / `Double` 字段可省略 `@DDLField` 的 `dataLength` 与 `dataDecimal`，分别生成 `FLOAT` 和 `DOUBLE`。已有实体显式声明总位数和小数位数时，仍按该声明生成列类型。
+MySQL `float` / `Float`、`double` / `Double` 省略 `@DDLField` 的 `dataLength` 和 `dataDecimal` 时分别生成 `FLOAT`、`DOUBLE`，显式设置则沿用声明。
 
-调用 `DynamicDDL.autoDDLByJavaClass(false)` 获取自动建表或补列脚本，传入 `true` 执行脚本。表已存在时，自动执行只新增缺失的列，已有列、索引和主键的差异可通过 `preview()` 查看。Oracle 和 SQL Server 的补列由各自方言生成 `ALTER TABLE … ADD`。Db2 建表时由方言为普通主键列补齐 `NOT NULL`。PostgreSQL 驱动报告的定长字符类型 `BPCHAR` 在预览中按相同长度的 `CHAR` 比较。
+`DynamicDDL.autoDDLByJavaClass(false)` 生成建表或补列脚本，传 `true` 执行。已有表只补缺列，列、索引和主键差异用 `preview()` 查看。Oracle 和 SQL Server 用 `ALTER TABLE … ADD`，Db2 为普通主键列补 `NOT NULL`，PostgreSQL 预览将 `BPCHAR` 视为等长 `CHAR`。
 
-实体字段标注 `@DDLField(isIndex = true)` 会生成单列索引。表级 `@DDLIndex` 已定义同一单列时使用该定义，支持联合索引的方言可以同时声明字段的单列索引。对已有表补列后，可用 `preview()` 查看待添加的索引。
+`@DDLField(isIndex = true)` 生成单列索引，同列优先用表级 `@DDLIndex`。方言支持时可并存联合索引。已有表补列后用 `preview()` 查待加索引。
 
 Java 的 `byte` 和 `Byte` 在 MySQL 上映射为 `TINYINT`，在 Db2 上映射为 `SMALLINT`。MySQL 的 `ENUM` 和 `SET` 在 `dataTypeAttr` 中填写按声明顺序排列的成员，直接写成员内容即可，方言会转义其中的单引号。
 

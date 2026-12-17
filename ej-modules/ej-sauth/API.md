@@ -1,6 +1,6 @@
 # 业务系统接入 Sauth
 
-在[控制台示例](../../ej-texample/ej-console-example/README.md)启动 `sauth-demo` 后，打开[接入调试](http://127.0.0.1:9091/e4j/console/tools/sauth/index.html#api)，选择成员、输入业务密码并发送登录请求。调试页会自动填入本次返回的令牌。也可以将 [OpenAPI 3.0 文件](../ej-sauth-admin/frontend/public/sauth-openapi.json)导入接口工具，指定服务根地址。业务应用无需依赖控制台。
+启动[控制台示例](../../ej-texample/ej-console-example/README.md)的 `sauth-demo`，在[接入调试](http://127.0.0.1:9091/e4j/console/tools/sauth/index.html#api)登录业务账号，或导入 [OpenAPI 3.0](../ej-sauth-admin/frontend/public/sauth-openapi.json) 并指定服务根地址。业务端无需控制台。
 
 ## 先跑通一次登录
 
@@ -37,7 +37,7 @@ try {
 
 ## 身份与返回约定
 
-开启 `easy4j.sauth.enabled=true` 和 `easy4j.sauth.server=true` 后使用身份接口。下面的路径相对于应用上下文。登录提交 JSON，其余请求使用 `X-Access-Token` 传递令牌。多租户账号切换租户时重新登录。使用[OAuth2 内省](README.md#oauth2-访问令牌)时改用 `Authorization: Bearer <access_token>`，按需携带 `X-Tenant-Id`。外部令牌的注销由签发方负责。
+设置 `easy4j.sauth.enabled=true`、`easy4j.sauth.server=true`，路径相对应用上下文。登录发 JSON，后续带 `X-Access-Token`，换租户须重新登录。[OAuth2 内省](README.md#oauth2-访问令牌)改用 `Authorization: Bearer <access_token>`，按需带 `X-Tenant-Id`。外部令牌由签发方注销。
 
 | 请求 | 输入 | 成功时的 `data` |
 | --- | --- | --- |
@@ -45,13 +45,13 @@ try {
 | `GET /sauth/me` | 无 | `userId`、`username`、`name`、`tenantId`、`roles`、`permissions`、`staffNo`、`jobTitle`、`organizations`、`departments` 和 `applications` |
 | `POST /sauth/logout` | 无 | 本地会话是否已撤销 |
 
-登录可附带 `X-Device-Id` 请求头，最多保留 128 个字符，只作为设备标识展示。`/sauth/me` 不回传令牌。机构列表只包含当前账号在本租户的任职机构，当前单一任职模型下为零或一项。部门按直属到上级排列。应用及权限与 `/sauth/applications` 使用相同范围。未接入内置目录时组织、部门及应用列表为空。
+登录可带 `X-Device-Id`，仅展示，最多 128 个字符。`/sauth/me` 不回传令牌。机构最多一项，部门从直属到上级，应用范围同 `/sauth/applications`。未接入内置目录时三项均为空列表。
 
-接口统一返回 `EasyResult`。先检查 HTTP 状态和响应中的 `code`，成功为 `"0"`，失败读取 `message`。例如，缺少登录凭据可返回 `A00029`，访问未发布的配置返回 `A00051`。权限检查成功且结果为 `false` 表示当前用户没有该权限。
+检查 HTTP 状态和 `EasyResult.code`，成功为 `"0"`，权限结果 `false` 表示无权。失败读 `message`，如 `A00029` 缺凭据、`A00051` 访问未发布配置。
 
 ## 租户业务接口
 
-以下六个接口还需开启 `easy4j.sauth.rbac-enabled=true` 并完成[内置 RBAC 配置](README.md)。接口从已认证身份读取租户和成员，调用方不能用查询参数切换租户或代查其他成员。查询参数使用 URL 编码。
+另开 `easy4j.sauth.rbac-enabled=true`，完成[内置 RBAC 配置](README.md)。租户和成员取自已认证身份，查询参数须 URL 编码，不能切换身份。
 
 | GET 路径 | 查询参数 | 成功时的 `data` |
 | --- | --- | --- |
@@ -72,4 +72,4 @@ try {
 }
 ```
 
-应用首页可以先取 `applications`，进入应用后传入该应用的 `appCode` 获取菜单和检查权限。省略 `appCode` 时查询成员在当前租户的全部有效权限。指定应用时只返回应用关联资源和当前成员权限的交集。前端可据此控制导航与按钮。业务服务仍需使用 `@HasPermission` 等机制鉴权，并按当前租户过滤业务数据。
+从 `applications` 选应用后带 `appCode` 查菜单和权限，只取应用资源与成员权限的交集。省略时取当前租户全部有效权限。服务端仍须用 `@HasPermission` 等鉴权并按租户过滤数据。

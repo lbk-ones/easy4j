@@ -1,7 +1,7 @@
-# **说明**
+# Seata 分布式事务
 
-> 将参数easy4j.seata-enable改为true才能完全启动seata
-> 如果要启用AT模式则需要将seata.enable-auto-data-source-proxy参数改为true
-> AT模式对数据库的性能是有很大影响的
+Boot 4.2.0 的调用方与提供方均须引入本模块，通过 `ej-seata-boot` 适配 Seata 2.5.0。设置 `easy4j.seata-enable=true` 启用。
 
-Boot 4.2.0 使用本模块引入的 `ej-seata-boot` 适配 Seata 2.5.0。请在调用方和提供方显式引入事务模块。配置示例见 [Cloud 接入说明](../readme.md#seata-分布式事务)。默认回滚表名为 `UNDO_LOG`，建表时请与 `seata.client.undo.log-table` 的大小写保持一致。可用[双服务 AT 样例](../../../docs/boot42/seata-at/README.md)复现提交和回滚。
+AT 模式还需 `seata.enable-auto-data-source-proxy=true`。回滚表默认为 `UNDO_LOG`，大小写须匹配 `seata.client.undo.log-table`。上线前评估数据库开销。
+
+[连接配置](../readme.md#seata-分布式事务) · [双服务 AT 提交与回滚](../../../docs/boot42/seata-at/README.md)

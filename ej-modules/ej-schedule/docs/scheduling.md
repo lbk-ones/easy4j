@@ -4,7 +4,7 @@
 
 ## 声明调度与处理器
 
-`@EnableEasy4jSchedule` 默认扫描启用类所在包及子包，跨包时指定 `basePackages`。中心扫描任务及处理器，Worker 只登记处理器。业务组件由 Spring 管理，处理器应能安全地被多个线程并发调用。
+`@EnableEasy4jSchedule` 扫描所在包及子包，跨包指定 `basePackages`。中心登记任务和处理器，Worker 只登记处理器。Spring 管理的处理器须支持并发调用。
 
 | 入口 | 约定 |
 | --- | --- |
@@ -13,13 +13,13 @@
 | 具名处理器 | `@Easy4jTaskHandler` 标在实现 `TaskHandler` 的类或接收一个 `TaskContext` 的方法上。非分片任务还可使用无参方法 |
 | 任务键 | `JobKey` 由实际任务名和分组决定，默认分组为 `DEFAULT`。接入前先核对已有定义，避免意外替换任务 |
 
-处理器名称区分大小写，长度为 1 至 256 个字符，每个节点内唯一。注解任务开启 `dispatch` 且未指定 `handler` 时，按实际任务名查找。Worker 只调用已经登记的处理器。正常返回表示成功，抛出异常表示失败。
+处理器名区分大小写，长 1 至 256 字符，节点内唯一。开启 `dispatch` 未填 `handler` 时按实际任务名查找。Worker 仅调用已登记处理器，抛异常即失败。
 
 ### 时间规则
 
-- `fixedRate` 使用正整数毫秒。`delay` 默认为 -1，显式指定非负毫秒时只延迟固定间隔任务的首次执行。手动触发无需等待。启动刷新会重算首次触发时间并保留暂停状态。
-- Quartz Cron 包含秒字段，时区默认 `Asia/Shanghai`。未指定 `delay` 时，Cron 优先于固定间隔。设置过初始化延时的任务不能与 Cron 共用，也不能从控制台或配置中心改为 Cron。
-- `restartRefresh=true` 时重启按注解同步定义和计划。若要在 JDBC 中沿用已保存的计划，可设置 `restartRefresh=false`。内存模式的任务会随进程退出而丢失。
+- `fixedRate` 为正整数毫秒。`delay` 默认 -1，非负值只延迟首次固定触发。手动触发立即执行。启动刷新重算首次时间并保留暂停状态。
+- Quartz Cron 含秒，默认 `Asia/Shanghai`，优先于固定间隔。设置初始化延时后不可用 Cron，控制台和配置中心也不能切换。
+- `restartRefresh=true` 重启按注解同步，设为 `false` 沿用 JDBC 计划。进程退出清空内存任务。
 
 ### 热更新
 
@@ -34,7 +34,7 @@ order.OrderTasks_rundaily.handler=order.scan
 
 ## 动态创建任务和分发参数
 
-在中心服务注入 `easy4j.infra.schedule.Easy4jScheduler`，下面使用变量 `scheduler`。使用 `easy4j.infra.schedule.JobInfo` 和 `org.quartz.JobDataMap`，在可抛出 `SchedulerException` 及 `UnrecognizedTimeZoneException` 的方法体内注册周期任务。
+中心注入 `easy4j.infra.schedule.Easy4jScheduler`（下称 `scheduler`）。用同包 `JobInfo` 和 `org.quartz.JobDataMap` 注册，处理 `SchedulerException` 及 `UnrecognizedTimeZoneException`。
 
 ```java
 var defaults = new JobDataMap();
@@ -57,12 +57,11 @@ once.put("date", "2026-12-16");
 scheduler.startJob("daily-01", "report", once);
 ```
 
-Worker 须登记 `@Easy4jTaskHandler("report.refresh")` 并通过 `task.getShardInfo()` 限定数据范围。手动触发时 `task.getParameters()` 包含日期 `2026-12-16` 和地区 `east`，下次定时触发仍使用默认日期。控制台填写 `{"date":"2026-12-16"}` 可达到相同效果。
+Worker 注册 `@Easy4jTaskHandler("report.refresh")`，按 `task.getShardInfo()` 过滤数据。手动触发等同在控制台填 `{"date":"2026-12-16"}`，保留 `east`，下次定时触发恢复默认日期。
 
-- 同名参数按顶层键覆盖，嵌套对象整体替换。原类或方法读取 `context.getMergedJobDataMap()`。本机和远程处理器收到过滤内部路由键后的 JSON 快照，顶层 Map 只读。使用可序列化的业务值，避免依赖跨进程后的 Java 类型。JDBC JobStore 还要求参数可按 Quartz 规则持久化。
-- `scheduleJob` 按键注册或替换周期任务，`scheduleTempJob` 使用独立键立即执行一次。动态定义在 `handler` 和 `jobClass` 中二选一，直接注册原生 Quartz 类时不支持多片。关闭分发时中心须提供同名处理器。
-- `scheduler.updateShardCount(jobKey, 8, 4)` 将 4 片更新为 8 片。任务已删除、原值已变化或定义不可编辑时返回 `false`。可编辑的任务需由 Easy4j 路由、允许永久保留且不在执行结束后回写任务数据。集群多中心避免同时修改同一任务。
-- 调度操作还包括 `startJob`、`pauseJob`、`resumeJob` 和 `deleteJob`。完整入口见[调度 API](../src/main/resources/readme.md)。共享业务参数会进入历史详情，勿传令牌、密钥或其他敏感数据。
+- 参数按顶层键覆盖，嵌套对象整体替换。原任务读 `context.getMergedJobDataMap()`。处理器读 `task.getParameters()`，即剔除路由键的 JSON 快照，顶层只读。参数须能序列化，JDBC 下还须满足 Quartz 持久化要求。历史会记录参数，勿传密钥。
+- 周期注册与临时执行见[调度 API](../src/main/resources/readme.md)。动态任务在 `handler` 和 `jobClass` 中二选一，原生 Quartz 类不支持多片。
+- `scheduler.updateShardCount(jobKey, 8, 4)` 将 4 片改成 8 片。任务已删、原值变化或不可编辑时返回 `false`。仅限 Easy4j 路由、可永久保留且结束后不回写数据的任务。多中心避免并发修改。
 
 ## 注解任务拆分并传参
 
@@ -82,9 +81,9 @@ Worker 须登记 `@Easy4jTaskHandler("report.refresh")` 并通过 `task.getShard
 | ONCE 已完成 | 跳过并移除遗留计划 | 重复请求不会再次写入报表 |
 | CRON 且表达式有效 | 按键注册或替换周期计划 | 按当次流水生成报表，保留下一个周期 |
 
-[ReportPlanLoader](../src/test/java/example/schedule/ReportPlanLoader.java) 在 Quartz 启动前按主键升序每页读取 200 行。切换触发器类型时移除旧定义，读完全部页面后才清理撤销、完成或失效的计划。单行配置错误写入日志，存储故障会中止启动。运行中新增的计划在下次启动加载，需即时提交时可在业务事务成功后调用同一调度 API。
+[ReportPlanLoader](../src/test/java/example/schedule/ReportPlanLoader.java) 在 Quartz 启动前按主键升序每页读 200 行。切换触发器先删旧定义，读完才清理失效计划。单行错误记日志，存储故障中止启动。新增计划下次启动加载，需立即生效时在事务提交后注册。
 
-[ReportHandler.generate](../src/test/java/example/schedule/ReportHandler.java) 使用 `@Transactional(rollbackFor = Exception.class)` 将完成标记和业务结果同库提交。失败时一起回滚，修复后重启中心会重新加载未完成行。外部接口或消息仍需按稳定业务键去重。不要复用已成功的主键，也不要用异步历史代替业务完成标记。
+[ReportHandler.generate](../src/test/java/example/schedule/ReportHandler.java) 用 `@Transactional(rollbackFor = Exception.class)` 同库提交结果和完成标记。失败回滚，修复后重启补发。外部调用和消息按业务键去重，勿复用成功主键或用异步历史判断完成。
 
 ### 运行报表示例
 

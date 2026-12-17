@@ -40,8 +40,11 @@ import easy4j.module.sauth.domain.SecuritySession;
 import jakarta.annotation.Resource;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.ApplicationContextAware;
 import org.springframework.core.env.Environment;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,12 +52,14 @@ import javax.sql.DataSource;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 使用业务库保存认证会话。仅启用自动建表的认证服务端启动清理线程，
- * 线程由当前 Bean 在销毁时终止。禁用建表时显式会话操作仍可访问预建表。
+ * 使用所属应用的数据源保存认证会话。仅启用自动建表的认证服务端启动清理线程，
+ * 线程由当前 Bean 在销毁时终止。普通和 AOT 容器均不由策略管理数据源生命周期。
+ * 禁用建表时显式会话操作仍可访问预建表。
  */
 @Slf4j
 @ConditionalOnBean(DataSource.class)
-public class DbSessionStrategy extends AbstractSessionStrategy implements InitializingBean {
+public class DbSessionStrategy extends AbstractSessionStrategy
+        implements ApplicationContextAware, InitializingBean, DisposableBean {
     public static final String GET_SESSION = "/sauth/getSession";
     public static final String SAVE_SESSION = "/sauth/saveSession";
     public static final String DELETE_SESSION = "/sauth/deleteSession";
@@ -78,6 +83,30 @@ public class DbSessionStrategy extends AbstractSessionStrategy implements Initia
     String serverName;
     boolean sAuthEnable;
     boolean isServer;
+
+    /**
+     * 在初始化前补齐通过会话接口注册时未被 AOT 生成代码注入的依赖。
+     *
+     * @param application 策略所属的应用容器
+     */
+    @Override
+    public void setApplicationContext(ApplicationContext application) {
+        /*
+         * 内置工厂按运行时配置选择存储，AOT 只能看到 SessionStrategy 接口。
+         * 保留已有字段注入结果。缺少资源时遵循原有的默认名称优先、按类型回退规则。
+         */
+        if (sources == null) {
+            sources = application.getBeanProvider(DataSource.class);
+        }
+        if (environment == null) {
+            environment = application.getEnvironment();
+        }
+        if (securityContext == null) {
+            securityContext = application.containsBean("securityContext")
+                    ? application.getBean("securityContext", SecurityContext.class)
+                    : application.getBean(SecurityContext.class);
+        }
+    }
 
     /**
      * 按所属应用的环境确定会话角色，避免多个容器之间误用其他应用的建表开关。
@@ -104,9 +133,16 @@ public class DbSessionStrategy extends AbstractSessionStrategy implements Initia
     }
 
     /**
-     * 关闭容器时终止当前实例的清理线程。
+     * 在容器释放策略时停止清理任务，接口工厂的 AOT 模式也能收到销毁回调。
      */
-    @jakarta.annotation.PreDestroy
+    @Override
+    public void destroy() {
+        stopCleaner();
+    }
+
+    /**
+     * 中断当前实例的清理线程，未启动清理任务时无操作。允许在容器关闭前主动调用。
+     */
     public void stopCleaner() {
         if (cleaner != null) cleaner.interrupt();
     }
