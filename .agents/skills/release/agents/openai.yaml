@@ -1,0 +1,4 @@
+interface:
+  display_name: "Git 版本发布"
+  short_description: "从当前提交创建分支并推送分支和标签，省略标签名时与分支同名"
+  default_prompt: "使用 $release 按第一个参数创建分支、第二个参数创建标签并一起推送，省略第二个参数时使用同名标签。"
