@@ -5,6 +5,7 @@ import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.collection.MapUtil;
 import io.github.lbkones.pure.collection.SetUtil;
 import io.github.lbkones.pure.io.IoUtil;
+import io.github.lbkones.pure.text.SP;
 import io.github.lbkones.pure.text.StrUtil;
 import org.springframework.core.io.ClassPathResource;
 
@@ -160,6 +161,20 @@ final class ProjectGenerator {
             files.remove("src/main/resources/schema.sql");
         }
         dependencies.removeAll(starter.includes);
+        /*
+         * 网关、文档聚合和独立监控没有业务主库。选装合并后的日志模块时保留 Logback，
+         * 排除依赖主库的 ORM 与日志后台任务。WebFlux 继续使用网关的国际化配置。
+         */
+        if (dependencies.contains("ej-log") && "memory".equals(starter.variant)) {
+            String key = "spring.autoconfigure.exclude";
+            var excluded = SetUtil.newLinkedHashSet(StrUtil.splitLiteralToList(config.get(key), SP.COMMA));
+            excluded.add("easy4j.infra.dbaccess.Config");
+            excluded.add("easy4j.infra.log.Config");
+            if ("reactive".equals(config.get("spring.main.web-application-type"))) {
+                excluded.add("easy4j.infra.webmvc.Config");
+            }
+            config.put(key, String.join(SP.COMMA, excluded));
+        }
         var pom = new StringBuilder();
         for (String dependency : dependencies) {
             /*

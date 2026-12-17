@@ -32,6 +32,10 @@ easy4j:
 
 从 `/e4j/console/index.html` 的「初始化项目」卡片打开 `/e4j/initializr/index.html`。两处路径都保留应用上下文。模块仅在控制台开关为真时注册，页面、目录、预览和下载均使用控制台的 Basic 认证。不要向公网直接暴露管理入口。仓库内的 [ej-console-example](../../ej-texample/ej-console-example/pom.xml) 已引入此模块。
 
+## 日志模块
+
+标准、轻量、JPA、Dubbo 3 和 SCA 应用已包含 `ej-log`。网关、文档聚合和独立监控可以选装该模块，生成器会保留原有的无主库配置，跳过 ORM 和数据库日志自动装配。WebFlux 网关同时跳过 MVC 配置。应用日志默认输出文本，需要容器标准输出或滚动 JSON 文件时可复制 [Logback 的 Properties 或 YAML 模板](../ej-log/README.md#logback-应用日志)。
+
 ## 选择工程
 
 1. 选择一个 Starter，再选配套模板。初始化器自己的 Starter 不参与选择。

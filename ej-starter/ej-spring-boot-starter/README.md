@@ -938,9 +938,16 @@ B10001=请求参数不能为空
 | `easy4j.simple-link-tracking` | 单服务简单链路追踪 | false | boolean |
 
 ### 8.2 日志相关
+
+Starter 已包含 `ej-log`。控制台和文件可以分别选择 `text`、`json`、`ecs`、`gelf` 或 `logstash`。容器、滚动文件和采集器的 Properties、YAML 配置示例见 [Logback 应用日志](../../ej-modules/ej-log/README.md#logback-应用日志)。
+
 | 参数 | 说明 | 默认值 |
 |------|------|--------|
 | `easy4j.log-path` | 日志所在目录 | ./logs |
+| `easy4j.logback.console-format` | 控制台输出格式 | text |
+| `easy4j.logback.file-format` | 文件输出格式 | text |
+| `easy4j.logback.file-enabled` | 自动提供默认日志文件，显式文件名和目录仍优先 | true |
+| `easy4j.logback.mdc-keys` | Easy4j JSON 额外输出的 MDC 字段清单 | 空集合 |
 | `easy4j.seata-tx-log` | Seata事务日志是否整合到logback | false |
 
 ---

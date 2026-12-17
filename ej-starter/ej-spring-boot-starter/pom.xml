@@ -71,12 +71,6 @@
 
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
-            <artifactId>ej-logback</artifactId>
-            <version>${revision}</version>
-        </dependency>
-
-        <dependency>
-            <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-h2</artifactId>
             <version>${revision}</version>
         </dependency>

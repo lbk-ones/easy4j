@@ -13,6 +13,32 @@
 
 参考源码的 Quartz 默认工作池使用 `Easy4jThreads` 创建平台线程，每个调度器默认 25 个。调整工作线程数继续使用 `spring.quartz.properties.org.quartz.threadPool.threadCount`。线程名称前缀、优先级和守护属性沿用 Quartz 配置。
 
+## Logback 日志采集
+
+本仓 Easy4j 2.1.7 的 `ej-log` 统一提供 Logback 输出、请求日志和操作日志。确认应用使用包含 `easy4j.infra.log.logback` 包的构件，`EjSysProperties` 有 `logback` 子对象。使用 Spring Boot 3.5.16 默认 Logback 配置时，控制台和文件默认均为文本。关闭数据库自动建表不会关闭 Logback。
+
+容器只采集标准输出时，下列 Properties 和 YAML 配置任选一种。
+
+```properties
+easy4j.server-name=orders
+easy4j.logback.console-format=json
+easy4j.logback.file-enabled=false
+easy4j.logback.mdc-keys=tenantId,requestId
+```
+
+```yaml
+easy4j:
+  server-name: orders
+  logback:
+    console-format: json
+    file-enabled: false
+    mdc-keys: [tenantId, requestId]
+```
+
+文件采集可改用 `easy4j.logback.file-format=json`，保留默认落盘并设置 `logging.file.name`。显式的 `logging.file.name` 或 `logging.file.path` 在关闭默认落盘后仍然生效。两端可独立选择 `text`、`json`、`ecs`、`gelf` 或 `logstash`，同端的 `logging.structured.format.*` 优先。自定义 XML 需自行配置编码器。更改后重启应用。
+
+Easy4j 的 `json` 格式按行输出，自动提取 MDC 中的链路标识，额外业务键只按 `mdc-keys` 清单写入 `mdc`。Boot 的 ECS、GELF 和 Logstash 默认展开全部 MDC 和 SLF4J 键值对，不应用该清单。要禁用所有格式的上下文字段可设置 `logging.structured.json.context.include=false`。不要记录口令、令牌和完整连接串。字段、文件滚动和采集示例见 [ej-log 使用指南](../../../../ej-modules/ej-log/README.md#logback-应用日志)。
+
 ## 初始化项目的配置简写
 
 项目初始化器生成 YAML 和 Properties 时优先用 `easy4j.server-name`、`easy4j.server-port`、`easy4j.flyway-enable` 和 `easy4j.seata-enable`。保持同一含义只配置一次。路由列表、JPA 和自动装配排除项等没有对应简写时保留原生键。

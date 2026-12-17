@@ -12,10 +12,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package easy4j.module.logback;
+package easy4j.infra.log.logback;
 
 /**
- * Config
+ * 标记应用日志输出组件所在的包，启动配置由 {@link LogbackEnvironment} 注册。
  *
  * @author bokun.li
  * @date 2025-05

@@ -5,7 +5,7 @@
     "ej-spring-boot-starter": {
       "label": "标准应用",
       "description": "Spring MVC · MyBatis-Plus",
-      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-logback", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-lock", "ej-log", "ej-knife4j", "ej-sactuator", "ej-scache", "ej-schedule", "ej-rpc", "ej-registry", "ej-sauth"],
+      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-lock", "ej-log", "ej-knife4j", "ej-sactuator", "ej-scache", "ej-schedule", "ej-rpc", "ej-registry", "ej-sauth"],
       "config": {
         "easy4j.data-source-url": "jdbc:h2:mem:demo@sa:",
         "easy4j.flyway-enable": "false"
@@ -35,7 +35,7 @@
     "ej-spring-nd-boot-starter": {
       "label": "轻量应用",
       "description": "Spring MVC · 无数据源",
-      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-logback", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-lock", "ej-log", "ej-knife4j", "ej-sactuator", "ej-scache", "ej-schedule", "ej-rpc", "ej-registry", "ej-sauth"],
+      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-lock", "ej-log", "ej-knife4j", "ej-sactuator", "ej-scache", "ej-schedule", "ej-rpc", "ej-registry", "ej-sauth"],
       "templates": {
         "minimal": {
           "label": "轻量骨架",
@@ -54,7 +54,7 @@
     "jpa-spring-boot-starter": {
       "label": "JPA 应用",
       "description": "Spring Data JPA · H2",
-      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-logback", "ej-jpa", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-lock", "ej-log", "ej-knife4j", "ej-sactuator", "ej-scache", "ej-schedule", "ej-rpc", "ej-registry", "ej-sauth"],
+      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-jpa", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-lock", "ej-log", "ej-knife4j", "ej-sactuator", "ej-scache", "ej-schedule", "ej-rpc", "ej-registry", "ej-sauth"],
       "config": {
         "easy4j.data-source-url": "jdbc:h2:mem:demo@sa:",
         "easy4j.flyway-enable": "false",
@@ -83,7 +83,7 @@
     "dubbo3-spring-boot-starter": {
       "label": "Dubbo 3",
       "description": "DNS · Nacos · Sentinel",
-      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-logback", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-lock", "ej-log", "ej-knife4j", "ej-sactuator", "ej-scache", "ej-schedule", "ej-rpc", "ej-registry", "ej-sauth"],
+      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-lock", "ej-log", "ej-knife4j", "ej-sactuator", "ej-scache", "ej-schedule", "ej-rpc", "ej-registry", "ej-sauth"],
       "config": {
         "easy4j.data-source-url": "jdbc:h2:mem:demo@sa:",
         "easy4j.flyway-enable": "false",
@@ -125,7 +125,7 @@
     "sca-spring-boot-starter": {
       "label": "微服务",
       "description": "Spring Cloud Alibaba",
-      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-logback", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-spring-cloud-config-nacos", "ej-spring-cloud-registry-nacos", "ej-spring-cloud-openfeign", "ej-spring-cloud-sentinel", "ej-lock", "ej-log", "ej-sauth", "ej-knife4j", "ej-sactuator", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-scache", "ej-spring-cloud-seata", "ej-xxl-job", "ej-schedule", "ej-rpc", "ej-registry", "ej-elasticsearch"],
+      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-spring-cloud-config-nacos", "ej-spring-cloud-registry-nacos", "ej-spring-cloud-openfeign", "ej-spring-cloud-sentinel", "ej-lock", "ej-log", "ej-sauth", "ej-knife4j", "ej-sactuator", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-scache", "ej-spring-cloud-seata", "ej-xxl-job", "ej-schedule", "ej-rpc", "ej-registry", "ej-elasticsearch"],
       "config": {
         "easy4j.data-source-url": "jdbc:h2:mem:demo@sa:",
         "easy4j.flyway-enable": "false",
@@ -195,7 +195,7 @@
         }
       },
       "features": ["crud", "nacos", "actuator"],
-      "modules": ["ej-mapstruct", "ej-logback"],
+      "modules": ["ej-mapstruct", "ej-log"],
       "files": {
         "{{java}}/config/ReactiveI18nConfig.java": "ReactiveI18nConfig.java"
       }
@@ -225,7 +225,7 @@
         }
       },
       "features": ["crud", "console", "docs", "mask", "redis", "actuator"],
-      "modules": ["ej-initializr", "ej-console", "ej-mapstruct", "ej-logback", "ej-knife4j", "ej-encryption", "ej-sentinel", "ej-redis", "ej-scache", "ej-sauth", "ej-rpc-monitor", "ej-xxl-job"]
+      "modules": ["ej-initializr", "ej-console", "ej-mapstruct", "ej-log", "ej-knife4j", "ej-encryption", "ej-sentinel", "ej-redis", "ej-scache", "ej-sauth", "ej-rpc-monitor", "ej-xxl-job"]
     },
     "ej-rpc-monitor-spring-boot-starter": {
       "label": "RPC 监控",
@@ -252,7 +252,7 @@
         }
       },
       "features": ["crud", "console", "docs", "mask", "redis", "actuator"],
-      "modules": ["ej-initializr", "ej-console", "ej-sactuator", "ej-mapstruct", "ej-logback", "ej-knife4j", "ej-encryption", "ej-sentinel", "ej-redis", "ej-scache", "ej-sauth", "ej-xxl-job"]
+      "modules": ["ej-initializr", "ej-console", "ej-sactuator", "ej-mapstruct", "ej-log", "ej-knife4j", "ej-encryption", "ej-sentinel", "ej-redis", "ej-scache", "ej-sauth", "ej-xxl-job"]
     }
   },
   "features": {
@@ -455,10 +455,6 @@
       "name": "对象映射",
       "group": "应用"
     },
-    "ej-logback": {
-      "name": "日志输出",
-      "group": "应用"
-    },
     "ej-knife4j": {
       "name": "接口文档",
       "group": "应用"
@@ -512,8 +508,8 @@
       "group": "数据与任务"
     },
     "ej-log": {
-      "name": "请求与操作日志",
-      "group": "数据与任务"
+      "name": "Logback 输出、请求与操作日志",
+      "group": "应用"
     },
     "ej-lock": {
       "name": "数据库锁",

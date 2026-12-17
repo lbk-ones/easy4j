@@ -390,7 +390,7 @@ java -jar ej-texample/ej-ltl-example/target/ej-ltl-example.jar
 | 服务调用与治理 | [Easy4j RPC](ej-modules/ej-rpc/readme.md) · [服务发现](ej-modules/ej-rpc/service-discovery.md) · [DNS（Dubbo 3、Nacos、Sentinel）](ej-modules/ej-dns/README.md) · [Dubbo Starter](ej-starter/dubbo3-spring-boot-starter/README.md) · [Spring Cloud、OpenFeign、Gateway、Sentinel 与 Seata](ej-modules/ej-spring-cloud/readme.md) |
 | 一致性与并发 | [本地消息表](ej-modules/ej-ltl-transactional/README.md) · [幂等](ej-modules/ej-idempotent/readme.md) · [分布式锁](ej-modules/ej-lock/readme.md) · [分布式 ID](ej-modules/ej-seed) |
 | 缓存、存储与检索 | [Redis 与降级缓存](ej-modules/ej-redis/README.md) · [MinIO](ej-modules/ej-common/src/main/java/easy4j/infra/common/utils/minio/EasyMinio.md) · [Elasticsearch](ej-modules/ej-elasticsearch) |
-| 任务与可观测性 | [任务调度与分发](ej-modules/ej-schedule/README.md) · [共享注册中心](ej-modules/ej-registry/README.md) · [XXL-JOB](ej-modules/ej-xxl-job) · [运维工作台](ej-modules/ej-console/README.md) · [RPC 监控](ej-modules/ej-rpc-monitor/README.md) · [请求和操作日志](ej-modules/ej-log/README.md) · [Jaeger](ej-modules/ej-jaeger) |
+| 任务与可观测性 | [任务调度与分发](ej-modules/ej-schedule/README.md) · [共享注册中心](ej-modules/ej-registry/README.md) · [XXL-JOB](ej-modules/ej-xxl-job) · [运维工作台](ej-modules/ej-console/README.md) · [RPC 监控](ej-modules/ej-rpc-monitor/README.md) · [Logback 采集、请求和操作日志](ej-modules/ej-log/README.md) · [Jaeger](ej-modules/ej-jaeger) |
 
 ## 开发与贡献
 

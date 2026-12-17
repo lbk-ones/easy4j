@@ -23,7 +23,6 @@
         <module>ej-flyway</module>
         <module>ej-redis</module>
         <module>ej-ltl-transactional</module>
-        <module>ej-logback</module>
         <module>ej-h2</module>
         <module>ej-sentinel</module>
         <module>ej-idempotent</module>

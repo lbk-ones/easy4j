@@ -627,6 +627,12 @@ public class EjSysProperties {
     private String logPath = "logs";
 
     /**
+     * Logback 在应用启动时读取的输出格式和文件设置，独立于请求日志写库配置。
+     */
+    @NestedConfigurationProperty
+    private LogbackProperties logback = new LogbackProperties();
+
+    /**
      * MinIO 端点，可追加 @访问键:密钥
      */
     @SpringVs(desc = "MinIO 端点，可追加 @访问键:密钥")

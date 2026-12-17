@@ -12,19 +12,25 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package easy4j.module.logback;
+package easy4j.infra.log.logback;
 
 import ch.qos.logback.classic.pattern.ClassicConverter;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 
 /**
- * TranceIdConverter
+ * 为没有链路插件的文本日志提供占位符。转换器不保存事件和线程状态。
  *
  * @author bokun.li
  * @date 2025-05
  */
 public class TranceIdConverter extends ClassicConverter {
 
+    /**
+     * 保留文本模板中的链路位置，不创建或修改请求标识。
+     *
+     * @param iLoggingEvent 当前日志事件，占位转换无需读取事件内容
+     * @return 表示没有链路标识的空方括号
+     */
     @Override
     public String convert(ILoggingEvent iLoggingEvent) {
         return "[]";

@@ -1,17 +1,18 @@
 # ej-log 使用指南
 
-`ej-log` 提供两种日志能力。
+`ej-log` 统一提供应用日志、请求日志和操作日志。根据日志来源选择入口。
 
-| 功能 | 适用场景 | 注解 | 存储表 |
+| 能力 | 适用场景 | 使用入口 | 输出位置 |
 | --- | --- | --- | --- |
-| 请求日志 | 记录 HTTP 请求参数、处理状态和耗时 | `@RequestLog` | `sys_log_record` |
-| 操作日志 | 记录业务方法的操作类型、操作人和执行结果 | `@OperateLog` | `sys_operation_logs` |
+| [应用日志](#logback-应用日志) | 业务消息、异常、链路标识和采集器接入 | SLF4J、`@Slf4j` | 控制台、滚动文件 |
+| [请求日志](#requestlog-请求日志) | 记录 HTTP 请求参数、处理状态和耗时 | `@RequestLog`、路径规则 | `sys_log_record` 或应用日志 |
+| [操作日志](#operatelog-操作日志) | 记录业务方法的操作类型、操作人和执行结果 | `@OperateLog` | `sys_operation_logs` |
 
-当 `easy4j.disabled.db.autoddl=true` 时，框架跳过请求日志和操作日志，即使表已存在也不记录。请求日志的仅打印模式和路径规则也会跳过。此时不启动请求日志写入线程、清理任务或操作日志切面。以下接入说明适用于允许自动建表的应用。
+`easy4j.disabled.db.autoddl=true` 时，框架跳过请求日志和操作日志，包括请求日志的仅打印模式和路径规则。**Logback 仍可输出普通应用日志**，不需要为此开启自动建表。
 
 ## 引入模块
 
-使用已包含 `ej-log` 的 easy4j starter，或在基于项目依赖管理的应用中引入模块：
+标准、无主库、JPA、Dubbo 3 和 SCA 应用 Starter 已包含 `ej-log`。使用 Easy4j BOM 的其他应用可直接引入以下依赖。
 
 ```xml
 <dependency>
@@ -22,11 +23,222 @@
 
 请求日志依赖 Spring MVC。操作日志使用 Spring AOP，需要 AOP 自动配置和相应依赖。两类数据库日志需要配置可用的数据源。请求日志表由内部 ORM 初始化，操作日志启用后会初始化操作日志表，数据库账号需要具备项目所需的建表权限。
 
+Logback 实现已并入 `easy4j.infra.log.logback` 包，配置键保持不变。直接声明模块依赖时只需保留 `ej-log`。自定义 XML 中使用的格式化器类名见[格式和优先级](#格式和优先级)。使用默认配置时无需引入 XML。
+
+## Logback 应用日志
+
+本仓 Easy4j 2.1.7 使用 Java 17、Spring Boot 3.5.16 和 Logback 1.5.34。应用继续使用 SLF4J 或 Lombok 的 `@Slf4j`。日志组件在启动时读取配置，负责控制台和滚动文件输出。采集器负责转发、缓冲和重试。修改格式后重启应用。
+
+不设置任何新属性时，控制台和文件均为文本。下面每组 Properties 与 YAML 的效果相同，选一种格式合并到现有应用配置即可。使用 YAML 时把同名根节点下的属性合并在一起。
+
+| 配置键 | 默认值 | 作用 |
+| --- | --- | --- |
+| `easy4j.logback.console-format` | `text` | 控制台编码格式 |
+| `easy4j.logback.file-format` | `text` | 文件编码格式 |
+| `easy4j.logback.file-enabled` | `true` | 是否自动提供以主机名命名的日志文件 |
+| `easy4j.logback.mdc-keys` | 空集合 | Easy4j JSON 允许附加的 MDC 键，区分大小写 |
+| `easy4j.log-path` | `logs` | 自动生成日志文件和归档的目录 |
+
+### 模板一 · 容器只采集标准输出
+
+**application.properties**
+
+```properties
+easy4j.server-name=orders
+easy4j.logback.console-format=json
+easy4j.logback.file-enabled=false
+easy4j.logback.mdc-keys=tenantId,requestId
+```
+
+**application.yaml**
+
+```yaml
+easy4j:
+  server-name: orders
+  logback:
+    console-format: json
+    file-enabled: false
+    mdc-keys: [tenantId, requestId]
+```
+
+也可以通过环境变量 `EASY4J_LOGBACK_CONSOLEFORMAT=json` 和 `EASY4J_LOGBACK_FILEENABLED=false` 设置输出方式。
+
+每条 Logback 事件输出一行 UTF-8 JSON。换行和异常堆栈在字符串内转义，按行解析即可。通过 `easy4j.logback.console-format` 选择结构化格式时，模块默认关闭 Spring 启动横幅。应用显式设置的 `spring.main.banner-mode` 仍然优先。直接调用 `System.out` 的输出不经过编码器，采集时保持 `easy4j.boot.debug` 关闭。容器运行时若另加了日志外层，先解开外层再解析应用 JSON。
+
+`file-enabled=false` 关闭 Easy4j 自动提供的日志文件。要让 Boot 只写控制台，还需确保应用没有显式配置 `logging.file.name`、`logging.file.path` 或自定义文件 appender。
+
+### 模板二 · 控制台文本和滚动 JSON 文件
+
+示例把事件写到 `/var/log/orders/app.log`，按日期和 100 MB 大小滚动。请按部署环境调整目录并确保应用有写入权限。
+
+**application.properties**
+
+```properties
+easy4j.server-name=orders
+easy4j.logback.console-format=text
+easy4j.logback.file-enabled=true
+easy4j.logback.file-format=json
+easy4j.logback.mdc-keys=tenantId
+logging.file.name=/var/log/orders/app.log
+logging.logback.rollingpolicy.file-name-pattern=/var/log/orders/app.%d{yyyy-MM-dd}.%i.log
+logging.logback.rollingpolicy.max-file-size=100MB
+logging.logback.rollingpolicy.max-history=14
+logging.logback.rollingpolicy.total-size-cap=5GB
+logging.structured.json.add.region=east
+logging.structured.json.stacktrace.max-length=16384
+```
+
+**application.yaml**
+
+```yaml
+easy4j:
+  server-name: orders
+  logback:
+    console-format: text
+    file-enabled: true
+    file-format: json
+    mdc-keys: [tenantId]
+logging:
+  file:
+    name: /var/log/orders/app.log
+  logback:
+    rollingpolicy:
+      file-name-pattern: /var/log/orders/app.%d{yyyy-MM-dd}.%i.log
+      max-file-size: 100MB
+      max-history: 14
+      total-size-cap: 5GB
+  structured:
+    json:
+      add:
+        region: east
+      stacktrace:
+        max-length: 16384
+```
+
+同一批事件通常只选一个采集入口，避免控制台和文件重复入库。切换格式时建议换新文件，避免同一个文件混入历史文本。多个实例共享目录时分别指定文件名和归档名。
+
+### 模板三 · 使用原生采集格式
+
+控制台输出 ECS，文件输出 Logstash。示例关闭上下文自动展开，避免未筛选的 MDC 和键值对随日志发送。使用 Graylog 时，可将对应端的格式改为 `gelf`。
+
+**application.properties**
+
+```properties
+easy4j.server-name=orders
+easy4j.logback.console-format=ecs
+easy4j.logback.file-format=logstash
+logging.structured.json.context.include=false
+```
+
+**application.yaml**
+
+```yaml
+easy4j:
+  server-name: orders
+  logback:
+    console-format: ecs
+    file-format: logstash
+logging:
+  structured:
+    json:
+      context:
+        include: false
+```
+
+### 格式和优先级
+
+| 输出格式 | 用途与字段 |
+| --- | --- |
+| `text` | 默认值。保留 Easy4j 文本模板、控制台颜色、简单链路或 Jaeger 转换器及 Seata 开关。 |
+| `json` | Easy4j 单行 JSON。包含服务、主机、进程、链路和按清单选择的 MDC 字段。 |
+| `ecs` | Boot 原生 Elastic Common Schema，例如 `service.name`、`log.level` 和 `error.stack_trace`。 |
+| `gelf` | Boot 原生 Graylog 扩展日志格式，例如 `host`、`short_message`。仅输出 JSON 内容，网络传输由采集器配置。 |
+| `logstash` | Boot 原生 Logstash JSON，例如 `@timestamp`、`logger_name` 和 `stack_trace`。可通过 `logging.structured.json.add.application` 补充应用名。 |
+
+- `easy4j.logback.console-format` 和 `easy4j.logback.file-format` 独立选择，默认均为 `text`。格式名忽略大小写，拼写错误会在启动时报告配置键。原生 `logging.structured.format.console` 和 `logging.structured.format.file` 优先于对应简写。结构化编码器不使用文本 `logging.pattern.*`。
+- 默认根级别为 `INFO`，可用 `logging.level.*`、`logging.threshold.console` 和 `logging.threshold.file` 调整。默认启用文件，写入 `logs/<主机名>.log`，按日期和 200 MB 大小滚动，归档名为 `<主机名>.yyyy-MM-dd.序号.log`。`easy4j.log-path` 在 Windows 和 Linux 均可修改默认目录。
+- 显式的 `logging.file.name` 优先。只有 `logging.file.path` 时 Boot 在该目录下写 `spring.log`。这两种情况下归档位置由 Boot 根据实际文件推导，可用 `logging.logback.rollingpolicy.file-name-pattern` 覆盖。升级时若采集器还指向旧的主机名归档，请一并核对路径。
+- 使用自定义 `logback-spring.xml` 或 `logging.config` 时，输出端、滚动和编码器由 XML 决定。模块不会改写应用的 XML。要在其中使用 Easy4j JSON，可在对应 appender 内配置以下编码器。
+
+```xml
+<encoder class="org.springframework.boot.logging.logback.StructuredLogEncoder">
+    <format>easy4j.infra.log.logback.Easy4jJsonFormatter</format>
+    <charset>UTF-8</charset>
+</encoder>
+```
+
+### Easy4j JSON 字段
+
+```json
+{"@timestamp":"2026-12-17T05:30:00.123Z","level":"INFO","service":"orders","host":"orders-01","pid":42,"profiles":["prod"],"logger":"orders.checkout","thread":"main","message":"订单已提交","traceId":"abc","spanId":"def","mdc":{"tenantId":"t1"}}
+```
+
+- `@timestamp` 是事件发生时刻，使用 ISO 8601 UTC。`service` 取应用名，缺省使用 `easy4j-service`。无活动 Profile 时省略 `profiles`。异常事件额外带 `errorType` 和 `stack_trace`。
+- 链路标识取自事件 MDC 的 `traceId`、`spanId`，也识别 `trace_id`、`span_id`。输出时去掉 Web MVC 给 `traceId` 加的一层方括号。仅由 Jaeger 文本转换器提供且未写入 MDC 的跨度不会被自动提取。缺失标识时省略对应字段。
+- 同时开启 `easy4j.seata-enable`（兼容 `seata.enabled`）和 `easy4j.seata-tx-log` 时，从 `X-TX-XID`、`X-TX-BRANCH-ID` 提取 `seataXid` 和 `seataBranchId`。链路和事务原始键不会重复写入 `mdc`。
+- `easy4j.logback.mdc-keys` 只适用于 `json`，按大小写精确匹配。默认不附加业务 MDC 或 SLF4J 键值对。业务代码写入 MDC 后应在请求结束时恢复或移除，避免线程复用时串值。
+- **Boot 原生 ECS、GELF、Logstash 默认读取全部 MDC 和 SLF4J 键值对**，不经过 Easy4j 的清单和事务字段过滤。可用 `logging.structured.json.context.include=false` 在所有结构化输出端关闭上下文字段，包括链路标识。需要隔离同名字段时设置 `logging.structured.json.context.prefix`。静态附加字段和改名后的键也应避免重名。消息和异常内容不会自动脱敏，切勿写入口令、令牌或完整连接串。
+
+## 采集器输入示例
+
+以下片段对应上面的模板二。按部署环境选择一套，补齐输出、状态存储和访问权限。示例匹配当前文件和未压缩归档。使用压缩归档时按采集器能力调整匹配范围。
+
+### Filebeat
+
+为每个输入保留固定且唯一的 ID。把应用字段放到 `app` 下，可以用 `app.traceId` 查询，并避免覆盖采集器自己的 `host` 和时间字段。参见 [filestream 的 ndjson 解析器](https://www.elastic.co/docs/reference/beats/filebeat/filebeat-input-filestream)。
+
+```yaml
+filebeat.inputs:
+  - type: filestream
+    id: orders-json
+    paths: ['/var/log/orders/app*.log']
+    parsers:
+      - ndjson:
+          target: app
+          add_error_key: true
+```
+
+### Fluent Bit
+
+给 [Tail 输入](https://docs.fluentbit.io/manual/data-pipeline/inputs/tail) 指定 [JSON 解析器](https://docs.fluentbit.io/manual/data-pipeline/parsers/json)，为偏移量数据库提供可写目录。按最大事件字节数调整单行缓冲区，尤其要考虑异常堆栈和转义后的长度。
+
+```yaml
+parsers:
+  - name: orders_json
+    format: json
+pipeline:
+  inputs:
+    - name: tail
+      tag: orders
+      path: /var/log/orders/app*.log
+      db: /var/lib/fluent-bit/orders.db
+      buffer_max_size: 1M
+      parser: orders_json
+```
+
+### OpenTelemetry Collector
+
+把 [File Log Receiver](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/receiver/filelogreceiver) 加入现有 logs 管道。使用 [JSON 解析器](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/pkg/stanza/docs/operators/json_parser.md) 提取字段并指定事件时间和级别。旧版发行包可能沿用 `filelog` 组件名。此处 `traceId` 作为普通属性保留。
+
+```yaml
+receivers:
+  file_log/orders:
+    include: ['/var/log/orders/app*.log']
+    operators:
+      - type: json_parser
+        timestamp:
+          parse_from: 'attributes["@timestamp"]'
+          layout_type: gotime
+          layout: '2006-01-02T15:04:05.999999999Z07:00'
+        severity:
+          parse_from: attributes.level
+```
+
 ## OperateLog 操作日志
 
 ### 开启操作日志
 
-在应用的 Spring Boot 启动类或配置类上添加 `@EnableEasy4jOperateLog`：
+在应用的 Spring Boot 启动类或配置类上添加 `@EnableEasy4jOperateLog`。
 
 ```java
 import easy4j.infra.log.operate.EnableEasy4jOperateLog;
@@ -40,14 +252,14 @@ public class Application {
 
 在配置文件中**显式设置** `easy4j.operate-log-enable=true`。虽然 `EjSysProperties` 中的默认值为 `true`，操作日志自动配置使用 `@ConditionalOnProperty`，该条件要求配置项存在且值为 `true`。
 
-`application.yml`：
+**application.yaml**
 
 ```yaml
 easy4j:
   operate-log-enable: true
 ```
 
-`application.properties`：
+**application.properties**
 
 ```properties
 easy4j.operate-log-enable=true
@@ -136,9 +348,9 @@ public class OrderController {
 
 ### 全部配置
 
-以下 YAML 和 properties 示例表达相同配置。路径规则从上到下匹配第一条，将具体规则放在通配规则前。
+以下 YAML 和 Properties 示例表达相同配置。路径规则从上到下匹配第一条，将具体规则放在通配规则前。
 
-`application.yml`：
+**application.yaml**
 
 ```yaml
 easy4j:
@@ -183,7 +395,7 @@ easy4j:
         sample-rate: 0.2
 ```
 
-`application.properties`：
+**application.properties**
 
 ```properties
 easy4j.operate-log-enable=true
@@ -222,7 +434,7 @@ easy4j.request-log.rules[3].mode=DB
 easy4j.request-log.rules[3].sample-rate=0.2
 ```
 
-上面的 `async`、`Asia/Shanghai` 和路径规则是示例选择。写入模式默认是 `sync`，清理时区默认使用系统时区，路径规则默认空列表。
+写入模式默认是 `async`。示例指定了 `Asia/Shanghai` 和路径规则，缺省时使用系统时区和空规则列表。
 
 | 配置项（`easy4j.` 前缀） | 默认值 | 说明 |
 | --- | --- | --- |
@@ -230,7 +442,7 @@ easy4j.request-log.rules[3].sample-rate=0.2
 | `db-request-log-enable` | `true` | 控制请求日志的 `DB` 模式；设为 `false` 时跳过该模式 |
 | `print-request-log` | `false` | 控制 MVC 请求开始、完成等简要应用日志 |
 | `cache-http-content-length` | `5242880` | HTTP 请求体缓存上限，单位字节 |
-| `request-log.write-mode` | `sync` | 数据库写入模式，支持 `sync`、`async` |
+| `request-log.write-mode` | `async` | 数据库写入模式，支持 `sync`、`async`。无效值回退到 `sync` |
 | `request-log.sample-rate` | `1.0` | 普通成功请求的保留比例，范围 `0.0` 至 `1.0` |
 | `request-log.slow-millis` | `1000` | 慢请求阈值，单位毫秒 |
 | `request-log.max-parameter-bytes` | `16384` | 序列化后的参数大小上限，最小按 1024 字节处理 |

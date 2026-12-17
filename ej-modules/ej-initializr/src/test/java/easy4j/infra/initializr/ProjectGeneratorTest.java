@@ -231,6 +231,39 @@ class ProjectGeneratorTest {
     }
 
     /**
+     * 无主库的专用模板选装日志模块时，只声明一次依赖。两种配置均保留原有排除项，
+     * 并跳过数据库日志和 ORM，响应式网关还应避免装配 MVC。
+     *
+     * @throws Exception 初始化目录或生成的应用配置读取失败
+     */
+    @Test
+    void optionalLoggingPreservesApplicationsWithoutPrimaryDatabase() throws Exception {
+        var generator = new ProjectGenerator(mapper);
+        for (String id : List.of("sca-gateway-spring-boot-starter", "knife4j-nacos-aggregation-starter",
+                "ej-rpc-monitor-spring-boot-starter")) {
+            var starter = generator.catalog.starters.get(id);
+            String template = starter.templates.keySet().iterator().next();
+            for (String format : List.of("properties", "yaml")) {
+                var files = generator.render(new ProjectRequest(id, template, "org.demo", "orders",
+                        "1.0", "org.demo", 8080, format, List.of("ej-log"), List.of()));
+                String pom = files.get("pom.xml");
+                assertEquals(2, pom.split("<artifactId>ej-log</artifactId>").length);
+                var source = new ByteArrayResource(files.get("src/main/resources/application." + format)
+                        .getBytes(StandardCharsets.UTF_8));
+                var settings = "yaml".equals(format)
+                        ? new YamlPropertySourceLoader().load("test", source).get(0)
+                        : new PropertiesPropertySourceLoader().load("test", source).get(0);
+                String excluded = settings.getProperty("spring.autoconfigure.exclude").toString();
+                assertTrue(excluded.startsWith(starter.config.get("spring.autoconfigure.exclude")));
+                assertTrue(excluded.contains("easy4j.infra.log.Config"));
+                assertTrue(excluded.contains("easy4j.infra.dbaccess.Config"));
+                assertEquals(id.equals("sca-gateway-spring-boot-starter"),
+                        excluded.contains("easy4j.infra.webmvc.Config"));
+            }
+        }
+    }
+
+    /**
      * 检查四个带主库的应用均可选择内存调度，启用示例只额外引入 Quartz 运行时。
      * 两种配置格式都保留禁止内部建表的选择，避免生成项目为了运行示例创建系统表。
      * 验证示例保留默认的一片，且本机与远程两条入口都能识别控制台后续调整的分片。
