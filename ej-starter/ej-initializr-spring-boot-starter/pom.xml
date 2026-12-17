@@ -43,7 +43,7 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
-                <version>3.5.16</version>
+                <version>${spring-boot.version}</version>
                 <configuration>
                     <mainClass>easy4j.initializr.InitializrApplication</mainClass>
                     <classifier>exec</classifier>

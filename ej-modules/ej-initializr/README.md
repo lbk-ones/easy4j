@@ -52,6 +52,7 @@ easy4j:
 
 - 每个工程根目录包含 `.agents/` 和 `AGENTS.md`。后者来自[应用编码约定](../../docs/ai/application-agents.md)，技能和规则按原始文件内容复制，预览和 ZIP 中均可查看。
 - 工程继承 `spring-boot-starter-parent`，直接声明 Easy4j 依赖版本。编译插件配置 Lombok、`lombok-mapstruct-binding`、MapStruct 处理器和 Spring Boot 配置处理器。生成的转换器位于 `target/generated-sources/annotations`。
+- Spring Boot 3.5.16 的父 POM 将 Commons Lang 管理为 3.17.0。模板用 `commons-lang3.version` 指定 3.18.0，修复 [CVE-2025-48924](https://github.com/advisories/GHSA-j288-q9x7-2f5v)。升级父 POM 后，确认移除该属性仍能解析到 3.18.0 或更高版本，再删除覆盖。
 - 启动入口为根包的 `AppApplication`。笔记示例按 `controller/req`、`domains`、`dto`、`mapstruct`、`service/impl` 分层，持久化示例另有 `config/NoteOrmConfig` 和 `mapper/NoteMapper`。按 `requests.http` 测试新增、修改、详情、分页和删除。
 - 标准、Dubbo 3、JPA 和 SCA 工程使用 H2 开发数据源。勾选 CRUD 后，Spring SQL 初始化会对嵌入式库执行 `schema.sql`，创建示例业务表 `sample_note`。`easy4j.disabled.db.autoddl` 控制框架建表。需要关闭业务脚本时设置 `spring.sql.init.mode=never`，选择 Flyway 时改由 `db/migration/h2/V1__init.sql` 管理表结构，项目不再生成 `schema.sql`。轻量、独立网关、文档聚合与监控模板使用进程内存保存笔记，重启清空。
 - Dubbo 3 提供者生成 Echo 接口与实现。SCA 与 Dubbo 的服务治理依赖分别维护。SCA 本地模板保留启动期校验需要的 Nacos 地址和 Data ID，关闭远程订阅、服务注册及 Sentinel 自动装配。网关由 Easy4j 注册 Sentinel 过滤器，排除重复的原生网关装配。

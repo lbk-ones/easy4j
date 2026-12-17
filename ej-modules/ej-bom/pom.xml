@@ -17,18 +17,13 @@
     </modules>
 
     <properties>
-        <!-- Spring Boot 3.x最低要求JDK 17，需升级编译版本 -->
-        <!-- 核心框架升级 -->
-        <spring-boot.version>3.5.16</spring-boot.version>
-        <!-- Spring Cloud 需匹配Spring Boot 3.x的2023.x版本线 -->
-        <!--        <spring-cloud.version>2023.0.3</spring-cloud.version>-->
-        <!--升级至2025版本-->
+        <!-- Spring Cloud 2025.0.x 与根 POM 管理的 Spring Boot 3.5.x 配套使用。 -->
         <spring-cloud.version>2025.0.1</spring-cloud.version>
         <!--升级至2025版本 2025.0.x 分支对应的是 Spring Cloud 2025.0.x 与 Spring Boot 3.5.x，最低支持 JDK 17。 -->
         <spring-cloud-alibaba.version>2025.0.0.0</spring-cloud-alibaba.version>
 
         <!-- 中间件及工具依赖升级 -->
-        <dubbo.version>3.3.0</dubbo.version> <!-- 适配Spring Boot 3.x -->
+        <dubbo.version>3.3.1</dubbo.version> <!-- Dubbo BOM 同步引入修复 CVE-2024-7254 的 Protobuf 3.25.5 -->
         <nacos.version>2.3.2</nacos.version> <!-- 支持Spring Boot 3.x -->
         <grpc.version>1.64.0</grpc.version> <!-- 最新稳定版 -->
         <protobufjava.version>3.25.3</protobufjava.version> <!-- 与grpc匹配 -->
@@ -58,6 +53,7 @@
         <minio.version>8.6.0</minio.version> <!-- 安全更新 -->
         <knife4j.aggregation.version>4.5.0</knife4j.aggregation.version>
         <commons-io.version>2.15.0</commons-io.version>
+        <bcprov.version>1.87</bcprov.version>
         <jjwt.version>0.11.5</jjwt.version>
         <mybatis-plus.version>3.5.16</mybatis-plus.version>
         <javaparser.version>3.25.10</javaparser.version>
@@ -72,6 +68,11 @@
                 <groupId>org.apache.commons</groupId>
                 <artifactId>commons-lang3</artifactId>
                 <version>${commons-lang3.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.bouncycastle</groupId>
+                <artifactId>bcprov-jdk18on</artifactId>
+                <version>${bcprov.version}</version>
             </dependency>
 
             <!-- spring boot-->

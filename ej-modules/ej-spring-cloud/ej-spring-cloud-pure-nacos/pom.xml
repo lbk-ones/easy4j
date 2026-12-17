@@ -14,7 +14,6 @@
     <description>easy4j infra spring-cloud-pure-nacos</description>
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <spring-boot.version>3.5.16</spring-boot.version>
     </properties>
 
     <dependencyManagement>

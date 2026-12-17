@@ -54,7 +54,7 @@ public class Application
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.5.15</version>
+        <version>3.5.16</version>
         <relativePath/>
     </parent>
     <groupId>${groupId}</groupId>
@@ -70,6 +70,7 @@ public class Application
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
         <maven.compiler.compilerVersion>17</maven.compiler.compilerVersion>
+        <commons-lang3.version>3.18.0</commons-lang3.version>
         <ej.version>2.1.7</ej.version>
     </properties>
 

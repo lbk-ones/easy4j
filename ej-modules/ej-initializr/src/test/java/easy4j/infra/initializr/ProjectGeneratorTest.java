@@ -1,7 +1,9 @@
 package easy4j.infra.initializr;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.apache.commons.lang3.ClassUtils;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.SpringBootVersion;
 import org.springframework.boot.env.PropertiesPropertySourceLoader;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.io.ByteArrayResource;
@@ -15,7 +17,8 @@ import java.util.zip.ZipInputStream;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 从交付给应用的类路径读取目录，验证全部预设能生成独立工程，不依赖源码目录。
+ * 从交付给应用的类路径读取目录，验证全部预设能生成独立工程及其依赖配置。
+ * 校验只使用构建产物和内存中的归档，不依赖源码目录。
  */
 class ProjectGeneratorTest {
     private final ObjectMapper mapper = new ObjectMapper();
@@ -50,7 +53,7 @@ class ProjectGeneratorTest {
     }
 
     /**
-     * 覆盖每个模板的两种配置格式，逐项解压比较预览，验证 Spring 能读取实际配置。
+     * 覆盖每个模板的两种配置格式，核对依赖版本，逐项解压比较预览并验证 Spring 配置。
      *
      * @throws Exception 读取模板、解压或配置解析失败
      */
@@ -58,6 +61,11 @@ class ProjectGeneratorTest {
     void templatesMatchArchiveInBothFormats() throws Exception {
         var generator = new ProjectGenerator(mapper);
         var catalog = generator.catalog;
+        /*
+         * 初始化器目录独立保存 Boot 版本。框架升级时同步检查生成工程的父 POM，
+         * 避免仅更新框架 BOM 后，用户下载的工程仍由旧版 Boot 管理依赖。
+         */
+        assertEquals(SpringBootVersion.getVersion(), catalog.boot);
         assertEquals(8, catalog.starters.size());
         assertFalse(catalog.starters.containsKey("ej-initializr-spring-boot-starter"));
         for (var entry : catalog.starters.entrySet()) {
@@ -74,8 +82,16 @@ class ProjectGeneratorTest {
                     assertFalse(pom.contains("<artifactId>quartz</artifactId>"));
                     assertFalse(files.get("src/main/java/com/example/demo/AppApplication.java")
                             .contains("@EnableEasy4jSchedule"));
-                    assertTrue(pom.contains("<artifactId>spring-boot-starter-parent</artifactId>"));
+                    String parent = pom.substring(pom.indexOf("<parent>"), pom.indexOf("</parent>"));
+                    assertTrue(parent.contains("<artifactId>spring-boot-starter-parent</artifactId>"));
+                    assertTrue(parent.contains("<version>" + catalog.boot + "</version>"));
                     assertFalse(pom.contains("<dependencyManagement>"));
+                    /*
+                     * 生成项目单独继承 Boot 父 POM。核对 CVE-2025-48924 的修复版本
+                     * 与框架构建实际使用的 Commons Lang 一致，避免回退到 Boot 的旧版本。
+                     */
+                    assertTrue(pom.contains("<commons-lang3.version>"
+                            + ClassUtils.class.getPackage().getImplementationVersion() + "</commons-lang3.version>"));
                     assertTrue(pom.contains("<artifactId>lombok-mapstruct-binding</artifactId>"));
                     assertTrue(pom.contains("<artifactId>mapstruct-processor</artifactId>"));
                     assertTrue(files.containsKey("src/main/java/com/example/demo/AppApplication.java"));

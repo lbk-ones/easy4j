@@ -16,6 +16,8 @@
     <properties>
         <java.version>17</java.version>
         <easy4j.version>{{easy4j}}</easy4j.version>
+        <!-- 修复 CVE-2025-48924，Boot 父 POM 管理的版本达到 3.18.0 后可移除。 -->
+        <commons-lang3.version>3.18.0</commons-lang3.version>
         <mapstruct.version>1.6.3</mapstruct.version>
         <lombok-mapstruct-binding.version>0.2.0</lombok-mapstruct-binding.version>
     </properties>

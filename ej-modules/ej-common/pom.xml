@@ -109,6 +109,18 @@
             <groupId>org.apache.commons</groupId>
             <artifactId>commons-compress</artifactId>
         </dependency>
+        <!--
+            未导入 Easy4j BOM 的应用会沿 Commons Compress 和 MinIO 的传递路径
+            解析到旧版本。直接引用 BOM 管理的补丁，待两条上游路径均修复后可移除。
+        -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-lang3</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcprov-jdk18on</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.apache.poi</groupId>
             <artifactId>poi-ooxml</artifactId>
