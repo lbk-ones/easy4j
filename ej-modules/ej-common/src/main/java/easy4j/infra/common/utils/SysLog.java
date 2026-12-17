@@ -17,6 +17,7 @@ package easy4j.infra.common.utils;
 import io.github.lbkones.pure.core.ExceptionUtil;
 import io.github.lbkones.pure.core.LogUtil;
 import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.jdbc.SqlType;
 import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import lombok.extern.slf4j.Slf4j;

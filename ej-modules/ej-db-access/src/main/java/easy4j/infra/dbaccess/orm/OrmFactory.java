@@ -22,7 +22,7 @@ import io.github.lbkones.pure.crypto.DigestUtil;
 import io.github.lbkones.pure.spring.SpringUtil;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
-import easy4j.infra.common.utils.SqlType;
+import io.github.lbkones.pure.jdbc.SqlType;
 import easy4j.infra.dbaccess.TempDataSource;
 
 import javax.sql.DataSource;
@@ -222,8 +222,15 @@ public class OrmFactory {
                     config.setUsername(username);
                     config.setPassword(password);
 
-                    // 数据库连接信息
-                    config.setDriverClassName(SqlType.getDriverClassNameByUrl(url));
+                    /*
+                     * 驱动和校验 SQL 必须来自同一个协议。未知协议不向 HikariCP 传入空驱动，
+                     * 留给调用方的配置回调或 JDBC 驱动发现机制处理。
+                     */
+                    SqlType database = SqlType.resolve(url);
+                    if (database.driverClassName() != null) {
+                        config.setDriverClassName(database.driverClassName());
+                    }
+                    config.setConnectionTestQuery(database.validationQuery());
 
                     // 连接池基本配置
                     config.setMaximumPoolSize(20);           // 最大连接数
@@ -232,8 +239,6 @@ public class OrmFactory {
                     config.setIdleTimeout(600000);           // 空闲连接超时时间（毫秒，10分钟）
                     config.setMaxLifetime(1800000);          // 连接最大生命周期（毫秒，30分钟）
 
-                    // 连接验证配置
-                    config.setConnectionTestQuery(SqlType.getValidateSqlByUrl(url));  // 测试连接有效性的SQL
                     config.setValidationTimeout(5000);          // 验证超时时间（毫秒）
                     config.setLeakDetectionThreshold(60000);    // 泄漏检测阈值（毫秒）
 

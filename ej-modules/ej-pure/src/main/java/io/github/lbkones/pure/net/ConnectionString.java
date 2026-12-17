@@ -43,10 +43,11 @@ public record ConnectionString(String url, String username, String password) {
         String input = value.stripLeading();
         int separator = input.indexOf(SP.AT);
         /*
-         * Oracle Thin 和 OCI 在数据库定位符前自带 @，包括 @//host/service、
-         * @host:port:SID 和 @(DESCRIPTION=...)。只有其后的 @ 才引入简写凭据。
+         * Oracle Thin 和 OCI、Gauss 的 zenith 协议在数据库定位符前自带 @。
+         * zenith 只跳过紧随协议的 @，避免吞掉普通地址末尾的简写凭据。
          */
-        if (separator >= 0 && input.regionMatches(true, 0, "jdbc:oracle:", 0, "jdbc:oracle:".length())) {
+        if (separator >= 0 && (StrUtil.startWithIgnoreCase(input, "jdbc:oracle:")
+                || StrUtil.startWithIgnoreCase(input, "jdbc:zenith:@"))) {
             separator = input.indexOf(SP.AT, separator + 1);
         }
         if (separator < 0) {

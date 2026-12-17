@@ -37,7 +37,7 @@ public enum DbType {
      */
     ORACLE("oracle", "Oracle11g及以下数据库(高版本推荐使用ORACLE_NEW)"),
     /**
-     * oracle12c new pagination
+     * Oracle 12c 及以上版本的分页方言。
      */
     ORACLE_12C("oracle12c", "Oracle12c+数据库"),
     /**
@@ -128,11 +128,11 @@ public enum DbType {
      */
     GOLDILOCKS("goldilocks", "GOLDILOCKS数据库"),
     /**
-     * CSIIDB
+     * 科蓝数据库。
      */
     CSIIDB("csiidb", "CSIIDB数据库"),
     /**
-     * CSIIDB
+     * SAP HANA 数据库。
      */
     SAP_HANA("hana", "SAP_HANA数据库"),
     /**
@@ -140,7 +140,7 @@ public enum DbType {
      */
     IMPALA("impala", "impala数据库"),
     /**
-     * UNKONWN DB
+     * 未识别的数据库或无确定下层产品的 JDBC 包装协议。
      */
     OTHER("other", "其他数据库"),
     /**
@@ -154,7 +154,14 @@ public enum DbType {
     /**
      * 使用 PostgreSQL 协议的 openGauss，与使用 zenith 标识的 GAUSS 分开识别。
      */
-    OPEN_GAUSS("opengauss", "openGauss 数据库");
+    OPEN_GAUSS("opengauss", "openGauss 数据库"),
+    /**
+     * 以下产品保留原 JDBC 驱动识别范围，具体 ORM 和建表能力由方言模块提供。
+     */
+    DERBY("derby", "Apache Derby 数据库"),
+    REDSHIFT("redshift", "Amazon Redshift 数据库"),
+    TERADATA("teradata", "Teradata 数据库"),
+    INFORMIX("informix", "Informix 数据库");
 
     /**
      * 数据库名称

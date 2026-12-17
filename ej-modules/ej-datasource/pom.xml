@@ -36,5 +36,22 @@
             <artifactId>druid-spring-boot-3-starter</artifactId>
         </dependency>
 
+        <!-- 通过真实 ORM 执行 H2 的标准分页语句，验证切换后 SQL 能到达目标库。 -->
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-db-access</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>jakarta.servlet</groupId>
+            <artifactId>jakarta.servlet-api</artifactId>
+            <scope>test</scope>
+        </dependency>
+
     </dependencies>
 </project>

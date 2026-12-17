@@ -14,10 +14,11 @@
  */
 package io.github.lbkones.pure.jdbc;
 
-import org.springframework.boot.jdbc.DatabaseDriver;
+import io.github.lbkones.pure.text.StrUtil;
 
 /**
- * 按 JDBC URL 查找 Spring Boot 识别的驱动类名称。
+ * 为已有调用保留仅接受 JDBC 地址的驱动识别入口。新代码通过 {@link SqlType} 统一解析，
+ * 无需引入 Spring Boot 或在当前进程中安装对应驱动。
  */
 public final class JdbcUrlUtil {
     /**
@@ -33,6 +34,7 @@ public final class JdbcUrlUtil {
      * @return 驱动类名，未知时返回 null
      */
     public static String identifyDriver(String url) {
-        return url == null || !url.startsWith("jdbc:") ? null : DatabaseDriver.fromJdbcUrl(url).getDriverClassName();
+        return StrUtil.startWithIgnoreCase(url, SqlType.JDBC_PREFIX)
+                ? SqlType.getDriverClassNameByUrl(url) : null;
     }
 }

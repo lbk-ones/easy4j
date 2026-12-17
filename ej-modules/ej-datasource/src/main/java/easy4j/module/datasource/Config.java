@@ -15,15 +15,16 @@
 package easy4j.module.datasource;
 
 import easy4j.module.datasource.dynamic.DsExecutor;
+import io.github.lbkones.pure.system.SysConstant;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Config
+ * 注册各类连接池共用的事务执行器，并按开关装配 Druid 专用的日志过滤器。
+ * 主库的创建和关闭由相应的连接池自动配置负责。
  *
  * @author bokun.li
  * @date 2025-05
@@ -31,8 +32,15 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class Config {
 
+    /**
+     * 仅在启用 Druid 且应用显式开启日志过滤时注册，允许应用提供自己的实现。
+     *
+     * @return 由 Spring 绑定日志属性的过滤器
+     */
     @Bean
     @ConfigurationProperties("spring.datasource.druid.filter.log4j3")
+    @ConditionalOnProperty(prefix = SysConstant.PARAM_PREFIX, name = "druid-enable",
+            havingValue = "true", matchIfMissing = true)
     @ConditionalOnProperty(
             prefix = "spring.datasource.druid.filter.log4j3",
             name = {"enabled"}
@@ -42,9 +50,13 @@ public class Config {
         return new Log4j3Filter();
     }
 
-
+    /**
+     * 提供独立事务回调入口，路由切换后可用新事务取得当前数据源的连接。
+     *
+     * @return 由容器管理的事务执行器
+     */
     @Bean
-    public DsExecutor dsExecutor(){
+    public DsExecutor dsExecutor() {
         return new DsExecutor();
     }
 

@@ -13,7 +13,7 @@
 | `concurrent` | `Easy4jThreads`、`NamedThreadFactory`、`TaskRunner` |
 | `core` | `Assert`、`ObjectUtil`、`ExceptionUtil`、`LogUtil` |
 | `io` | `IoUtil`、`ConfigFormatDetector` |
-| `jdbc` | `JdbcResultUtil`、`JdbcUrlUtil`、`Wrapper` |
+| `jdbc` | `SqlType`、`JdbcResultUtil`、`Wrapper` |
 | `math` | `NumberUtil`、`RandomUtil`、`Snowflake` |
 | `net` | `ConnectionString`、`HttpUtil`、`NetUtil` |
 | `spring` | `SpringUtil`、`EnableSpringUtil` |
@@ -36,6 +36,25 @@ ConnectionString cache = ConnectionString.parse("cache:6379@:p@ss:word");
 ```
 
 上例数据库密码是空串，缓存没有用户名，密码为 `p@ss:word`。省略密码时返回 `null`。可用 `withDefaults(username, password)` 补齐缺失的分项。详见[中间件连接简写指南](../../docs/connections.md)。
+
+## JDBC 数据库识别
+
+用 `io.github.lbkones.pure.jdbc.SqlType.resolve` 一次取得数据库类型、驱动类名和连接校验语句。解析只需要 JDK 和 `ej-pure`，不加载驱动，也不连接数据库。建立连接时仍需应用提供相应的 JDBC 驱动。
+
+```java
+import io.github.lbkones.pure.jdbc.SqlType;
+
+SqlType database = SqlType.resolve("jdbc:as400://db");
+String product = database.dbType().getDb();
+String driver = database.driverClassName();
+String query = database.validationQuery();
+```
+
+上例的产品标识为 `db2`，驱动是 `com.ibm.as400.access.AS400JDBCDriver`。有地址时直接解析原始协议，按产品名反查只能得到该产品的默认驱动。`tc`、`aws-wrapper`、`jtds` 等包装协议保留外层驱动，按内层协议选择产品与校验语句。
+
+空值或未知协议返回 `DbType.OTHER`，无法确定的驱动和校验语句为 `null`。识别范围覆盖 `DbType` 的全部具体类型。共用 MySQL 协议的 Doris、StarRocks 和共用 PostgreSQL 协议的 openGauss 仍由 `ej-db-access` 在连接后识别实际产品，分页和建表能力以已注册的方言为准。
+
+原有 `easy4j.infra.common.utils.SqlType` 和 `JdbcUrlUtil.identifyDriver` 保留为兼容入口。新入口对 Oracle 返回 `oracle.jdbc.OracleDriver`，旧包保留 `oracle.jdbc.driver.OracleDriver`。
 
 ## 密码学工具
 

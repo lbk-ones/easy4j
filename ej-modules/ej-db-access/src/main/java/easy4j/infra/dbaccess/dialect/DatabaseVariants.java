@@ -2,6 +2,7 @@ package easy4j.infra.dbaccess.dialect;
 
 import easy4j.infra.common.enums.DbType;
 import io.github.lbkones.pure.collection.WeakKeyValueConcurrentMap;
+import io.github.lbkones.pure.jdbc.SqlType;
 import io.github.lbkones.pure.system.ServiceLoaderUtil;
 import io.github.lbkones.pure.text.StrUtil;
 
@@ -13,7 +14,6 @@ import java.sql.Statement;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 
@@ -37,41 +37,21 @@ public final class DatabaseVariants {
     }
 
     /**
-     * 构造产品名映射，保留已有驱动返回的别名。
+     * 为方言工厂保留已有驱动元数据名称及其大小写。这里只列出有 ORM 方言的产品，
+     * 由统一的 JDBC 入口解析目标标识，避免为同一别名维护两套映射。
      *
      * @return 可独立修改的映射
      */
     static Properties productMappings() {
         Properties databaseTypeMappings = new Properties();
-        databaseTypeMappings.setProperty("H2", DbType.H2.getDb());
-        databaseTypeMappings.setProperty("MariaDB", DbType.MARIADB.getDb());
-        databaseTypeMappings.setProperty("SQLite", DbType.SQLITE.getDb());
-        databaseTypeMappings.setProperty("MySQL", DbType.MYSQL.getDb());
-        databaseTypeMappings.setProperty("Oracle", DbType.ORACLE.getDb());
-        databaseTypeMappings.setProperty("PostgreSQL", DbType.POSTGRE_SQL.getDb());
-        databaseTypeMappings.setProperty("Microsoft SQL Server", DbType.SQL_SERVER.getDb());
-        databaseTypeMappings.setProperty("DB2", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/NT", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/NT64", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2 UDP", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/LINUX", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/LINUX390", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/LINUXX8664", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/LINUXZ64", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/400 SQL", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/6000", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2 UDB iSeries", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/AIX64", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/HPUX", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/HP64", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/SUN", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/SUN64", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/PTX", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("DB2/2", DbType.DB2.getDb());
-        databaseTypeMappings.setProperty("Doris", DbType.DORIS.getDb());
-        databaseTypeMappings.setProperty("Apache Doris", DbType.DORIS.getDb());
-        databaseTypeMappings.setProperty("StarRocks", DbType.STARROCKS.getDb());
-        databaseTypeMappings.setProperty("openGauss", DbType.OPEN_GAUSS.getDb());
+        for (String name : List.of(
+                "H2", "MariaDB", "SQLite", "MySQL", "Oracle", "PostgreSQL", "Microsoft SQL Server",
+                "DB2", "DB2/NT", "DB2/NT64", "DB2 UDP", "DB2/LINUX", "DB2/LINUX390", "DB2/LINUXX8664",
+                "DB2/LINUXZ64", "DB2/400 SQL", "DB2/6000", "DB2 UDB iSeries", "DB2/AIX64", "DB2/HPUX",
+                "DB2/HP64", "DB2/SUN", "DB2/SUN64", "DB2/PTX", "DB2/2",
+                "Doris", "Apache Doris", "StarRocks", "openGauss")) {
+            databaseTypeMappings.setProperty(name, SqlType.resolve(name).dbType().getDb());
+        }
         return databaseTypeMappings;
     }
 
@@ -142,16 +122,20 @@ public final class DatabaseVariants {
         DatabaseMetaData metadata = connection.getMetaData();
         String product = metadata.getDatabaseProductName();
         if (product == null) return null;
+        /*
+         * 识别出驱动不代表框架已有该产品的方言。优先保留扩展提供者对特殊产品名的
+         * 匹配能力，只将已登记的内置产品交给后续方言选择与共享协议探测。
+         */
         String type = PRODUCTS.getProperty(product);
         if (type == null) {
-            type = switch (product.toLowerCase(Locale.ROOT)) {
-                case "mysql" -> DbType.MYSQL.getDb();
-                case "sqlite" -> DbType.SQLITE.getDb();
-                case "postgresql" -> DbType.POSTGRE_SQL.getDb();
-                default -> match(null, product);
-            };
+            type = match(null, product);
         }
-        if (type == null) return null;
+        if (type == null) {
+            type = SqlType.resolve(product).dbType().getDb();
+            if (!PRODUCTS.containsValue(type)) {
+                return null;
+            }
+        }
         if (DbType.MYSQL.getDb().equals(type) || DbType.POSTGRE_SQL.getDb().equals(type)) {
             type = identify(connection, metadata, type);
         }

@@ -24,7 +24,7 @@ easy4j:
 | `节点1,节点2@用户名:密码` | 多个节点共用一组凭据，保持原顺序 | `n1:8848,n2:8848@nacos:secret` |
 
 - 凭据写在完整地址末尾，位于路径、JDBC 参数和查询串之后。只按凭据里的第一个冒号拆分，之后的冒号、空格、`@` 都属于密码。没有用户名且密码来源不确定时，建议写 `@:${PASSWORD}`。
-- Oracle Thin 和 OCI 地址保留第一个 `@`，例如 `jdbc:oracle:thin:@//db:1521/service@reader:${DB_PASSWORD}`。其余地址中的原始 `@` 会被视作凭据起点，URL 参数中的字面量 `@` 应按协议编码为 `%40`。解析器不负责 URL 解码。用户名含分隔符时使用分项配置。
+- Oracle Thin 和 OCI 地址保留第一个 `@`，例如 `jdbc:oracle:thin:@//db:1521/service@reader:${DB_PASSWORD}`。Gauss 的 `jdbc:zenith:@` 前缀也会完整保留。其余地址中的原始 `@` 会被视作凭据起点，URL 参数中的字面量 `@` 应按协议编码为 `%40`。解析器不负责 URL 解码。用户名含分隔符时使用分项配置。
 - 使用 `[2001:db8::1]:6379` 表示带端口的 IPv6 节点。单机 Redis 省略端口时使用 6379。多节点模式要写全每个端口。
 - YAML 建议对整个值加双引号，尤其是以冒号结尾的 H2 空密码。Spring 在绑定时解析 `${...}`，直接调用 Java 解析器时传入已取值的字符串。凭据应通过环境变量或密钥配置源注入，避免记录原始连接串或将真实密码提交到仓库。
 
@@ -54,6 +54,38 @@ easy4j:
 | 独立 Nacos 配置模块 | `spring.cloud.nacos.server-addr`、`spring.cloud.nacos.config.server-addr` | `nacos:8848@nacos:${NACOS_PASSWORD}` |
 | [DNS 配置与注册](../ej-modules/ej-dns/README.md) | `easy4j.nacos-url`、`easy4j.nacos-config-url`、`easy4j.nacos-discovery-url`，旧配置中心兼容 `config.url` | `nacos:8848@nacos:${NACOS_PASSWORD}` |
 | Dubbo 原生 Nacos 地址 | `dubbo.registry.address`、`dubbo.registries.<id>.address`、`dubbo.config-center.address`、`dubbo.metadata-report.address` | `nacos://nacos:8848@nacos:${NACOS_PASSWORD}` |
+
+## 数据库方言与连接池选择
+
+`ej-datasource` 默认使用 Druid。遇到数据库支持、Druid 无法解析的 SQL 时，在现有配置中加上 `easy4j.druid-enable=false` 并重启。主库和全部动态库会一起改用 HikariCP，原有的连接简写、原生 `spring.datasource.url` 和路由标识可以保留。
+
+关闭时，[模块的禁用配置](../ej-modules/ej-datasource/src/main/resources/easy4j-module-datasource-hikari.properties)会覆盖遗留的 `spring.datasource.type` 和 Druid 开关。模块清空过滤器列表、连接属性和 AOP 匹配规则，关闭 SQL 防火墙、统计、慢 SQL 记录、SQL 合并、日志、编码转换、配置解密以及 Web 监控。若应用原先通过 Druid 的 ConfigFilter 解密密码，切换前请改由应用的密钥配置源提供可用凭据。
+
+单库只需设置开关和主库连接。下面的多库示例还配置了独立的报表库。
+
+```yaml
+easy4j:
+  druid-enable: false
+  data-source-url: "jdbc:h2:mem:main@sa:"
+  dynamic-data-source:
+    enabled: true
+    datasource:
+      report:
+        url: "jdbc:h2:mem:report@sa:"
+        max-active: 2
+        min-idle: 0
+        max-wait: 1500
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+      connection-timeout: 5000
+```
+
+主库使用 `spring.datasource.hikari.*`。动态库的 `max-active`、`min-idle`、`max-wait` 分别覆盖上例的 `maximum-pool-size`、`minimum-idle`、`connection-timeout`。未指定时继承这三项全局设置，再回退到 HikariCP 默认值。等待时间单位为毫秒，正数需满足 HikariCP 的最小值要求。动态库的 `initial-size` 和 `spring.datasource.druid.*` 仅在 Druid 模式下生效。
+
+无法自动识别驱动时，主库指定 `spring.datasource.driver-class-name`，动态库指定对应库的 `driver-class-name`。应用仍需引入目标 JDBC 驱动，并确认 ORM 和自动建表支持目标数据库的方言。
 
 ## 迁移和覆盖规则
 

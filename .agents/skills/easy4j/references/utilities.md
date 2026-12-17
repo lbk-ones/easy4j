@@ -15,10 +15,17 @@
 | 线程、执行器和停机钩子 | `concurrent.Easy4jThreads` | 生命周期、线程属性、队列、拒绝策略及关闭 |
 | 树构建与查询 | `tree.TreeUtil` | 根标识、排序、孤立节点和重复标识 |
 | 连接简写 | `net.ConnectionString` | `parse` 后使用 `url()`、`username()`、`password()`，`withDefaults` 仅补齐缺失凭据 |
+| JDBC 产品、驱动与校验语句 | `jdbc.SqlType.resolve` | 直接传原始 JDBC 地址，保留包装协议或同一产品的专用驱动 |
 | HTTP、流和 JDBC | `net.HttpUtil`、`io.IoUtil`、`jdbc.JdbcResultUtil` | 超时、编码、游标位置及资源关闭 |
 | 加解密 | `crypto.SecureUtil`、`DigestUtil`、`KeyUtil` | 应用已有算法和协议、密钥来源、可选 Provider |
 
 参考源码的 `concurrent.NamedThreadFactory` 在构造时读取 `Easy4jThreads` 的 JVM 开关 `-Deasy4j.virtual-threads.enable=true`。支持虚拟线程的 JVM 启用后创建命名虚拟线程，否则按传入的线程组和守护属性创建平台线程。需要固定使用平台线程属性的组件可调用 `NamedThreadFactory.platform(prefix, group, daemon, handler)`。
+
+## JDBC 数据库识别
+
+参考源码使用 `io.github.lbkones.pure.jdbc.SqlType.resolve(url)`，通过结果的 `dbType()`、`driverClassName()` 和 `validationQuery()` 读取识别信息。该入口只依赖 JDK 和 `ej-pure`，实际连接仍需应用引入驱动。旧版应用先核对解析到的 `ej-pure` 是否有此入口，原包 `easy4j.infra.common.utils.SqlType` 与 `JdbcUrlUtil.identifyDriver` 保留兼容。
+
+未知产品返回 `DbType.OTHER`，未识别的驱动和校验语句为 `null`。包装协议可单独识别外层驱动。MySQL、PostgreSQL 兼容产品需在取得连接后由 `ej-db-access` 确认，支持识别驱动不代表已提供该产品的 ORM 或建表方言。
 
 ## 订单分组和索引
 

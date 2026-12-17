@@ -27,6 +27,7 @@ import easy4j.infra.dbaccess.dll.op.impl.tc.DorisOpTableConstraints;
 import easy4j.infra.dbaccess.dll.op.impl.tc.StarRocksOpTableConstraints;
 import easy4j.infra.dbaccess.helper.JdbcHelper;
 import easy4j.infra.dbaccess.orm.RuntimeContext;
+import easy4j.infra.dbaccess.orm.OrmFactory;
 import easy4j.infra.dbaccess.orm.sql.TruncateSql;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -80,6 +81,7 @@ class DatabaseVariantTest {
     @CsvSource({"Apache Doris,4.1,doris", "STARROCKS,3.5,starrocks", "openGauss,7.0,opengauss",
             "MariaDB,11.4.0,mariadb", "MySQL,5.5.5-11.4.0-MariaDB,mariadb",
             "SQLite,3.49.1,sqlite", "sqlite,3.49.1,sqlite",
+            "Microsoft SQL Server 2022,16.0,sqlserver", "oracle,19c,oracle", "DB2/LINUXARM64,11.5,db2",
             "MySQL,5.7.99-Doris,doris", "mysql,8.0.33-StarRocks,starrocks",
             "PostgreSQL,9.2.4 (openGauss 6.0),opengauss", "H2,StarRocks,H2"})
     void recognizesMetadata(String product, String version, String expected) throws SQLException {
@@ -87,6 +89,34 @@ class DatabaseVariantTest {
         assertEquals(DbType.getDbType(expected).getDb(), JdbcHelper.getDatabaseType(connection));
         assertEquals(JdbcHelper.getDatabaseType(connection), DialectFactory.get(connection).getDbType());
         verify(connection, never()).createStatement();
+    }
+
+    /**
+     * 旧版方言目录仍需公开原始产品名和 DB2 平台别名。修改返回值不能影响后续方言解析，
+     * 仅有 JDBC 驱动映射的产品不能直接启用尚未实现的 ORM 方言。
+     *
+     * @throws SQLException 模拟连接元数据读取失败
+     */
+    @Test
+    void keepsDialectMappingsIndependentFromDriverCoverage() throws SQLException {
+        var mappings = DialectFactory.getDefaultDatabaseTypeMappings();
+        assertEquals("db2", mappings.getProperty("DB2/400 SQL"));
+        assertEquals("doris", mappings.getProperty("Apache Doris"));
+        assertFalse(mappings.containsValue("other"));
+        mappings.clear();
+        assertEquals("db2", JdbcHelper.getDatabaseType(connection("DB2/400 SQL", "7.5")));
+        assertNull(JdbcHelper.getDatabaseType(connection("Apache Derby", "10.17")));
+    }
+
+    /**
+     * 旧实现可能把未知协议的库名识别为 MySQL。临时数据源缺少驱动时应在加载前失败，
+     * 且异常不得包含原始凭据。
+     */
+    @Test
+    void rejectsUnrecognizedProtocolBeforeLoadingDriver() {
+        EasyException failure = assertThrows(EasyException.class,
+                () -> OrmFactory.getTempDataSource("jdbc:custom://db/mysql@user:secret", null, null));
+        assertFalse(failure.getMessage().contains("secret"));
     }
 
     /**

@@ -34,7 +34,7 @@ import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.exception.EasyException;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.text.SP;
-import easy4j.infra.common.utils.SqlType;
+import io.github.lbkones.pure.jdbc.SqlType;
 import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.context.api.user.UserContext;
@@ -496,11 +496,13 @@ public class Easy4j implements ApplicationContextAware {
                 : env.getProperty(SysConstant.DISABLED_DB_AUTO_DDL, Boolean.class, false);
     }
 
+    /**
+     * 启动阶段仅使用当前环境的 JDBC 协议选择数据库类型，实际连接上的产品识别交给方言模块。
+     *
+     * @return 规范产品标识，缺少地址或协议未知时返回 other
+     */
     private static String getDbTypeByEnvironment() {
-        String property = getDbUrlByEnvironment();
-        String dataTypeByUrl = SqlType.getDataTypeByUrl(property);
-        DbType dbType = DbType.getDbType(dataTypeByUrl);
-        return dbType.getDb();
+        return SqlType.resolve(getDbUrlByEnvironment()).dbType().getDb();
     }
 
 

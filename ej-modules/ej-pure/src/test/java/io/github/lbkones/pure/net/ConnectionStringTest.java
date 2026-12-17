@@ -38,11 +38,12 @@ public class ConnectionStringTest {
     }
 
     /**
-     * Oracle 的服务名和 SID 写法都包含 @，驱动自身的分隔符必须留在地址里。
+     * Oracle 的服务名与 SID、Gauss 的 zenith 定位符都包含 @，驱动自身的分隔符必须留在地址里。
      */
     @Test
-    public void preservesOracleLocator() {
-        for (String url : new String[]{"jdbc:oracle:thin:@//db:1521/service", "jdbc:oracle:thin:@db:1521:SID"}) {
+    public void preservesJdbcLocator() {
+        for (String url : new String[]{"jdbc:oracle:thin:@//db:1521/service", "jdbc:oracle:thin:@db:1521:SID",
+                "jdbc:zenith:@db:1888", "jdbc:zenith://db:1888/demo"}) {
             assertEquals(url, ConnectionString.parse(url).url());
             ConnectionString parsed = ConnectionString.parse(url + "@user:pass@word");
             assertEquals(url, parsed.url());

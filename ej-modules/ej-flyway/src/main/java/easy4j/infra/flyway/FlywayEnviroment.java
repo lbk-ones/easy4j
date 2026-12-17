@@ -20,7 +20,8 @@ import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.enums.DbType;
 import easy4j.infra.common.exception.EasyException;
-import easy4j.infra.common.utils.SqlType;
+import io.github.lbkones.pure.jdbc.SqlType;
+import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.system.SysConstant;
 import org.springframework.boot.SpringApplication;
 import org.springframework.core.env.ConfigurableEnvironment;
@@ -28,6 +29,10 @@ import org.springframework.util.ClassUtils;
 
 import java.util.Properties;
 
+/**
+ * 在主库连接确定后准备 Flyway 启动参数，迁移目录按产品选择，驱动按实际连接协议选择。
+ * 本阶段只读取环境，不打开连接或执行迁移。
+ */
 public class FlywayEnviroment extends AbstractEasy4jEnvironment {
 
     public static final String FLYWAY_ENV_NAME = "easy4j-module-flyway";
@@ -58,25 +63,32 @@ public class FlywayEnviroment extends AbstractEasy4jEnvironment {
     public Properties getProperties() {
         Properties properties = new Properties();
 
-        String dbType1 = getDbType();
-
-        properties.setProperty(FlywayConstant.FLYWAY_LOCATION, "classpath:db/migration/" + dbType1);
-
-//        properties.setProperty("spring.flyway.schemas", "public");
+        ConnectionString connection = getDbConnection();
+        SqlType database = SqlType.resolve(connection.url());
+        if (database.dbType() == DbType.OTHER) {
+            throw new EasyException("无法识别 Flyway 主库类型，请检查 " + SysConstant.DB_URL_STR_NEW
+                    + " 或 " + SysConstant.DB_URL_STR);
+        }
+        /*
+         * 同一产品的不同 JDBC 协议可以共用迁移脚本，驱动则必须与连接地址匹配。
+         * 优先沿用应用明确指定的主库驱动，避免丢失包装驱动或厂商特定的驱动。
+         */
+        String driver = StrUtil.blankToDefault(getProperty(SysConstant.DB_URL_DRIVER_CLASS_NAME),
+                database.driverClassName());
+        properties.setProperty(FlywayConstant.FLYWAY_URL, connection.url());
+        properties.setProperty(FlywayConstant.FLYWAY_DRIVER_CLASS_NAME, driver);
+        properties.setProperty(FlywayConstant.FLYWAY_LOCATION,
+                "classpath:db/migration/" + database.dbType().getDb());
         properties.setProperty(FlywayConstant.FLYWAY_TABLE, "sys_flyway_schema_history");
 
-        // 不允许无序执行
+        /*
+         * 保留已有迁移基线和顺序约束，禁止清库。
+         */
         properties.setProperty(FlywayConstant.FLYWAY_OUT_OF_ORDER, "true");
-
-        // 禁用 flyway clean 命令
         properties.setProperty(FlywayConstant.FLYWAY_CLEAN_DISABLED, "true");
-        // 自动创建基线
         properties.setProperty(FlywayConstant.FLYWAY_BASELINE_ON_MIGRATE, "true");
-        // 从0开始
         properties.setProperty(FlywayConstant.FLYWAY_BASELINE_VERSION, "0");
-        // 跳过检查
         properties.setProperty(FlywayConstant.FLYWAY_VALIDATE_ON_MIGRATE, "false");
-
 
         boolean enable = Easy4j.getProperty(SysConstant.EASY4J_FLYWAY_ENABLE, boolean.class);
 
@@ -84,17 +96,6 @@ public class FlywayEnviroment extends AbstractEasy4jEnvironment {
             properties.setProperty(SysConstant.EASY4J_FLYWAY_ENABLE, "true");
             properties.setProperty(FlywayConstant.FLYWAY_ENABLED, "true");
         }
-        ConnectionString connection = getDbConnection();
-        String url = connection.url();
-        String dataTypeByUrl = SqlType.getDataTypeByUrl(url);
-        DbType dbType = DbType.getDbType(dataTypeByUrl);
-        String db = dbType.getDb();
-        if ("other".equals(db)) {
-            throw new EasyException("the db  " + url + "  is not support!");
-        }
-        String driverClassName = SqlType.getDriverClassName(db);
-        properties.setProperty(FlywayConstant.FLYWAY_URL, url);
-        properties.setProperty(FlywayConstant.FLYWAY_DRIVER_CLASS_NAME, driverClassName);
         setProperties(properties, FlywayConstant.FLYWAY_USER, connection.username());
         if (connection.password() != null) {
             properties.setProperty(FlywayConstant.FLYWAY_PASSWORD, connection.password());

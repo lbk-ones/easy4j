@@ -47,6 +47,12 @@
 
 Redis 要配置 `easy4j.redis-enable=true`。Nacos 配置中心和注册中心的独立连接优先于公共连接。动态库保留非空分项优先的旧规则。配置迁移时核对[中间件连接简写指南](../../../../docs/connections.md)中的模块、配置键和优先级，原生客户端只接收该客户端支持的地址格式。
 
+## 关闭 Druid 并使用 HikariCP
+
+本仓 `ej-datasource` 的 `easy4j.druid-enable` 默认为 `true`。如果 Druid 无法解析目标数据库的 SQL，设置 `easy4j.druid-enable=false` 并重启应用。单库和多库模式下的主库、动态库统一使用 HikariCP。开关会覆盖旧的连接池类型和 Druid 开启项，清空过滤器列表和 AOP 规则，停用 SQL 防火墙、统计、日志、密码解密、编码转换和 Web 监控。依赖 Druid 解密的应用需通过其他密钥配置源提供凭据。使用其他版本时先确认 `EjSysProperties` 有 `druidEnable` 字段且 `ej-datasource` 支持该开关。
+
+主库保留 `easy4j.data-source-url` 或原生 Spring 连接配置，池参数使用 `spring.datasource.hikari.*`。动态库仍需 `easy4j.dynamic-data-source.enabled=true`，每个库的 `max-active`、`min-idle`、`max-wait` 分别覆盖 HikariCP 的最大连接数、最小空闲数和连接等待时间（毫秒）。`initial-size` 仅适用于 Druid。切换连接池不会改变 ORM 和建表方言的支持范围。
+
 ## Dubbo 3 的 Nacos 配置中心
 
 单体服务按 Nacos 版本选择[独立配置客户端](../../../../ej-modules/ej-config/README.md)，配置组按单项 `?group=`、`easy4j.nacos-config-group`、`easy4j.nacos-group` 依次选择。DNS 的 `ej-nacos-dubbo3` 已提供应用配置订阅，无需再装独立配置客户端。

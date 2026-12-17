@@ -14,7 +14,8 @@
  */
 package easy4j.infra.dbaccess;
 
-import easy4j.infra.common.utils.SqlType;
+import easy4j.infra.common.header.CheckUtils;
+import io.github.lbkones.pure.jdbc.SqlType;
 import io.github.lbkones.pure.net.ConnectionString;
 import easy4j.infra.dbaccess.helper.JdbcHelper;
 import lombok.Getter;
@@ -97,9 +98,14 @@ public class TempDataSource implements DataSource {
      *
      * @param driverClass JDBC 驱动全限定类名
      * @param connection 解析后的连接参数
-     * @throws RuntimeException 驱动无法加载
+     * @throws RuntimeException 驱动未指定、无法识别或无法加载
      */
     private TempDataSource(String driverClass, ConnectionString connection) {
+        /*
+         * 临时数据源必须能够直接加载驱动。未知协议在这里提示补充驱动类名，
+         * 避免将空值交给反射，也避免在异常中附带地址和凭据。
+         */
+        CheckUtils.checkParamNotNull(driverClass, "driverClass");
         this.driverClass = driverClass;
         this.url = connection.url();
         this.username = connection.username();

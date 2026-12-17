@@ -1,0 +1,4 @@
+interface:
+  display_name: "英文 Git 提交信息"
+  short_description: "根据指定变更或当前 Git 差异生成一行简短的英文提交信息"
+  default_prompt: "使用 $git-commit-en 根据当前变更生成一行简短的英文 Git 提交信息。"

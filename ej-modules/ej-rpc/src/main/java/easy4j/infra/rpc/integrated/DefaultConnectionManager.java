@@ -15,7 +15,7 @@
 package easy4j.infra.rpc.integrated;
 
 import io.github.lbkones.pure.text.StrUtil;
-import io.github.lbkones.pure.jdbc.JdbcUrlUtil;
+import io.github.lbkones.pure.jdbc.SqlType;
 import easy4j.infra.rpc.config.E4jRpcConfig;
 import easy4j.infra.rpc.exception.RpcException;
 import easy4j.infra.rpc.utils.RpcJdbcTempDataSource;
@@ -45,6 +45,12 @@ public class DefaultConnectionManager implements ConnectionManager {
         this.dataSource = dataSource;
     }
 
+    /**
+     * 优先复用外部数据源，独立注册库按其 JDBC 协议确定驱动并在首次访问时创建临时数据源。
+     *
+     * @return 当前管理器共享的数据源，借用的连接由调用方归还
+     * @throws RpcException 未配置注册库地址或无法识别其驱动
+     */
     @Override
     public synchronized DataSource getDataSource() {
         if (dataSource == null) {
@@ -55,11 +61,11 @@ public class DefaultConnectionManager implements ConnectionManager {
             if (StrUtil.isBlank(registryJdbcUrl)) {
                 throw new RpcException("RPC not loaded yet, please switch scenarios to call");
             }
-            String s = JdbcUrlUtil.identifyDriver(registryJdbcUrl);
-            if (s == null) {
-                throw new RpcException("not identify driver :" + registryJdbcUrl);
+            String driver = SqlType.getDriverClassNameByUrl(registryJdbcUrl);
+            if (driver == null) {
+                throw new RpcException("无法识别 RPC 注册库的 JDBC 驱动，请检查 registry-jdbc-url");
             }
-            dataSource = new RpcJdbcTempDataSource(s, registryJdbcUrl, registryJdbcUsername, registryJdbcPassword);
+            dataSource = new RpcJdbcTempDataSource(driver, registryJdbcUrl, registryJdbcUsername, registryJdbcPassword);
         }
         return dataSource;
     }

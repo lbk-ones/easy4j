@@ -23,7 +23,6 @@ import io.github.lbkones.pure.text.StrUtil;
 import com.baomidou.mybatisplus.annotation.TableField;
 import io.github.lbkones.pure.collection.SetUtil;
 import io.github.lbkones.pure.collection.ListTs;
-import easy4j.infra.common.utils.SqlType;
 import easy4j.infra.dbaccess.TempDataSource;
 import easy4j.infra.dbaccess.dialect.DialectFactory;
 import easy4j.infra.dbaccess.dialect.Dialect;

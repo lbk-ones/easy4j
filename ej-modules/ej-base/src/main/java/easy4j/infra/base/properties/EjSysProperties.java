@@ -107,6 +107,13 @@ public class EjSysProperties {
     )
     private String dataSourceUrl;
 
+    /**
+     * 主库和动态库默认使用 Druid。数据库方言与 Druid 的 SQL 解析不兼容时，
+     * 设为 false 并重启应用，统一改用 HikariCP 连接池。
+     */
+    @SpringVs(desc = "是否启用 Druid 连接池，默认启用，关闭后主库和动态库使用 HikariCP")
+    private boolean druidEnable = true;
+
 
     /**
      * seed 模块的雪花算法 ip前缀，用于多网卡确定ip的 例如 10. 设置了ip前缀之后会按照ip来分配工作ID 分布式系统则不会主键重复

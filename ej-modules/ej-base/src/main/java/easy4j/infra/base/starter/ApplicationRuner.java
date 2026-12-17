@@ -52,23 +52,14 @@ public class ApplicationRuner implements InitializingBean, CommandLineRunner, Di
     public void run(String... args) throws Exception {
         SysLog.settingLog();
 
-//        Easy4j.getContext().set(DbLog.class, DbLog.getDbLog());
-
-        try {
-            // dont delete the line code
-            Class<?> aClass = this.getClass().getClassLoader().loadClass("com.alibaba.druid.pool.DruidDataSource");
+        /*
+         * H2 控制台由自身的配置启用，切换连接池后无需为显示地址加载 Druid。
+         */
+        if (SP.TRUE.equals(Easy4j.getProperty(SysConstant.SPRING_H2_CONSOLE_ENABLED))) {
             String port = Easy4j.getProperty(SysConstant.SERVER_PORT_STR);
-            String h2Enabled = Easy4j.getProperty(SysConstant.SPRING_H2_CONSOLE_ENABLED);
             String h2Path = Easy4j.getProperty(SysConstant.SPRING_H2_CONSOLE_PATH);
-            if (StrUtil.equals(h2Enabled, "true")) {
-                // 启动提示只输出访问地址，避免凭据进入启动日志。
-                logger.info(LogUtil.compact("h2 数据库管理地址 http://127.0.0.1:" + port + h2Path));
-            }
-
-        } catch (Exception ignored) {
-
+            logger.info(LogUtil.compact("h2 数据库管理地址 http://127.0.0.1:" + port + h2Path));
         }
-        // doc print
         if (SP.TRUE.equals(Easy4j.getProperty(SysConstant.KNIFE4J_ENABLE))) {
             if (SP.TRUE.equals(Easy4j.getProperty(SysConstant.KNIFE4J_BASIC_ENABLE))) {
                 logger.info(LogUtil.compact("接口文档已启用身份验证"));
@@ -111,7 +102,9 @@ public class ApplicationRuner implements InitializingBean, CommandLineRunner, Di
     @Override
     public void onApplicationEvent(WebServerInitializedEvent event) {
         var context = event.getApplicationContext();
-        // 管理端口可能使用独立的子容器，只输出业务服务的地址。
+        /*
+         * 管理端口可能使用独立的子容器，只输出业务服务的地址。
+         */
         if (context.getServerNamespace() != null) {
             return;
         }
@@ -121,8 +114,10 @@ public class ApplicationRuner implements InitializingBean, CommandLineRunner, Di
         String baseUrl = (ssl ? "https" : "http") + "://127.0.0.1:"
                 + event.getWebServer().getPort() + contextPath;
 
-        // 保持原有的 Druid 和接口文档输出条件。
-        if (org.springframework.util.ClassUtils.isPresent("com.alibaba.druid.pool.DruidDataSource", getClass().getClassLoader())) {
+        /*
+         * 切换为 HikariCP 后仍有 Druid 依赖，只在其 Starter 实际注册监控页面时提示地址。
+         */
+        if (context.containsBean("statViewServletRegistrationBean")) {
             logger.info(LogUtil.compact("DRUID 监控地址 " + baseUrl + "/druid/login.html"));
         }
         if (SP.TRUE.equals(Easy4j.getProperty(SysConstant.KNIFE4J_ENABLE))) {

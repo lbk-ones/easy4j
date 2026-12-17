@@ -24,7 +24,7 @@ import easy4j.infra.base.properties.DynamicDataSourceProperties;
 import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.enums.DbType;
-import easy4j.infra.common.utils.SqlType;
+import io.github.lbkones.pure.jdbc.SqlType;
 import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.dbaccess.OrmInternal;
 import easy4j.infra.dbaccess.TempDataSource;
@@ -121,15 +121,19 @@ public class Easy4jFlywayMigrationStrategy implements FlywayMigrationStrategy {
                 ConnectionString connection = value.resolveConnection();
                 String url = connection.url();
                 if (StrUtil.isBlank(url)) continue;
-                String dataTypeByUrl = SqlType.getDataTypeByUrl(url);
-                String driverClassNameByUrl = SqlType.getDriverClassNameByUrl(url);
-                DbType dbType = DbType.getDbType(dataTypeByUrl);
-                if (dbType == DbType.OTHER) continue;
-                String s = "classpath:db/" + dataSourceName + "/migration/" + dbType.getDb();
+                SqlType database = SqlType.resolve(url);
+                if (database.dbType() == DbType.OTHER) {
+                    continue;
+                }
+                /*
+                 * 迁移必须与路由池使用同一个驱动。显式的分库驱动优先于协议默认值。
+                 */
+                String driver = StrUtil.blankToDefault(value.getDriverClassName(), database.driverClassName());
+                String s = "classpath:db/" + dataSourceName + "/migration/" + database.dbType().getDb();
                 String historyTableName = "sys_flyway_" + dataSourceName + "_history";
                 log.info(LogUtil.compact("dynamic datasource 【" + s + "】 begin migrate history table is： " + historyTableName));
                 TempDataSource tempDataSource1 = new TempDataSource(
-                        driverClassNameByUrl, url, connection.username(), connection.password());
+                        driver, url, connection.username(), connection.password());
                 Flyway load = Flyway.configure()
                         .locations(s)
                         .dataSource(tempDataSource1)

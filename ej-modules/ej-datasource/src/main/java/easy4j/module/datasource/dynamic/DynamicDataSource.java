@@ -14,19 +14,25 @@
  */
 package easy4j.module.datasource.dynamic;
 
+import com.alibaba.druid.pool.DruidDataSource;
+import com.zaxxer.hikari.HikariDataSource;
 import easy4j.infra.context.DataSourceContextHolder;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.DisposableBean;
 import org.springframework.jdbc.datasource.lookup.AbstractRoutingDataSource;
 import org.springframework.lang.Nullable;
 
 /**
- * 继承 AbstractRoutingDataSource，重写数据源路由逻辑
+ * 按当前线程的路由标识选择连接池。动态库由本实例持有，随 Spring 容器关闭，
+ * 主库由其独立的 Bean 管理，路由不重复释放。
  */
 @Slf4j
-public class DynamicDataSource extends AbstractRoutingDataSource {
+public class DynamicDataSource extends AbstractRoutingDataSource implements DisposableBean {
 
     /**
-     * 核心方法：返回当前线程绑定的数据源标识，实现动态路由
+     * 获取连接时读取当前线程的标识，路由未配置时由父类回退到默认目标。
+     *
+     * @return 当前路由标识，线程未指定时返回主库保留标识
      */
     @Override
     @Nullable
@@ -36,5 +42,20 @@ public class DynamicDataSource extends AbstractRoutingDataSource {
             log.debug("【current thread " + Thread.currentThread().getId() + " 】change datasource to：" + dataSourceKey);
         }
         return dataSourceKey;
+    }
+
+    /**
+     * 容器销毁路由时关闭动态库的连接和后台线程。
+     * 这些池由配置类逐个创建，没有独立的 Spring 销毁回调。
+     */
+    @Override
+    public void destroy() {
+        for (var target : getResolvedDataSources().values()) {
+            if (target instanceof HikariDataSource hikari) {
+                hikari.close();
+            } else if (target instanceof DruidDataSource druid) {
+                druid.close();
+            }
+        }
     }
 }
