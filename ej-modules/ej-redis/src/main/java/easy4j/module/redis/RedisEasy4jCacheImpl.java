@@ -18,12 +18,16 @@ import io.github.lbkones.pure.time.SystemClock;
 import easy4j.infra.context.AutoRegisterContext;
 import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.context.api.cache.RedisEasy4jCache;
+import org.springframework.data.redis.connection.RedisClusterConnection;
+import org.springframework.data.redis.connection.SetCondition;
+import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.types.Expiration;
+import org.springframework.data.redis.serializer.RedisSerializer;
 
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.Callable;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -39,7 +43,6 @@ public class RedisEasy4jCacheImpl extends RedisEasy4jCache implements AutoRegist
     private final String name;
     private final RedisTemplate<String, Object> redisTemplate;
     private final Duration defaultExpiration;
-    private final Map<String, Duration> keyExpirations = new ConcurrentHashMap<>();
     private final DefaultCacheStats stats = new DefaultCacheStats();
     private final RedisCacheObservation observation;
 
@@ -317,10 +320,13 @@ public class RedisEasy4jCacheImpl extends RedisEasy4jCache implements AutoRegist
      */
     private void writeValue(String key, Object value, Duration ttl, RedisCacheObservation.Metric action) {
         measureMutation(action, 1, () -> {
-            redisTemplate.opsForValue().set(key, value);
+            /*
+             * 由 Redis 同时保存值和过期时间，避免写入与单独设置过期时间之间断线产生永久键。
+             */
             if (ttl != null && !ttl.isNegative() && !ttl.isZero()) {
-                redisTemplate.expire(key, ttl);
-                keyExpirations.put(key, ttl);
+                redisTemplate.opsForValue().set(key, value, ttl);
+            } else {
+                redisTemplate.opsForValue().set(key, value);
             }
             stats.incrementPutCount();
             return true;
@@ -344,7 +350,7 @@ public class RedisEasy4jCacheImpl extends RedisEasy4jCache implements AutoRegist
     }
 
     /**
-     * 批量写入非空值，按实际写入项数统计。
+     * 批量写入非空值，按完成的批次统计写入项数。单机使用同一事务，集群按键写入。
      *
      * @param entries 待写入的键和值，可为空
      * @param ttl 过期时间，可为空
@@ -364,17 +370,62 @@ public class RedisEasy4jCacheImpl extends RedisEasy4jCache implements AutoRegist
 
         if (!nonNullEntries.isEmpty()) {
             measureMutation(action, nonNullEntries.size(), () -> {
-                redisTemplate.opsForValue().multiSet(nonNullEntries);
+                /*
+                 * Redis 7 的 MSET 不接受 TTL。无期限的批次沿用原命令，有期限的批次用带过期时间的 SET。
+                 */
                 if (ttl != null && !ttl.isNegative() && !ttl.isZero()) {
-                    for (String key : nonNullEntries.keySet()) {
-                        redisTemplate.expire(key, ttl);
-                        keyExpirations.put(key, ttl);
-                    }
+                    writeExpiringBatch(nonNullEntries, ttl);
+                } else {
+                    redisTemplate.opsForValue().multiSet(nonNullEntries);
                 }
                 stats.incrementPutCount(nonNullEntries.size());
                 return true;
             });
         }
+    }
+
+    /**
+     * 先按模板序列化整批键值，避免部分写入后才发现某个对象不可序列化。
+     * 单机保持整批可见性，集群可能跨槽，仅保证各键与过期时间一起生效。
+     *
+     * @param entries 已剔除空值的非空批次
+     * @param ttl 所有条目的正过期时间
+     * @throws RuntimeException 序列化或 Redis 写入失败时保留原始异常
+     */
+    @SuppressWarnings("unchecked")
+    private void writeExpiringBatch(Map<String, Object> entries, Duration ttl) {
+        var keys = (RedisSerializer<String>) redisTemplate.getKeySerializer();
+        var values = (RedisSerializer<Object>) redisTemplate.getValueSerializer();
+        var batch = new LinkedHashMap<byte[], byte[]>();
+        entries.forEach((key, value) -> batch.put(keys.serialize(key), values.serialize(value)));
+        var expiration = Expiration.from(ttl);
+        redisTemplate.execute((RedisCallback<Void>) connection -> {
+            /*
+             * 连接由模板借还。已有流水线或事务由外层完成，不能提交或丢弃调用方的命令。
+             */
+            boolean ownTransaction = !(connection instanceof RedisClusterConnection)
+                    && !connection.isQueueing() && !connection.isPipelined();
+            if (ownTransaction) {
+                connection.multi();
+            }
+            try {
+                var commands = connection.stringCommands();
+                batch.forEach((key, value) -> commands.set(key, value, SetCondition.upsert(), expiration));
+                if (ownTransaction) {
+                    connection.exec();
+                }
+            } catch (RuntimeException failure) {
+                if (ownTransaction && connection.isQueueing()) {
+                    try {
+                        connection.discard();
+                    } catch (RuntimeException cleanup) {
+                        failure.addSuppressed(cleanup);
+                    }
+                }
+                throw failure;
+            }
+            return null;
+        });
     }
 
     @Override
@@ -397,10 +448,15 @@ public class RedisEasy4jCacheImpl extends RedisEasy4jCache implements AutoRegist
         }
 
         return measureMutation(WRITE, 1, () -> {
-            boolean written = Boolean.TRUE.equals(redisTemplate.opsForValue().setIfAbsent(key, value));
-            if (written && ttl != null && !ttl.isNegative() && !ttl.isZero()) {
-                redisTemplate.expire(key, ttl);
-                keyExpirations.put(key, ttl);
+            /*
+             * 条件写入与过期时间同时生效。已有键的值和剩余时间均不得被竞争者修改。
+             * 未指定期限的成功写入也需要计入统计。
+             */
+            var values = redisTemplate.opsForValue();
+            boolean written = Boolean.TRUE.equals(ttl != null && !ttl.isNegative() && !ttl.isZero()
+                    ? values.setIfAbsent(key, value, ttl)
+                    : values.setIfAbsent(key, value));
+            if (written) {
                 stats.incrementPutCount();
             }
             return written;
@@ -416,7 +472,6 @@ public class RedisEasy4jCacheImpl extends RedisEasy4jCache implements AutoRegist
     public void evict(String key) {
         measureMutation(EVICT, 1, () -> {
             redisTemplate.delete(key);
-            keyExpirations.remove(key);
             stats.incrementEvictionCount();
             return true;
         });
@@ -433,7 +488,6 @@ public class RedisEasy4jCacheImpl extends RedisEasy4jCache implements AutoRegist
             Set<String> unique = new HashSet<>(keys);
             measureMutation(EVICT, unique.size(), () -> {
                 redisTemplate.delete(unique);
-                unique.forEach(keyExpirations::remove);
                 stats.incrementEvictionCount(unique.size());
                 return true;
             });

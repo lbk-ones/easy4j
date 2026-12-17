@@ -260,6 +260,23 @@ mvn -pl :ej-db-access -am test "-Dtest=DatabaseVariant*Test" -Dsurefire.failIfNo
 
 ## 验证
 
+### 单独验证一个数据库
+
+在仓库根目录运行以下命令。默认只访问 H2 内存库。可通过 `ddl.database` 选择独立测试实例，优先于 `ddl-docker` 的整组配置。用例会创建、修改、清理表和视图，需使用独立的临时测试库。
+
+| 参数 | JDBC 地址环境变量 | 用户名和密码环境变量 |
+| --- | --- | --- |
+| `MYSQL` | `EASY4J_TEST_MYSQL_URL` | `EASY4J_TEST_MYSQL_USER`、`EASY4J_TEST_MYSQL_PASSWORD` |
+| `POSTGRESQL` | `EASY4J_TEST_POSTGRESQL_URL` | `EASY4J_TEST_POSTGRESQL_USER`、`EASY4J_TEST_POSTGRESQL_PASSWORD` |
+
+```shell
+mvn -pl :ej-db-access -am test "-Dddl.database=MYSQL" "-Dtest=DynamicDDLDialectTest,DynamicDDLFieldAnnotationTest,OrmMapperDialectTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+```
+
+验证 PostgreSQL 时将上面的参数值改为 `POSTGRESQL`。选择单库但缺少对应地址时测试直接失败，防止访问预设的开发库。MySQL 的 ENUM 和 SET 属性测试只在选中 MySQL 时启用。
+
+### 默认回归、开发库和性能样本
+
 在仓库根目录运行。第一条默认使用 H2，第二条复用本地开发库测试夹具，第三条独立执行性能样本。
 
 ```shell

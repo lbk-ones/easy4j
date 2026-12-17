@@ -17,10 +17,10 @@ package easy4j.module.lock.redisson;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.spring.SpringUtil;
-import com.alibaba.ttl.TransmittableThreadLocal;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.utils.BusCode;
 import easy4j.infra.context.api.lock.RedissonLock;
+import org.redisson.RedissonMultiLock;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 
@@ -33,14 +33,18 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * RedissonLockImpl
+ * 通过 Redisson 在当前线程按嵌套顺序管理单锁及多锁。锁由获取它的线程释放，
+ * 客户端的关闭由所属应用负责。
  *
  * @author bokun.li
  * @date 2025-06-07 15:02:57
  */
 public class RedissonLockImpl implements RedissonLock {
 
-    public ThreadLocal<Deque<RLock>> queueLock = new TransmittableThreadLocal<>();
+    /*
+     * Redisson 的锁所有权包含线程编号。向异步子任务传递可变栈会让它弹出父线程的锁。
+     */
+    public ThreadLocal<Deque<RLock>> queueLock = new ThreadLocal<>();
 
     private volatile RedissonClient redissonClient;
 
@@ -93,17 +97,33 @@ public class RedissonLockImpl implements RedissonLock {
         }
     }
 
+    /**
+     * 释放当前线程最近取得的一层锁。多锁回调与单锁共用同一栈，需按获取的逆序释放。
+     *
+     * @param key 单锁的资源标识，不匹配时保留当前锁，多锁及回调方式传空
+     * @throws IllegalMonitorStateException 锁已过期或当前线程没有所有权
+     */
     @Override
     public void unLock(String key) {
-        try {
-            RLock lastLock = getLastLock();
-            if (null != lastLock) {
-                lastLock.unlock();
-            }
-        } finally {
+        var locks = queueLock.get();
+        if (locks == null || locks.isEmpty()) {
+            return;
+        }
+        /*
+         * 内层获取单锁失败后，调用方的 finally 仍可能携带该键请求解锁，不能误释放外层。
+         */
+        if (key != null && (locks.getLast() instanceof RedissonMultiLock || !key.equals(locks.getLast().getName()))) {
+            return;
+        }
+        RLock lastLock = getLastLock();
+        /*
+         * 内层回调异常结束时仍由外层 finally 释放外层锁。只清理已弹空的栈，
+         * 即使底层解锁抛出异常，也不把空栈留给复用此线程的下一个请求。
+         */
+        if (locks.isEmpty()) {
             queueLock.remove();
         }
-
+        lastLock.unlock();
     }
 
     @Override

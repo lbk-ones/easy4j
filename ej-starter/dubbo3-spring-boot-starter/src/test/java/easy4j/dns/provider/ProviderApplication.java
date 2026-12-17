@@ -2,6 +2,8 @@ package easy4j.dns.provider;
 
 import easy4j.infra.base.starter.Easy4JStarter;
 import easy4j.infra.base.starter.env.Easy4j;
+import easy4j.infra.rpc.heart.NodeHeartbeatManager;
+import easy4j.infra.rpc.integrated.spring.annotations.EnableEasy4jRpc;
 import org.apache.dubbo.config.spring.context.annotation.EnableDubbo;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ApplicationContext;
@@ -12,15 +14,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * 使用实际 Starter 启动提供端，标准输入关闭时退出并注销服务。
+ * 使用实际 Starter 启动提供端，标准输入关闭时退出并注销两种协议的服务。
  * 只扫描提供端包，防止误注入本地消费者。
  */
 @Easy4JStarter
 @EnableDubbo
+@EnableEasy4jRpc
 public class ProviderApplication {
 
     /**
-     * 启动完成后创建就绪文件，保持服务直至测试进程释放管道。
+     * 启动完成后将实际分配的 RPC 端口写入就绪文件，保持服务直至测试进程释放管道。
      *
      * @param args 由集成测试构造的启动配置
      * @throws Exception 启动或标准输入读取失败
@@ -28,7 +31,12 @@ public class ProviderApplication {
     public static void main(String[] args) throws Exception {
         try (var application = SpringApplication.run(ProviderApplication.class, args)) {
             verifyDatabase(application);
-            Files.createFile(Path.of(application.getEnvironment().getRequiredProperty("probe.ready")));
+            /*
+             * 先写完端口再重命名，避免消费端在文件刚创建时读取空值。
+             */
+            Path ready = Path.of(application.getEnvironment().getRequiredProperty("probe.ready"));
+            Path pending = Files.writeString(ready.resolveSibling("pending"), Integer.toString(NodeHeartbeatManager.port));
+            Files.move(pending, ready);
             System.in.read();
         }
     }

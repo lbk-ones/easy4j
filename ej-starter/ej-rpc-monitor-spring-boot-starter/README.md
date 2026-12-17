@@ -29,7 +29,7 @@ public class RpcMonitorApplication {
 ```yaml
 spring:
   autoconfigure:
-    exclude: org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+    exclude: org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
 
 easy4j:
   console:

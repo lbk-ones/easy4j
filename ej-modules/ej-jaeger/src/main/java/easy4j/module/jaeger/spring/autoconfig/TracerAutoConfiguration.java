@@ -13,7 +13,7 @@
  */
 package easy4j.module.jaeger.spring.autoconfig;
 
-import com.alibaba.druid.spring.boot.autoconfigure.DruidDataSourceAutoConfigure;
+import com.alibaba.druid.spring.boot4.autoconfigure.DruidDataSourceAutoConfigure;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.jdbc.SqlType;
 import easy4j.module.jaeger.opentracing.jdbc.TracingDataSource;
@@ -40,6 +40,8 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
+ * 在 Druid 完成数据源自动配置后装配链路追踪，保留应用提供的追踪器。
+ *
  * @author Pavol Loffay
  */
 @Configuration

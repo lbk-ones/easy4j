@@ -14,9 +14,15 @@
 | `ej-spring-cloud-seata` | Seata 分布式事务集成，支持配置 AT 数据源代理，并提供 TCC 辅助类和防悬挂表脚本。 |
 | `ej-spring-cloud-gateway` | 基于 WebFlux 的 Spring Cloud Gateway 集成，提供 Sentinel 流控、跨域和网关异常处理。 |
 
+## 网关错误响应
+
+Spring Boot 4.2.0 分支沿用统一的业务响应。未匹配路由时，网关默认返回 HTTP 200，正文中 `code` 为 `A00061`，`message` 为 `404 NOT_FOUND`。调用方需要检查业务码。上游已明确写出的状态不会被该处理器重置。
+
+网关保留公开的业务提示。框架和上游异常仅返回标准状态说明，`errorInfo` 与 `data` 为空，异常原因和堆栈不传给客户端。已提交的响应不再改写，原始异常继续向上传递。Sentinel 的限流和熔断响应仍由专用处理器生成。
+
 ## Nacos 配置中心
 
-以下为 Easy4j 应用连接 Nacos 的基础配置。示例中的 `easy4j.nacos-*` 可供配置中心、注册中心及 Seata 复用。本仓库解析到的 Spring Cloud Alibaba Nacos 客户端是 `3.0.3`，此接法以 Nacos Server 3.x 为目标。启动应用前，在对应的 Nacos 命名空间和分组发布示例中的 Data ID。对接 Nacos 2.x 时参见 [ej-config](../ej-config/README.md)。
+以下为 Easy4j 应用连接 Nacos 的基础配置。示例中的 `easy4j.nacos-*` 可供配置中心、注册中心及 Seata 复用。本仓库解析到的 Spring Cloud Alibaba Nacos 客户端是 `3.1.1`，此接法以 Nacos Server 3.x 为目标。启动应用前，在对应的 Nacos 命名空间和分组发布示例中的 Data ID。对接 Nacos 2.x 时参见 [ej-config](../ej-config/README.md)。
 
 本仓版本支持在本地引导配置中用 `easy4j.nacos-config-enable` 控制订阅、`easy4j.nacos-discovery-enable` 控制发现。两个开关相互独立，未配置时沿用 Spring Cloud 原生配置和默认行为。启动后调整开关需要重启。
 
@@ -48,6 +54,7 @@ easy4j:
 - 配置中心使用独立地址、凭据或命名空间时，设置对应的 `easy4j.nacos-config-url`、`easy4j.nacos-config-username`、`easy4j.nacos-config-password` 或 `easy4j.nacos-config-namespace`。命名空间填写 ID。
 - 未单独指定分组的 Data ID 当前优先使用 `easy4j.nacos-group`，默认 `DEFAULT_GROUP`。配置中心和注册中心使用不同分组时，可给 Data ID 显式加 `?group=...`。
 - 示例中的 Properties 和 YAML 是本地配置格式。远程 Data ID 按实际文件名和后缀填写。模块额外的 `ConfigCenterFactory` 变更监听按 Properties 解析内容。
+- 配置推送会更新当前应用的属性与订阅。默认的 `spring.cloud.refresh.never-refreshable` 包含 `com.zaxxer.hikari.HikariDataSource` 和 `com.alibaba.druid.spring.boot4.autoconfigure.DruidDataSourceWrapper`，防止运行中的连接池被重置。应用配置优先，自定义列表时请保留正在使用的连接池类型。
 - 配置刷新日志记录 Data ID 和分组。启动调试日志仅记录属性源名称与条目数。
 
 ## Nacos 注册中心
@@ -158,7 +165,7 @@ spring:
 
 - 超时单位为毫秒。`default` 对所有客户端生效，同名客户端可覆盖。显式设置 `contextId` 时用该 ID 匹配客户端配置。
 - 按服务名调用时，接入注册中心，并省略配置项和 `@FeignClient` 注解中的固定 URL。Feign 使用服务名查询实例并负载均衡。 [Spring Cloud OpenFeign 使用说明](https://docs.spring.io/spring-cloud-openfeign/reference/spring-cloud-openfeign.html)
-- Easy4j 默认提供请求拦截器，将当前上下文中已有的追踪 ID、访问令牌和租户等信息带给下游。模块也提供共用 HC5 的 `RestTemplate`。需要业务降级时，在 `@FeignClient` 上声明 `fallback` 或 `fallbackFactory`，并启用相应的熔断集成。
+- Easy4j 默认提供请求拦截器，将当前上下文中已有的追踪 ID、访问令牌和租户等信息带给下游。模块也提供共用 HC5 的 `RestTemplate`。跨版本交换 JSON 时请显式设置 `Content-Type: application/json`。默认转换器沿用 Easy4j 的大整数和日期格式。需要业务降级时，在 `@FeignClient` 上声明 `fallback` 或 `fallbackFactory`，并启用相应的熔断集成。
 
 ## Alibaba Sentinel 流控和降级
 
@@ -182,11 +189,13 @@ easy4j:
 ```
 
 - `sentinel-runtime-port` 是应用侧 Sentinel 客户端端口，Dashboard 地址使用 `sentinel-dashboard-url`。无需连接控制台时可省略三个 `easy4j.sentinel-*` 项。
-- 模块默认给 Web 资源名加 HTTP 方法前缀，如 `GET:/api/orders`。为 `@SentinelResource("createOrder")` 配规则时，资源名使用 `createOrder`。实际限流和降级阈值由规则定义。
+- 在当前 SCA 版本下，MVC 默认使用请求路径作为资源名，如 `/api/orders`。为 `@SentinelResource("createOrder")` 配规则时，资源名使用 `createOrder`。实际限流和降级阈值由规则定义。
 - 需要在应用启动时立即初始化 Dashboard 客户端时，当前集成可通过原生配置 `spring.cloud.sentinel.eager=true` 开启。
-- 当类路径中包含 Sentinel 的 Nacos 数据源时，模块复用前面的 Nacos 配置中心地址、命名空间、分组和凭据读取 `sentinel-flow-rules` 和 `sentinel-degrade-rules`。在 Nacos 中分别发布 JSON 格式的流控和降级规则。 [Sentinel 数据源说明](https://sca.aliyun.com/en/docs/2025.x/user-guide/sentinel/advanced-guide/)
+- 启用 Nacos 配置中心且类路径中包含 Sentinel 的 Nacos 数据源时，模块复用前面的 Nacos 配置中心地址、命名空间、分组和凭据读取 `sentinel-flow-rules` 和 `sentinel-degrade-rules`。在 Nacos 中分别发布 JSON 格式的流控和降级规则。 [Sentinel 数据源说明](https://sca.aliyun.com/en/docs/2025.x/user-guide/sentinel/advanced-guide/)
 
 ## Seata 分布式事务
+
+> Spring Boot 4.2.0 分支的 `sca-spring-boot-starter` 不再传递 `ej-spring-cloud-seata`。以下配置适用于显式依赖该模块的应用。该模块传递引入 `ej-seata-boot`，在 Seata 2.5.0 第一次读取配置前完成属性登记。已验证关闭事务启动、OpenFeign 跨服务 XID 传播及 [AT 提交与回滚](../../docs/boot42/seata-at/README.md)。
 
 使用 `easy4j.seata-enable=true` 启用分布式事务。事务入口可使用 `@GlobalTransactional`，TCC 实现可使用模块提供的 `BaseTccAction`。以下两种接法任选一种，合并到应用的现有配置中。
 
@@ -205,6 +214,7 @@ easy4j.seata-registry-type=file
 easy4j.seata-tc-url=${SEATA_TC:seata.example.com:8091}
 seata.enable-auto-data-source-proxy=true
 seata.data-source-proxy-mode=AT
+seata.client.undo.log-table=undo_log
 ```
 
 #### application.yml
@@ -218,6 +228,9 @@ easy4j:
 seata:
   enable-auto-data-source-proxy: true
   data-source-proxy-mode: AT
+  client:
+    undo:
+      log-table: undo_log
 ```
 
 `easy4j.seata-tc-url` 对应 `seata.service.grouplist.<当前集群>`。例如 `seata.service.vgroup-mapping.order_tx_group=blue` 时，地址属于 `blue`，多个节点用逗号分隔。也可以按集群分别设置地址。下面的 YAML 与 `easy4j.seata-grouplist.blue=tc1:8091,tc2:8091`、`easy4j.seata-grouplist.green=tc3:8091` 等价。
@@ -231,7 +244,7 @@ easy4j:
 
 同一集群依次优先使用原生地址、具名简写和当前事务组的直连简写。启用 Nacos 注册时不派生这些直连地址。更换事务组、集群或已连接的 TC 时重启应用，以便 Seata 重建连接。
 
-AT 模式需要 Seata 数据源代理，并在参与 AT 事务的业务数据库中准备 `undo_log` 表。模块默认关闭自动代理，仅使用 TCC 时可以保持关闭。使用 TCC Fence 时，本模块配置的表名是 `sys_tcc_fence_log`，脚本随模块放在 `fence/` 下。 [Apache Seata 参数说明](https://seata.apache.org/docs/v2.4/user/configurations/)
+AT 模式需要 Seata 数据源代理，并在参与 AT 事务的业务数据库中准备 `undo_log` 表。模块默认关闭自动代理，默认回滚表名为 `UNDO_LOG`。区分大小写的数据库需按实际表名配置。仅使用 TCC 时可以保持关闭。使用 TCC Fence 时，本模块配置的表名是 `sys_tcc_fence_log`，脚本随模块放在 `fence/` 下。 [Apache Seata 参数说明](https://seata.apache.org/docs/v2.4/user/configurations/)
 
 ### 通过 Nacos 发现 Seata Server
 
@@ -247,6 +260,7 @@ easy4j.seata-enable=true
 seata.registry.type=nacos
 seata.enable-auto-data-source-proxy=true
 seata.data-source-proxy-mode=AT
+seata.client.undo.log-table=undo_log
 ```
 
 #### application.yml
@@ -266,9 +280,12 @@ seata:
 #      order_tx_group: default
   enable-auto-data-source-proxy: true
   data-source-proxy-mode: AT
+  client:
+    undo:
+      log-table: undo_log
 ```
 
-TC 在独立的 Nacos 分组或使用不同注册服务名时，可分别补充 `seata.registry.nacos.group` 或 `seata.registry.nacos.application`。与应用共用分组且服务名为 `seata-server` 时，使用上面的配置即可。
+TC 在独立的 Nacos 分组时，使用 `easy4j.seata-nacos-group` 或原生 `seata.registry.nacos.group`。原生 `seata.registry.nacos.server-addr` 独立管理凭据，服务名可用 `seata.registry.nacos.application` 覆盖。与应用共用分组且服务名为 `seata-server` 时，使用上面的配置即可。
 
 
 ## Config,Registry,OpenFeign,Sentinel,Seata,Redis 一起使用

@@ -5,11 +5,15 @@ import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.schedule.dispatchfixture.DispatchFixtures;
 import org.junit.jupiter.api.Test;
 import org.quartz.Scheduler;
-import org.springframework.boot.autoconfigure.quartz.QuartzAutoConfiguration;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.quartz.autoconfigure.QuartzAutoConfiguration;
+import org.springframework.boot.test.context.FilteredClassLoader;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.env.PropertiesPropertySource;
 import org.springframework.mock.env.MockEnvironment;
 
+import java.io.IOException;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -19,6 +23,27 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * 从环境处理器到容器刷新验证调度缺省配置，防止改名造成扫描与装配角色不一致。
  */
 class ScheduleDefaultsTest {
+
+    /**
+     * 应用仅引入 Starter 且未添加 Quartz 核心包时，Boot 4 的独立自动配置模块
+     * 和 Easy4j 调度配置都应退让，容器可正常刷新。
+     *
+     * @throws IOException 测试类加载器关闭失败时抛出
+     */
+    @Test
+    void skipsSchedulingWithoutQuartzCore() throws IOException {
+        try (var loader = new FilteredClassLoader("org.quartz")) {
+            new ApplicationContextRunner()
+                    .withClassLoader(loader)
+                    .withConfiguration(AutoConfigurations.of(QuartzAutoConfiguration.class, Config.class))
+                    .run(context -> {
+                        assertThat(context).hasNotFailed();
+                        assertThat(context).doesNotHaveBean(QuartzAutoConfiguration.class);
+                        assertThat(context).doesNotHaveBean(Config.class);
+                        assertThat(context).doesNotHaveBean(Scheduler.class);
+                    });
+        }
+    }
 
     /**
      * 无数据源、无注册中心、无调度参数的单机应用直接使用内存调度，

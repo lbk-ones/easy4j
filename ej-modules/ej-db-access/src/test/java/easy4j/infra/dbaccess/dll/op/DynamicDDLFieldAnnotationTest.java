@@ -24,7 +24,7 @@ import easy4j.infra.dbaccess.dll.idx.IndexType;
 import easy4j.infra.dbaccess.dll.op.DynamicDDLDialectTest.Database;
 import easy4j.infra.dbaccess.orm.conditions.wd.WdInt;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.condition.EnabledIf;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.dao.DataAccessException;
@@ -65,6 +65,15 @@ class DynamicDDLFieldAnnotationTest {
      */
     static Stream<Database> databases() {
         return DynamicDDLDialectTest.databases();
+    }
+
+    /**
+     * 与参数化测试使用同一组选定的数据库，防止单独验证其他方言时访问 MySQL。
+     *
+     * @return 本轮显式启用了 MySQL 时返回真
+     */
+    static boolean mysqlEnabled() {
+        return databases().anyMatch(database -> database == Database.MYSQL);
     }
 
     /**
@@ -304,7 +313,7 @@ class DynamicDDLFieldAnnotationTest {
      * 验证显式 ENUM、SET 类型、成员顺序、默认值及成员限制在真实 MySQL 中生效。
      */
     @Test
-    @EnabledIfSystemProperty(named = "ddl.docker", matches = "true")
+    @EnabledIf("mysqlEnabled")
     void usesMysqlTypeAttributes() {
         try (var table = new AnnotatedTable(Database.MYSQL, EnumFields.class)) {
             table.create();

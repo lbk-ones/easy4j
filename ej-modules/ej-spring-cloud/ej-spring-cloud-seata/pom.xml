@@ -48,6 +48,11 @@
 
         <!--tx-->
         <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-seata-boot</artifactId>
+            <version>${revision}</version>
+        </dependency>
+        <dependency>
             <groupId>com.alibaba.cloud</groupId>
             <artifactId>spring-cloud-starter-alibaba-seata</artifactId>
         </dependency>

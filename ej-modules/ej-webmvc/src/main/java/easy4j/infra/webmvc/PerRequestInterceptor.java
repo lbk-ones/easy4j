@@ -28,6 +28,7 @@ import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.AsyncHandlerInterceptor;
 import org.springframework.web.servlet.ModelAndView;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -37,10 +38,8 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * 初始化上下文
- * 开启简单链路最终
- * 将链路ID放到上下文去
- * 这里面不处理异常 出了异常就抛出去
+ * 按请求初始化身份及链路上下文，分发 MVC 扩展回调。同步转发沿用外层上下文，
+ * 异步请求换线程时重新绑定链路。请求结束或前置校验中断时释放当前线程的数据。
  *
  * @author bokun.li
  */
@@ -52,14 +51,24 @@ public class PerRequestInterceptor implements AsyncHandlerInterceptor {
 
     public static final String AFTER_COMPLETION = "afterCompletion";
     public static final String INTERCEPTOR_MARK = SysConstant.PARAM_PREFIX.toLowerCase() + "_request_lifecycle_intercepted";
+    private static final String OWNER_DISPATCH = PerRequestInterceptor.class.getName() + ".ownerDispatch";
     public static final String START_TIME_KEY = SysConstant.PARAM_PREFIX.toLowerCase() + "_request_start_time";
     public static final String REQUEST_ID_KEY = SysConstant.PARAM_PREFIX.toLowerCase() + "_request_id";
     public static final String REQUEST_PRINT_LOG = SysConstant.PARAM_PREFIX.toLowerCase() + "_is_print_log";
     public static final String REQUEST_IP_ADDR = SysConstant.PARAM_PREFIX.toLowerCase() + "_ip_addr";
     private final List<Easy4JWebMvcHandler> easy4JWebMvcHandlers = ServiceLoaderUtil.loadList(Easy4JWebMvcHandler.class).stream().sorted(Comparator.comparing(Easy4JWebMvcHandler::getOrder)).collect(Collectors.toList());
 
+    /**
+     * 异步处理接管请求时先通知扩展，再释放即将归还容器的线程。
+     *
+     * @param request 已进入异步处理的请求
+     * @param response 当前响应
+     * @param handler 处理器，仅控制器方法参与扩展回调
+     */
     @Override
     public void afterConcurrentHandlingStarted(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        if (request.getAttribute(OWNER_DISPATCH) != request.getDispatcherType()) return;
+        request.removeAttribute(OWNER_DISPATCH);
         try {
             if (handler instanceof HandlerMethod handlerMethod) {
                 for (Easy4JWebMvcHandler mvcHandler : easy4JWebMvcHandlers) {
@@ -67,92 +76,116 @@ public class PerRequestInterceptor implements AsyncHandlerInterceptor {
                 }
             }
         } finally {
-            MDC.remove(SysConstant.TRACE_ID_NAME);
-            Easy4jContextFactory.getContext().clearHash();
+            clearRequestContext();
         }
     }
 
 
     /**
-     * 请求进入时触发，记录开始时间、生成唯一请求 ID，打印初始日志。
+     * 首次分发建立请求上下文，异步重派时恢复链路，嵌套转发不重复执行扩展。
      *
-     * @param request
-     * @param response
-     * @param handler
-     * @return
+     * @param request 当前分发的请求
+     * @param response 当前响应
+     * @param handler 处理器，仅控制器方法参与扩展回调
+     * @return 允许继续执行时为真，前置扩展主动中止时为假
+     * @throws EasyException 认证、权限或业务校验失败时原样传播
      */
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-
-        // 检查是否已拦截（防止转发/包含重复执行）
-        if (request.getAttribute(INTERCEPTOR_MARK) != null) {
-            if (request.getDispatcherType() == jakarta.servlet.DispatcherType.ASYNC && handler instanceof HandlerMethod handlerMethod) {
-                String requestId = response.getHeader(SysConstant.TRACE_ID_NAME);
-                if (requestId != null) {
-                    MDC.put(SysConstant.TRACE_ID_NAME, "[" + requestId + "]");
-                    Easy4jContextFactory.getContext().registerThreadHash(SysConstant.TRACE_ID_NAME, SysConstant.TRACE_ID_NAME, requestId);
-                }
-                for (Easy4JWebMvcHandler mvcHandler : easy4JWebMvcHandlers) {
-                    mvcHandler.afterAsyncDispatch(request, response, handlerMethod);
-                }
-            }
+        boolean repeated = request.getAttribute(INTERCEPTOR_MARK) != null;
+        if (repeated && request.getDispatcherType() != DispatcherType.ASYNC) {
             return true;
         }
-        setAttribute(request, response);
-        String ipAddr = IpUtils.getIpAddr(request);
-        request.setAttribute(REQUEST_IP_ADDR, ipAddr);
-        Object attribute = request.getAttribute(REQUEST_PRINT_LOG);
-        if (null != attribute && (boolean) attribute) {
-            // 打印控制器处理完成日志（视图未渲染）
-            log.info("[请求开始] ip: {}, 路径: {}, 方法:{}", ipAddr, request.getRequestURI(), request.getMethod());
-        }
+        request.setAttribute(OWNER_DISPATCH, request.getDispatcherType());
+        boolean accepted = false;
+        int completed = repeated ? easy4JWebMvcHandlers.size() : 0;
+        RuntimeException failure = null;
         try {
-            return handlerMethods(request, response, handler, null, null, PRE_HANDLER);
-
-        } catch (Exception e) {
-            boolean hasException = false;
-            try {
-                handlerMethods(request, response, handler, null, e, AFTER_COMPLETION);
-            } catch (Exception e2) {
-                hasException = true;
-                throw e2;
-            } finally {
-                if (!hasException) {
-                    throw e;
-                }
-            }
-            return false;
-        }
-
-    }
-
-    // spi call
-    private boolean handlerMethods(
-            HttpServletRequest request,
-            HttpServletResponse response,
-            Object handler,
-            ModelAndView modelAndView,
-            Exception ex,
-            String type
-    ) {
-        if (handler instanceof HandlerMethod) {
-            HandlerMethod handlerMethod = (HandlerMethod) handler;
-            for (Easy4JWebMvcHandler easy4JWebMvcHandler : easy4JWebMvcHandlers) {
-                if (PRE_HANDLER.equals(type)) {
-                    if (!easy4JWebMvcHandler.preHandle(request, response, handlerMethod)) {
-                        return false;
+            if (repeated) {
+                if (handler instanceof HandlerMethod handlerMethod) {
+                    String requestId = response.getHeader(SysConstant.TRACE_ID_NAME);
+                    if (requestId != null) {
+                        MDC.put(SysConstant.TRACE_ID_NAME, "[" + requestId + "]");
+                        Easy4jContextFactory.getContext().registerThreadHash(
+                                SysConstant.TRACE_ID_NAME, SysConstant.TRACE_ID_NAME, requestId);
+                    }
+                    for (Easy4JWebMvcHandler mvcHandler : easy4JWebMvcHandlers) {
+                        mvcHandler.afterAsyncDispatch(request, response, handlerMethod);
                     }
                 }
-                if (POST_HANDLE.equals(type)) {
-                    easy4JWebMvcHandler.postHandle(request, response, modelAndView, handlerMethod);
+            } else {
+                setAttribute(request, response);
+                String ipAddr = IpUtils.getIpAddr(request);
+                request.setAttribute(REQUEST_IP_ADDR, ipAddr);
+                if (Boolean.TRUE.equals(request.getAttribute(REQUEST_PRINT_LOG))) {
+                    log.info("[请求开始] ip: {}, 路径: {}, 方法:{}", ipAddr, request.getRequestURI(), request.getMethod());
                 }
-                if (AFTER_COMPLETION.equals(type)) {
-                    easy4JWebMvcHandler.afterCompletion(request, response, ex, handlerMethod);
+                if (handler instanceof HandlerMethod handlerMethod) {
+                    for (Easy4JWebMvcHandler mvcHandler : easy4JWebMvcHandlers) {
+                        if (!mvcHandler.preHandle(request, response, handlerMethod)) return false;
+                        completed++;
+                    }
+                }
+            }
+            accepted = true;
+            return true;
+        } catch (RuntimeException ex) {
+            failure = ex;
+            throw ex;
+        } finally {
+            /*
+             * Spring MVC 仅对预处理已返回 true 的拦截器调用 afterCompletion。
+             * 当前拦截器被中断时，按原顺序结束已成功的扩展，再释放令牌、身份和链路数据。
+             */
+            if (!accepted) {
+                request.removeAttribute(OWNER_DISPATCH);
+                try {
+                    completeHandlers(request, response, handler, failure, completed);
+                } finally {
+                    clearRequestContext();
                 }
             }
         }
-        return true;
+    }
 
+    /**
+     * 在当前分发线程执行完全部回调后，清除请求级状态，避免容器复用线程时串用身份。
+     */
+    private static void clearRequestContext() {
+        MDC.remove(SysConstant.TRACE_ID_NAME);
+        Easy4jContextFactory.getContext().clearHash();
+    }
+
+    /**
+     * 只结束已经通过前置检查的扩展，保留原有通知顺序。某个扩展清理失败时也继续释放其余资源。
+     *
+     * @param request 当前请求
+     * @param response 当前响应
+     * @param handler 控制器方法，非方法处理器不参与
+     * @param cause 原请求异常，主动中止或正常结束时为空
+     * @param completed 已通过前置检查的扩展数量
+     * @throws RuntimeException 没有原始请求异常时，传播第一个清理异常并保留后续异常
+     */
+    private void completeHandlers(HttpServletRequest request, HttpServletResponse response, Object handler,
+                                  Exception cause, int completed) {
+        if (!(handler instanceof HandlerMethod method)) return;
+        RuntimeException failure = null;
+        for (int i = 0; i < completed; i++) {
+            try {
+                easy4JWebMvcHandlers.get(i).afterCompletion(request, response, cause, method);
+            } catch (RuntimeException cleanup) {
+                /*
+                 * 认证失败等原始异常优先传播。附加清理异常时避免异常对象引用自身。
+                 */
+                Exception primary = cause != null ? cause : failure;
+                if (primary == null) {
+                    failure = cleanup;
+                } else if (primary != cleanup) {
+                    primary.addSuppressed(cleanup);
+                }
+            }
+        }
+        if (failure != null) throw failure;
     }
 
     private static void setAttribute(HttpServletRequest request, HttpServletResponse response) {
@@ -191,21 +224,24 @@ public class PerRequestInterceptor implements AsyncHandlerInterceptor {
     }
 
     /**
-     * 控制器方法执行完毕但视图未渲染时触发（适用于需要操作 ModelAndView 的场景）
+     * 仅由拥有上下文的分发在视图渲染之前触发扩展。
      *
-     * @param request
-     * @param response
-     * @param handler
-     * @param modelAndView
+     * @param request 当前请求
+     * @param response 当前响应
+     * @param handler MVC 处理器
+     * @param modelAndView 待渲染的模型与视图，可为空
      */
     @Override
     public void postHandle(HttpServletRequest request, HttpServletResponse response, Object handler,
                            ModelAndView modelAndView) {
-        // 仅处理首次拦截的请求
-        if (request.getAttribute(INTERCEPTOR_MARK) == null) return;
+        if (request.getAttribute(OWNER_DISPATCH) != request.getDispatcherType()) return;
         Object attribute = request.getAttribute(REQUEST_PRINT_LOG);
 
-        handlerMethods(request, response, handler, modelAndView, null, POST_HANDLE);
+        if (handler instanceof HandlerMethod method) {
+            for (Easy4JWebMvcHandler mvcHandler : easy4JWebMvcHandlers) {
+                mvcHandler.postHandle(request, response, modelAndView, method);
+            }
+        }
 
         if (null != attribute && (boolean) attribute) {
             // 打印控制器处理完成日志（视图未渲染）
@@ -216,26 +252,27 @@ public class PerRequestInterceptor implements AsyncHandlerInterceptor {
     }
 
     /**
-     * 请求完全结束（视图渲染完成 / 异常抛出）时触发，计算总耗时并打印最终日志（包含异常信息）。
+     * 拥有上下文的分发结束时通知扩展、记录耗时并清理线程身份。
      *
-     * @param request
-     * @param response
-     * @param handler
-     * @param ex
+     * @param request 当前请求
+     * @param response 当前响应
+     * @param handler MVC 处理器
+     * @param ex 请求处理过程中未被解析的异常，正常完成时为空
      */
     @Override
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler,
                                 Exception ex) {
-        boolean isPrintLog = (boolean) request.getAttribute(REQUEST_PRINT_LOG);
+        /*
+         * 同一请求的转发或包含分发可能先于外层返回。它没有创建上下文，也不负责清理。
+         */
+        if (request.getAttribute(OWNER_DISPATCH) != request.getDispatcherType()) return;
+        request.removeAttribute(OWNER_DISPATCH);
+        boolean isPrintLog = Boolean.TRUE.equals(request.getAttribute(REQUEST_PRINT_LOG));
         try {
-            // 仅处理首次拦截的请求
-            if (request.getAttribute(INTERCEPTOR_MARK) == null) return;
-
-            // 计算请求耗时
             long startTime = (long) request.getAttribute(START_TIME_KEY);
             long duration = System.currentTimeMillis() - startTime;
 
-            handlerMethods(request, response, handler, null, ex, AFTER_COMPLETION);
+            completeHandlers(request, response, handler, ex, easy4JWebMvcHandlers.size());
 
             if (isPrintLog) {
                 // 打印请求完成日志（含异常信息）
@@ -252,10 +289,9 @@ public class PerRequestInterceptor implements AsyncHandlerInterceptor {
             }
 
         } finally {
-            MDC.remove(SysConstant.TRACE_ID_NAME);
-            Easy4jContextFactory.getContext().clearHash();
+            clearRequestContext();
         }
 
 
     }
-}    
+}

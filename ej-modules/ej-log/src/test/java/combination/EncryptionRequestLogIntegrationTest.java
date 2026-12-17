@@ -233,6 +233,45 @@ class EncryptionRequestLogIntegrationTest {
         assertEquals("ok", JacksonUtil.getMapper().readTree(decryptResponse(result.getResponse().getContentAsString())).get("result").asText());
     }
 
+    /**
+     * 使用独立的 UTF-8 客户端加密中文请求，验证控制器收到完整的非 ASCII 文本。
+     * 同时核对请求日志保留业务字段并遮盖嵌套数组中的凭据。
+     *
+     * @throws Exception 请求加密或 MVC 处理失败时抛出
+     */
+    @Test
+    void utf8ClientPreservesRequestTextAndMasksNestedSecrets() throws Exception {
+        String name = "订单\uD83D\uDCE6";
+        String request = """
+                {"name":"%s","users":[{"PassWord":"private-value","token":"private-token"}]}""".formatted(name);
+        mvc.perform(post("/sync").contentType(MediaType.APPLICATION_JSON)
+                        .characterEncoding(StandardCharsets.UTF_8)
+                        .content(encryptedRequest(request)))
+                .andExpect(status().isOk());
+        assertEquals(name, controller.received.get("name"));
+        var body = JacksonUtil.getMapper().readTree(record.getParams()).path("body");
+        assertEquals(name, body.path("name").asText());
+        assertEquals("***", body.at("/users/0/PassWord").asText());
+        assertEquals("***", body.at("/users/0/token").asText());
+        assertFalse(record.getParams().contains("private-"));
+    }
+
+    /**
+     * 复现请求只声明 JSON 且容器未预设字符集的路径，验证日志缓存包装器不会把
+     * 已解密的 UTF-8 字节按 Servlet 默认编码传给控制器。
+     *
+     * @throws Exception 请求加密或 MVC 处理失败时抛出
+     */
+    @Test
+    void decryptedBodyKeepsUtf8WithoutRequestCharset() throws Exception {
+        mvc.perform(post("/sync").contentType(MediaType.APPLICATION_JSON)
+                        .content(encryptedRequest("{\"name\":\"订单\"}")))
+                .andExpect(status().isOk());
+        var logged = JacksonUtil.getMapper().readTree(record.getParams()).at("/body/name");
+        assertEquals("订单", logged.asText());
+        assertEquals("订单", controller.received.get("name"));
+    }
+
     @Test
     void largeDecryptedBodyReachesControllerAndLogIsTruncated() throws Exception {
         String payload = "a".repeat(400);

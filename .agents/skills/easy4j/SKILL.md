@@ -31,10 +31,11 @@ description: 按项目实际依赖的 Easy4j 版本编写或维护 Java 应用�
 
 ## 按任务读取示例
 
-示例以本仓 Easy4j 2.1.7 源码和 Java 17 为参考，选用前按上面的步骤核对目标模块。
+示例以本仓 Easy4j 2.1.7 迁移分支、Spring Boot 4.2.0 和 Java 17 为参考，选用前按上面的步骤核对目标模块。
 
 | 任务 | 阅读 |
 | --- | --- |
+| 升级 Boot 3.5 应用、核对九个 Starter、生成包依赖和回退 | [Spring Boot 4 升级指南](references/boot4.md) |
 | 从控制台新建工程、选择 Starter 和模板、独立启动项目初始化器 | [项目初始化器](../../../ej-modules/ej-initializr/README.md) |
 | 编写 AppApplication、选择启动注解、启用可选组件 | [应用启动](references/startup.md) |
 | 新建业务包、编写增删改查接口、使用 ControllerReq、幂等和请求日志、MapStruct 或 i18n | [应用包结构和接口模板](references/application.md) |

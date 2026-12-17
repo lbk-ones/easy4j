@@ -18,7 +18,7 @@ import io.github.lbkones.pure.core.LogUtil;
 import easy4j.infra.base.properties.ConsoleProperties;
 import easy4j.infra.base.starter.env.Easy4j;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.web.servlet.context.ServletWebServerInitializedEvent;
+import org.springframework.boot.web.server.servlet.context.ServletWebServerInitializedEvent;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.web.servlet.ServletRegistrationBean;
 import org.springframework.context.ApplicationListener;

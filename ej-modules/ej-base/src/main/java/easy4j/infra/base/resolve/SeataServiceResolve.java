@@ -1,7 +1,9 @@
 package easy4j.infra.base.resolve;
 
 import easy4j.infra.base.properties.EjSysProperties;
+import easy4j.infra.base.properties.NacosPropetiesParse;
 import io.github.lbkones.pure.collection.MapUtil;
+import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.system.SysConstant;
 import io.github.lbkones.pure.text.StrUtil;
 import org.springframework.core.env.Environment;
@@ -40,6 +42,9 @@ public final class SeataServiceResolve {
         properties.put("seata.registry.type", registry);
         properties.put("seata.tx-service-group", group);
         properties.put(mapping, cluster);
+        if ("nacos".equalsIgnoreCase(registry)) {
+            addNacosDefaults(environment, settings, properties);
+        }
         if (!"file".equalsIgnoreCase(registry)) {
             return properties;
         }
@@ -58,5 +63,38 @@ public final class SeataServiceResolve {
             }
         });
         return properties;
+    }
+
+    /**
+     * 为 Cloud 与 Dubbo 统一解析协调器的注册连接。专用分组优先于业务公共组，
+     * 应用显式配置了原生地址时由应用提供凭据。
+     *
+     * @param environment 当前应用环境，供区分用户配置和属性对象的默认值
+     * @param settings 本次启动的事务简写配置
+     * @param properties 事务模块的低优先级默认值，不允许写入空对象
+     */
+    private static void addNacosDefaults(Environment environment, EjSysProperties settings,
+                                         Map<String, String> properties) {
+        var common = NacosPropetiesParse.build(environment, false);
+        String prefix = "seata.registry.nacos.";
+        properties.put(prefix + "cluster", settings.getSeataNacosCluster());
+        properties.put(prefix + "application", "seata-server");
+        properties.put(prefix + "namespace", common.getNacosNamespace());
+        properties.put(prefix + "group", StrUtil.firstNonBlank(
+                environment.getProperty(SysConstant.EASY4J_SEATA_NACOS_GROUP),
+                common.getNacosGroup(), settings.getSeataNacosGroup()));
+        /*
+         * 原生地址可能属于另一个集群。仅 Easy4j 连接简写沿用已有的公共凭据回填顺序。
+         * Cloud 将结果合并进 Properties，匿名集群的空值必须在合并前移除。
+         */
+        if (!environment.containsProperty(prefix + "server-addr")) {
+            ConnectionString registry = ConnectionString.parse(settings.getSeataNacosUrl())
+                    .withDefaults(common.getNacosUsername(), common.getNacosPassword());
+            String address = StrUtil.firstNonBlank(registry.url(), common.getNacosUrl());
+            properties.put(prefix + "server-addr", StrUtil.removePrefix(address, "nacos://"));
+            properties.put(prefix + "username", registry.username());
+            properties.put(prefix + "password", registry.password());
+        }
+        properties.values().removeIf(value -> value == null);
     }
 }

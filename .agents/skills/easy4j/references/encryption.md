@@ -38,7 +38,7 @@ easy4j:
 
 - `EjSysProperties.getEncryption()` 的类型为 `ApiEncryptionProperties`。缺省提供者为 `rsa-private`，另一个内置提供者为 `rsa-public`。`rsa` 没有注册。名称不匹配可能使请求解密报错或响应直接放行。
 - 服务端使用 PKCS#8 私钥 DER 的单行 Base64，客户端使用对应的 X.509 公钥 DER 的 Base64。移除 PEM 头尾与换行。服务端只用私钥时省略 `public-key`。内置提供者缺少密钥时可能原样返回输入，部署验证应检查真实密文。
-- 本版本使用 `RSA/ECB/PKCS1Padding`。`rsa-block-size` 表示密文块字节数，2048 位密钥写 `256`，实现自行扣除 11 字节，明文每块至多 245 字节。客户端将各块密文字节拼接后整体 Base64。内置 RSA 实现用 JVM 默认字符集转换字符串，双方统一使用 UTF-8。
+- 本版本使用 `RSA/ECB/PKCS1Padding`。`rsa-block-size` 表示密文块字节数，2048 位密钥写 `256`，实现自行扣除 11 字节，明文每块至多 245 字节。客户端将各块密文字节拼接后整体 Base64。本仓 Boot 4.2 分支的内置 RSA 实现和解密请求包装器显式使用 UTF-8。旧版依赖 JVM 默认字符集，混合部署前应核对旧端编解码均为 UTF-8，尤其是 Windows 上的 Java 17 节点。
 - 响应由私钥处理，任何持有对应公钥的客户端都能还原。继续使用 HTTPS 和业务鉴权，不依赖该响应封装提供保密性。
 
 ## 接口与字段

@@ -20,10 +20,6 @@ import org.springframework.beans.factory.support.BeanNameGenerator;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigurationExcludeFilter;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
-import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
-import org.springframework.boot.autoconfigure.jdbc.DataSourceTransactionManagerAutoConfiguration;
-import org.springframework.boot.autoconfigure.jdbc.JndiDataSourceAutoConfiguration;
-import org.springframework.boot.autoconfigure.jdbc.XADataSourceAutoConfiguration;
 import org.springframework.boot.context.TypeExcludeFilter;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
@@ -35,19 +31,14 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import java.lang.annotation.*;
 
 /**
- * 不含数据源的注解 如果想创建一个没有数据源的应用那么就用这个
+ * 启用无数据源的 Easy4j 应用。即使类路径中没有 JDBC 模块，也可以加载此注解。
  */
 @Target({ElementType.TYPE})
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
 @Inherited
 @SpringBootConfiguration
-@EnableAutoConfiguration(exclude = {
-        DataSourceAutoConfiguration.class,
-        DataSourceTransactionManagerAutoConfiguration.class,
-        JndiDataSourceAutoConfiguration.class,
-        XADataSourceAutoConfiguration.class,
-})
+@EnableAutoConfiguration
 @ComponentScan(
         excludeFilters = {@ComponentScan.Filter(
                 type = FilterType.CUSTOM,
@@ -73,10 +64,21 @@ public @interface Easy4JStarterNd {
     )
     Class<?>[] exclude() default {};
 
+    /**
+     * 通过启动注解的别名提供默认排除项，避免空数组覆盖元注解上的设置。
+     * 显式指定名称时会替换默认列表，追加排除项可使用 {@link #exclude()}。
+     *
+     * @return 不参与自动装配的配置类全名
+     */
     @AliasFor(
             annotation = EnableAutoConfiguration.class
     )
-    String[] excludeName() default {};
+    String[] excludeName() default {
+            "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration",
+            "org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration",
+            "org.springframework.boot.jdbc.autoconfigure.JndiDataSourceAutoConfiguration",
+            "org.springframework.boot.jdbc.autoconfigure.XADataSourceAutoConfiguration"
+    };
 
     @AliasFor(
             annotation = ComponentScan.class,

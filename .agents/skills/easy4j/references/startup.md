@@ -2,7 +2,13 @@
 
 本仓 `dubbo3-spring-boot-starter`、`jpa-spring-boot-starter` 和 `sca-spring-boot-starter` 已包含 `ej-spring-boot-starter` 的通用功能模块，各自保留 DNS、JPA 和 SCA 依赖。应用只选一个 Starter，按功能配置开关，Dubbo 3 接入 Seata 时仍要手动增加 `ej-seata-dubbo3`。无主库的服务用 `ej-spring-nd-boot-starter` 和 `easy4j.infra.base.starter.Easy4JStarterNd`。这个 Starter 省略 `ej-datasource` 并排除 Spring JDBC 与 H2 驱动。缺少 Spring JDBC 时不装配 Flyway、ORM、MyBatis-Plus 会话工厂和数据库日志。额外添加依赖后检查实际依赖树。
 
-使用本仓 Easy4j 2.1.7 初始化器生成的工程继承 Spring Boot 3.5.16 父 POM。模板通过 `commons-lang3.version` 将 Commons Lang 从 3.17.0 调整为 3.18.0。已有工程升级 Starter 后，用 `mvn dependency:tree "-Dincludes=org.apache.commons:commons-lang3,org.bouncycastle:bcprov-jdk18on,com.google.protobuf:protobuf-java"` 核对应用最终版本。本仓示例使用 BC 1.87，Dubbo 3.3.1 另引入 Protobuf 3.25.5。应用已管理更高修复版本时保留其版本。
+本分支 Easy4j 2.1.7 使用 Java 17 和 Spring Boot 4.2.0。构件需从同一分支构建，避免混入 Boot 3 的同版本构件。初始化器使用 Spring Boot 4.2.0 父 POM 管理的 Commons Lang 3.21.0。迁移已有工程时移除模板中 3.18.0 的覆盖。
+
+`@Easy4JStarter` 默认按名称排除三项 Redis 自动配置。`@Easy4JStarterNd` 默认按名称排除四项 JDBC 自动配置，支持类路径中没有 JDBC 模块的应用。使用 `exclude` 追加排除项，设置 `excludeName` 会替换完整的默认名称列表。Boot 4 的 JDBC 自动配置位于 `org.springframework.boot.jdbc.autoconfigure`。
+
+使用 Cloud 模块的生成工程会导入同版本的 `ej-bom-springboot`，统一管理 Cloud 2026.0.0 和 Alibaba 2025.1.0.0。SCA Starter 不再传递 `ej-spring-cloud-seata`。依赖该模块的应用必须显式声明依赖。该模块和 `ej-seata-dubbo3` 均传递引入 `ej-seata-boot`，为 Seata 2.5.0 登记 Boot 4 的配置类型。无需额外指定 `seata.config.type`。两端设置 `easy4j.seata-enable=true` 并配置可达的 TC，AT 模式还需设置 `seata.enable-auto-data-source-proxy=true` 并在各业务库预建回滚表。Cloud 默认表名为 `UNDO_LOG`，小写表名请显式设置 `seata.client.undo.log-table=undo_log`。参见[双服务 AT 验证](../../../../docs/boot42/seata-at/README.md)。
+
+已有工程升级 Starter 后，用 `mvn dependency:tree "-Dincludes=org.apache.commons:commons-lang3,org.bouncycastle:bcprov-jdk18on,com.google.protobuf:protobuf-java"` 核对应用最终版本。本仓示例使用 BC 1.87，Dubbo 3.3.1 另引入 Protobuf 3.25.5。应用已管理更高修复版本时保留其版本。
 
 ## 最小入口
 

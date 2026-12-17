@@ -20,15 +20,21 @@ import org.springframework.boot.context.event.ApplicationStartingEvent;
 import org.springframework.context.ApplicationListener;
 
 /**
- * ApplicationRunListener
+ * 在应用启动时向 Logback 注册链路标识转换器，供日志格式解析时创建实例。
+ * 注册表由 Logback 在当前类加载器内共享，监听器不持有转换器实例。
  *
  * @author bokun.li
  * @date 2025-05
  */
 public class ApplicationRunListener implements ApplicationListener<ApplicationStartingEvent> {
 
+    /**
+     * 日志系统初始化前注册转换器工厂，重复启动时沿用相同的占位符。
+     *
+     * @param event Spring Boot 发布的应用启动事件
+     */
     @Override
     public void onApplicationEvent(ApplicationStartingEvent event) {
-        PatternLayout.DEFAULT_CONVERTER_MAP.put(SysConstant.TRACE_ID_NAME, JaegerTraceIdConvert.class.getName());
+        PatternLayout.DEFAULT_CONVERTER_SUPPLIER_MAP.put(SysConstant.TRACE_ID_NAME, JaegerTraceIdConvert::new);
     }
 }

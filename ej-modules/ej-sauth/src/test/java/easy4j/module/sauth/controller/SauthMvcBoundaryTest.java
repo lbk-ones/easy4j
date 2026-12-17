@@ -1,0 +1,376 @@
+/**
+ * Copyright (c) 2025, libokun(2100370548@qq.com). All rights reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * <p>
+ * http://www.apache.org/licenses/LICENSE-2.0
+ * <p>
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package easy4j.module.sauth.controller;
+
+import easy4j.infra.base.starter.env.Easy4j;
+import easy4j.infra.common.exception.EasyException;
+import easy4j.infra.common.utils.BusCode;
+import easy4j.infra.context.Config;
+import easy4j.infra.context.Easy4jContext;
+import easy4j.infra.dbaccess.dll.op.DynamicDDL;
+import easy4j.infra.dbaccess.orm.OrmFactory;
+import easy4j.infra.dbaccess.orm.conditions.WhereBuild;
+import easy4j.infra.webmvc.Easy4JWebMvcHandler;
+import easy4j.infra.webmvc.PerRequestInterceptor;
+import easy4j.module.sauth.annotations.HasPermission;
+import easy4j.module.sauth.annotations.HasRole;
+import easy4j.module.sauth.annotations.NoLogin;
+import easy4j.module.sauth.authentication.OAuth2IdentityProvider;
+import easy4j.module.sauth.authorization.DefaultAuthorizationStrategy;
+import easy4j.module.sauth.core.Easy4jAuth;
+import easy4j.module.sauth.domain.OnlineUserInfo;
+import easy4j.module.sauth.domain.SecurityUser;
+import easy4j.module.sauth.rbac.RbacService;
+import easy4j.module.sauth.rbac.RbacTables;
+import easy4j.module.sauth.rbac.RbacTables.Member;
+import easy4j.module.sauth.rbac.RbacTables.Permission;
+import easy4j.module.sauth.rbac.RbacTables.Role;
+import easy4j.module.sauth.rbac.RbacTables.RolePermission;
+import easy4j.module.sauth.rbac.RbacTables.Tenant;
+import easy4j.module.sauth.rbac.RbacTables.UserRole;
+import io.github.lbkones.pure.spring.SpringUtil;
+import io.github.lbkones.pure.system.ServiceLoaderUtil;
+import io.github.lbkones.pure.system.SysConstant;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.ServletException;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
+import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
+import org.springframework.mock.env.MockEnvironment;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.RequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.method.HandlerMethod;
+
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+
+/**
+ * 经 MVC 分发和框架 SPI 拦截器验证账号、租户和授权边界。
+ * 每个用例独占容器和线程绑定，结束后解除绑定并清理请求状态。
+ */
+class SauthMvcBoundaryTest {
+    private final GenericApplicationContext application = new GenericApplicationContext();
+    private final Easy4jContext context = new Config().easy4jContext();
+    private Easy4j.EnvironmentScope scope;
+    private MockMvc mvc;
+
+    /**
+     * 仅替换外部凭据验证，保留实际授权策略、路由元数据和请求生命周期。
+     */
+    @BeforeEach
+    void setUp() {
+        application.setEnvironment(new MockEnvironment()
+                .withProperty("easy4j.sauth.enabled", "true")
+                .withProperty("easy4j.sauth.server", "true")
+                .withProperty("easy4j.sauth.rbac-enabled", "true")
+                .withProperty("easy4j.sauth.scan-package-prefix", "easy4j.module.sauth")
+                .withProperty("easy4j.print-request-log", "false"));
+        application.registerBean(SpringUtil.class);
+        application.registerBean(Easy4jContext.class, () -> context);
+        application.registerBean(DefaultAuthorizationStrategy.class);
+        application.registerBean(OAuth2IdentityProvider.class, () -> token ->
+                "valid".equals(token) ? SecurityUser.of(7L, "lin", "林") : null);
+        application.refresh();
+        scope = Easy4j.useApplicationContext(application);
+        mvc = MockMvcBuilders.standaloneSetup(new Orders())
+                .addInterceptors(new PerRequestInterceptor()).build();
+    }
+
+    /**
+     * 即使用例中断也要释放容器并隔离后续请求。
+     */
+    @AfterEach
+    void close() {
+        context.clearHash();
+        MDC.remove(SysConstant.TRACE_ID_NAME);
+        if (scope != null) scope.close();
+        application.close();
+    }
+
+    /**
+     * 免登录控制器上显式声明权限的方法仍须认证，请求头不能替代身份验证。
+     *
+     * @throws Exception 匿名访问公共接口失败时抛出
+     */
+    @Test
+    void enforcesExplicitPermissionsOnPublicController() throws Exception {
+        mvc.perform(get("/public")).andExpect(content().string("anonymous"));
+        assertEquals(BusCode.A00029, denied(get("/orders")));
+        assertEquals(BusCode.A00041, denied(get("/orders").header(SysConstant.EASY4J_NO_NEED_TOKEN, "1")));
+        assertEquals(BusCode.A00034, denied(get("/orders").header("Authorization", "Bearer invalid")));
+    }
+
+    /**
+     * 已认证但无权限的本地会话在授权前绑定了用户和令牌。
+     * 拒绝后同一线程处理匿名请求时，不得再观察到前一请求的身份。
+     *
+     * @throws Exception 公共接口分发失败时抛出
+     */
+    @Test
+    void clearsRejectedSessionBeforeNextRequest() throws Exception {
+        var online = new OnlineUserInfo(SecurityUser.of(7L, "lin", "林"));
+        online.setAuthorityList(Set.of());
+        try (var auth = mockStatic(Easy4jAuth.class)) {
+            auth.when(() -> Easy4jAuth.authentication(any(SecurityUser.class))).thenReturn(online);
+            assertEquals(BusCode.A00051, denied(get("/orders").header(SysConstant.X_ACCESS_TOKEN, "test-session")));
+        }
+        assertTrue(Easy4j.getUserContext().isEmpty());
+        assertTrue(context.getThreadHashValue(SysConstant.X_ACCESS_TOKEN, SysConstant.X_ACCESS_TOKEN).isEmpty());
+        assertNull(MDC.get(SysConstant.TRACE_ID_NAME));
+        mvc.perform(get("/public")).andExpect(content().string("anonymous"));
+    }
+
+    /**
+     * 模拟同一请求嵌套包含以及异步重派。内层结束时外层仍能使用身份，
+     * 交给异步线程后只重建链路，不让原线程保留令牌。
+     *
+     * @throws NoSuchMethodException 测试控制器入口不匹配时抛出
+     */
+    @Test
+    void keepsOuterRequestUntilAsyncHandoff() throws NoSuchMethodException {
+        var request = new MockHttpServletRequest("GET", "/public");
+        var response = new MockHttpServletResponse();
+        var handler = new HandlerMethod(new Orders(), "current");
+        var interceptor = new PerRequestInterceptor();
+        assertTrue(interceptor.preHandle(request, response, handler));
+        context.registerThreadHash(SysConstant.X_ACCESS_TOKEN, SysConstant.X_ACCESS_TOKEN, "session");
+        String trace = MDC.get(SysConstant.TRACE_ID_NAME);
+        assertNotNull(trace);
+        request.setDispatcherType(DispatcherType.INCLUDE);
+        assertTrue(interceptor.preHandle(request, response, handler));
+        interceptor.afterCompletion(request, response, handler, null);
+        assertEquals("session", context.getThreadHashValue(SysConstant.X_ACCESS_TOKEN,
+                SysConstant.X_ACCESS_TOKEN).orElseThrow());
+        assertEquals(trace, MDC.get(SysConstant.TRACE_ID_NAME));
+
+        request.setDispatcherType(DispatcherType.REQUEST);
+        interceptor.afterConcurrentHandlingStarted(request, response, handler);
+        assertNull(MDC.get(SysConstant.TRACE_ID_NAME));
+        assertTrue(context.getThreadHashValue(SysConstant.X_ACCESS_TOKEN, SysConstant.X_ACCESS_TOKEN).isEmpty());
+        request.setDispatcherType(DispatcherType.ASYNC);
+        assertTrue(interceptor.preHandle(request, response, handler));
+        assertEquals(trace, MDC.get(SysConstant.TRACE_ID_NAME));
+        interceptor.afterCompletion(request, response, handler, null);
+        assertNull(MDC.get(SysConstant.TRACE_ID_NAME));
+    }
+
+    /**
+     * 后置扩展主动中止请求时，前面已经获取资源的扩展仍须收到一次完成通知。
+     *
+     * @throws NoSuchMethodException 测试控制器入口不匹配时抛出
+     */
+    @Test
+    void releasesOnlyAcceptedHandlersWhenLaterCheckStopsRequest() throws NoSuchMethodException {
+        var request = new MockHttpServletRequest("GET", "/public");
+        var response = new MockHttpServletResponse();
+        var handler = new HandlerMethod(new Orders(), "current");
+        var acquired = mock(Easy4JWebMvcHandler.class);
+        var rejected = mock(Easy4JWebMvcHandler.class);
+        when(acquired.preHandle(request, response, handler)).thenReturn(true);
+        when(rejected.preHandle(request, response, handler)).thenReturn(false);
+        var interceptor = interceptor(acquired, rejected);
+        assertFalse(interceptor.preHandle(request, response, handler));
+        interceptor.afterCompletion(request, response, handler, null);
+        verify(acquired).afterCompletion(request, response, null, handler);
+        verify(rejected, never()).afterCompletion(request, response, null, handler);
+        assertNull(MDC.get(SysConstant.TRACE_ID_NAME));
+    }
+
+    /**
+     * 保留最初的业务拒绝异常，附加扩展清理错误且不阻断其他扩展的释放。
+     *
+     * @throws NoSuchMethodException 测试控制器入口不匹配时抛出
+     */
+    @Test
+    void preservesOriginalFailureWhileCompletingOtherHandlers() throws NoSuchMethodException {
+        var request = new MockHttpServletRequest("GET", "/public");
+        var response = new MockHttpServletResponse();
+        var handler = new HandlerMethod(new Orders(), "current");
+        var logging = mock(Easy4JWebMvcHandler.class);
+        var acquired = mock(Easy4JWebMvcHandler.class);
+        var rejected = mock(Easy4JWebMvcHandler.class);
+        var refusal = new EasyException(BusCode.A00051);
+        var cleanup = new IllegalStateException("模拟清理失败");
+        when(logging.preHandle(request, response, handler)).thenReturn(true);
+        when(acquired.preHandle(request, response, handler)).thenReturn(true);
+        when(rejected.preHandle(request, response, handler)).thenThrow(refusal);
+        doThrow(cleanup).when(logging).afterCompletion(request, response, refusal, handler);
+        var interceptor = interceptor(logging, acquired, rejected);
+        var failure = assertThrows(EasyException.class, () -> interceptor.preHandle(request, response, handler));
+        assertSame(refusal, failure);
+        assertArrayEquals(new Throwable[]{cleanup}, failure.getSuppressed());
+        verify(acquired).afterCompletion(request, response, refusal, handler);
+        assertNull(MDC.get(SysConstant.TRACE_ID_NAME));
+    }
+
+    /**
+     * 在构造阶段限定本次请求的扩展顺序，离开后恢复项目原有 SPI 发现行为。
+     *
+     * @param handlers 本次模拟的扩展，按注册顺序执行
+     * @return 已完成扩展注册的 MVC 拦截器
+     */
+    private PerRequestInterceptor interceptor(Easy4JWebMvcHandler... handlers) {
+        try (var loader = mockStatic(ServiceLoaderUtil.class)) {
+            loader.when(() -> ServiceLoaderUtil.loadList(Easy4JWebMvcHandler.class)).thenReturn(List.of(handlers));
+            return new PerRequestInterceptor();
+        }
+    }
+
+    /**
+     * 同一账号在两个租户均有同名角色，只有首个租户拥有读取权限。
+     * 直接撤销该授权后，下一次携带原令牌的请求也必须被拒绝。
+     *
+     * @throws Exception 数据库建表或请求分发失败时抛出
+     */
+    @Test
+    void checksTenantAndRevocationOnEachRequest() throws Exception {
+        var db = new EmbeddedDatabaseBuilder().setType(EmbeddedDatabaseType.H2).generateUniqueName(true).build();
+        try {
+            for (var model : RbacTables.models()) {
+                try (var ddl = new DynamicDDL(db, null, model)) {
+                    ddl.autoDDLByJavaClass(true);
+                }
+            }
+            var orm = OrmFactory.getInternal(db, config -> config.setInTransaction(false));
+            application.getBeanFactory().registerSingleton("rbacService", new RbacService(orm));
+            for (long id : List.of(1L, 2L)) {
+                var tenant = new Tenant();
+                tenant.setTenantId(id);
+                tenant.setDisplayName("租户" + id);
+                orm.save(tenant, Tenant.class);
+                var member = new Member();
+                member.setTenantId(id);
+                member.setUserId(7L);
+                orm.save(member, Member.class);
+                var role = new Role();
+                role.setTenantId(id);
+                role.setRoleCode("manager");
+                role.setDisplayName("管理");
+                orm.save(role, Role.class);
+                var assignment = new UserRole();
+                assignment.setTenantId(id);
+                assignment.setUserId(7L);
+                assignment.setRoleCode("manager");
+                orm.save(assignment, UserRole.class);
+            }
+            var permission = new Permission();
+            permission.setTenantId(1L);
+            permission.setPermissionCode("orders:read");
+            permission.setDisplayName("读取订单");
+            orm.save(permission, Permission.class);
+            var grant = new RolePermission();
+            grant.setTenantId(1L);
+            grant.setRoleCode("manager");
+            grant.setPermissionCode("orders:read");
+            orm.save(grant, RolePermission.class);
+
+            /*
+             * 缺少租户、非法编号、非成员、同名角色权限不足，分别在不同步骤被拒绝。
+             * 成功请求必须在控制器内取得已验证的租户，返回后解除线程绑定。
+             */
+            denied(get("/orders").header("Authorization", "Bearer valid"));
+            assertEquals(BusCode.A00034, denied(orders("invalid")));
+            denied(orders("3"));
+            assertEquals(BusCode.A00051, denied(orders("2")));
+            mvc.perform(orders("1")).andExpect(content().string("1"));
+            assertTrue(Easy4j.getUserContext().isEmpty());
+            assertEquals(1, orm.delete(WhereBuild.get().eq("tenant_id", 1L), RolePermission.class));
+            assertEquals(BusCode.A00051, denied(orders("1")));
+        } finally {
+            db.shutdown();
+        }
+    }
+
+    /**
+     * 固定用户身份，仅改变请求选择的租户。
+     *
+     * @param tenant 原始租户请求头
+     * @return 受角色和权限共同保护的查询请求
+     */
+    private RequestBuilder orders(String tenant) {
+        return get("/orders").header("Authorization", "Bearer valid").header("X-Tenant-Id", tenant);
+    }
+
+    /**
+     * 仅接受授权链拒绝，避免将控制器未注册或内部错误当成权限拒绝。
+     *
+     * @param request 本次应拒绝的请求
+     * @return 认证或授权异常的业务码
+     */
+    private String denied(RequestBuilder request) {
+        /*
+         * 模拟容器不安装异常解析器，直接观察拦截器原始异常。
+         * perform 异常退出时还要显式恢复 MockMvc 留下的 Servlet 请求绑定。
+         */
+        var previous = RequestContextHolder.getRequestAttributes();
+        try {
+            var error = assertThrows(ServletException.class, () -> mvc.perform(request));
+            return assertInstanceOf(EasyException.class, error.getCause()).getCode();
+        } finally {
+            RequestContextHolder.setRequestAttributes(previous);
+        }
+    }
+
+    /**
+     * 通过公共入口和显式受限入口核对控制器方法的实际授权与线程身份。
+     */
+    @NoLogin
+    @RestController
+    static class Orders {
+        /**
+         * 读取当前线程可见的身份，不触发额外登录。
+         *
+         * @return 未登录时返回匿名标记，否则返回用户名
+         */
+        @GetMapping("/public")
+        public String current() {
+            var user = Easy4j.getUserContext();
+            return user.isEmpty() ? "anonymous" : user.getUserName();
+        }
+
+        /**
+         * 仅允许具备订单读取权限的管理角色访问。
+         *
+         * @return 已验证的租户编号
+         */
+        @HasPermission("orders:read")
+        @HasRole("manager")
+        @GetMapping("/orders")
+        public String orders() {
+            return String.valueOf(Easy4j.getUserContext().getTenantId());
+        }
+    }
+}

@@ -27,6 +27,6 @@
 
 内置 RBAC 服务还提供 `GET /sauth/profile`、`/sauth/applications`、`/sauth/menus`、`/sauth/check`、`/sauth/dictionaries` 和 `/sauth/settings`。查询按认证上下文确定租户。菜单和权限检查可传 `appCode` 收窄范围。安装管理端后可用「接入调试」实测并下载 OpenAPI 文件。请求参数、响应和 PowerShell 示例见[业务接入 API](../../../../ej-modules/ej-sauth/API.md)。
 
-OAuth2 访问令牌使用 `Authorization: Bearer`，多租户带 `X-Tenant-Id`。内置验证器配置 `easy4j.sauth.oauth2` 下的 `introspection-uri`、`client-id`、`client-secret`、`audience`，按需限制 `required-scope`。使用 HTTPS，返回的 `sub` 必须唯一关联本地 `map_code`，由账号同步流程维护此映射。其他身份源可注册 `OAuth2IdentityProvider`。
+OAuth2 访问令牌使用 `Authorization: Bearer`，多租户带 `X-Tenant-Id`。内置验证器配置 `easy4j.sauth.oauth2` 下的 `introspection-uri`、`client-id`、`client-secret`、`audience`，按需限制 `required-scope`。使用 HTTPS，返回的 `sub` 必须唯一关联本地 `map_code`，由账号同步流程维护此映射。其他身份源可注册 `OAuth2IdentityProvider`。Boot 4.2 的内省客户端使用 Jackson 3。有效身份要求 `active` 为布尔真、`sub` 为非空字符串，`aud` 为配置的字符串或包含该值的字符串数组，指定的 scope 必须作为完整单词出现。
 
 参考 [控制台示例](../../../../ej-texample/ej-console-example/README.md) 的 `sauth-demo` profile，验证同名角色跨租户隔离、空授权拒绝、权限变更及撤销。改动后运行 `SecuritySessionTest` 及 `Sauth*Test`，管理页面变更需重建对应 Vite 资源。

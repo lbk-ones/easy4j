@@ -36,10 +36,12 @@ easy4j:
 
 ## 客户端和服务端约定
 
-1. 客户端将原始业务 JSON 按双方约定的 UTF-8 编码，以公钥分块处理。内置实现使用 JVM 默认字符集和 `RSA/ECB/PKCS1Padding`。`rsa-block-size` 为密文块字节数，默认 `256`，对应明文每块最多 245 字节。将密文字节拼接后整体 Base64。
+1. 客户端将原始业务 JSON 按双方约定的 UTF-8 编码，以公钥分块处理。内置实现使用 `RSA/ECB/PKCS1Padding`。`rsa-block-size` 为密文块字节数，默认 `256`，对应明文每块最多 245 字节。将密文字节拼接后整体 Base64。
 2. 请求设置 `Content-Type: application/json` 和 `Accept: application/json`，发送 `{"data":"<Base64>"}`。服务端由过滤器解密，Controller 直接使用 `@RequestBody` 接收业务对象。
 3. Controller 正常返回 `EasyResult.ok(view)`。响应处理器先对标记字段脱敏，随后在完整模式下用私钥处理响应 JSON，发送相同结构的 `data` 外层。客户端用对应公钥还原。仅脱敏模式下请求和响应都保留原业务结构。
 4. 持有公钥即可还原响应，仍需 HTTPS 和业务鉴权。缺少密钥时内置提供者可能原样返回输入，部署时应验证双向报文。
+
+Spring Boot 4.2.0 分支的内置公钥和私钥提供者均显式使用 UTF-8。旧版依赖 JVM 默认字符集。混合部署前请检查旧客户端和旧服务端，使用其他编码的节点应先统一为 UTF-8，并用中文长报文验证双向解密。
 
 ### 密钥和提供者
 

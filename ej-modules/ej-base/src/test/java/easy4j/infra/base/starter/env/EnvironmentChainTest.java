@@ -14,7 +14,10 @@
  */
 package easy4j.infra.base.starter.env;
 
+import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.base.properties.NacosPropetiesParse;
+import easy4j.infra.base.starter.Easy4JStarter;
+import easy4j.infra.base.starter.Easy4JStarterNd;
 import io.github.lbkones.pure.system.SysConstant;
 import io.github.lbkones.pure.concurrent.Easy4jThreads;
 import org.junit.Rule;
@@ -22,6 +25,18 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.autoconfigure.admin.SpringApplicationAdminJmxAutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionEvaluationReport;
+import org.springframework.boot.bootstrap.DefaultBootstrapContext;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisReactiveAutoConfiguration;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisRepositoriesAutoConfiguration;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration;
+import org.springframework.boot.jdbc.autoconfigure.JndiDataSourceAutoConfiguration;
+import org.springframework.boot.jdbc.autoconfigure.XADataSourceAutoConfiguration;
+import org.springframework.boot.logging.DeferredLogs;
+import org.springframework.boot.support.EnvironmentPostProcessorsFactory;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.ConfigurableEnvironment;
@@ -33,11 +48,13 @@ import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 
+import javax.sql.DataSource;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
@@ -45,9 +62,97 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.*;
 
+/**
+ * 验证各启动入口的配置加载顺序、自动装配和多上下文隔离。
+ * 每个用例使用单独的临时配置目录，启动的应用上下文由用例关闭。
+ */
 public class EnvironmentChainTest {
     @Rule
     public TemporaryFolder files = new TemporaryFolder();
+
+    /**
+     * 云配置重建环境可能出现值为布尔字符串的空键。未声明别名的端口应沿用框架默认值，
+     * 已声明的标准键及 Easy4j 显式覆盖值仍按原顺序生效。
+     */
+    @Test
+    public void ignoresEmptyAliasDuringRefresh() {
+        var environment = new StandardEnvironment();
+        environment.getPropertySources().addFirst(new MapPropertySource("refresh", Map.of(
+                "", "true", "server.port", "8099")));
+        String key = SysConstant.EASY4J_SENTINEL_DASHBOARD_RUNTIME_PORT;
+        assertEquals(new EjSysProperties().getSentinelRuntimePort(),
+                Easy4j.getEnvProperty(key, Integer.class, environment));
+        assertEquals(Integer.valueOf(8099), Easy4j.getEnvProperty(
+                SysConstant.EASY4J_SERVER_PORT, Integer.class, environment));
+        environment.getPropertySources().addFirst(new MapPropertySource("explicit", Map.of(key, "8189")));
+        assertEquals(Integer.valueOf(8189), Easy4j.getEnvProperty(key, Integer.class, environment));
+    }
+
+    /**
+     * 使用 Boot 4 启动时的工厂实例化环境处理器，同时检查新接口的注册键和实现类。
+     */
+    @Test
+    public void registersEnvironmentProcessorsWithBoot4() {
+        var processors = EnvironmentPostProcessorsFactory.fromSpringFactories(getClass().getClassLoader())
+                .getEnvironmentPostProcessors(new DeferredLogs(), new DefaultBootstrapContext())
+                .stream().map(Object::getClass).toList();
+        assertTrue(processors.toString(), processors.containsAll(List.of(Easy4jEnvironmentFirst.class,
+                Easy4jEnvironmentFirst.ApplyConfigData.class, Easy4jEnvironmentFirst.AfterConfigData.class,
+                Easy4jEnvironmentTwo.class, Easy4jEnvironmentDebug.class)));
+    }
+
+    /**
+     * 普通服务应保留 JDBC，排除 Redis，并在注解默认值之上应用本地配置。
+     *
+     * @throws Exception 临时配置写入或应用启动失败
+     */
+    @Test
+    public void regularStarterKeepsJdbcAndExcludesRedis() throws Exception {
+        File config = files.newFolder();
+        Files.writeString(config.toPath().resolve("application.properties"), """
+                easy4j.server-port=9101
+                spring.datasource.url=jdbc:h2:mem:starter
+                """);
+        try (var context = startService(RegularService.class, config)) {
+            var environment = context.getEnvironment();
+            assertEquals("regular-service", environment.getProperty("spring.application.name"));
+            assertEquals("9101", environment.getProperty("server.port"));
+            assertEquals(9101, context.getBean(EjSysProperties.class).getServerPort());
+            assertNotNull(context.getBean(DataSource.class));
+
+            /*
+             * 对照当前 Boot 版本的真实类型校验装配报告，避免拼写错误的类名被当作有效排除项。
+             */
+            var exclusions = ConditionEvaluationReport.get(context.getBeanFactory()).getExclusions();
+            assertTrue(exclusions.toString(), exclusions.containsAll(List.of(
+                    DataRedisAutoConfiguration.class.getName(),
+                    DataRedisReactiveAutoConfiguration.class.getName(),
+                    DataRedisRepositoriesAutoConfiguration.class.getName())));
+        }
+    }
+
+    /**
+     * 无数据源服务在类路径存在 JDBC 和 H2 时仍须排除数据源相关自动配置，
+     * 并保留业务通过 exclude 追加的 JMX 排除项。
+     *
+     * @throws Exception 临时目录创建或应用启动失败
+     */
+    @Test
+    public void noDataSourceStarterExcludesJdbcEvenWithEmbeddedDriver() throws Exception {
+        try (var context = startService(NoDataSourceService.class, files.newFolder())) {
+            var environment = context.getEnvironment();
+            assertEquals("no-datasource-service", environment.getProperty("spring.application.name"));
+            assertEquals("9102", environment.getProperty("server.port"));
+            assertEquals(0, context.getBeanNamesForType(DataSource.class).length);
+            var exclusions = ConditionEvaluationReport.get(context.getBeanFactory()).getExclusions();
+            assertTrue(exclusions.toString(), exclusions.containsAll(List.of(
+                    SpringApplicationAdminJmxAutoConfiguration.class.getName(),
+                    DataSourceAutoConfiguration.class.getName(),
+                    DataSourceTransactionManagerAutoConfiguration.class.getName(),
+                    JndiDataSourceAutoConfiguration.class.getName(),
+                    XADataSourceAutoConfiguration.class.getName())));
+        }
+    }
 
     /**
      * 本地模板可以只关配置订阅，保留服务发现。没有简写时继续读取原生开关。
@@ -283,16 +388,21 @@ public class EnvironmentChainTest {
     }
 
     /**
-     * 验证文件允许在转换不合法的别名前关闭属性注入。
+     * 验证文件允许在转换不合法的别名前关闭属性注入，启动注解也不能继续贡献默认值。
+     *
+     * @throws Exception 临时配置写入或应用启动失败
      */
     @Test
     public void fileCanDisableInjectionBeforeInvalidAliasesAreConverted() throws Exception {
         File config = files.newFolder();
         Files.writeString(config.toPath().resolve("application.properties"),
                 "easy4j.disabled.env.inject=true\neasy4j.server-port=ignored");
-        try (var context = start(config)) {
+        var app = new SpringApplication(App.class);
+        app.setMainApplicationClass(NoDataSourceService.class);
+        try (var context = start(app, config)) {
             var environment = context.getEnvironment();
             assertNull(environment.getProperty("server.port"));
+            assertNull(environment.getPropertySources().get(Easy4j.EJ_SYS_ANNOTATION_PROPERTIES));
             assertNull(environment.getPropertySources().get(AbstractEasy4jEnvironment.FIRST_ENV_NAME));
         }
     }
@@ -473,6 +583,28 @@ public class EnvironmentChainTest {
     }
 
     /**
+     * 使用真实启动注解加载应用，关闭外部服务发现、配置订阅和脚本初始化。
+     *
+     * @param source 使用启动注解的业务入口
+     * @param config 当前用例的配置目录
+     * @return 已启动的应用上下文，由调用方关闭
+     */
+    private ConfigurableApplicationContext startService(Class<?> source, File config) {
+        var app = new SpringApplication(source);
+        app.setMainApplicationClass(source);
+        /*
+         * 启动回调会包装标准输出，避免影响同一 JVM 后续用例的日志捕获。
+         */
+        PrintStream previous = System.out;
+        try {
+            return start(app, config, "--spring.cloud.nacos.discovery.enabled=false",
+                    "--spring.cloud.nacos.config.enabled=false", "--spring.sql.init.mode=never");
+        } finally {
+            System.setOut(previous);
+        }
+    }
+
+    /**
      * 创建使用指定配置目录的非 Web 测试应用。
      *
      * @param config 测试应用使用的配置目录
@@ -493,5 +625,21 @@ public class EnvironmentChainTest {
 
     @Configuration(proxyBeanMethods = false)
     static class App {
+    }
+
+    /**
+     * 普通服务入口，限定扫描范围以隔离其他测试配置。
+     */
+    @Easy4JStarter(scanBasePackages = "example.regular", serverName = "regular-service", serverPort = 9100)
+    static class RegularService {
+    }
+
+    /**
+     * 无数据源服务入口，模拟业务额外排除 JMX 管理功能。
+     */
+    @Easy4JStarterNd(scanBasePackages = "example.nodatasource",
+            serverName = "no-datasource-service", serverPort = 9102,
+            exclude = SpringApplicationAdminJmxAutoConfiguration.class)
+    static class NoDataSourceService {
     }
 }

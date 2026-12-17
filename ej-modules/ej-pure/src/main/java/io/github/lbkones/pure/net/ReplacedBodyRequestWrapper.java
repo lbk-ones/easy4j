@@ -25,6 +25,10 @@ import org.springframework.http.MediaType;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 
+/**
+ * 为当前请求提供替换后的 UTF-8 明文。输入流和读取器都从包装器内的独立字节数组读取，
+ * 由调用方按请求生命周期使用，不修改原请求的字符集。
+ */
 public class ReplacedBodyRequestWrapper extends HttpServletRequestWrapper {
 
     private final byte[] body;
@@ -39,6 +43,20 @@ public class ReplacedBodyRequestWrapper extends HttpServletRequestWrapper {
         super(request);
         this.originBody = body;
         this.body = body == null ? new byte[0] : body.getBytes(StandardCharsets.UTF_8);
+    }
+
+    /**
+     * 报告替换后请求体实际使用的编码，与输入流和读取器保持一致。
+     *
+     * @return UTF-8 的标准名称
+     */
+    @Override
+    public String getCharacterEncoding() {
+        /*
+         * 原始密文未声明字符集时，后续缓存包装器可能按 Servlet 默认编码读取明文。
+         * 仅在此包装器上声明实际编码，避免影响未替换的明文接口。
+         */
+        return StandardCharsets.UTF_8.name();
     }
 
     /**

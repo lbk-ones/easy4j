@@ -25,15 +25,20 @@ import easy4j.infra.context.api.lock.DbLock;
 import easy4j.infra.dbaccess.OrmInternal;
 import easy4j.infra.dbaccess.domain.SysLock;
 import easy4j.infra.dbaccess.orm.IDBAccess;
+import easy4j.infra.dbaccess.orm.conditions.FUpdateBuild;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 
 import java.util.Date;
 
+/**
+ * 通过应用主库维护跨节点的资源锁。锁实例持有所属应用的非事务 ORM，
+ * 连接池由应用容器关闭。抢占仅通过主键和有效期在数据库内裁决，不在本地缓存所有权。
+ */
 @Slf4j
 public class DbLockImpl implements DbLock, AutoRegisterContext {
 
-    private final static IDBAccess dbAccess = OrmInternal.getNoTransactionOrm();
+    private final IDBAccess dbAccess = OrmInternal.getNoTransactionOrm();
 
     @Override
     public void lock(String key, Integer expire) {
@@ -44,46 +49,45 @@ public class DbLockImpl implements DbLock, AutoRegisterContext {
         lockWith(key, minutes, remark);
     }
 
+    /**
+     * 插入新锁，或在主键冲突后一次性替换已经过期的记录。失败时不释放其他调用的锁。
+     *
+     * @param resourceId 资源标识，空白时跳过
+     * @param minutes 有效期，单位分钟，负数时跳过，零表示立即过期
+     * @param remark 本次加锁用途，空白时跳过
+     * @throws EasyException 资源已被其他调用占用时返回 A00039
+     */
     private void lockWith(String resourceId, int minutes, String remark) {
-
         if (StrUtil.isBlank(resourceId) || minutes < 0 || StrUtil.isBlank(remark)) {
-            log.info("The resource does not meet the locking conditions " + resourceId + ":" + minutes + ":" + remark);
+            log.info("资源不符合加锁条件，资源标识 {}，有效期 {} 分钟", resourceId, minutes);
             return;
         }
-        SysLock easy4jSysLock = new SysLock();
-        easy4jSysLock.setId(resourceId);
-        Date date1 = new Date();
-        easy4jSysLock.setCreateDate(date1);
-        easy4jSysLock.setExpireDate(DateUtil.offsetMinute(date1, minutes));
-        easy4jSysLock.setRemark(remark);
+        Date now = new Date();
+        SysLock lease = new SysLock();
+        lease.setId(resourceId);
+        lease.setCreateDate(now);
+        lease.setExpireDate(DateUtil.offsetMinute(now, minutes));
+        lease.setRemark(remark);
         try {
-            dbAccess.save(easy4jSysLock, SysLock.class);
-            log.debug("The resource has been locked successfully:" + resourceId + ":" + remark);
-        } catch (DuplicateKeyException e) {
-            SysLock sysLock = new SysLock();
-            sysLock.setId(resourceId);
-            SysLock sysLock1 = dbAccess.queryById(sysLock,SysLock.class);
-            int i  = dbAccess.deleteById(sysLock, SysLock.class);
-            Date expireDate = sysLock1.getExpireDate();
-            // expireDate == null always lock
-            if (expireDate != null && new Date().after(expireDate)) {
-                log.error("Failed to lock the resource:" + resourceId + ":" + remark + ":" + "but the old lock is expired");
-                unLock(resourceId);
-                Date date = new Date();
-                easy4jSysLock.setCreateDate(date);
-                easy4jSysLock.setExpireDate(DateUtil.offsetMinute(date, 5));
-                // lock again
-                try {
-                    dbAccess.save(easy4jSysLock, SysLock.class);
-                    log.debug("The resource has been locked successfully:" + resourceId + ":" + remark);
-                    return;
-                } catch (Exception e1) {
-                    log.error("Failed to lock the resource:" + resourceId + ":" + remark);
-                    throw EasyException.wrap(BusCode.A00039, resourceId, sysLock1.getRemark());
-                }
+            dbAccess.save(lease, SysLock.class);
+        } catch (DuplicateKeyException conflict) {
+            /*
+             * 比较和替换必须在同一条 UPDATE 内完成。无过期时间的历史锁、其他线程
+             * 刚接管的锁都不匹配。仅在失败后读取备注，记录可能已由原持有者主动释放。
+             */
+            var expired = FUpdateBuild.get(SysLock.class)
+                    .set(true, SysLock::getCreateDate, now)
+                    .set(true, SysLock::getExpireDate, lease.getExpireDate())
+                    .set(true, SysLock::getRemark, remark)
+                    .eq(SysLock::getId, resourceId)
+                    .lte(SysLock::getExpireDate, now);
+            if (dbAccess.update(expired, SysLock.class) != 1) {
+                SysLock owner = dbAccess.queryByPrimaryKey(resourceId, SysLock.class);
+                String reason = owner == null || owner.getRemark() == null ? "" : owner.getRemark();
+                throw EasyException.wrap(BusCode.A00039, resourceId, reason);
             }
-            throw EasyException.wrap(BusCode.A00039, resourceId, sysLock1.getRemark());
         }
+        log.debug("资源加锁成功，资源标识 {}，有效期 {} 分钟", resourceId, minutes);
     }
 
     public void unLock(String key) {

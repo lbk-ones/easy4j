@@ -15,7 +15,7 @@
 
 ## Logback 日志采集
 
-本仓 Easy4j 2.1.7 的 `ej-log` 统一提供 Logback 输出、请求日志和操作日志。确认应用使用包含 `easy4j.infra.log.logback` 包的构件，`EjSysProperties` 有 `logback` 子对象。使用 Spring Boot 3.5.16 默认 Logback 配置时，控制台和文件默认均为文本。关闭数据库自动建表不会关闭 Logback。
+本仓 Easy4j 2.1.7 的 `ej-log` 统一提供 Logback 输出、请求日志和操作日志。确认应用使用包含 `easy4j.infra.log.logback` 包的构件，`EjSysProperties` 有 `logback` 子对象。本分支使用 Spring Boot 4.2.0 默认 Logback 配置时，控制台和文件默认均为文本。关闭数据库自动建表不会关闭 Logback。
 
 容器只采集标准输出时，下列 Properties 和 YAML 配置任选一种。
 
@@ -44,6 +44,10 @@ Easy4j 的 `json` 格式按行输出，自动提取 MDC 中的链路标识，额
 项目初始化器生成 YAML 和 Properties 时优先用 `easy4j.server-name`、`easy4j.server-port`、`easy4j.flyway-enable` 和 `easy4j.seata-enable`。保持同一含义只配置一次。路由列表、JPA 和自动装配排除项等没有对应简写时保留原生键。
 
 本仓 `EjSysProperties` 已包含 `nacosConfigEnable`、`nacosDiscoveryEnable`，在使用其他版本前先确认这两个字段和引导转换都存在。Spring Cloud Nacos 应用在本地引导配置中用 `easy4j.nacos-config-enable` 和 `easy4j.nacos-discovery-enable` 分别控制订阅与发现，未设置时沿用组件原生行为。需要在开发机注册时加 `easy4j.force-register-to-registry=true`。DNS 和独立配置客户端的订阅继续使用各自的开关。
+
+Boot 4.2.0 上 SCA 服务发现与别名使用 `easy4j.nacos-discovery-group`，缺省继承公共组。开发机只发现服务可设 `spring.cloud.nacos.discovery.register-enabled=false`。匿名环境省略账号和密码。配置热刷新默认通过 `spring.cloud.refresh.never-refreshable` 排除 Hikari 和 Boot 4 的 DruidDataSourceWrapper，应用自行覆盖列表时应保留实际使用的连接池类型，避免重置运行中的连接。
+
+当前 SCA 的 Sentinel MVC 资源使用路径（如 `/orders`），注解资源使用 `@SentinelResource` 指定的名称。开启 Nacos 配置中心后可订阅 `sentinel-flow-rules` 和 `sentinel-degrade-rules`。网关设置 `spring.cloud.sentinel.enabled=false` 时不安装 Easy4j 流控过滤器和默认规则。跨版本的 RestTemplate 请求显式声明 `Content-Type: application/json`，用例见 [Cloud 接入说明](../../../../ej-modules/ej-spring-cloud/readme.md)。
 
 
 ## 关闭自动建表和后台轮询

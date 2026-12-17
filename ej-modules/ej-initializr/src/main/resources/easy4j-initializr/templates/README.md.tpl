@@ -1,6 +1,8 @@
 # {{artifact}}
 
-使用 Easy4j {{easy4j}} 的 `{{starter}}`，模板为「{{template}}」。
+使用 Spring Boot {{boot}} 和 Easy4j {{easy4j}} 的 `{{starter}}`，模板为「{{template}}」。
+
+请先核对 [Spring Boot 4 升级与回退指南](.agents/skills/easy4j/references/boot4.md)。构建时请使用与初始化器同批的 Easy4j 制品。若本地保留了同版本的 Boot 3 制品，请给下面的 Maven 命令加上 `-Dmaven.repo.local=/absolute/path/boot4-repo`。
 
 ## 运行
 

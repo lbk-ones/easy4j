@@ -1,5 +1,5 @@
 # 正式 Config Data 加载后重算引导派生属性，再按各处理器的顺序应用后续设置。
-org.springframework.boot.env.EnvironmentPostProcessor=\
+org.springframework.boot.EnvironmentPostProcessor=\
 easy4j.infra.base.starter.env.Easy4jEnvironmentFirst,\
 easy4j.infra.base.starter.env.Easy4jEnvironmentFirst$ApplyConfigData,\
 easy4j.infra.base.starter.env.Easy4jEnvironmentFirst$AfterConfigData,\

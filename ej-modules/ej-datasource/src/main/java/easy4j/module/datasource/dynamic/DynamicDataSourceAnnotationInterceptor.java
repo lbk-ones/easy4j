@@ -17,44 +17,61 @@ package easy4j.module.datasource.dynamic;
 
 
 import easy4j.infra.context.DataSourceContextHolder;
-import lombok.extern.slf4j.Slf4j;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.aopalliance.intercept.MethodInvocation;
+
 /**
- * Core Interceptor of Dynamic Datasource
+ * 在事务通知获取连接前按方法或类上的注解切换当前线程的数据源。
+ * 每层调用只保存自己的外层路由，方法返回或抛出异常时都恢复原先的标识。
  *
  * @author TaoYu
  * @since 1.2.0
  */
-@Slf4j
 public class DynamicDataSourceAnnotationInterceptor implements MethodInterceptor {
 
-    /**
-     * The identification of SPEL.
-     */
-    private static final String DYNAMIC_PREFIX = "#";
     private final DynamicDataSourceClassResolver dynamicDataSourceClassResolver;
 
+    /**
+     * 创建当前切面共享的注解解析器。
+     *
+     * @param allowedPublicOnly 为真时仅解析公开方法上的数据源配置
+     */
     public DynamicDataSourceAnnotationInterceptor(Boolean allowedPublicOnly) {
         dynamicDataSourceClassResolver = new DynamicDataSourceClassResolver(allowedPublicOnly);
     }
 
+    /**
+     * 仅在被代理调用期间覆盖路由。已有事务是否挂起由 Spring 的事务传播规则决定。
+     *
+     * @param invocation 当前方法及后续拦截器链
+     * @return 被代理方法的返回值，无返回值时为空
+     * @throws Throwable 原样传递事务创建、业务执行及事务结束时的异常
+     */
     @Override
     public Object invoke(MethodInvocation invocation) throws Throwable {
         String dsKey = determineDatasourceKey(invocation);
+        String previousKey = DataSourceContextHolder.getDataSourceKey();
         DataSourceContextHolder.setDataSourceKey(dsKey);
         try {
             return invocation.proceed();
         } finally {
-            DataSourceContextHolder.clearDataSourceKey();
+            /*
+             * 内层独立事务结束时 Spring 已恢复外层连接，后续新借的连接也应路由到外层库。
+             * 最外层没有自定义标识时移除线程变量，避免在线程池中保留本次调用状态。
+             */
+            if (DataSourceContextHolder.DEFAULT_KEY.equals(previousKey)) {
+                DataSourceContextHolder.clearDataSourceKey();
+            } else {
+                DataSourceContextHolder.setDataSourceKey(previousKey);
+            }
         }
     }
 
     /**
-     * Determine the key of the datasource
+     * 从被代理方法和目标类型解析路由标识。
      *
-     * @param invocation MethodInvocation
-     * @return dsKey
+     * @param invocation 当前方法调用
+     * @return 注解指定的标识，没有匹配配置时返回空字符串
      */
     private String determineDatasourceKey(MethodInvocation invocation) {
         return dynamicDataSourceClassResolver.findKey(invocation.getMethod(), invocation.getThis(), DataSource.class);

@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
-import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -85,7 +85,7 @@ class IdempotentSchedulingTest {
     @Test
     void keepsDatabaseIdempotencyByDefault() throws Exception {
         var factory = mock(IdempotentToolFactory.class);
-        var storage = mock(Easy4jIdempotentStorage.class);
+        var storage = mock(Easy4jIdempotentStorage.class, CALLS_REAL_METHODS);
         var interceptor = spy(new IdempotentHandlerInterceptor());
         doReturn(factory).when(interceptor).idempotentToolFactory();
         when(factory.getKeyGenerator("token")).thenReturn(new TokenEasy4jIdempotentKeyGenerator());
@@ -100,6 +100,9 @@ class IdempotentSchedulingTest {
         try (var ignored = Easy4j.useEnvironment(new MockEnvironment())) {
             assertThat(interceptor.preHandle(request, response, handler)).isTrue();
             interceptor.afterCompletion(request, response, null, handler);
+            /*
+             * 默认重载仍调用已有数据库存储的单参数释放入口。
+             */
             verify(storage).releaseLock((String) request.getAttribute(IdempotentHandlerInterceptor.IDENTIFY_KEY));
         }
     }
@@ -114,7 +117,7 @@ class IdempotentSchedulingTest {
     @ParameterizedTest
     @CsvSource({"automatic,true", "redis,false"})
     void keepsRedisWithoutDataSource(String method, boolean redisEnabled) {
-        var storage = mock(Easy4jIdempotentStorage.class);
+        var storage = mock(Easy4jIdempotentStorage.class, CALLS_REAL_METHODS);
         new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(Config.class))
                 .withBean("redisIdempotentStorage", Easy4jIdempotentStorage.class, () -> storage)
@@ -137,9 +140,9 @@ class IdempotentSchedulingTest {
                         assertThrows(EasyException.class, () -> interceptor.preHandle(duplicate, response, handler));
                         verify(storage).acquireLock(key, 300, duplicate);
                         interceptor.afterCompletion(duplicate, response, null, handler);
-                        verify(storage, never()).releaseLock(anyString());
+                        verify(storage, never()).releaseLock(anyString(), any());
                         interceptor.afterCompletion(first, response, null, handler);
-                        verify(storage).releaseLock(key);
+                        verify(storage).releaseLock(key, first);
                     }
                 });
     }

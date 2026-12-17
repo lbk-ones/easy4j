@@ -176,7 +176,7 @@ public class IdempotentHandlerInterceptor extends AbstractEasy4JWebMvcHandler {
 
 
     /**
-     * 通过加锁时的存储释放本次请求获得的锁，跳过校验和被拒绝的请求都没有释放凭据。
+     * 通过加锁时的存储和原始请求释放幂等键，跳过校验和被拒绝的请求都没有释放凭据。
      *
      * @param request 保存幂等键和加锁标记的请求
      * @param response 当前响应
@@ -190,7 +190,10 @@ public class IdempotentHandlerInterceptor extends AbstractEasy4JWebMvcHandler {
                 && "1".equals(request.getAttribute(Easy4jIdempotentStorage.IS_LOCK))
                 && request.getAttribute(IDENTIFY_KEY) instanceof String key) {
             request.removeAttribute(LOCK_STORAGE);
-            storage.releaseLock(key);
+            /*
+             * 先撤销完成回调资格，重复通知时不再尝试释放。Redis 在服务端校验本次请求的凭据。
+             */
+            storage.releaseLock(key, request);
         }
     }
 }

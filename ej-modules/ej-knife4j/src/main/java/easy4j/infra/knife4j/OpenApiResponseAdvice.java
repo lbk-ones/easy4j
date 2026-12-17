@@ -15,8 +15,9 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 import java.nio.charset.StandardCharsets;
 
 /**
- * 仅适配 Springdoc 默认文档和分组文档。Easy4j 的 Jackson 转换器优先处理 JSON，
- * 会将 Springdoc 输出的完整文档当作普通字节数组再次转义。业务接口保留原有序列化方式。
+ * 仅适配 Springdoc 默认文档和分组文档。Easy4j 优先使用 Jackson 2 处理 JSON，
+ * 在这里防止已生成的 JSON 文档被二次编码。YAML 文档由原生字节流转换器输出，
+ * 业务接口保留原有序列化方式。
  */
 @ControllerAdvice(assignableTypes = {OpenApiWebMvcResource.class, MultipleOpenApiWebMvcResource.class})
 class OpenApiResponseAdvice implements ResponseBodyAdvice<Object> {

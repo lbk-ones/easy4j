@@ -1,12 +1,21 @@
 # Servlet MVC 全局异常处理与校验
 
-适用于本仓 Easy4j 2.1.7 源码、Java 17 和 Spring MVC 6.2。先按 [Skill 的版本核对步骤](../SKILL.md#先确定可用的-api)确认目标构件。旧版可能仅支持下划线语言标识、直接拼接中文字段说明或在失败响应中附带堆栈。
+适用于本仓 Easy4j 2.1.7 源码、Java 17、Spring Boot 4.2.0 和 Spring MVC 7.1。先按 [Skill 的版本核对步骤](../SKILL.md#先确定可用的-api)确认目标构件。旧版可能仅支持下划线语言标识、直接拼接中文字段说明或在失败响应中附带堆栈。
 
 ## 先确认接入范围
 
 - Servlet 应用通过 `ej-webmvc` 的 `easy4j.infra.webmvc.Config` 注册 `GlobalExceptionHandler` 和名为 `localeResolver` 的 `EasyLocaleResolver`。`ej-common` 的 `easy4j.infra.common.i18n.Config` 提供消息源、`I18nBean`、`I18nUtils` 和语言拦截器。沿用自动配置即可，避免在应用中重复注册。
 - 全局处理器处理交给 Spring MVC 异常解析器的异常。过滤器、网关、独立后台任务及已提交的响应需要按各自入口处理。控制器自己的 `@ExceptionHandler` 或优先级更高的 Advice 也可能先处理异常。
 - 框架沿用 `EasyResult` 协议。常规失败响应仍可能是 HTTP 200，调用方应检查 `isSuccess()` 或业务码，避免依赖翻译后的提示文案判断失败类型。
+
+- MVC 前置检查拒绝或中止时，框架在当前线程执行已通过检查的扩展的完成回调，清除请求身份、令牌和链路 MDC。嵌套转发保留外层状态，异步重新分发时恢复链路。扩展在自身前置检查成功前持有的资源需自行处理失败释放。
+
+## JSON 与接口文档
+
+- 当前分支的 Servlet MVC 通过 Spring 7 的 `HttpMessageConverters.ServerBuilder` 注册转换器。Easy4j 的 JSON 转换器继续使用 Jackson 2 的 `JacksonUtil.getMapper2()`，保留空字段。它与 Boot 提供的 Jackson 3 映射器配置相互独立。不要在旧版列表回调中提前添加转换器，否则 Spring 可能跳过默认转换器。
+- `long`、`Long` 和 `BigInteger` 输出为字符串。`BigDecimal` 作为十进制数字写出，避免科学计数法。日期和时间默认格式为 `yyyy-MM-dd`、`HH:mm:ss`、`yyyy-MM-dd HH:mm:ss`。JSON 内的 `byte[]` 字段按 UTF-8 文本处理，任意二进制文件请显式使用 `application/octet-stream`。
+- Springdoc 默认和分组文档均支持 JSON 和 YAML。验证 `/v3/api-docs` 与 `/v3/api-docs.yaml` 时检查响应类型、解析结果和 `paths`，并按照应用配置认证。HTTP 200 也可能包含业务错误。
+- WebFlux 网关处理未匹配路由时仍通过 `A00061` 表示失败，未预设状态的请求外层保持 HTTP 200。非业务异常仅返回标准状态说明，不向客户端回传堆栈。已提交的响应不会再次写入。
 
 ## 业务异常
 

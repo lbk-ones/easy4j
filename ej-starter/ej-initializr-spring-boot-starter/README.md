@@ -1,6 +1,6 @@
 # 独立项目初始化器
 
-使用 JDK 17，在仓库根目录构建并运行。
+使用 JDK 17，在仓库根目录构建并运行。该工具使用 Spring Boot 4.2.0，提供其余 8 个应用 Starter 的 17 套模板。生成工程也需要同批构建的 Easy4j 模块。已有同版本 Boot 3 制品时，请按[升级指南](../../.agents/skills/easy4j/references/boot4.md)先安装到独立仓库，再为构建命令指定相同的 `-Dmaven.repo.local`。
 
 ```shell
 mvn -pl :ej-initializr-spring-boot-starter -am package -DskipTests

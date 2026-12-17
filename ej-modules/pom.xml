@@ -12,6 +12,7 @@
     <packaging>pom</packaging>
     <modules>
         <module>ej-base</module>
+        <module>ej-seata-boot</module>
         <module>ej-dns</module>
         <module>ej-datasource</module>
         <module>ej-mybatisplus</module>

@@ -19,11 +19,12 @@ import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
 import easy4j.infra.base.starter.env.Easy4j;
 import io.github.lbkones.pure.system.SysConstant;
 import org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl;
+import org.hibernate.community.dialect.DerbyDialect;
 import org.hibernate.dialect.*;
 import org.springframework.boot.SpringApplication;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.ConfigurableEnvironment;
-import org.springframework.orm.hibernate5.SpringSessionContext;
+import org.springframework.orm.jpa.hibernate.SpringSessionContext;
 import org.springframework.orm.jpa.vendor.Database;
 
 import java.util.HashMap;
@@ -31,22 +32,14 @@ import java.util.Map;
 import java.util.Properties;
 
 /**
- * spring.jpa.database=MYSQL
- * spring.jpa.show-sql=true
- * spring.jpa.properties.hibernate.format_sql=false
- * spring.jpa.hibernate.naming.physical-strategy=org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
- * spring.jpa.properties.hibernate.jdbc.batch_size=200
- * spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.MySQL5InnoDBDialect
- * spring.jpa.properties.hibernate.current_session_context_class=org.springframework.orm.hibernate5.SpringSessionContext
- * spring.jpa.properties.hibernate.hbm2ddl.auto =update
+ * 在应用启动时按主库类型提供 JPA 和 Hibernate 默认属性。
+ * 方言表在类初始化时建立，后续仅读取，Derby 由 Hibernate 社区方言模块提供。
  */
 @Order(value = 17)
 public class JpaEnvironment extends AbstractEasy4jEnvironment {
-    // 定义一个映射表，将 Database 枚举值映射到对应的 Hibernate 方言类名
     private static final Map<Database, String> DIALECT_MAP = new HashMap<>();
 
     static {
-        // 初始化映射表
         DIALECT_MAP.put(Database.DB2, DB2Dialect.class.getName());
         DIALECT_MAP.put(Database.DERBY, DerbyDialect.class.getName());
         DIALECT_MAP.put(Database.H2, H2Dialect.class.getName());
@@ -103,8 +96,11 @@ public class JpaEnvironment extends AbstractEasy4jEnvironment {
         String s = DIALECT_MAP.get(currDataBaseEnum);
         properties.setProperty(SysConstant.SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT, s);
         properties.setProperty(SysConstant.SPRING_JPA_DATABASE_PLATFORM, s);
-        // 与spring事务管理起来 保证事务准确 支持spring申明式事务
-        properties.setProperty(SysConstant.SPRING_JPA_PROPERTIES_HIBERNATE_CURRENT_SESSION_CONTEXT_CLASS, SpringSessionContext.class.getName());
+        /*
+         * Spring 7 将会话上下文移到 JPA 包下，仍由 Spring 事务管理当前会话。
+         */
+        properties.setProperty(SysConstant.SPRING_JPA_PROPERTIES_HIBERNATE_CURRENT_SESSION_CONTEXT_CLASS,
+                SpringSessionContext.class.getName());
         /*
          * Hibernate 原生属性和 Spring Boot 的快捷配置都可能触发结构更新，必须保持一致。
          */

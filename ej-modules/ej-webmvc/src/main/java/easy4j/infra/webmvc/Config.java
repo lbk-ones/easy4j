@@ -18,8 +18,8 @@ import easy4j.infra.base.starter.env.Easy4j;
 import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.webmvc.filter.RequestWrapperFilter;
 import org.springframework.boot.autoconfigure.AutoConfigureBefore;
-import org.springframework.boot.autoconfigure.web.servlet.WebMvcAutoConfiguration;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.boot.webmvc.autoconfigure.WebMvcAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.LocaleResolver;
@@ -27,6 +27,10 @@ import org.springframework.web.servlet.LocaleResolver;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * 在 Spring Boot 的 MVC 自动配置前注册请求包装过滤器及 MVC 扩展。
+ * 过滤器与各扩展的生命周期由当前应用容器管理。
+ */
 @Configuration(proxyBeanMethods = false)
 @AutoConfigureBefore(value = {WebMvcAutoConfiguration.class})
 public class Config {

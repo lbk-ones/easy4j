@@ -20,10 +20,7 @@ import easy4j.infra.base.starter.Easy4JStarterNd;
 import org.springframework.boot.SpringApplication;
 
 /**
- * BootAdminServer
- * 文档：https://docs.spring-boot-admin.com/2.7.4/#_what_is_spring_boot_admin
- * <p>
- * boot admin 监控不要数据源
+ * Spring Boot Admin 4 独立监控服务，通过无数据源的 Easy4j 入口启动。
  *
  * @author bokun.li
  * @date 2025-06-05 21:53:25
@@ -31,6 +28,11 @@ import org.springframework.boot.SpringApplication;
 @Easy4JStarterNd
 @EnableAdminServer
 public class BootAdminServer {
+    /**
+     * 启动监控 Web 服务，进程退出时由 Spring 关闭上下文。
+     *
+     * @param args Spring Boot 命令行配置
+     */
     public static void main(String[] args) {
         SpringApplication.run(BootAdminServer.class, args);
     }

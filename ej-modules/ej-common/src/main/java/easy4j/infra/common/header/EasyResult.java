@@ -31,9 +31,10 @@ import java.io.Serializable;
 import java.util.Locale;
 
 /**
- * 统一返回消息体（HashMap 版本）参数名称可以变更以此来适应各个系统的返回响应值名称
+ * 统一响应中的业务码、消息与数据，使用映射结构保留应用自定义的字段名称。
+ * 默认文档示例遵循 MVC 的长整数序列化规则。
  *
- * @param <T>
+ * @param <T> 响应携带的业务数据类型
  * @author bokun.li
  */
 @Schema(
@@ -45,8 +46,8 @@ import java.util.Locale;
                   "message": "操作成功",
                   "data": null,
                   "errorInfo": null,
-                  "traceId":"",
-                  "cost:250
+                  "traceId": "",
+                  "cost": "250"
                 }
                 """
 )

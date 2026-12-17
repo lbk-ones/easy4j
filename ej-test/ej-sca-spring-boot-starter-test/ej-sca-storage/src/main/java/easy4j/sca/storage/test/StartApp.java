@@ -16,7 +16,14 @@ package easy4j.sca.storage.test;
 
 
 import easy4j.infra.base.starter.Easy4JStarter;
+import org.springframework.boot.SpringApplication;
 
+/**
+ * 库存示例通过 SCA Starter 引导，运行环境提供业务数据源及注册中心配置。
+ *
+ * @author bokun.li
+ * @date 2025-05
+ */
 @Easy4JStarter(
         serverPort = 10002,
         serverName = "test-storage",
@@ -24,13 +31,15 @@ import easy4j.infra.base.starter.Easy4JStarter;
         author = "bokun.li",
         enableH2 = false,
         h2Url = "jdbc:h2:file:~/h2/testdb;DB_CLOSE_ON_EXIT=false"
-        // 使用h2当数据库
 )
-/**
- * StartApp
- *
- * @author bokun.li
- * @date 2025-05
- */
 public class StartApp {
+
+    /**
+     * 启动库存服务。应用退出时由 Spring 释放服务端口和连接池。
+     *
+     * @param args Spring Boot 命令行配置
+     */
+    public static void main(String[] args) {
+        SpringApplication.run(StartApp.class, args);
+    }
 }

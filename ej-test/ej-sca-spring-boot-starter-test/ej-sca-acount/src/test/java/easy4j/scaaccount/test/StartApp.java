@@ -26,21 +26,21 @@ import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 
 import java.util.List;
 
+/**
+ * 供手工联调时检查外部 Nacos 中的账户实例，依赖运行环境提供真实注册中心。
+ * 该入口不参与默认的隔离测试，测试结束时由 Spring 关闭客户端。
+ *
+ * @author bokun.li
+ * @date 2025-05
+ */
 @Easy4JStarter(
-        serverPort = 100010,
+        serverPort = 10010,
         serverName = "test-account",
         serviceDesc = "测试",
         author = "bokun.li",
         enableH2 = true,
         h2Url = "jdbc:h2:mem:testaccount"
-        // 使用h2当数据库
 )
-/**
- * StartApp
- *
- * @author bokun.li
- * @date 2025-05
- */
 @EnableDiscoveryClient
 @SpringBootTest
 public class StartApp {

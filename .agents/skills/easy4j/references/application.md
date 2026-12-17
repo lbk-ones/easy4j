@@ -258,7 +258,7 @@ public class PurchaseOrderController {
 
 - `ej-idempotent` 的 MVC 拦截器默认使用 token 生成键，按配置选择 Redis 或数据库存储。免登录或没有可用键时可能跳过。锁在请求结束后释放，防并发重复提交。需要跨请求防重时还应持久化业务唯一键并建立唯一约束。
 - `ej-log` 的 `@RequestLog` 默认请求写库，检查 `easy4j.db-request-log-enable` 和路径规则。只输出应用日志可用 `@RequestLog(writeToDb = false)`。
-- [关闭自动建表](configuration.md#关闭自动建表和后台轮询)后，数据库幂等、请求日志（含仅打印模式）和操作日志都跳过。需要防并发重复提交时，使用已配置的 Redis 幂等存储。
+- [关闭自动建表](configuration.md#关闭自动建表和后台轮询)后，数据库幂等、请求日志（含仅打印模式）和操作日志都跳过。需要防并发重复提交时，使用已配置的 Redis 幂等存储。请求完成时拦截器调用 `Easy4jIdempotentStorage.releaseLock(key, request)`，已有实现默认转给单参数方法。Redis 使用请求凭据与 Lua 脚本校验后删除，需允许脚本执行。业务代码不要在请求结束时自行按键删除锁。旧节点仍可能直接按键释放，混合部署时先让旧节点上的在途写请求完成。
 
 ## 对象映射
 

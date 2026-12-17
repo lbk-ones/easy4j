@@ -38,6 +38,41 @@ class Easy4jSeataEnvironmentTest {
     }
 
     /**
+     * 验证事务协调器与业务服务分组不同，且显式指定的原生地址不继承公共凭据。
+     */
+    @Test
+    void isolatesCoordinatorRegistration() {
+        var env = new MockEnvironment()
+                .withProperty("easy4j.server-name", "orders")
+                .withProperty("easy4j.seata-enable", "true")
+                .withProperty("easy4j.seata-registry-type", "nacos")
+                .withProperty("easy4j.nacos-url", "main:8848@reader:secret")
+                .withProperty("easy4j.nacos-group", "common")
+                .withProperty("easy4j.seata-nacos-group", "coordinator")
+                .withProperty("easy4j.seata-nacos-url", "nacos://tc:8848@operator:token");
+        var processor = new Easy4jSeataEnvironment();
+        processor.postProcessEnvironment(env, new SpringApplication());
+        assertEquals("coordinator", env.getProperty("seata.registry.nacos.group"));
+        assertEquals("tc:8848", env.getProperty("seata.registry.nacos.server-addr"));
+        assertEquals("operator", env.getProperty("seata.registry.nacos.username"));
+
+        /*
+         * 另一个应用为协调器指定独立的原生地址，不能向其发送公共账号。
+         */
+        var other = new MockEnvironment()
+                .withProperty("easy4j.server-name", "inventory")
+                .withProperty("easy4j.seata-enable", "true")
+                .withProperty("easy4j.nacos-url", "main:8848@reader:secret")
+                .withProperty("seata.registry.type", "nacos")
+                .withProperty("seata.registry.nacos.server-addr", "other:8848")
+                .withProperty("seata.registry.nacos.group", "native");
+        processor.postProcessEnvironment(other, new SpringApplication());
+        assertEquals("native", other.getProperty("seata.registry.nacos.group"));
+        assertNull(other.getProperty("seata.registry.nacos.username"));
+        assertNull(other.getProperty("seata.registry.nacos.password"));
+    }
+
+    /**
      * 多集群 YAML 中原生地址优先，具名地址覆盖事务组通用地址，映射不能写死 default。
      *
      * @throws IOException YAML 资源加载失败

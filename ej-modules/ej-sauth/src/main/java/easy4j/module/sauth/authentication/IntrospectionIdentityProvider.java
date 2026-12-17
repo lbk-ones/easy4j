@@ -14,7 +14,6 @@
  */
 package easy4j.module.sauth.authentication;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import easy4j.infra.base.properties.SauthProperties;
 import easy4j.infra.dbaccess.orm.IDBAccess;
 import easy4j.module.sauth.domain.SecurityUser;
@@ -26,6 +25,7 @@ import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import tools.jackson.databind.JsonNode;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -94,6 +94,10 @@ public final class IntrospectionIdentityProvider implements OAuth2IdentityProvid
         form.add("token_type_hint", "access_token");
         JsonNode claims;
         try {
+            /*
+             * Spring 7 的 RestClient 默认用 Jackson 3 读取 JSON，树节点也必须属于同一版本。
+             * 内省响应只在本客户端使用，不改变业务接口的 Jackson 2 序列化约定。
+             */
             var result = client.post().uri(settings.getIntrospectionUri())
                     .headers(headers -> headers.setBasicAuth(settings.getClientId(), settings.getClientSecret()))
                     .contentType(MediaType.APPLICATION_FORM_URLENCODED).body(form)
@@ -104,7 +108,7 @@ public final class IntrospectionIdentityProvider implements OAuth2IdentityProvid
             return null;
         }
         if (!accepts(claims, settings, SystemClock.now() / 1000L)) return null;
-        String subject = claims.path("sub").textValue();
+        String subject = claims.path("sub").stringValue();
         var users = orm.query("select * from sys_sec_user where map_code = ?", SecurityUser.class, subject);
         return users.size() == 1 && subject.equals(users.get(0).getMapCode())
                 && !Integer.valueOf(1).equals(users.get(0).getIsDeleted()) ? users.get(0) : null;
@@ -119,18 +123,22 @@ public final class IntrospectionIdentityProvider implements OAuth2IdentityProvid
      * @return 响应满足全部约束时为真
      */
     static boolean accepts(JsonNode claims, SauthProperties.OAuth2 settings, long now) {
+        /*
+         * Jackson 3 在节点类型不匹配时可能抛出异常。缺失或非文本声明按无效值处理，
+         * 不将数字、布尔值等自动转成主体或受众标识。
+         */
         if (claims == null || !claims.path("active").isBoolean() || !claims.path("active").booleanValue()
-                || StrUtil.isBlank(claims.path("sub").textValue())
+                || StrUtil.isBlank(claims.path("sub").stringValue(null))
                 || (claims.has("exp") && (!claims.path("exp").canConvertToLong() || claims.path("exp").asLong() <= now))
                 || (claims.has("nbf") && (!claims.path("nbf").canConvertToLong() || claims.path("nbf").asLong() > now))) return false;
         String scope = settings.getRequiredScope();
-        if (StrUtil.isNotBlank(scope) && !Arrays.asList(claims.path("scope").asText("").split(" ")).contains(scope)) {
+        if (StrUtil.isNotBlank(scope) && !Arrays.asList(claims.path("scope").stringValue("").split(" ")).contains(scope)) {
             return false;
         }
         var aud = claims.path("aud");
-        if (!aud.isArray()) return settings.getAudience().equals(aud.textValue());
+        if (!aud.isArray()) return settings.getAudience().equals(aud.stringValue(null));
         for (var value : aud) {
-            if (settings.getAudience().equals(value.textValue())) return true;
+            if (settings.getAudience().equals(value.stringValue(null))) return true;
         }
         return false;
     }

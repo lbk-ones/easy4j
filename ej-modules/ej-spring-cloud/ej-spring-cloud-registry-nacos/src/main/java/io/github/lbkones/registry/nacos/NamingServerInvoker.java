@@ -18,7 +18,6 @@ import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.core.LogUtil;
 import io.github.lbkones.pure.bean.Convert;
 import io.github.lbkones.pure.text.StrUtil;
-import io.github.lbkones.pure.spring.SpringUtil;
 import com.alibaba.nacos.api.exception.NacosException;
 import com.alibaba.nacos.api.naming.NamingFactory;
 import com.alibaba.nacos.api.naming.NamingService;
@@ -36,9 +35,14 @@ import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.context.api.sca.Easy4jNacosInvokerApi;
 import easy4j.infra.context.api.sca.NacosInvokeDto;
 import io.github.lbkones.cloud.openfeign.PublicHeaders;
+import lombok.AccessLevel;
 import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.ToString;
 import lombok.EqualsAndHashCode;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.DisposableBean;
 import org.springframework.http.*;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -50,10 +54,10 @@ import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 从nacos中找服务调用地址，然后使用RestTemplate进行调用
+ * 在所属应用的注册分组中发现可用实例，通过应用提供的 HTTP 客户端调用服务。
+ * 每个调用器独立持有按需创建的命名客户端，容器关闭时释放。手动创建的调用器由调用方销毁。
  *
  * @author bokun.li
  * @since 2.1.4
@@ -61,7 +65,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @EqualsAndHashCode(callSuper = true)
 @Data
 @Slf4j
-public class NamingServerInvoker extends StandAbstractEasy4jResolve implements AutoRegisterContext, Easy4jNacosInvokerApi {
+public class NamingServerInvoker extends StandAbstractEasy4jResolve implements AutoRegisterContext, Easy4jNacosInvokerApi, DisposableBean {
 
     // 命名空间
     private String nameSpace = "public";
@@ -70,6 +74,7 @@ public class NamingServerInvoker extends StandAbstractEasy4jResolve implements A
     private String username = "nacos";
 
     // 密码
+    @ToString.Exclude
     private String password = "nacos";
 
     // 组
@@ -82,7 +87,16 @@ public class NamingServerInvoker extends StandAbstractEasy4jResolve implements A
 
     private final RestTemplate restTemplate;
 
-    private static final Map<String, NamingService> namingServiceCache = new ConcurrentHashMap<>();
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @EqualsAndHashCode.Exclude
+    @ToString.Exclude
+    private NamingService namingService;
+
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @EqualsAndHashCode.Exclude
+    private volatile boolean closed;
 
 
     /**
@@ -119,21 +133,50 @@ public class NamingServerInvoker extends StandAbstractEasy4jResolve implements A
     }
 
     /**
-     * 获取 Nacos 命名服务
+     * 复用本调用器所属的命名服务。相同地址上的命名空间和账号可能不同，禁止按地址全局复用。
+     *
+     * @return 当前调用器持有的客户端，调用方无需单独关闭
+     * @throws IllegalStateException 调用器已销毁或命名客户端创建失败
      */
-    public NamingService getNamingService() {
-        return namingServiceCache.computeIfAbsent(serverAddr, addr -> {
+    public synchronized NamingService getNamingService() {
+        if (closed) {
+            throw new IllegalStateException("Nacos 调用器已关闭");
+        }
+        if (namingService == null) {
+            Properties properties = new Properties();
+            properties.setProperty("serverAddr", serverAddr);
+            /*
+             * 无认证地址不带账号和密码。Properties 拒绝空值，缺省字段应交给客户端处理。
+             */
+            if (StrUtil.isNotBlank(nameSpace)) properties.setProperty("namespace", nameSpace);
+            if (StrUtil.isNotBlank(username)) properties.setProperty("username", username);
+            if (StrUtil.isNotBlank(password)) properties.setProperty("password", password);
             try {
-                Properties properties = new Properties();
-                properties.put("serverAddr", serverAddr);
-                properties.put("namespace", this.nameSpace); // 可选，命名空间ID
-                properties.put("username", this.username);
-                properties.put("password", this.password);
-                return NamingFactory.createNamingService(properties);
+                namingService = NamingFactory.createNamingService(properties);
             } catch (NacosException e) {
-                throw new RuntimeException("创建 Nacos 命名服务失败", e);
+                throw new IllegalStateException("创建 Nacos 命名服务失败", e);
             }
-        });
+        }
+        return namingService;
+    }
+
+    /**
+     * 应用关闭时阻止新请求再次创建客户端，释放本实例的订阅及连接，不关闭共享的 HTTP 客户端。
+     *
+     * @throws NacosException 命名客户端关闭失败
+     */
+    @Override
+    public synchronized void destroy() throws NacosException {
+        closed = true;
+        synchronized (NamingServerInvoker.class) {
+            if (HOLDER == this) {
+                HOLDER = null;
+            }
+        }
+        if (namingService != null) {
+            namingService.shutDown();
+            namingService = null;
+        }
     }
 
     public String getToken(String accessToken) {
@@ -421,14 +464,15 @@ public class NamingServerInvoker extends StandAbstractEasy4jResolve implements A
     }
 
     /**
-     * 调用远程服务（POST 请求 - JSON 参数）
+     * 通过注册中心选择可用实例，以 JSON 请求体调用服务并沿用当前请求头。
      *
      * @param serviceName 服务名
      * @param group       组
      * @param path        请求路径
      * @param body        请求体
-     * @param accessToken 请求token
+     * @param accessToken 调用令牌，空白时从当前线程读取
      * @return 响应结果
+     * @throws RuntimeException 未发现服务实例或 HTTP 调用失败
      */
     public String postJson(
             String serviceName,
@@ -441,11 +485,9 @@ public class NamingServerInvoker extends StandAbstractEasy4jResolve implements A
             Instance instance = selectInstance(serviceName, group);
             String url = buildUrl(instance, path, null);
 
-            // 设置 JSON 头
             HttpHeaders headers = new HttpHeaders();
             initHeader(headers, accessToken);
             headers.setContentType(MediaType.APPLICATION_JSON);
-            headers.set(SysConstant.X_ACCESS_TOKEN, getToken(accessToken));
 
             HttpEntity<Object> request = new HttpEntity<>(body, headers);
             ResponseEntity<String> response = restTemplate.postForEntity(url, request, String.class);
@@ -456,10 +498,18 @@ public class NamingServerInvoker extends StandAbstractEasy4jResolve implements A
         }
     }
 
+    /**
+     * 继承调用链请求头，无访问令牌时不写入空请求头。
+     *
+     * @param headers 本次请求的可写请求头
+     * @param accessToken 指定的访问令牌，空白时从当前线程读取
+     */
     private void initHeader(HttpHeaders headers, String accessToken) {
-        //headers.setContentType(MediaType.APPLICATION_JSON);
         PublicHeaders.initHeader(headers);
-        headers.set(SysConstant.X_ACCESS_TOKEN, getToken(accessToken));
+        String token = getToken(accessToken);
+        if (StrUtil.isNotBlank(token)) {
+            headers.set(SysConstant.X_ACCESS_TOKEN, token);
+        }
     }
 
     /**
@@ -529,24 +579,27 @@ public class NamingServerInvoker extends StandAbstractEasy4jResolve implements A
 
     public static volatile NamingServerInvoker HOLDER = null;
 
-    public static NamingServerInvoker createByEnv(RestTemplate restTemplate) {
-        if (HOLDER == null) {
-            synchronized (NamingServerInvoker.class) {
-                if (HOLDER == null) {
-                    NacosPropetiesParse build = NacosPropetiesParse.build(null, false);
-                    String nacosDiscoveryUrl = build.getNacosDiscoveryUrl();
-                    String nacosDiscoveryNameSpace = build.getNacosDiscoveryNameSpace();
-                    String nacosDiscoveryUsername = build.getNacosDiscoveryUsername();
-                    String nacosDiscoveryPassword = build.getNacosDiscoveryPassword();
-                    HOLDER = new NamingServerInvoker(
-                            nacosDiscoveryNameSpace,
-                            nacosDiscoveryUrl,
-                            nacosDiscoveryUsername,
-                            nacosDiscoveryPassword,
-                            restTemplate
-                    );
-                }
-            }
+    /**
+     * 在当前环境内创建服务调用器。保留原有公开引用以兼容单应用，
+     * 不让其他容器复用旧应用的 HTTP 客户端、访问凭据或默认注册分组。
+     *
+     * @param restTemplate 当前应用的 HTTP 客户端
+     * @return 对应当前应用与注册配置的调用器
+     */
+    public static synchronized NamingServerInvoker createByEnv(RestTemplate restTemplate) {
+        NacosPropetiesParse config = NacosPropetiesParse.build(null, false);
+        String group = StrUtil.blankToDefault(config.getNacosDiscoveryGroup(), "DEFAULT_GROUP");
+        if (HOLDER == null || HOLDER.closed || HOLDER.restTemplate != restTemplate
+                || !Objects.equals(HOLDER.nameSpace, config.getNacosDiscoveryNameSpace())
+                || !Objects.equals(HOLDER.serverAddr, config.getNacosDiscoveryUrl())
+                || !Objects.equals(HOLDER.username, config.getNacosDiscoveryUsername())
+                || !Objects.equals(HOLDER.password, config.getNacosDiscoveryPassword())
+                || !Objects.equals(HOLDER.group, group)) {
+            var invoker = new NamingServerInvoker(config.getNacosDiscoveryNameSpace(),
+                    config.getNacosDiscoveryUrl(), config.getNacosDiscoveryUsername(),
+                    config.getNacosDiscoveryPassword(), restTemplate);
+            invoker.setGroup(group);
+            HOLDER = invoker;
         }
         return HOLDER;
     }
@@ -607,9 +660,13 @@ public class NamingServerInvoker extends StandAbstractEasy4jResolve implements A
         return exeMethod(nacosInvokeDto);
     }
 
+    /**
+     * 登记当前容器创建的调用器，避免通过全局引用再次解析到其他应用。
+     *
+     * @param easy4jContext 所属应用的 Easy4j 上下文
+     */
     @Override
     public void registerToContext(Easy4jContext easy4jContext) {
-        // 不用代理 直接这样就行
-        easy4jContext.register(createByEnv(SpringUtil.getBean(RestTemplate.class)));
+        easy4jContext.register(this);
     }
 }

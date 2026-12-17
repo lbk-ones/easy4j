@@ -15,84 +15,87 @@
 package easy4j.module.jpa;
 
 import org.hibernate.boot.Metadata;
+import org.hibernate.boot.spi.BootstrapContext;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.integrator.spi.Integrator;
 import org.hibernate.mapping.Column;
+import org.hibernate.mapping.Component;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Property;
 import org.hibernate.service.spi.SessionFactoryServiceRegistry;
-import org.springframework.stereotype.Component;
 
 import java.lang.reflect.Field;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 
 /**
- * 生成jpa的表注释 表注释和字段注释都是可以的
+ * 在 Hibernate 创建会话工厂时把实体和字段上的注释写入表、列映射。
+ * 集成器无状态，可在多个会话工厂间共享，不保留启动上下文或数据库资源。
+ *
  * @date 2023/5/29
  */
-//@Component
 public class CommentIntegrator implements Integrator {
     public static final CommentIntegrator INSTANCE = new CommentIntegrator();
 
+    /**
+     * 创建独立的集成器，兼容通过无参构造器加载的场景。
+     */
     public CommentIntegrator() {
         super();
     }
 
     /**
-     * Perform comment integration.
+     * 由 Hibernate 7 在映射编译完成后调用，在生成建表语句前补充注释。
      *
-     * @param metadata        The "compiled" representation of the mapping information
-     * @param sessionFactory  The session factory being created
-     * @param serviceRegistry The session factory's service registry
+     * @param metadata 已编译的实体映射
+     * @param bootstrapContext 当前会话工厂的启动上下文
+     * @param sessionFactory 正在创建的会话工厂
      */
     @Override
-    public void integrate(Metadata metadata, SessionFactoryImplementor sessionFactory, SessionFactoryServiceRegistry serviceRegistry) {
+    public void integrate(Metadata metadata, BootstrapContext bootstrapContext,
+                          SessionFactoryImplementor sessionFactory) {
         processComment(metadata);
     }
 
     /**
-     * Not used.
+     * 会话工厂关闭时不需要额外释放资源。
      *
-     * @param sessionFactoryImplementor     The session factory being closed.
-     * @param sessionFactoryServiceRegistry That session factory's service registry
+     * @param sessionFactoryImplementor 正在关闭的会话工厂
+     * @param sessionFactoryServiceRegistry 会话工厂的服务注册表
      */
     @Override
-    public void disintegrate(SessionFactoryImplementor sessionFactoryImplementor, SessionFactoryServiceRegistry sessionFactoryServiceRegistry) {
+    public void disintegrate(SessionFactoryImplementor sessionFactoryImplementor,
+                             SessionFactoryServiceRegistry sessionFactoryServiceRegistry) {
     }
 
     /**
-     * Process comment annotation.
+     * 按实体、主键和普通属性的顺序应用注释。
      *
-     * @param metadata process annotation of this {@code Metadata}.
+     * @param metadata 当前会话工厂的实体映射
      */
     private void processComment(Metadata metadata) {
         for (PersistentClass persistentClass : metadata.getEntityBindings()) {
-            // Process the Comment annotation is applied to Class
             Class<?> clz = persistentClass.getMappedClass();
             if (clz.isAnnotationPresent(Comment.class)) {
                 Comment comment = clz.getAnnotation(Comment.class);
                 persistentClass.getTable().setComment(comment.value());
             }
 
-            // Process Comment annotations of identifier.
+            /*
+             * 使用 IdClass 时主键可能没有独立属性，需要遍历复合主键映射中的各个字段。
+             */
             Property identifierProperty = persistentClass.getIdentifierProperty();
             if (identifierProperty != null) {
                 fieldComment(persistentClass, identifierProperty.getName());
             } else {
-                org.hibernate.mapping.Component component = persistentClass.getIdentifierMapper();
+                Component component = persistentClass.getIdentifierMapper();
                 if (component != null) {
-                    //noinspection unchecked
-                    Iterator<Property> iterator = component.getPropertyIterator();
-                    while (iterator.hasNext()) {
-                        fieldComment(persistentClass, iterator.next().getName());
+                    for (Property property : component.getProperties()) {
+                        fieldComment(persistentClass, property.getName());
                     }
                 }
             }
 
-            // Process fields with Comment annotation.
-            //noinspection unchecked
             List<Property> declaredProperties = persistentClass.getDeclaredProperties();
             for (Property declaredProperty : declaredProperties) {
                 String name = declaredProperty.getName();
@@ -103,10 +106,10 @@ public class CommentIntegrator implements Integrator {
     }
 
     /**
-     * Process @{code comment} annotation of field.
+     * 将实体或父类字段的注释应用到映射的第一列，找不到字段时保留原值。
      *
-     * @param persistentClass Hibernate {@code PersistentClass}
-     * @param columnName            name of field
+     * @param persistentClass Hibernate 实体映射
+     * @param columnName 映射中的 Java 字段名
      */
     private void fieldComment(PersistentClass persistentClass, String columnName) {
         Field field = null;
@@ -116,7 +119,6 @@ public class CommentIntegrator implements Integrator {
 
         } catch (NoSuchFieldException | SecurityException ignored) {
             try {
-                // 从父级拿
                 field = persistentClass.getMappedClass().getSuperclass().getDeclaredField(columnName);
             } catch (NoSuchFieldException ignored1) {
             }

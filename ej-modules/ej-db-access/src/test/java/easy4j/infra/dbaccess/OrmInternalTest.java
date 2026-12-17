@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.mock.env.MockEnvironment;
 
 import java.sql.Connection;
@@ -35,6 +36,8 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.startsWith;
@@ -47,6 +50,44 @@ import static org.mockito.Mockito.when;
  * 验证启动 DDL 的连接生命周期、日志状态以及失败后的重试。
  */
 class OrmInternalTest {
+
+    /**
+     * 两个上下文同时存活时，内部 ORM 只复用当前应用的连接池。
+     * 离开嵌套作用域后应恢复外层访问对象并继续使用独立的自动提交连接。
+     *
+     * @throws SQLException 获取或释放 H2 连接失败
+     */
+    @Test
+    void internalOrmFollowsTheBoundApplication() throws SQLException {
+        var primary = new TempDataSource("jdbc:h2:mem:orm-primary@sa:");
+        var other = new TempDataSource("jdbc:h2:mem:orm-other@sa:");
+        try (var first = new GenericApplicationContext(); var second = new GenericApplicationContext()) {
+            first.registerBean(DataSource.class, () -> primary);
+            second.registerBean(DataSource.class, () -> other);
+            /*
+             * 隔离建表状态，仅检查当前线程切换应用时取得的数据源与连接。
+             */
+            first.setEnvironment(new MockEnvironment().withProperty(SysConstant.DISABLED_DB_AUTO_DDL, "true"));
+            second.setEnvironment(new MockEnvironment().withProperty(SysConstant.DISABLED_DB_AUTO_DDL, "true"));
+            first.refresh();
+            second.refresh();
+            try (var outer = Easy4j.useApplicationContext(first)) {
+                var access = OrmInternal.getNoTransactionOrm();
+                try (var inner = Easy4j.useApplicationContext(second)) {
+                    var nested = OrmInternal.getNoTransactionOrm();
+                    assertNotSame(access, nested);
+                    try (var connection = nested.getConnection()) {
+                        assertEquals(other.getUrl(), connection.getMetaData().getURL());
+                    }
+                }
+                assertSame(access, OrmInternal.getNoTransactionOrm());
+                try (var connection = access.getConnection()) {
+                    assertEquals(primary.getUrl(), connection.getMetaData().getURL());
+                    assertTrue(connection.getAutoCommit());
+                }
+            }
+        }
+    }
 
     /**
      * 在未配置主库的应用中禁用自动建表，所有入口都应在解析连接前退出。

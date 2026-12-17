@@ -47,6 +47,13 @@
                 <configuration>
                     <mainClass>easy4j.initializr.InitializrApplication</mainClass>
                     <classifier>exec</classifier>
+                    <!-- 独立工具运行时无需编译期注解处理器。 -->
+                    <excludes>
+                        <exclude>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                        </exclude>
+                    </excludes>
                 </configuration>
                 <executions>
                     <execution>

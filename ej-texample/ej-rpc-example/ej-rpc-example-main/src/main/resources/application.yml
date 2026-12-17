@@ -9,6 +9,9 @@ logging:
     # 库存演示会主动制造超时，失败仍由监控指标和 DemoTraffic 的调试日志记录。
     easy4j.infra.rpc.client.ResFuture: "OFF"
 easy4j:
+  # 主库及监控读写共用示例内存库，关闭应用后不保留数据。
+  data-source-url: "jdbc:h2:mem:rpc-monitor-example;DB_CLOSE_DELAY=-1@sa:"
+  flyway-enable: false
   console:
     enabled: true
     username: demo
@@ -23,11 +26,11 @@ easy4j:
       environment: demo
       storage:
         type: jdbc
-        url: "jdbc:h2:mem:rpc-monitor-example;DB_CLOSE_DELAY=-1@sa:"
+        url: "${easy4j.data-source-url}"
   rpc-monitor:
     query:
       enabled: true
       environment: demo
       datasource:
         type: jdbc
-        url: "jdbc:h2:mem:rpc-monitor-example;DB_CLOSE_DELAY=-1@sa:"
+        url: "${easy4j.data-source-url}"

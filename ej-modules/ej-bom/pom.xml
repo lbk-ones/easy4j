@@ -17,17 +17,15 @@
     </modules>
 
     <properties>
-        <!-- Spring Cloud 2025.0.x 与根 POM 管理的 Spring Boot 3.5.x 配套使用。 -->
-        <spring-cloud.version>2025.0.1</spring-cloud.version>
-        <!--升级至2025版本 2025.0.x 分支对应的是 Spring Cloud 2025.0.x 与 Spring Boot 3.5.x，最低支持 JDK 17。 -->
-        <spring-cloud-alibaba.version>2025.0.0.0</spring-cloud-alibaba.version>
+        <!-- Alibaba 2025.1 基于 Boot 4.0，升级 Cloud 时需独立验证注册与配置中心。 -->
+        <spring-cloud-alibaba.version>2025.1.0.0</spring-cloud-alibaba.version>
 
         <!-- 中间件及工具依赖升级 -->
         <dubbo.version>3.3.1</dubbo.version> <!-- Dubbo BOM 同步引入修复 CVE-2024-7254 的 Protobuf 3.25.5 -->
-        <nacos.version>2.3.2</nacos.version> <!-- 支持Spring Boot 3.x -->
+        <nacos.version>2.3.2</nacos.version>
         <grpc.version>1.64.0</grpc.version> <!-- 最新稳定版 -->
         <protobufjava.version>3.25.3</protobufjava.version> <!-- 与grpc匹配 -->
-        <sentinel.version>1.8.7</sentinel.version> <!-- 支持Spring Boot 3.x -->
+        <sentinel.version>1.8.7</sentinel.version>
         <org.mapstruct.version>1.6.0.Beta1</org.mapstruct.version> <!-- 支持Jakarta -->
         <log4j.version>2.23.1</log4j.version> <!-- 安全更新 -->
         <mybatis-plus-dynamicdatasource.version>4.3.1</mybatis-plus-dynamicdatasource.version>
@@ -35,21 +33,21 @@
         <alibaba.ttl.version>2.14.1</alibaba.ttl.version> <!-- 最新稳定版 -->
         <flyway2.version>10.15.0</flyway2.version> <!-- 升级大版本，支持Jakarta -->
         <jodd.version>5.3.0</jodd.version> <!-- 支持Java 17 -->
-        <knife4j.starter.version>4.4.0</knife4j.starter.version> <!-- 支持Spring Boot 3 -->
+        <knife4j.starter.version>4.4.0</knife4j.starter.version>
         <guava.version>33.2.1-jre</guava.version> <!-- 保持不变（兼容） -->
         <freemarker.version>2.3.32</freemarker.version> <!-- 安全更新 -->
         <commons.dbutils.version>1.8.1</commons.dbutils.version> <!-- 保持不变（兼容） -->
         <rxjava.version>3.1.8</rxjava.version> <!-- 稳定版 -->
-        <druid.version>1.2.27</druid.version> <!-- 支持Spring Boot 3 -->
+        <druid.version>1.2.28</druid.version>
         <disruptor.version>3.4.4</disruptor.version> <!-- 保持不变（兼容） -->
-        <spring-boot-admin.version>3.5.7</spring-boot-admin.version> <!-- 适配Spring Boot 3 -->
+        <spring-boot-admin.version>4.2.0</spring-boot-admin.version>
         <jaeger.client.version>1.8.1</jaeger.client.version> <!-- 最新稳定版 -->
         <openfeign.fastjson.version>2.0.60</openfeign.fastjson.version> <!-- 适配Feign 3.x -->
-        <redissioin.version>3.52.0</redissioin.version> <!-- 修正拼写（redisson）并升级 -->
+        <redissioin.version>4.9.0</redissioin.version>
         <xxljob.version>3.2.0</xxljob.version> <!-- 注意：2.5.0暂不支持Spring Boot 3，需用2.4.0或等待更新 -->
         <oshi-core.version>6.4.1</oshi-core.version> <!-- 最新稳定版 -->
         <pinyin4j.version>2.5.1</pinyin4j.version> <!-- 保持不变（兼容） -->
-        <easyexcel.version>4.0.3</easyexcel.version> <!-- 支持Spring Boot 3 -->
+        <easyexcel.version>4.0.3</easyexcel.version>
         <minio.version>8.6.0</minio.version> <!-- 安全更新 -->
         <knife4j.aggregation.version>4.5.0</knife4j.aggregation.version>
         <commons-io.version>2.15.0</commons-io.version>
@@ -57,7 +55,7 @@
         <jjwt.version>0.11.5</jjwt.version>
         <mybatis-plus.version>3.5.16</mybatis-plus.version>
         <javaparser.version>3.25.10</javaparser.version>
-        <springdoc.version>2.8.17</springdoc.version>
+        <springdoc.version>3.3.0</springdoc.version>
         <mybatis.version>3.5.19</mybatis.version>
     </properties>
 
@@ -96,7 +94,7 @@
                 <groupId>com.github.xiaoymin</groupId>
                 <artifactId>knife4j-openapi3-jakarta-spring-boot-starter</artifactId>
                 <version>${knife4j.starter.version}</version>
-                <!--如果springboot版本过高(我尝试的版本是3.5.9以上) knife4j version4.5.0依赖的springdoc-openapi-starter-webmvc-ui版本不兼容所以移除重新添加  -->
+                <!-- 排除 Knife4j 传递的旧 UI，统一使用兼容 Boot 4 的 springdoc。 -->
                 <exclusions>
                     <exclusion>
                         <groupId>org.springdoc</groupId>
@@ -104,7 +102,6 @@
                     </exclusion>
                 </exclusions>
             </dependency>
-            <!--补一个2.8.16版本的springdoc库-->
             <dependency>
                 <groupId>org.springdoc</groupId>
                 <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
@@ -216,19 +213,19 @@
                 <version>${xxljob.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.baomidou</groupId>
-                <artifactId>mybatis-plus-boot-starter</artifactId>
-                <version>${mybatis-plus.version}</version>
-                <scope>provided</scope>
-            </dependency>
-            <dependency>
                 <groupId>io.jaegertracing</groupId>
                 <artifactId>jaeger-client</artifactId>
                 <version>${jaeger.client.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.alibaba</groupId>
-                <artifactId>druid-spring-boot-3-starter</artifactId>
+                <!-- 统一 Starter 和核心版本，避免 Alibaba BOM 将核心回退至 1.2.27。 -->
+                <artifactId>druid</artifactId>
+                <version>${druid.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.alibaba</groupId>
+                <artifactId>druid-spring-boot-4-starter</artifactId>
                 <version>${druid.version}</version>
             </dependency>
             <dependency>
@@ -407,6 +404,11 @@
             <dependency>
                 <groupId>io.github.lbk-ones</groupId>
                 <artifactId>ej-nacos-dubbo3</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.lbk-ones</groupId>
+                <artifactId>ej-seata-boot</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>

@@ -1,6 +1,10 @@
 # Easy4j 项目初始化器
 
-使用浏览器生成 Java 17、Maven、Spring Boot 3.5.16 和 Easy4j 2.1.7 工程。支持在控制台新标签页使用，也可运行[独立 Starter](../../ej-starter/ej-initializr-spring-boot-starter/README.md)。页面资源、目录和模板全部在 JAR 内，无需挂载 Easy4j 源码或安装 Node.js。
+使用浏览器生成 Java 17、Maven、Spring Boot 4.2.0 和 Easy4j 2.1.7 工程。支持在控制台新标签页使用，也可运行[独立 Starter](../../ej-starter/ej-initializr-spring-boot-starter/README.md)。页面资源、目录和模板全部在 JAR 内，无需挂载 Easy4j 源码或安装 Node.js。
+
+9 个 Starter 中，独立初始化器提供生成服务，另 8 个应用入口共 17 套模板。每套可生成 YAML 和 Properties。生成包的 README 链接到随包提供的 [Spring Boot 4 升级与回退指南](../../.agents/skills/easy4j/references/boot4.md)。当前源码与旧基线共用 2.1.7，构建应用时请指定同一批 Boot 4 构件所在的独立 Maven 仓库。
+
+完整验证可从仓库根目录运行 [phase6.ps1](../../docs/boot42/phase6.ps1)，它启动已安装的初始化器，下载所有模板并检查应用包。再将输出的工程目录分别传给 [start-generated.ps1](../../docs/boot42/start-generated.ps1) 和 [monitor.ps1](../../docs/boot42/monitor.ps1) 的 `-Work` 参数。前者使用临时 Nacos 和下游服务，后者使用临时 PostgreSQL 和 MySQL。
 
 ## 嵌入已有应用
 
@@ -56,12 +60,14 @@ easy4j:
 
 - 每个工程根目录包含 `.agents/` 和 `AGENTS.md`。后者来自[应用编码约定](../../docs/ai/application-agents.md)，技能和规则按原始文件内容复制，预览和 ZIP 中均可查看。
 - 工程继承 `spring-boot-starter-parent`，直接声明 Easy4j 依赖版本。编译插件配置 Lombok、`lombok-mapstruct-binding`、MapStruct 处理器和 Spring Boot 配置处理器。生成的转换器位于 `target/generated-sources/annotations`。
-- Spring Boot 3.5.16 的父 POM 将 Commons Lang 管理为 3.17.0。模板用 `commons-lang3.version` 指定 3.18.0，修复 [CVE-2025-48924](https://github.com/advisories/GHSA-j288-q9x7-2f5v)。升级父 POM 后，确认移除该属性仍能解析到 3.18.0 或更高版本，再删除覆盖。
+- SCA、网关和选装 `ej-spring-cloud-*` 模块的工程还会导入同版本的 `ej-bom-springboot`，统一管理 Spring Cloud 2026.0.0 与 Alibaba 2025.1.0.0 的传递依赖。升级已有工程时请同步导入该 BOM，保留 Spring Cloud 兼容性校验。
+- 已有工程升级至 Spring Boot 4.2.0 后可移除 `commons-lang3.version` 的 3.18.0 覆盖，直接使用父 POM 管理的 3.21.0。网关、文档聚合和独立监控如配置了 `spring.autoconfigure.exclude`，请将数据源排除项改为 `org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration`。
 - 启动入口为根包的 `AppApplication`。笔记示例按 `controller/req`、`domains`、`dto`、`mapstruct`、`service/impl` 分层，持久化示例另有 `config/NoteOrmConfig` 和 `mapper/NoteMapper`。按 `requests.http` 测试新增、修改、详情、分页和删除。
 - 标准、Dubbo 3、JPA 和 SCA 工程使用 H2 开发数据源。勾选 CRUD 后，Spring SQL 初始化会对嵌入式库执行 `schema.sql`，创建示例业务表 `sample_note`。`easy4j.disabled.db.autoddl` 控制框架建表。需要关闭业务脚本时设置 `spring.sql.init.mode=never`，选择 Flyway 时改由 `db/migration/h2/V1__init.sql` 管理表结构，项目不再生成 `schema.sql`。轻量、独立网关、文档聚合与监控模板使用进程内存保存笔记，重启清空。
 - Dubbo 3 提供者生成 Echo 接口与实现。SCA 与 Dubbo 的服务治理依赖分别维护。SCA 本地模板保留启动期校验需要的 Nacos 地址和 Data ID，关闭远程订阅、服务注册及 Sentinel 自动装配。网关由 Easy4j 注册 Sentinel 过滤器，排除重复的原生网关装配。
 - 注册发现、文档聚合需提供可用的 Nacos。独立 RPC 监控使用 `MONITOR_DB_URL` 连接已有指标库，还需设置 `CONSOLE_PASSWORD`。选择 Redis 等功能后按预览配置提供环境变量。生成过程不会读取宿主应用的凭据。
-- Dubbo 3、JPA、SCA 应用已内置标准 Starter 的通用模块。勾选控制台、加密、Redis 等功能会生成对应的配置与注解，POM 省略已内置的依赖。Dubbo 3 的 Seata 仍需单独选择。
+- Dubbo 3、JPA、SCA 应用已内置标准 Starter 的通用模块。勾选控制台、加密、Redis 等功能会生成对应的配置与注解，POM 省略已内置的依赖。勾选「Seata 事务」时，标准应用和 SCA 会显式引入 `ej-spring-cloud-seata`，Dubbo 3 引入 `ej-seata-dubbo3`。
+- **Seata 事务**。勾选后生成工程显式引入 Cloud 或 Dubbo 3 事务模块，由模块传递引入 `ej-seata-boot`，为 Boot 4.2.0 适配 Seata 2.5.0。设置 `SEATA_TC` 指向可达的协调器。使用 AT 时在每个业务库预建 `undo_log`，显式设置 `seata.enable-auto-data-source-proxy=true` 和 `seata.client.undo.log-table=undo_log`。参见[双服务提交与回滚验证](../../docs/boot42/seata-at/README.md)。
 - 标准、JPA、Dubbo 3、SCA 和轻量应用均经 `ej-schedule → ej-rpc → ej-registry` 引入调度、通信和注册模块，无需在 POM 重复添加。默认模板不会启用任务调度。
 - 标准、JPA、Dubbo 3、SCA 可勾选「定时任务示例」。该选项添加 `org.quartz-scheduler:quartz` 和 `@EnableEasy4jSchedule`，生成 `job/HeartbeatJob.java`。示例使用内存调度，延时 5 秒后首次触发，之后每分钟触发一次，默认在本机执行一片。
 - [轻量应用](../../ej-starter/ej-spring-nd-boot-starter/README.md)使用 `@Easy4JStarterNd`，不引入 `ej-datasource`、Spring JDBC 和 H2 驱动。已内置的模块仍受各自的运行条件限制，数据库相关功能请使用带主库的 Starter。

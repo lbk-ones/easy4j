@@ -48,8 +48,8 @@ import java.util.function.Function;
 
 
 /**
- * 日志写入工具类
- * 单例
+ * 记录当前线程的请求日志。日志入口为单例，写库时按所属应用获取非事务 ORM，
+ * 避免容器重启后继续使用已关闭的连接池。
  *
  * @author bokun.li
  */
@@ -63,13 +63,13 @@ public class DbLog implements Easy4jDbLog {
     public static final String DB_LOCK_ID = "delete-sys-log-record-lock";
     public static final String DB_LOCK_ID_INIT = "delete-sys-log-record-lock-init";
 
-    // 按需初始化数据库访问，纯打印模式不依赖日志数据库。
-    private static class DbAccessHolder {
-        private static final IDBAccess INSTANCE = OrmInternal.getNoTransactionOrm();
-    }
-
+    /**
+     * 仅在读写日志表时获取当前主库的访问对象，纯打印模式不依赖数据源。
+     *
+     * @return 当前应用的非事务日志访问对象
+     */
     private static IDBAccess dbAccess() {
-        return DbAccessHolder.INSTANCE;
+        return OrmInternal.getNoTransactionOrm();
     }
 
     private static final ThreadLocal<Deque<SysLogRecord>> threadLocalMap = new TransmittableThreadLocal<>();

@@ -27,7 +27,7 @@ Logback 实现已并入 `easy4j.infra.log.logback` 包，配置键保持不变�
 
 ## Logback 应用日志
 
-本仓 Easy4j 2.1.7 使用 Java 17、Spring Boot 3.5.16 和 Logback 1.5.34。应用继续使用 SLF4J 或 Lombok 的 `@Slf4j`。日志组件在启动时读取配置，负责控制台和滚动文件输出。采集器负责转发、缓冲和重试。修改格式后重启应用。
+本仓 Easy4j 2.1.7 使用 Java 17、Spring Boot 4.2.0 和 Logback 1.6.6。应用继续使用 SLF4J 或 Lombok 的 `@Slf4j`。日志组件在启动时读取配置，负责控制台和滚动文件输出。采集器负责转发、缓冲和重试。修改格式后重启应用。
 
 不设置任何新属性时，控制台和文件均为文本。下面每组 Properties 与 YAML 的效果相同，选一种格式合并到现有应用配置即可。使用 YAML 时把同名根节点下的属性合并在一起。
 

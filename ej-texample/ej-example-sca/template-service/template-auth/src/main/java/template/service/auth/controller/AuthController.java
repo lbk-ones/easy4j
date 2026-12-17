@@ -17,7 +17,6 @@ package template.service.auth.controller;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.math.RandomUtil;
 import io.github.lbkones.pure.collection.MapUtil;
-import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.header.EasyResult;
 import easy4j.infra.dbaccess.orm.IDBAccess;
 import easy4j.infra.dbaccess.orm.conditions.FWhereBuild;
@@ -29,7 +28,6 @@ import easy4j.module.sauth.domain.OnlineUserInfo;
 import easy4j.module.sauth.domain.SecurityUser;
 
 import easy4j.module.seed.CommonKey;
-import org.checkerframework.checker.nullness.qual.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.*;
@@ -55,6 +53,14 @@ public class AuthController {
     IPwdEncryptionService encryptionService;
 
 
+    /**
+     * 为首次使用的本地演示账号创建用户，随后使用明文入参走标准登录流程。
+     * 密码作为路径参数仅适用于隔离演示环境。
+     *
+     * @param username 本次演示的账号
+     * @param password 本次请求的原始口令
+     * @return 当前已认证用户的信息
+     */
     @NoLogin
     @PostMapping("/login/{username}/{password}")
     public EasyResult<Object> login(@PathVariable(name = "username") String username,
@@ -77,16 +83,17 @@ public class AuthController {
             securityUser.setPwdSalt(s);
             String encrypt = encryptionService.encrypt(password, securityUser);
             securityUser.setPassword(encrypt);
-            SecurityUser save = idbAccess.save(securityUser, SecurityUser.class);
-            Easy4j.info("用户写入" + save);
+            idbAccess.save(securityUser, SecurityUser.class);
         }
-        // 不能使用加密之后的参数传进去
+        /*
+         * 首次创建用户只入库存储加密结果，认证仍需使用原始口令。
+         */
         securityUser.setPassword(password);
-        Map<@Nullable String, @Nullable Object> extMap = MapUtil.newHashMap();
+        Map<String, Object> extMap = MapUtil.newHashMap();
         extMap.put("test", "testValue");
         securityUser.setExtMap(extMap);
 
-        OnlineUserInfo login = Easy4jAuth.authentication(securityUser, null);
+        Easy4jAuth.authentication(securityUser, null);
 
         OnlineUserInfo onlineUser = Easy4jAuth.getOnlineUser();
         return EasyResult.ok(onlineUser.getUser());

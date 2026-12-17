@@ -14,11 +14,9 @@
  */
 package io.github.lbkones.seata;
 
-import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.core.LogUtil;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.system.SystemUtil;
-import easy4j.infra.base.properties.NacosPropetiesParse;
 import easy4j.infra.base.resolve.SeataServiceResolve;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
 import io.github.lbkones.pure.system.SysConstant;
@@ -65,7 +63,9 @@ public class Easy4jSeataEnvironment extends AbstractEasy4jEnvironment {
         properties.setProperty("seata.application-id", serverName);
         properties.setProperty("seata.tcc.fence.log-table-name", "sys_tcc_fence_log");
         properties.setProperty("seata.transport.thread-factory.boss-thread-size", String.valueOf(Runtime.getRuntime().availableProcessors()));
-        // linux use epoll modal
+        /*
+         * Linux 继续使用原有的原生传输设置。
+         */
         if (SystemUtil.getOsInfo().isLinux()) {
             properties.setProperty("seata.transport.server", "native");
         }
@@ -81,22 +81,6 @@ public class Easy4jSeataEnvironment extends AbstractEasy4jEnvironment {
         String registryType = StrUtil.firstNonBlank(environment.getProperty("seata.registry.type"),
                 settings.getSeataRegistryType(), "file");
         properties.putAll(SeataServiceResolve.defaults(environment, settings, registryType));
-        if (StrUtil.equalsIgnoreCase("nacos", registryType)) {
-            NacosPropetiesParse build = NacosPropetiesParse.build(this.getConfigEnvironment(), false);
-            /*
-             * 允许事务协调器使用独立的 Nacos。未指定的字段继续复用应用的公共配置。
-             */
-            ConnectionString registry = ConnectionString.parse(getEnvProperty(SysConstant.EASY4J_SEATA_NACOS_URL))
-                    .withDefaults(build.getNacosUsername(), build.getNacosPassword());
-            setProperties(properties, "seata.registry.nacos.cluster", getEnvProperty(SysConstant.EASY4J_SEATA_NACOS_CLUSTER));
-            setProperties(properties, "seata.registry.nacos.group", build.getNacosGroup());
-            setProperties(properties, "seata.registry.nacos.server-addr",
-                    StrUtil.blankToDefault(registry.url(), build.getNacosUrl()));
-            setProperties(properties, "seata.registry.nacos.username", registry.username());
-            setProperties(properties, "seata.registry.nacos.password", registry.password());
-            setProperties(properties, "seata.registry.nacos.namespace", build.getNacosNamespace());
-            properties.setProperty("seata.registry.nacos.application", "seata-server");
-        }
         return properties;
     }
 

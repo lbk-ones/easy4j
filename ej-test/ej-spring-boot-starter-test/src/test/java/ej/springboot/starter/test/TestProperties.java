@@ -14,40 +14,32 @@
  */
 package ej.springboot.starter.test;
 
-import easy4j.infra.base.starter.Easy4JStarter;
-import easy4j.module.sentinel.EnableFlowDegrade;
 import ej.spring.boot.starter.server.StartTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.env.Environment;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 /**
- * TestProperties
+ * 使用应用实际的启动类和测试配置，复用日志用例的 Spring 上下文与 H2 连接池。
  *
  * @author bokun.li
  * @date 2025-05
  */
-@Easy4JStarter(
-        serverPort = 10001,
-        serverName = "build-server",
-        serviceDesc = "测试服务",
-        author = "bokun.li",
-        enableH2 = true
-        // 使用h2当数据库
-)
-@EnableFlowDegrade
 @SpringBootTest(classes = StartTest.class)
 public class TestProperties {
 
     @Autowired
     Environment environment;
 
+    /**
+     * 验证测试配置优先于应用默认值，日志清理不会误用外部连接或向监控服务注册。
+     */
     @Test
     void testProfile() {
-        String[] activeProfiles = environment.getActiveProfiles();
-        String[] defaultProfiles = environment.getDefaultProfiles();
-        System.out.println(activeProfiles);
-        System.out.println(defaultProfiles);
+        assertThat(environment.getProperty("spring.datasource.url")).startsWith("jdbc:h2:mem:starter_test");
+        assertThat(environment.getProperty("spring.boot.admin.client.enabled", Boolean.class)).isFalse();
     }
 }

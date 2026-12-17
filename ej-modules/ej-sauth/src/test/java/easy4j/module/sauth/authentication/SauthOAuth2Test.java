@@ -15,7 +15,6 @@
 package easy4j.module.sauth.authentication;
 
 import easy4j.infra.base.properties.SauthProperties;
-import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.dbaccess.dll.op.DynamicDDL;
 import easy4j.infra.dbaccess.orm.OrmFactory;
 import easy4j.module.sauth.domain.SecurityUser;
@@ -26,6 +25,7 @@ import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
@@ -44,7 +44,7 @@ class SauthOAuth2Test {
         var settings = new SauthProperties.OAuth2();
         settings.setAudience("orders");
         settings.setRequiredScope("read");
-        var claims = JacksonUtil.getMapper().createObjectNode();
+        var claims = JsonNodeFactory.instance.objectNode();
         claims.put("active", true).put("sub", "lin").put("aud", "orders")
                 .put("scope", "write read").put("nbf", 10).put("exp", 20);
         assertTrue(IntrospectionIdentityProvider.accepts(claims, settings, 10));
@@ -55,6 +55,9 @@ class SauthOAuth2Test {
         assertFalse(IntrospectionIdentityProvider.accepts(claims.deepCopy().put("scope", "read_all"), settings, 15));
         assertFalse(IntrospectionIdentityProvider.accepts(claims.deepCopy().put("aud", "other"), settings, 15));
         assertFalse(IntrospectionIdentityProvider.accepts(claims.deepCopy().put("sub", " "), settings, 15));
+        assertFalse(IntrospectionIdentityProvider.accepts(claims.deepCopy().put("sub", 1), settings, 15));
+        assertFalse(IntrospectionIdentityProvider.accepts(claims.deepCopy().put("aud", true), settings, 15));
+        assertFalse(IntrospectionIdentityProvider.accepts(claims.deepCopy().putNull("scope"), settings, 15));
         assertFalse(IntrospectionIdentityProvider.accepts(claims.deepCopy().put("active", "true"), settings, 15));
         assertFalse(IntrospectionIdentityProvider.accepts(claims.deepCopy().put("active", false), settings, 15));
         assertFalse(IntrospectionIdentityProvider.accepts(claims.deepCopy().put("exp", "bad"), settings, 15));
@@ -105,6 +108,8 @@ class SauthOAuth2Test {
                     .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
             server.expect(requestTo(settings.getIntrospectionUri()))
                     .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
+            server.expect(requestTo(settings.getIntrospectionUri()))
+                    .andRespond(withSuccess("{", MediaType.APPLICATION_JSON));
             server.expect(requestTo(settings.getIntrospectionUri())).andRespond(withServerError());
 
             assertEquals("worker", provider.authenticate("a+b").getUsername());
@@ -112,6 +117,7 @@ class SauthOAuth2Test {
             duplicate.setMapCode("external-1");
             orm.save(duplicate, SecurityUser.class);
             assertNull(provider.authenticate("duplicate"));
+            assertNull(provider.authenticate("malformed"));
             assertNull(provider.authenticate("unavailable"));
             server.verify();
         } finally {

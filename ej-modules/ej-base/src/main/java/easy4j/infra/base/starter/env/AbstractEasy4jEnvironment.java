@@ -27,7 +27,7 @@ import io.github.lbkones.pure.system.SysConstant;
 import io.github.lbkones.pure.concurrent.Easy4jThreads;
 import lombok.Getter;
 import org.springframework.boot.SpringApplication;
-import org.springframework.boot.env.EnvironmentPostProcessor;
+import org.springframework.boot.EnvironmentPostProcessor;
 import org.springframework.boot.env.ConfigTreePropertySource;
 import org.springframework.boot.env.PropertiesPropertySourceLoader;
 import org.springframework.boot.env.PropertySourceLoader;

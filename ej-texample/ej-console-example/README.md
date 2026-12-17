@@ -4,7 +4,7 @@
 
 ## 快速体验租户权限
 
-使用 JDK 21 在仓库根目录执行以下命令。`sauth-demo` 使用进程内 H2，仅监听本机 9091 端口，重启会恢复演示数据。无需启动 Redis、Nacos、外部数据库或前端开发服务。
+使用 JDK 17 在仓库根目录执行以下命令。`sauth-demo` 使用进程内 H2，仅监听本机 9091 端口，重启会恢复演示数据。无需启动 Redis、Nacos、外部数据库或前端开发服务。
 
 ```powershell
 mvn -Pconsole-example -pl :ej-console-example -am "-DskipTests" package
@@ -118,7 +118,7 @@ docker --context kiri run -d --name easy4j-console-redis -p 127.0.0.1:16379:6379
 docker --context kiri exec easy4j-console-redis redis-cli ping
 ```
 
-使用 JDK 21，从仓库根目录构建和启动。Maven profile 将示例与本次工作区里的框架源码一起构建。
+使用 JDK 17，从仓库根目录构建和启动。Maven profile 将示例与本次工作区里的框架源码一起构建。
 
 ```powershell
 mvn -P console-example -pl :ej-console-example -am "-DskipTests" package
@@ -181,7 +181,7 @@ docker --context kiri exec easy4j-console-mysql mysql -uconsole -pconsole-passwo
 
 ## 2. 启动示例
 
-完整场景使用 JDK 21 和 Maven，从项目根目录构建并运行：
+完整场景使用 JDK 17 和 Maven，从项目根目录构建并运行：
 
 ```powershell
 mvn -P console-example -pl :ej-console-example -am "-DskipTests" package

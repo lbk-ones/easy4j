@@ -132,6 +132,11 @@
             <groupId>com.alibaba.csp</groupId>
             <artifactId>sentinel-datasource-nacos</artifactId>
         </dependency>
+        <!-- Sentinel 传递的 Nacos 1.x 路径更短，显式使用 Alibaba BOM 管理的客户端。 -->
+        <dependency>
+            <groupId>com.alibaba.nacos</groupId>
+            <artifactId>nacos-client</artifactId>
+        </dependency>
 
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
@@ -188,7 +193,9 @@
 
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
+            <!-- Seata 在 Boot 4 下会提前读取配置，只有显式引入的应用才加载它。 -->
             <artifactId>ej-spring-cloud-seata</artifactId>
+            <optional>true</optional>
             <version>${revision}</version>
         </dependency>
 
@@ -209,6 +216,17 @@
             <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-elasticsearch</artifactId>
             <version>${revision}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
         </dependency>
 
     </dependencies>

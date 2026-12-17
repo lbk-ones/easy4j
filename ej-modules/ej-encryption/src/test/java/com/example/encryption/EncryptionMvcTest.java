@@ -71,7 +71,7 @@ class EncryptionMvcTest {
     }
 
     /**
-     * 对超过一块的 JSON 做双向编解码，验证首次字段为空后下一次仍会脱敏，
+     * 对超过一块的多字节 JSON 做双向编解码，验证首次字段为空后下一次仍会脱敏，
      * 以及标记明文的接口能同时跳过两个方向的加解密。
      *
      * @throws Exception 临时密钥生成或请求处理失败
@@ -93,7 +93,10 @@ class EncryptionMvcTest {
                     var filter = context.getBean("decryptionFilterRegistrationBean", FilterRegistrationBean.class);
                     var mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(filter.getFilter()).build();
                     ContactView contact = new ContactView();
-                    contact.setNote("order".repeat(100));
+                    /*
+                     * 同时包含中文和超出 GBK 字符集的字符，避免收发双方沿用相同的错误编码仍能通过。
+                     */
+                    contact.setNote("订单\uD83D\uDCE6".repeat(80));
                     for (String phone : new String[]{null, "13812348000"}) {
                         contact.setPhone(phone);
                         String encrypted = client.encrypt(mapper.writeValueAsString(contact));

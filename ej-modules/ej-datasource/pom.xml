@@ -33,7 +33,7 @@
 
         <dependency>
             <groupId>com.alibaba</groupId>
-            <artifactId>druid-spring-boot-3-starter</artifactId>
+            <artifactId>druid-spring-boot-4-starter</artifactId>
         </dependency>
 
         <!-- 通过真实 ORM 执行 H2 的标准分页语句，验证切换后 SQL 能到达目标库。 -->

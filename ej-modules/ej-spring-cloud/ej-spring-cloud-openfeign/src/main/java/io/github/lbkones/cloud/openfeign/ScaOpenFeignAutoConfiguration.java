@@ -21,13 +21,17 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.http.converter.HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.Collections;
-import java.util.List;
+import java.util.ListIterator;
 
-
+/**
+ * 为 Feign 添加透传拦截器，并在同一应用中复用 HC5 客户端提供同步 HTTP 调用。
+ * 客户端的连接池由容器管理。
+ */
 @Configuration
 public class ScaOpenFeignAutoConfiguration {
 
@@ -49,13 +53,27 @@ public class ScaOpenFeignAutoConfiguration {
         return restTemplate;
     }
 
+    /**
+     * 使用 Easy4j 的既有 JSON 映射规则，保留跨版本节点之间的长整型和时间格式。
+     *
+     * @param restTemplate 只在创建阶段调整转换器顺序的同步客户端
+     */
     private static void initJackson(RestTemplate restTemplate) {
-        List<HttpMessageConverter<?>> messageConverters = restTemplate.getMessageConverters();
-        messageConverters.removeIf(e -> e instanceof MappingJackson2HttpMessageConverter);
-        MappingJackson2HttpMessageConverter mappingJackson2HttpMessageConverter = new MappingJackson2HttpMessageConverter();
-        mappingJackson2HttpMessageConverter.setObjectMapper(JacksonUtil.getMapper());
-        messageConverters.add(mappingJackson2HttpMessageConverter);
-        restTemplate.setMessageConverters(messageConverters);
+        /*
+         * Spring 7 默认注册 Jackson 3。请求会选择第一个可写转换器，
+         * 因此需要替换原位置，不能将兼容转换器排在默认 JSON 转换器后面。
+         */
+        var json = new MappingJackson2HttpMessageConverter(JacksonUtil.getMapper());
+        ListIterator<HttpMessageConverter<?>> converters = restTemplate.getMessageConverters().listIterator();
+        while (converters.hasNext()) {
+            var converter = converters.next();
+            if (converter instanceof JacksonJsonHttpMessageConverter
+                    || converter instanceof MappingJackson2HttpMessageConverter) {
+                converters.set(json);
+                return;
+            }
+        }
+        converters.add(json);
     }
 
 }

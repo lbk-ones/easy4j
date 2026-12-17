@@ -20,7 +20,7 @@ import de.codecentric.boot.admin.server.config.AdminServerProperties;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.boot.autoconfigure.security.SecurityProperties;
+import org.springframework.boot.security.autoconfigure.SecurityProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -44,8 +44,10 @@ import java.util.UUID;
 import static org.springframework.http.HttpMethod.DELETE;
 import static org.springframework.http.HttpMethod.POST;
 
-//@Profile("secure")
-// tag::configuration-spring-security[]
+/**
+ * 使用 Boot 4 安全配置创建监控端登录用户，并保护管理接口。
+ * 登录状态由当前应用的会话持有，应用退出后清理内存数据库。
+ */
 @Configuration(proxyBeanMethods = false)
 public class SecuritySecureConfig {
 
@@ -141,4 +143,3 @@ public class SecuritySecureConfig {
 	}
 
 }
-// end::configuration-spring-security[]

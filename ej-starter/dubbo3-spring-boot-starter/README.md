@@ -160,3 +160,37 @@ mvn -pl :dubbo3-spring-boot-starter -am test "-Dtest=DnsIntegrationTest" "-Ddns.
 提供端从 `bootstrap.yaml` 读取 Nacos 入口，仅由远端 `common.yaml` 提供 `easy4j.disabled.db.autoddl=true`。消费端从本地 properties 读取同一开关。测试还会检查两端 H2 的系统表和 SQL 记录。配置优先级见[系统表初始化](../../ej-modules/ej-dns/README.md#关闭系统表初始化)。
 
 结束时删除两份测试文件。未传入本机测试地址时跳过该测试。提供进程日志位于本模块的 `target/dns-provider.log`。
+
+### Spring Boot 新旧进程互通
+
+测试还对同一个接口启用 `@EnableEasy4jRpc`、`@RpcService` 和 `@RpcProxy`，独立于 Dubbo 的服务发现。提供端在回环地址绑定随机 RPC 端口，消费端只启用客户端。Dubbo 和 Easy4j RPC 的 Kryo、Jackson 二进制及 HTTP 调用都需返回提供进程的真实 Spring Boot 版本、中文标记和大于 JavaScript 安全整数范围的原始 ID。各条连接还需在收到远端异常后读到更新后的配置。仅使用 Dubbo 的应用无需添加这些 RPC 注解。
+
+在 Java 17、PowerShell 7 和 Git 仓库根目录运行。准备一个本机免认证的独立 Nacos，并确保其 gRPC 端口的映射保持与服务端口相差 1000。以下命令在旧源码副本中只更新测试夹具。两代应用都通过各自的 Maven reactor 解析依赖，`dns.provider.classpath` 只接受来自自己可信构建的纯文本类路径。提供端在独立 JVM 运行，消费端使用当前一次 Maven 测试进程。
+
+```powershell
+$nacos = '127.0.0.1:18848'
+$work = New-Item -ItemType Directory "target/wire-$([guid]::NewGuid())"
+$module = 'ej-starter/dubbo3-spring-boot-starter'
+git archive -o "$work/source.zip" 08ee487b pom.xml ej-modules ej-starter .agents docs/ai/application-agents.md
+if ($LASTEXITCODE) { throw '导出旧版源码失败' }
+[IO.Compression.ZipFile]::ExtractToDirectory("$work/source.zip", "$work/old")
+Copy-Item -LiteralPath "$module/src/test/java/easy4j/dns" -Destination "$work/old/$module/src/test/java/easy4j" -Recurse -Force
+$options = @('-B', '-ntp', '-am', '-pl', ':dubbo3-spring-boot-starter', 'test',
+    '-Dtest=DnsIntegrationTest', '-Dsurefire.failIfNoSpecifiedTests=false', "-Ddns.nacos=$nacos")
+$report = "$module/target/surefire-reports/TEST-easy4j.dns.DnsIntegrationTest.xml"
+function Save-DnsClasspath([string]$source, [string]$file) {
+    if ($LASTEXITCODE) { throw "构建失败 $source" }
+    $suite = ([xml](Get-Content -LiteralPath $source -Raw)).testsuite
+    $cp = ($suite.properties.property | Where-Object name -eq 'surefire.test.class.path').value
+    if (!$cp -or $suite.skipped -ne '0') { throw "未执行完整的双进程测试 $source" }
+    $cp | Set-Content -Encoding utf8NoBOM -LiteralPath $file
+}
+mvn @options
+Save-DnsClasspath $report "$work/new.cp"
+mvn -f "$work/old/pom.xml" @options "-Ddns.provider.classpath=$work/new.cp" '-Ddns.provider.boot=4.2.0'
+Save-DnsClasspath "$work/old/$report" "$work/old.cp"
+mvn @options "-Ddns.provider.classpath=$work/old.cp" '-Ddns.provider.boot=3.5.16'
+if ($LASTEXITCODE) { throw '新版消费端与旧版提供端互通失败' }
+```
+
+本次使用 Boot 3.5.16、Nacos Client 3.0.3 与 Boot 4.2.0、Nacos Client 3.1.1，两端 Dubbo 均为 3.3.1，服务契约版本均为 1.0.0。更改接口签名、序列化方式或服务契约版本后需要重新核对。

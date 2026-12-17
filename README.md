@@ -1,15 +1,16 @@
 <h1 align="center">Easy4j</h1>
 
-<p align="center"><strong>内置代码生成、租户权限和运维控制台的 Spring Boot 3 开发框架</strong></p>
+<p align="center"><strong>内置代码生成、租户权限和运维控制台的 Spring Boot 4 开发框架</strong></p>
 
 <p align="center">
-  <a href="pom.xml">源码 2.1.7</a> · Java 17 · Spring Boot 3.5.16 ·
-  <a href="ej-modules/pom.xml">43 个一级模块</a> · <a href="ej-starter/pom.xml">8 个 Starter</a> ·
+  <a href="pom.xml">源码 2.1.7</a> · Java 17 · Spring Boot 4.2.0 ·
+  <a href="ej-modules/pom.xml">42 个一级模块</a> · <a href="ej-starter/pom.xml">9 个 Starter</a> ·
   <a href="LICENSE">Apache 2.0</a>
 </p>
 
 <p align="center">
   <a href="#快速开始">快速开始</a> ·
+  <a href=".agents/skills/easy4j/references/boot4.md">Spring Boot 4 升级与回退</a> ·
   <a href="#验证订单权限">验证订单权限</a> ·
   <a href="#接入自己的应用">接入自己的应用</a> ·
   <a href="#连接配置">连接配置</a> ·
@@ -125,11 +126,11 @@ foreach ($tenant in 1001, 1002) {
 
 ## 接入自己的应用
 
-已有 Spring Boot 3 项目可以从一个 Starter 开始。下面的应用以 Spring Boot `3.5.16`、Java 17 和 Maven 为例。启动注解启用 H2，无需额外的数据库配置文件。
+本分支基于 Spring Boot 4.2.0 和 Java 17，仍沿用 Easy4j 2.1.7 的源码版本号。以下示例使用从本分支构建的 Starter，勿与同版本的 Boot 3 构件混用。升级范围及隔离构建方法见[改造方案](SPRING_BOOT_4_MIGRATION.md)。示例通过启动注解启用 H2，无需额外的数据库配置文件。
 
 ### 引入 Starter
 
-在 Easy4j 仓库根目录执行 `mvn -pl :ej-spring-boot-starter -am -DskipTests install`，将当前源码及其依赖模块安装到本地 Maven 仓库。在业务项目的 `pom.xml` 中添加以下依赖。已能从制品库解析对应版本时可以跳过本地安装。
+在 Easy4j 仓库根目录执行 `mvn -pl :ej-spring-boot-starter -am -DskipTests "-Dmaven.repo.local=target/phase2-repo" install`。在业务项目的 `pom.xml` 中添加以下依赖，构建时通过 `-Dmaven.repo.local` 指定同一仓库的绝对路径。
 
 ```xml
 <dependency>
@@ -192,7 +193,7 @@ public class OrdersApplication {
   <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>3.5.16</version>
+    <version>4.2.0</version>
     <relativePath/>
   </parent>
   <groupId>demo</groupId>
@@ -379,6 +380,7 @@ java -jar ej-texample/ej-ltl-example/target/ej-ltl-example.jar
 | Spring Cloud Alibaba 服务与网关 | [sca-spring-boot-starter](ej-starter/sca-spring-boot-starter/pom.xml) · [sca-gateway-spring-boot-starter](ej-starter/sca-gateway-spring-boot-starter/pom.xml) |
 | Nacos 接口文档聚合 | [knife4j-nacos-aggregation-starter](ej-starter/knife4j-nacos-aggregation-starter/pom.xml) |
 | 独立部署 RPC 监控查询与页面 | [ej-rpc-monitor-spring-boot-starter](ej-starter/ej-rpc-monitor-spring-boot-starter/README.md) |
+| 独立项目初始化器 | [ej-initializr-spring-boot-starter](ej-starter/ej-initializr-spring-boot-starter/README.md) |
 
 ### 按能力查文档
 

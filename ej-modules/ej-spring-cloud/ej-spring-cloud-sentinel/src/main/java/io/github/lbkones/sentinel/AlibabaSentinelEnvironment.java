@@ -14,17 +14,22 @@
  */
 package io.github.lbkones.sentinel;
 
-import io.github.lbkones.pure.core.LogUtil;
 import easy4j.infra.base.properties.NacosPropetiesParse;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
-import easy4j.infra.base.starter.env.Easy4j;
-import io.github.lbkones.pure.text.SP;
+import io.github.lbkones.pure.core.LogUtil;
 import io.github.lbkones.pure.system.SysConstant;
+import io.github.lbkones.pure.text.SP;
+import io.github.lbkones.pure.text.StrUtil;
 import org.springframework.boot.SpringApplication;
 import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.util.ClassUtils;
 
 import java.util.Properties;
 
+/**
+ * 按当前应用的客户端和配置中心开关生成 Sentinel 默认配置。
+ * 每轮环境初始化独立绑定，避免刷新时读取其他上下文的连接参数。
+ */
 public class AlibabaSentinelEnvironment extends AbstractEasy4jEnvironment {
 
     @Override
@@ -33,79 +38,65 @@ public class AlibabaSentinelEnvironment extends AbstractEasy4jEnvironment {
     }
 
     /**
-     * 默认 开启Sentinel Web 拦截器
-     * 不设置 feign.sentinel.enabled=true 会重复保护 没必要
+     * 初始化 Web 防护、Feign 降级和可选的规则订阅，关闭配置中心时保留本地规则能力。
      *
-     * @return
+     * @return 本轮环境使用的模块属性，无需连接 Nacos 即可生成
      */
     @Override
     public Properties getProperties() {
-
-        System.out.println(LogUtil.compact("begin handler alibaba sentinel environment"));
         Properties properties = new Properties();
-        ClassLoader classLoader = this.getClass().getClassLoader();
-        // 与feign相关的配置
-        // feign相关的降级全部需要搭配 @FeignClient中的 fallback 字段或者 fallbackFactory字段使用
-        try {
-            classLoader.loadClass("io.github.lbkones.cloud.openfeign.OpenFeignEnvironment");
-            // 这个配置只管openFeign调用降级
+        ClassLoader classLoader = getClass().getClassLoader();
+        if (ClassUtils.isPresent("io.github.lbkones.cloud.openfeign.OpenFeignEnvironment", classLoader)) {
+            /*
+             * 保留既有客户端降级与直连资源保护开关。业务降级仍由 FeignClient 的
+             * fallback 或 fallbackFactory 提供。
+             */
             properties.setProperty("spring.cloud.openfeign.circuitbreaker.enabled", "true");
-
-            // 硬编码的流控开关（硬编码就是url写死了）
-            // 资源名称默认是 HttpMethod:protocol://url
-            // 比如 POST:http://127.0.0.1/api/v1/auth POST必须大写
-            // 看似和spring.cloud.openfeign.circuitbreaker.enabled的功能重复了，其实它只管硬编码
-            properties.setProperty("feign.sentinel.enabled","true");
-
-            // 流控规则全部放到datasource也就是配置中心去解析
-        } catch (ClassNotFoundException ignored) {
-
+            properties.setProperty("feign.sentinel.enabled", "true");
+        }
+        var settings = getEnvEjSysProperties();
+        Boolean configEnabled = settings.getNacosConfigEnable();
+        if (configEnabled == null) {
+            configEnabled = getEnvProperty(SysConstant.SPRING_CLOUD_NACOS_CONFIG_ENABLED, Boolean.class, true);
+        }
+        /*
+         * 沿用配置中心订阅清单的启用条件。仅注册服务的应用以及未带数据源扩展的应用
+         * 不应自动建立额外的 Nacos 连接。
+         */
+        if (configEnabled && StrUtil.isNotBlank(settings.getDataIds())
+                && ClassUtils.isPresent("com.alibaba.csp.sentinel.datasource.nacos.NacosDataSource", classLoader)) {
+            var config = NacosPropetiesParse.build(getConfigEnvironment(), false);
+            if (StrUtil.isNotBlank(config.getNacosConfigUrl())) {
+                configureRuleSource(properties, config, "flow");
+                configureRuleSource(properties, config, "degrade");
+            }
         }
 
-
-        try {
-            // 如果引入了 sentinel-datasource-nacos 则自动配置nacos地址
-            classLoader.loadClass("com.alibaba.csp.sentinel.datasource.nacos.NacosDataSource");
-            System.out.println(LogUtil.compact("begin load nacos config...."));
-            NacosPropetiesParse build = NacosPropetiesParse.build(this.getConfigEnvironment(), true);
-            properties.setProperty("spring.cloud.sentinel.datasource.flow-rule.nacos.server-addr", build.getNacosConfigUrl());
-            properties.setProperty("spring.cloud.sentinel.datasource.flow-rule.nacos.dataId", "sentinel-flow-rules");
-            properties.setProperty("spring.cloud.sentinel.datasource.flow-rule.nacos.groupId", build.getNacosConfigGroup());
-            properties.setProperty("spring.cloud.sentinel.datasource.flow-rule.nacos.namespace", build.getNacosConfigNameSpace());
-            properties.setProperty("spring.cloud.sentinel.datasource.flow-rule.nacos.username", build.getNacosConfigUsername());
-            properties.setProperty("spring.cloud.sentinel.datasource.flow-rule.nacos.password", build.getNacosConfigPassword());
-            properties.setProperty("spring.cloud.sentinel.datasource.flow-rule.nacos.rule-type", "flow");
-
-            properties.setProperty("spring.cloud.sentinel.datasource.degrade-rule.nacos.server-addr", build.getNacosConfigUrl());
-            properties.setProperty("spring.cloud.sentinel.datasource.degrade-rule.nacos.dataId", "sentinel-degrade-rules");
-            properties.setProperty("spring.cloud.sentinel.datasource.degrade-rule.nacos.groupId", build.getNacosConfigGroup());
-            properties.setProperty("spring.cloud.sentinel.datasource.degrade-rule.nacos.namespace", build.getNacosConfigNameSpace());
-            properties.setProperty("spring.cloud.sentinel.datasource.degrade-rule.nacos.username", build.getNacosConfigUsername());
-            properties.setProperty("spring.cloud.sentinel.datasource.degrade-rule.nacos.password", build.getNacosConfigPassword());
-            properties.setProperty("spring.cloud.sentinel.datasource.degrade-rule.nacos.rule-type", "degrade");
-        } catch (Exception ex) {
-            System.err.println(LogUtil.compact("load sentinel nacos config error...." + ex.getMessage()));
-        }
-
-        String logPath = this.getLogPath() + SP.SLASH + "csp";
-        System.out.println(LogUtil.compact("alibaba sentinel log path is " + logPath));
-
-        properties.setProperty("spring.cloud.sentinel.log.dir", logPath);
-        // 区分HTTP大小写
+        properties.setProperty("spring.cloud.sentinel.log.dir", getLogPath() + SP.SLASH + "csp");
         properties.setProperty("spring.cloud.sentinel.http-method-specify", "true");
-
-
-        // 使用dashboard
-        Boolean enabled = Easy4j.getProperty(SysConstant.EASY4J_SENTINEL_DASHBOARD_ENABLE, Boolean.class, false);
-        System.out.println(LogUtil.compact("alibaba sentinel dashboard enabled is  " + enabled));
-        String url = Easy4j.getProperty(SysConstant.EASY4J_SENTINEL_DASHBOARD_CONSOLE_URL, String.class, "");
-        Integer runtimePort = Easy4j.getProperty(SysConstant.EASY4J_SENTINEL_DASHBOARD_RUNTIME_PORT, Integer.class, 8719);
-        if (enabled == true) {
-            properties.setProperty("spring.cloud.sentinel.transport.port", String.valueOf(runtimePort));
-            properties.setProperty("spring.cloud.sentinel.transport.dashboard", url);
+        if (settings.isSentinelDashboardEnable()) {
+            properties.setProperty("spring.cloud.sentinel.transport.port", String.valueOf(settings.getSentinelRuntimePort()));
+            setProperties(properties, "spring.cloud.sentinel.transport.dashboard", settings.getSentinelDashboardUrl());
         }
-
         return properties;
+    }
+
+    /**
+     * 为流控或降级规则写入独立的数据源。未开启认证时跳过空字段，保证两组规则完整。
+     *
+     * @param properties 当前应用的模块属性
+     * @param config 已解析公共连接与专用连接后的 Nacos 参数
+     * @param type 规则类型，限于 flow 或 degrade
+     */
+    private void configureRuleSource(Properties properties, NacosPropetiesParse config, String type) {
+        String prefix = "spring.cloud.sentinel.datasource." + type + "-rule.nacos.";
+        properties.setProperty(prefix + "server-addr", config.getNacosConfigUrl());
+        properties.setProperty(prefix + "dataId", "sentinel-" + type + "-rules");
+        properties.setProperty(prefix + "rule-type", type);
+        setProperties(properties, prefix + "groupId", config.getNacosConfigGroup());
+        setProperties(properties, prefix + "namespace", config.getNacosConfigNameSpace());
+        setProperties(properties, prefix + "username", config.getNacosConfigUsername());
+        setProperties(properties, prefix + "password", config.getNacosConfigPassword());
     }
 
     @Override

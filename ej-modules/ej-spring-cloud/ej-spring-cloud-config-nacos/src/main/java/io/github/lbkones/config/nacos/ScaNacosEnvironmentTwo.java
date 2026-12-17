@@ -29,6 +29,7 @@ import org.springframework.cloud.context.environment.EnvironmentChangeEvent;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.MutablePropertySources;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.env.PropertySourcesPropertyResolver;
@@ -73,7 +74,7 @@ public class ScaNacosEnvironmentTwo extends AbstractEasy4jEnvironment {
 
     /**
      * 合并已加载的 Nacos 文档，按远端属性优先级解析占位符，再生成 Spring 派生属性。
-     * 刷新时同步更新所属上下文，并通知其中已删除的配置键。
+     * 为连接池提供最低优先级的重绑定排除列表。刷新时同步更新所属上下文，并通知其中已删除的配置键。
      *
      * @param environment 本次处理的环境，启动时是应用环境，刷新时是临时副本
      * @param application Spring Boot 传入的应用实例
@@ -85,6 +86,13 @@ public class ScaNacosEnvironmentTwo extends AbstractEasy4jEnvironment {
         }
         NacosPropetiesParse config = NacosPropetiesParse.build(environment, true);
         MutablePropertySources sources = environment.getPropertySources();
+        /*
+         * Spring Cloud 5.1 重绑定配置时会尝试重置已启动的 Druid 连接池，破坏驱动和 URL。
+         * 保留框架默认的 Hikari 排除项，在 Config Data 加载后追加默认值，让应用的显式设置优先。
+         */
+        sources.addLast(new MapPropertySource("sca-nacos-refresh-defaults", Map.of(
+                "spring.cloud.refresh.never-refreshable",
+                "com.zaxxer.hikari.HikariDataSource,com.alibaba.druid.spring.boot4.autoconfigure.DruidDataSourceWrapper")));
         Map<String, String> combined = new LinkedHashMap<>();
         Set<String> names = new LinkedHashSet<>();
         Set<String> dataIds = new LinkedHashSet<>();

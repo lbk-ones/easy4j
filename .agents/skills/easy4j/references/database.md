@@ -207,6 +207,12 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 - `easy4j.orm.plugins` 可按需启用 `blockAttackPlugin,pageLimitPlugin,queryTimeoutPlugin`。分页上限 `easy4j.orm.max-page-size` 默认 1000，超时 `easy4j.orm.query-timeout-seconds` 默认 30 秒，仅在相应插件启用时生效。租户表另需 `tenantIdPlugin`、`IObtainTenantId` 和租户字段映射。
 - `batchUpdateByPrimaryKeys` 保留附加过滤条件并合并单列主键，复合主键应使用传入完整实体的操作。插件配置、使用范围及验证命令见 [ej-db-access 模块文档](../../../../ej-modules/ej-db-access/readme.md)。
 
+### Boot 4.2 本地事务和切库
+
+- 本分支在 JPA Starter 中验证了 Hibernate 7、Easy4j ORM 和 MyBatis-Plus 使用同一数据源与 Spring 事务管理器时共享事务连接。通过 Spring 代理调用业务方法。数据库校验失败或业务异常需要沿事务边界抛出，受检异常按业务需要配置 `rollbackFor`。
+- 使用 `easy4j.module.datasource.dynamic.DataSource` 标注目标库。嵌套代理调用正常返回或异常退出时会恢复外层路由。已绑定的事务连接不会因切换标识而更换。跨库独立提交使用 `REQUIRES_NEW`，各事务独立回滚，不能保证跨库原子性。未配置的标识仍回退到主库。
+- 内部日志与锁使用非事务 ORM。应用重启或多个上下文并存时，以所属应用当前连接池为准，避免复用已关闭的连接池。多应用线程应绑定所属的 Easy4j 上下文。
+
 ### 字段类型映射
 
 当目标构件包含 `easy4j.infra.dbaccess.dll.FieldType` 时，用产品枚举的 `getFromDataType(String)` 或 `getByClass(Class<?>)` 选取类型，先处理未命中时的 `null`。跨产品读取 SQL 名称、模板、只读 Java 类型列表和首选类型，分别使用 `getFieldType()`、`sqlTemplate()`、`javaTypes()` 和 `preferredJavaType()`。各枚举原有 `getJavaTypes()` 的返回值有数组和列表两种形式。涉及列宽的 JDBC 元数据交给对应方言处理，详见[字段类型映射](../../../../ej-modules/ej-db-access/readme.md#字段类型映射)。

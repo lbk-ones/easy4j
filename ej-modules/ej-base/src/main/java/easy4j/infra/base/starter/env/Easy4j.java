@@ -388,31 +388,22 @@ public class Easy4j implements ApplicationContextAware {
      */
     private static <T> T getPropertyWith(String name, Class<T> aclass, boolean isRequired, Environment _environment) {
         boolean isNullEnv = _environment == null;
-        Environment final_environment = _environment;
-        if (isNullEnv) _environment = currentEnvironment();
-        T property = Optional.ofNullable(_environment)
-                .map(e -> e.getProperty(name, aclass))
-                .orElse(null);
-        boolean isSys = name.startsWith(SysConstant.PARAM_PREFIX + SP.DOT);
+        Environment source = isNullEnv ? currentEnvironment() : _environment;
+        T property = source == null ? null : source.getProperty(name, aclass);
         String[] staticVs = null;
-        if (isSys) {
+        if (name.startsWith(SysConstant.PARAM_PREFIX + SP.DOT)) {
             if (ObjectUtil.isEmpty(property)) {
                 staticVs = EjSysProperties.getStaticVs(name);
-
-                property = Optional.ofNullable(staticVs)
-                        .map(e -> {
-                            String s = e[0];
-                            if (!StrUtil.equalsAnyIgnoreCase(s, name)) {
-                                if (isNullEnv) {
-                                    return getProperty(s, aclass);
-                                } else {
-                                    return getEnvProperty(s, aclass, final_environment);
-                                }
-                            } else {
-                                return null;
-                            }
-                        })
-                        .orElse(null);
+                /*
+                 * SpringVs 的空字符串表示未声明别名。Cloud 刷新环境可能包含同名空键，
+                 * 读取它会将无关的布尔值转换成端口。仍只查首个映射并沿用当前应用环境。
+                 */
+                if (staticVs != null && staticVs.length > 0) {
+                    String alias = staticVs[0];
+                    if (StrUtil.isNotBlank(alias) && !StrUtil.equalsAnyIgnoreCase(alias, name)) {
+                        property = getPropertyWith(alias, aclass, false, source);
+                    }
+                }
             }
             if (ObjectUtil.isEmpty(property)) {
                 Object orDefault = defaultMap.get(name);

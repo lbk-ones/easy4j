@@ -40,6 +40,12 @@
             <type>pom</type>
         </dependency>
 
+        <!-- 保留 JacksonUtil 和 JacksonXmlUtil 对外提供的 Jackson 2 时间类型支持。 -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.datatype</groupId>
+            <artifactId>jackson-datatype-jsr310</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>com.github.xiaoymin</groupId>
             <artifactId>knife4j-openapi3-jakarta-spring-boot-starter</artifactId>

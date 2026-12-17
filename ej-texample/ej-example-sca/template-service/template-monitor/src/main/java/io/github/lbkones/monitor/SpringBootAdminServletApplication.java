@@ -1,4 +1,4 @@
-package io.github.lbkones.monitor;/*
+/*
  * Copyright 2014-2023 the original author or authors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -13,6 +13,7 @@ package io.github.lbkones.monitor;/*
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+package io.github.lbkones.monitor;
 
 import de.codecentric.boot.admin.server.config.EnableAdminServer;
 import de.codecentric.boot.admin.server.domain.entities.InstanceRepository;
@@ -20,6 +21,7 @@ import de.codecentric.boot.admin.server.web.client.HttpHeadersProvider;
 import de.codecentric.boot.admin.server.web.client.InstanceExchangeFilterFunction;
 import io.github.lbkones.monitor.sample.CustomEndpoint;
 import io.github.lbkones.monitor.sample.CustomNotifier;
+import io.github.lbkones.pure.spring.EnableSpringUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.SpringApplication;
@@ -34,13 +36,19 @@ import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
 
+/**
+ * 运行带登录保护的监控服务，使用独立的 HSQLDB 内存会话库。
+ * 缓存和会话数据仅供当前进程使用，容器关闭时释放。
+ */
 @SpringBootApplication
+@EnableSpringUtil
 @EnableAdminServer
 @Lazy(false)
 @EnableCaching
@@ -54,7 +62,13 @@ public class SpringBootAdminServletApplication {
 		app.run(args);
 	}
 
+	/**
+	 * 与框架的 Caffeine 管理器并存时，监控示例仍使用原有的本地缓存。
+	 *
+	 * @return 当前应用默认的缓存管理器
+	 */
 	@Bean
+	@Primary
 	public CacheManager cacheManager() {
 		return new ConcurrentMapCacheManager("books");
 	}

@@ -1,4 +1,4 @@
-org.springframework.boot.env.EnvironmentPostProcessor=\
+org.springframework.boot.EnvironmentPostProcessor=\
 easy4j.infra.es.EsEnv
 
 org.springframework.boot.autoconfigure.AutoConfigurationImportFilter=\

@@ -1,6 +1,6 @@
 {
   "version": "2.1.7",
-  "boot": "3.5.16",
+  "boot": "4.2.0",
   "starters": {
     "ej-spring-boot-starter": {
       "label": "标准应用",
@@ -125,7 +125,7 @@
     "sca-spring-boot-starter": {
       "label": "微服务",
       "description": "Spring Cloud Alibaba",
-      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-spring-cloud-config-nacos", "ej-spring-cloud-registry-nacos", "ej-spring-cloud-openfeign", "ej-spring-cloud-sentinel", "ej-lock", "ej-log", "ej-sauth", "ej-knife4j", "ej-sactuator", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-scache", "ej-spring-cloud-seata", "ej-xxl-job", "ej-schedule", "ej-rpc", "ej-registry", "ej-elasticsearch"],
+      "includes": ["ej-mapstruct", "ej-flyway", "ej-db-access", "ej-mybatisplus", "ej-encryption", "ej-h2", "ej-seed", "ej-sentinel", "ej-ltl-transactional", "ej-idempotent", "ej-spring-cloud-config-nacos", "ej-spring-cloud-registry-nacos", "ej-spring-cloud-openfeign", "ej-spring-cloud-sentinel", "ej-lock", "ej-log", "ej-sauth", "ej-knife4j", "ej-sactuator", "ej-redis", "ej-console", "ej-rpc-monitor", "ej-scache", "ej-xxl-job", "ej-schedule", "ej-rpc", "ej-registry", "ej-elasticsearch"],
       "config": {
         "easy4j.data-source-url": "jdbc:h2:mem:demo@sa:",
         "easy4j.flyway-enable": "false",
@@ -165,7 +165,7 @@
       "description": "Gateway · WebFlux",
       "includes": ["ej-spring-cloud-openfeign", "ej-sactuator"],
       "config": {
-        "spring.autoconfigure.exclude": "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,com.alibaba.cloud.sentinel.gateway.scg.SentinelSCGAutoConfiguration",
+        "spring.autoconfigure.exclude": "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration,com.alibaba.cloud.sentinel.gateway.scg.SentinelSCGAutoConfiguration",
         "easy4j.nacos-config-enable": "false",
         "easy4j.nacos-discovery-enable": "false",
         "spring.main.web-application-type": "reactive",
@@ -205,7 +205,7 @@
       "description": "Knife4j · Nacos",
       "includes": ["ej-sactuator"],
       "config": {
-        "spring.autoconfigure.exclude": "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,easy4j.infra.dbaccess.Config",
+        "spring.autoconfigure.exclude": "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration,easy4j.infra.dbaccess.Config",
         "easy4j.nacos-url": "${NACOS_ADDR:127.0.0.1:8848}",
         "easy4j.data-ids": "{{artifact}}.yaml",
         "easy4j.knife4j-nacos-aggregation": "true"
@@ -213,11 +213,11 @@
       "templates": {
         "single": {
           "label": "单服务文档",
-          "note": "从 Nacos 读取应用同名 YAML。"
+          "note": "从 Nacos 读取应用同名 YAML，配置 easy4j.knife4j-nacos-routers[0].path，例如 orders?displayName::Orders。注册下游服务后访问 /doc.html。"
         },
         "group": {
           "label": "多服务文档",
-          "note": "按组加载 orders 和 users 的配置。",
+          "note": "按组读取 orders.yaml 和 users.yaml，分别配置 easy4j.knife4j-nacos-routers[0].path。请按升级指南配置文档服务和认证。",
           "config": {
             "easy4j.data-ids": "orders.yaml,users.yaml",
             "easy4j.nacos-group": "${NACOS_GROUP:DEFAULT_GROUP}"
@@ -232,7 +232,7 @@
       "description": "独立监控查询",
       "includes": ["ej-rpc-monitor", "ej-db-access"],
       "config": {
-        "spring.autoconfigure.exclude": "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,easy4j.infra.dbaccess.Config",
+        "spring.autoconfigure.exclude": "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration,easy4j.infra.dbaccess.Config",
         "easy4j.console.username": "${CONSOLE_USER:admin}",
         "easy4j.console.password": "${CONSOLE_PASSWORD}",
         "easy4j.rpc-monitor.query.enabled": "true",
@@ -375,7 +375,7 @@
     },
     "tc": {
       "label": "Seata 事务",
-      "note": "直连 TC，通过 SEATA_TC 指定地址",
+      "note": "通过 SEATA_TC 直连事务协调器。AT 模式还需开启数据源代理，并在各业务库预建 undo_log，表名与 seata.client.undo.log-table 大小写须一致。",
       "dependencies": ["ej-seata-dubbo3"],
       "config": {
         "easy4j.seata-enable": "true",
@@ -433,7 +433,7 @@
     },
     "cloudTc": {
       "label": "Seata 事务",
-      "note": "直连 TC，通过 SEATA_TC 指定地址",
+      "note": "通过 SEATA_TC 直连事务协调器。AT 模式还需开启数据源代理，并在各业务库预建 undo_log，表名与 seata.client.undo.log-table 大小写须一致。",
       "dependencies": ["ej-spring-cloud-seata"],
       "config": {
         "easy4j.seata-enable": "true",
@@ -537,6 +537,8 @@
     },
     "ej-seata-dubbo3": {
       "name": "Dubbo 分布式事务",
+      "label": "Seata 客户端",
+      "note": "Boot 4.2 下仅关闭事务不能避免配置加载失败。不使用事务时请移除该依赖。",
       "group": "服务治理"
     },
     "ej-spring-cloud-openfeign": {
@@ -546,6 +548,8 @@
     },
     "ej-spring-cloud-seata": {
       "name": "Seata 分布式事务",
+      "label": "Seata 客户端",
+      "note": "Boot 4.2 下仅关闭事务不能避免配置加载失败。不使用事务时请移除该依赖。",
       "group": "Spring Cloud",
       "config": {
         "easy4j.seata-enable": "false"

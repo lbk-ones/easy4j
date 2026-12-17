@@ -20,9 +20,6 @@ import org.springframework.beans.factory.support.BeanNameGenerator;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigurationExcludeFilter;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
-import org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration;
-import org.springframework.boot.autoconfigure.data.redis.RedisReactiveAutoConfiguration;
-import org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration;
 import org.springframework.boot.context.TypeExcludeFilter;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
@@ -34,18 +31,14 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import java.lang.annotation.*;
 
 /**
- * 正常注解
+ * 启用 Easy4j 的数据源和应用启动流程，按类名排除可选的 Redis 自动配置。
  */
 @Target({ElementType.TYPE})
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
 @Inherited
 @SpringBootConfiguration
-@EnableAutoConfiguration(exclude = {
-        RedisAutoConfiguration.class,
-        RedisReactiveAutoConfiguration.class,
-        RedisRepositoriesAutoConfiguration.class
-})
+@EnableAutoConfiguration
 @ComponentScan(
         excludeFilters = {@ComponentScan.Filter(
                 type = FilterType.CUSTOM,
@@ -64,10 +57,20 @@ public @interface Easy4JStarter {
     )
     Class<?>[] exclude() default {};
 
+    /**
+     * 通过启动注解的别名提供默认排除项，避免空数组覆盖元注解上的设置。
+     * 显式指定名称时会替换默认列表，追加排除项可使用 {@link #exclude()}。
+     *
+     * @return 不参与自动装配的配置类全名
+     */
     @AliasFor(
             annotation = EnableAutoConfiguration.class
     )
-    String[] excludeName() default {};
+    String[] excludeName() default {
+            "org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration",
+            "org.springframework.boot.data.redis.autoconfigure.DataRedisReactiveAutoConfiguration",
+            "org.springframework.boot.data.redis.autoconfigure.DataRedisRepositoriesAutoConfiguration"
+    };
 
     @AliasFor(
             annotation = ComponentScan.class,

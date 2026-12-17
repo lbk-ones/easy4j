@@ -45,7 +45,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 通过 DynamicDDL 的自动建表和补列入口验证真实 JDBC 方言。
- * 默认使用 H2 内存库，启用 ddl-docker Maven Profile 后同时连接本机的五个开发容器。
+ * 默认使用 H2 内存库，可通过 ddl.database 单独验证临时实例。
+ * 未指定单库时，启用 ddl-docker Maven Profile 会同时连接本机的五个开发容器。
  * 每个用例独占表及 DDL 连接，用例结束时清理自己的数据库对象并释放连接。
  * Oracle 的 FREEPDB1 测试账号需要建表、建视图和建序列权限，以及 USERS 表空间配额。
  */
@@ -54,11 +55,16 @@ class DynamicDDLDialectTest {
     private static final String LABEL_DEFAULT = "it's  [DEFAULT]; keep";
 
     /**
-     * 提供默认内存库及按构建选项启用的本机数据库。
+     * 提供默认内存库或构建选项指定的测试库，单库选择优先于全量配置。
      *
      * @return 当前构建需要真实连接的所有数据库，每种数据库执行相同的测试入口
+     * @throws IllegalArgumentException 指定的数据库名称不是已注册方言
      */
     static Stream<Database> databases() {
+        String selected = System.getProperty("ddl.database");
+        if (selected != null) {
+            return Stream.of(Database.valueOf(selected.strip().toUpperCase(Locale.ROOT)));
+        }
         return Boolean.getBoolean("ddl.docker") ? Stream.of(Database.values()) : Stream.of(Database.H2);
     }
 
@@ -626,10 +632,21 @@ class DynamicDDLDialectTest {
 
         /**
          * 创建数据源，连接由测试生成器或 JDBC 模板在使用时开启和关闭。
+         * 单库模式使用当前进程传入的测试连接，禁止回退到预设开发库。
          *
          * @return 指向当前用例数据库的临时数据源
+         * @throws IllegalStateException 选择外部单库但未提供对应的 JDBC 地址
          */
         TempDataSource dataSource() {
+            if (this != H2 && System.getProperty("ddl.database") != null) {
+                String prefix = "EASY4J_TEST_" + name();
+                String address = System.getenv(prefix + "_URL");
+                if (address == null || address.isBlank()) {
+                    throw new IllegalStateException("单库测试需要设置 " + prefix + "_URL");
+                }
+                return new TempDataSource(driver, address, System.getenv(prefix + "_USER"),
+                        System.getenv(prefix + "_PASSWORD"));
+            }
             String jdbcUrl = this == H2 ? url.formatted(UUID.randomUUID()) : url;
             return new TempDataSource(driver, jdbcUrl);
         }

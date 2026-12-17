@@ -14,91 +14,90 @@
  */
 package io.github.lbkones.registry.nacos;
 
-import io.github.lbkones.pure.core.LogUtil;
-import io.github.lbkones.pure.concurrent.Easy4jThreads;
 import com.alibaba.cloud.nacos.NacosServiceManager;
-import com.alibaba.nacos.api.exception.NacosException;
-import com.alibaba.nacos.api.naming.NamingService;
 import com.alibaba.nacos.api.naming.pojo.Instance;
-import easy4j.infra.base.starter.env.Easy4j;
-import io.github.lbkones.pure.text.SP;
-import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.context.event.NacosServicesRegisterEvent;
+import io.github.lbkones.pure.system.SysConstant;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.env.Environment;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
 
 /**
- * 监听nacos注册事件，然后往nacos中注册服务
+ * 为所属应用同步注册额外服务名，在容器销毁时注销成功登记的实例。
+ * 由应用管理的 Nacos 客户端仍交给原管理器关闭，注册和销毁共用同一把锁。
  *
  * @since 2.1.4
  */
 @Slf4j
-public class NacosEventListener {
-
-
-    private final static List<NacosServicesRegisterEvent> serviceList = new ArrayList<>();
-
+public class NacosEventListener implements DisposableBean {
+    private final Map<String, Set<Instance>> registrations = new LinkedHashMap<>();
+    private boolean closed;
 
     @Autowired(required = false)
     NacosServiceManager nacosServiceManager;
 
-    // 同步注册
+    @Autowired
+    private Environment environment;
+
+    /**
+     * 在开启注册和发现时，使用当前应用配置的实例地址向 Nacos 注册额外服务。
+     * 失败时记录异常并保持原有的非阻塞启动约定。
+     *
+     * @param event 服务名、分组和端口信息，注册时写回实际使用的地址
+     */
     @EventListener
-    public void listen1(NacosServicesRegisterEvent nacosServicesRegisterEvent) {
-        if (nacosServiceManager == null) return;
-        try {
-            long beginTime = System.currentTimeMillis();
-            String serverName = nacosServicesRegisterEvent.getServerName();
-            String group = nacosServicesRegisterEvent.getGroup();
-            Boolean registerEnable = Easy4j.getProperty(SysConstant.SPRING_REGISTER_TO_NACOS, Boolean.class, true);
-            Boolean discoveryOrRegisterEnable = Easy4j.getProperty(SysConstant.SPRING_REGISTER_AND_DISCOVERY_NACOS, Boolean.class, true);
-            if (registerEnable && discoveryOrRegisterEnable) {
-
-                destroyed();
-
-                Easy4j.info(LogUtil.compact("accept listen event,begin handler!" + serverName));
-                String ipAddr = Easy4j.getProperty("spring.cloud.client.ip-address");
-                Easy4j.info(LogUtil.compact("get ip addr:" + ipAddr));
-                Integer port = nacosServicesRegisterEvent.getPort();
-                Easy4j.info(LogUtil.compact("get server port:" + port));
-                nacosServicesRegisterEvent.setIpAddr(ipAddr);
-                serviceList.add(nacosServicesRegisterEvent);
-                Instance instance = new Instance();
-                instance.setServiceName(serverName);
-                instance.setIp(ipAddr);
-                instance.setPort(port);
-                instance.setWeight(1.0);
-                instance.setHealthy(true);
-                instance.setEnabled(true);
-                instance.setEphemeral(true);
-                Easy4j.info(LogUtil.compact("register info:" + instance));
-                nacosServiceManager.getNamingService().registerInstance(serverName, group, instance);
-                Easy4j.info(LogUtil.compact("event handler success,cost " + (System.currentTimeMillis() - beginTime) + "ms"));
-            } else {
-                Easy4j.info(LogUtil.compact("【" + serverName + "】skip register to nacos"));
-            }
-            Easy4j.info(LogUtil.compact(serverName + " feign direct url config is: feign." + serverName + SP.DOT + group + SP.DOT + SP.URL));
-        } catch (Exception e) {
-            log.error(LogUtil.compact("event error!"), e);
+    public synchronized void listen1(NacosServicesRegisterEvent event) {
+        if (closed || nacosServiceManager == null
+                || !environment.getProperty(SysConstant.SPRING_REGISTER_TO_NACOS, Boolean.class, true)
+                || !environment.getProperty(SysConstant.SPRING_REGISTER_AND_DISCOVERY_NACOS, Boolean.class, true)) {
+            return;
         }
+        try {
+            String ip = environment.getProperty("spring.cloud.nacos.discovery.ip",
+                    environment.getProperty("spring.cloud.client.ip-address"));
+            event.setIpAddr(ip);
+            Instance instance = new Instance();
+            instance.setServiceName(event.getServerName());
+            instance.setIp(ip);
+            instance.setPort(event.getPort());
+            instance.setWeight(1.0);
+            instance.setHealthy(true);
+            instance.setEnabled(true);
+            instance.setEphemeral(true);
 
-
+            /*
+             * 只有服务端确认注册成功后才登记本地清理信息，避免保留事件对象及其发布者。
+             */
+            nacosServiceManager.getNamingService().registerInstance(event.getServerName(), event.getGroup(), instance);
+            registrations.computeIfAbsent(event.getGroup(), ignored -> new LinkedHashSet<>()).add(instance);
+        } catch (Exception failure) {
+            log.error("注册额外 Nacos 服务失败，服务 {}，分组 {}", event.getServerName(), event.getGroup(), failure);
+        }
     }
 
-    private void destroyed() {
-        Easy4jThreads.addShutdownHook(() -> {
-            try {
-                NamingService namingService = nacosServiceManager.getNamingService();
-                for (NacosServicesRegisterEvent servicesRegisterEvent : serviceList) {
-                    namingService.deregisterInstance(servicesRegisterEvent.getServerName(), servicesRegisterEvent.getGroup(), servicesRegisterEvent.getIpAddr(), servicesRegisterEvent.getPort());
+    /**
+     * 即使 JVM 尚未退出也应注销本应用的额外实例，单个注销失败不能阻止其余服务清理。
+     */
+    @Override
+    public synchronized void destroy() {
+        closed = true;
+        registrations.forEach((group, instances) -> {
+            for (Instance instance : instances) {
+                try {
+                    nacosServiceManager.getNamingService().deregisterInstance(instance.getServiceName(),
+                            group, instance.getIp(), instance.getPort());
+                } catch (Exception failure) {
+                    log.error("注销额外 Nacos 服务失败，服务 {}，分组 {}", instance.getServiceName(), group, failure);
                 }
-            } catch (NacosException e) {
-                log.error(LogUtil.compact("nacos deregister service error"), e);
             }
-        }, "easy4j-nacos-registry-shutdown");
+        });
+        registrations.clear();
     }
 }

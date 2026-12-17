@@ -46,6 +46,16 @@
             <artifactId>ej-base</artifactId>
         </dependency>
 
+        <!-- 下游只引入 Starter 时不会继承这里的 BOM。直接声明可避免 Alibaba 传递的 Cloud 5.0 覆盖 5.1。 -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-commons</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-context</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>com.alibaba.cloud</groupId>
             <artifactId>spring-cloud-starter-alibaba-nacos-config</artifactId>

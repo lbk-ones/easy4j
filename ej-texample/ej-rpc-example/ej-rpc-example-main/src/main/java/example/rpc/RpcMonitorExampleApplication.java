@@ -14,17 +14,16 @@
  */
 package example.rpc;
 
+import easy4j.infra.base.starter.Easy4JStarter;
 import easy4j.infra.rpc.integrated.spring.annotations.EnableEasy4jRpc;
 import org.springframework.boot.SpringApplication;
-import org.springframework.boot.autoconfigure.SpringBootApplication;
-import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
- * 启动控制台及 RPC 演示，同时运行订单、库存和支付服务并周期性发起网络调用。
+ * 通过 Easy4j 入口装配控制台和 RPC，并在当前应用内周期性发起订单、库存和支付调用。
+ * 由启动注解管理定时任务和 Spring 上下文，监控数据保留至进程退出。
  */
-@SpringBootApplication
+@Easy4JStarter
 @EnableEasy4jRpc(basePackage = "example.rpc")
-@EnableScheduling
 public class RpcMonitorExampleApplication {
     /**
      * 启动完整演示应用，命令行参数可覆盖示例端口和监控配置。

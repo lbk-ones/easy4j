@@ -4,6 +4,13 @@
 - 在参考版本的默认 Redis 实现中，`getOptional` 用空值表示未命中，`put(key, null, ttl)` 会删除该键。过期时长使用 `Duration`。向缓存写入应用 DTO 前，检查已配置的 Redis 序列化器及同一键的历史数据格式。
 - 更新数据库后，按应用的既有策略在事务提交成功后失效对应键。失败时沿用应用的降级和告警策略。缓存读取和回源之间允许并发时，按业务需求核对当前回源 API 的并发语义。
 
+## Boot 4.2 升级与混合部署
+
+- 本仓 Java 17、Boot 4.2.0、Redisson 4.9.0 保留原有字符串键和 Jackson 2 JSON。普通对象读回可能为 Map，长整型按字符串保存。不要为兼容旧缓存开启任意类型反序列化。Redis 会话由 `SessionStrategy` 还原，升级前后保持租户标识、令牌摘要和会话期限配置一致。
+- 默认 `redisEasy4jCache` 写入使用 30 分钟，Spring Cache 的 `easy4j` 区域为 20 分钟，`easy4j:session` 区域由 `easy4j.sauth.session-expire-time-seconds` 决定。普通缓存显式传空、零或负时长表示永久保存。正 TTL 与值共同写入，`putIfAbsent` 未命中写入条件时保留原值及其剩余期限。带 TTL 的批量写入在单机上使用 Redis 事务，集群不提供跨槽原子性。
+- 在同一线程上按获取的逆序释放 `RedissonLock`。嵌套回调结束后外层仍持锁，异步线程需要自行获取并释放。显式租期使用秒，业务超时后锁可能已经交给其他实例。
+- 可对独立 Redis 实例运行 `RedisCompatibilityTest` 和 `RedisCacheWithFallbackIntegrationTest`，需显式指定 `-Deasy4j.test.redis.address=redis://127.0.0.1:端口`。仓库根目录迁移方案记录了跨版本双向读写步骤。
+
 ## 按业务键读取、填充和失效
 
 直接注入此处的类型需要应用启用 `ej-redis` 并提供 `redisEasy4jCache` Bean，接口类型来自 `ej-context`。

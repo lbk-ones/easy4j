@@ -20,15 +20,14 @@ import io.github.lbkones.encryption.util.SUtils;
 
 import javax.crypto.Cipher;
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.util.Base64;
 
 /**
- * RSA加密提供者实现（使用私钥）
- * 后端使用私钥用于：
- * 1. 解密客户端发送的请求数据（客户端使用公钥加密）
- * 2. 加密服务端返回的响应数据
+ * 服务端使用私钥还原 UTF-8 请求并按既有协议封装响应。
+ * 初始化时设置私钥，处理请求时只读取密钥，每次操作独立创建密码器。
  */
 public class RsaEncryptionProvider implements EncryptionProvider {
 
@@ -56,6 +55,13 @@ public class RsaEncryptionProvider implements EncryptionProvider {
         return EncryptProviderType.RSA_PRIVATE.getCode();
     }
 
+    /**
+     * 将响应文本按 UTF-8 编码后分块处理，再对拼接后的字节做 Base64 编码。
+     *
+     * @param plaintext 响应明文，可为空
+     * @return 响应密文，明文为空或未配置私钥时返回原值
+     * @throws RuntimeException 分块处理失败时保留原始异常
+     */
     @Override
     public String encrypt(String plaintext) {
         if (plaintext == null || plaintext.isEmpty() || privateKey == null) {
@@ -64,7 +70,10 @@ public class RsaEncryptionProvider implements EncryptionProvider {
         try {
             EncryptionProperties encryptProperties = SUtils.getEncryptProperties();
             Integer rsaBlockSize = encryptProperties.getRsaBlockSize();
-            byte[] bytes = encryptLongData(plaintext.getBytes(), rsaBlockSize-11);
+            /*
+             * 客户端按 UTF-8 还原整段 JSON。先编码再按字节分块，避免 JDK 17 的平台编码改变报文。
+             */
+            byte[] bytes = encryptLongData(plaintext.getBytes(StandardCharsets.UTF_8), rsaBlockSize - 11);
             return Base64.getEncoder().encodeToString(bytes);
         } catch (Exception e) {
             throw new RuntimeException("RSA encryption failed", e);
@@ -105,6 +114,13 @@ public class RsaEncryptionProvider implements EncryptionProvider {
 
 
 
+    /**
+     * 还原客户端用公钥分块处理的 UTF-8 请求。
+     *
+     * @param ciphertext Base64 请求密文，可为空
+     * @return 请求明文，密文为空或未配置私钥时返回原值
+     * @throws RuntimeException 解码或分块处理失败时保留原始异常
+     */
     @Override
     public String decrypt(String ciphertext) {
         if (ciphertext == null || ciphertext.isEmpty() || privateKey == null) {
@@ -116,7 +132,10 @@ public class RsaEncryptionProvider implements EncryptionProvider {
             EncryptionProperties encryptProperties = SUtils.getEncryptProperties();
             Integer rsaBlockSize = encryptProperties.getRsaBlockSize();
             byte[] plaintext = decryptLongData(decoded, rsaBlockSize);
-            return new String(plaintext);
+            /*
+             * 分块边界可能位于一个多字节字符中间，须在所有块合并后统一解码。
+             */
+            return new String(plaintext, StandardCharsets.UTF_8);
         } catch (Exception e) {
             throw new RuntimeException("RSA decryption failed", e);
         }

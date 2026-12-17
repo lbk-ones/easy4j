@@ -16,7 +16,7 @@ package easy4j.infra.base.starter.env;
 
 import io.github.lbkones.pure.core.LogUtil;
 import io.github.lbkones.pure.system.SysConstant;
-import org.springframework.boot.DefaultBootstrapContext;
+import org.springframework.boot.bootstrap.DefaultBootstrapContext;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.context.config.ConfigData;
 import org.springframework.boot.context.config.ConfigDataEnvironmentPostProcessor;

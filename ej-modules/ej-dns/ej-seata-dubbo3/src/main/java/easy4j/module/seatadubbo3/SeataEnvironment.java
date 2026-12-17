@@ -1,16 +1,13 @@
 package easy4j.module.seatadubbo3;
 
-import easy4j.infra.base.properties.EjSysProperties;
-import easy4j.infra.base.properties.NacosPropetiesParse;
 import easy4j.infra.base.resolve.SeataServiceResolve;
 import easy4j.infra.base.starter.env.Easy4j;
 import io.github.lbkones.pure.collection.MapUtil;
-import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.system.SysConstant;
 import io.github.lbkones.pure.text.SP;
 import io.github.lbkones.pure.text.StrUtil;
 import org.springframework.boot.SpringApplication;
-import org.springframework.boot.env.EnvironmentPostProcessor;
+import org.springframework.boot.EnvironmentPostProcessor;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MapPropertySource;
@@ -47,7 +44,6 @@ public class SeataEnvironment implements EnvironmentPostProcessor {
         Map<String, Object> defaults = MapUtil.newLinkedHashMap();
         defaults.put("seata.enabled", enabled);
         if (enabled) {
-            String cluster = environment.getProperty("seata.registry.nacos.cluster", settings.getSeataNacosCluster());
             String registry = StrUtil.firstNonBlank(environment.getProperty("seata.registry.type"),
                     settings.getSeataRegistryType(), StrUtil.isNotBlank(settings.getSeataNacosUrl()) ? "nacos" : "file");
             defaults.put("seata.application-id", StrUtil.firstNonBlank(
@@ -58,10 +54,6 @@ public class SeataEnvironment implements EnvironmentPostProcessor {
             defaults.put("seata.data-source-proxy-mode", "AT");
             defaults.put("seata.tcc.fence.log-table-name", "sys_tcc_fence_log");
             defaults.put("seata.client.rm.table-meta-check-enable", false);
-            if ("nacos".equalsIgnoreCase(registry)) {
-                defaults.put("seata.registry.nacos.cluster", cluster);
-                nacos(environment, settings, defaults);
-            }
             /*
              * 应用自定义的过滤器链必须保留。只有合并后的两个键需要优先于原始列表，
              * 其余参数均作为低优先级默认值，避免覆盖原生的事务配置。
@@ -73,33 +65,6 @@ public class SeataEnvironment implements EnvironmentPostProcessor {
         }
         defaults.values().removeIf(value -> value == null);
         sources.addLast(new MapPropertySource(DEFAULTS, defaults));
-    }
-
-    /**
-     * 协调器优先使用专用连接，未设置的字段沿用公共 Nacos 配置。
-     * 显式原生地址由应用管理凭据，避免把公共密码附加到其他集群。
-     *
-     * @param environment 提供原生配置和公共连接的应用环境
-     * @param settings 统一绑定的 Seata 简写
-     * @param defaults 本次生成的低优先级属性
-     */
-    private void nacos(ConfigurableEnvironment environment, EjSysProperties settings, Map<String, Object> defaults) {
-        var common = NacosPropetiesParse.build(environment, false);
-        String prefix = "seata.registry.nacos.";
-        defaults.put(prefix + "application", "seata-server");
-        defaults.put(prefix + "namespace", common.getNacosNamespace());
-        defaults.put(prefix + "group", StrUtil.firstNonBlank(
-                environment.getProperty(SysConstant.EASY4J_SEATA_NACOS_GROUP),
-                common.getNacosGroup(), settings.getSeataNacosGroup()));
-        if (environment.containsProperty(prefix + "server-addr")) {
-            return;
-        }
-        ConnectionString registry = ConnectionString.parse(settings.getSeataNacosUrl())
-                .withDefaults(common.getNacosUsername(), common.getNacosPassword());
-        String address = StrUtil.firstNonBlank(registry.url(), common.getNacosUrl());
-        defaults.put(prefix + "server-addr", StrUtil.removePrefix(address, "nacos://"));
-        defaults.put(prefix + "username", registry.username());
-        defaults.put(prefix + "password", registry.password());
     }
 
     /**

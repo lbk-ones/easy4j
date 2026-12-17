@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -41,7 +42,8 @@ final class ProjectGenerator {
         try (var input = new ClassPathResource(ROOT + "catalog.json").getInputStream()) {
             catalog = mapper.readValue(input, ProjectCatalog.class);
         }
-        var names = SetUtil.newLinkedHashSet("pom.xml", "AppApplication.java", "README.md", "gitignore");
+        var names = SetUtil.newLinkedHashSet("pom.xml", "cloud-bom.xml", "AppApplication.java",
+                "README.md", "gitignore");
         for (var entry : catalog.starters.entrySet()) {
             var starter = entry.getValue();
             if ("ej-initializr-spring-boot-starter".equals(entry.getKey()) || starter.templates.size() < 2
@@ -214,6 +216,13 @@ final class ProjectGenerator {
         }
         values.put("{{imports}}", imports.toString());
         values.put("{{annotations}}", annotations.toString());
+        /*
+         * 独立工程不会继承 Starter 的依赖管理。按内置模块和最终选装模块判断是否需要
+         * Easy4j BOM，统一 Spring Cloud 与 Alibaba 的传递依赖，避免旧版 Cloud Commons 拒绝 Boot 4.2。
+         */
+        boolean usesCloud = Stream.concat(starter.includes.stream(), dependencies.stream())
+                .anyMatch(id -> id.startsWith("ej-spring-cloud-"));
+        values.put("{{cloudBom}}", usesCloud ? "\n" + templates.get("cloud-bom.xml").stripTrailing() + "\n" : "");
         values.put("{{dependencies}}", pom.toString().stripTrailing());
         if (request.features().contains("crud")) {
             bindCrud(values, starter, dependencies, config, request.packageName());

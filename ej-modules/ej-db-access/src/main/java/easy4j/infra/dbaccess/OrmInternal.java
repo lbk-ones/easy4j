@@ -25,7 +25,6 @@ import easy4j.infra.dbaccess.orm.DBAccessImpl;
 import easy4j.infra.dbaccess.orm.IDBAccess;
 import easy4j.infra.dbaccess.orm.OrmFactory;
 import io.github.lbkones.pure.collection.ListTs;
-import io.github.lbkones.pure.concurrent.ObjectHolder;
 import io.github.lbkones.pure.core.LogUtil;
 import io.github.lbkones.pure.spring.SpringUtil;
 import io.github.lbkones.pure.system.ServiceLoaderUtil;
@@ -35,6 +34,7 @@ import org.springframework.jdbc.datasource.init.ScriptStatementFailedException;
 
 import javax.sql.DataSource;
 import java.io.File;
+import java.lang.ref.WeakReference;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Collection;
@@ -64,6 +64,10 @@ public class OrmInternal extends StandAbstractEasy4jResolve {
      * 否则提前建表或运行第二个应用会使 Flyway 所在的库漏建表。所有读写均在登记集合的锁内。
      */
     private static final Map<Object, Set<SqlFileEnums>> COMPLETED = new WeakHashMap<>();
+    /*
+     * ORM 内部持有数据源。键和值都必须允许回收，否则缓存值会反向持有已关闭的连接池。
+     */
+    private static final Map<DataSource, WeakReference<IDBAccess>> INTERNAL_ORM = new WeakHashMap<>();
 
     static {
         INIT_DB_FILE_PATH.add(SqlFileEnums.DB_LOG);
@@ -71,30 +75,43 @@ public class OrmInternal extends StandAbstractEasy4jResolve {
     }
 
     /**
-     * 获取内部主库 ORM 并检查新登记的脚本。保留非事务设置，不继承业务 ORM 的事务策略。
+     * 复用当前主库的非事务 ORM，并检查新登记的脚本。连接池的生命周期由应用容器管理。
      *
-     * @return 可复用的主库访问对象
+     * @return 绑定当前数据源的内部访问对象
+     * @throws IllegalStateException 多个应用并存且调用线程未绑定所属上下文
      */
     public static IDBAccess getNoTransactionOrm() {
-        if (ObjectHolder.INSTANCE.getObject(CACHE_KEY) == null) {
-            ObjectHolder.INSTANCE.setObject(CACHE_KEY, getIdbAccess());
+        DataSource source = primaryDataSource();
+        IDBAccess access;
+        /*
+         * 同一 JVM 重启后主库地址可能不变，必须依据当前池选择访问对象。
+         * 同步区内只负责创建和复用，离开后再执行需要借用连接的初始化。
+         */
+        synchronized (INTERNAL_ORM) {
+            var reference = INTERNAL_ORM.get(source);
+            access = reference == null ? null : reference.get();
+            if (access == null) {
+                access = OrmFactory.getInternal(source, config -> {
+                    config.setInTransaction(false);
+                    config.setPrintSqlIs(true);
+                    config.setOnlyPrintSlowSql(false);
+                });
+                INTERNAL_ORM.put(source, new WeakReference<>(access));
+            }
         }
-        IDBAccess object = (IDBAccess) ObjectHolder.INSTANCE.getObject(CACHE_KEY);
-        init(object);
-        return object;
+        init(access);
+        return access;
     }
 
     /**
-     * 为初始化创建不绑定业务事务的 ORM。
+     * 优先在调用线程所属的 Easy4j 上下文中解析主库，保留普通 Spring 应用的查找方式。
      *
-     * @return 非事务访问对象
+     * @return 所属容器管理的主数据源
+     * @throws IllegalStateException 多个应用并存且调用线程未绑定所属上下文
      */
-    private static IDBAccess getIdbAccess() {
-        return OrmFactory.getInternal(null, config -> {
-            config.setInTransaction(false);
-            config.setPrintSqlIs(true);
-            config.setOnlyPrintSlowSql(false);
-        });
+    private static DataSource primaryDataSource() {
+        var application = Easy4j.currentApplicationContext();
+        return application != null ? application.getBean(DataSource.class) : SpringUtil.getBean(DataSource.class);
     }
 
     /**
@@ -105,10 +122,7 @@ public class OrmInternal extends StandAbstractEasy4jResolve {
      */
     public static void initDb(SqlFileEnums path) {
         if (!Easy4j.isDbAutoDdlDisabled(null)) {
-            var application = Easy4j.currentApplicationContext();
-            DataSource source = application != null
-                    ? application.getBean(DataSource.class) : SpringUtil.getBean(DataSource.class);
-            initDb(source, List.of(path));
+            initDb(primaryDataSource(), List.of(path));
         }
     }
 

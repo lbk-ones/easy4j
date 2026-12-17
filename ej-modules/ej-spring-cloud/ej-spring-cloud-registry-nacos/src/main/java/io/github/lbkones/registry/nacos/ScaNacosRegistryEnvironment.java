@@ -19,7 +19,6 @@ import io.github.lbkones.pure.system.SystemUtil;
 import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.base.properties.NacosPropetiesParse;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
-import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.base.starter.env.Easy4jEnvironmentFirst;
 import io.github.lbkones.pure.system.SysConstant;
 import lombok.extern.slf4j.Slf4j;
@@ -31,7 +30,7 @@ import org.springframework.core.env.ConfigurableEnvironment;
 import java.util.Properties;
 
 /**
- * 注册中心参数初始化
+ * 在当前应用的配置处理阶段解析注册中心参数，可与配置订阅独立使用。
  *
  * @see Easy4jEnvironmentFirst
  */
@@ -47,21 +46,19 @@ public class ScaNacosRegistryEnvironment extends AbstractEasy4jEnvironment {
     }
 
     /**
-     * 通过 Easy4jEnvironmentFirst 将数据加载进 EjSysProperties
-     * 然后这里再将 EjSysProperties的数据转为 nacos 的配置
+     * 将当前环境的服务发现配置转换为 Spring Cloud 属性，保留非 Linux 环境的注册开关。
      *
-     * @return
+     * @return 注册中心参数，未启用服务发现时返回空值
      */
     @Override
     public Properties getProperties() {
         if (!isSca()) return null;
-        if (getEnvProperty("spring.cloud.nacos.discovery.enabled", Boolean.class,true) == false) {
+        if (!getEnvProperty(SysConstant.SPRING_REGISTER_AND_DISCOVERY_NACOS, Boolean.class, true)) {
             System.out.println(LogUtil.compact("skip load nacos discovery first step"));
             return null;
         }
         Properties properties = new Properties();
-        EjSysProperties ejSys = Easy4j.getEjSysProperties();
-
+        EjSysProperties ejSys = getEnvEjSysProperties();
 
         boolean forceRegister = getEnvProperty(SysConstant.EASY4J_FORCE_REGISTER_TO_REGISTRY, boolean.class);
         if (!SystemUtil.getOsInfo().isLinux() && !forceRegister) {
@@ -69,7 +66,10 @@ public class ScaNacosRegistryEnvironment extends AbstractEasy4jEnvironment {
             setProperties(properties, SysConstant.SPRING_REGISTER_TO_NACOS, "false");
         }
 
-        NacosPropetiesParse build = NacosPropetiesParse.build(this.getConfigEnvironment(), true);
+        /*
+         * 配置中心由独立的环境处理器检查。仅注册或发现服务的应用无需提供配置中心地址和 Data ID。
+         */
+        NacosPropetiesParse build = NacosPropetiesParse.build(getConfigEnvironment(), false);
         setProperties(properties, SysConstant.EASY4J_NACOS_GROUP, build.getNacosGroup());
         setProperties(properties, SysConstant.EASY4J_NACOS_NAMESPACE, build.getNacosNamespace());
         setPropertiesArr(properties, ejSys.getVs(SysConstant.EASY4J_SCA_NACOS_URL), build.getNacosUrl());

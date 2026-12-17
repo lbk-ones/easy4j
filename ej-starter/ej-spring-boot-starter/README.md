@@ -43,100 +43,115 @@ public class Application
 - EnableCodeGen 启用代码生成功能，加入之后，访问 http://127.0.0.1:${server.port}/e4j/cg/index.html 可以访问代码生成页面
 - EnableEasy4jSentinelResource 启用限流功能：可以使用@SentinelResource注解进行限流
 
-# pom 依赖
-```pom
-<?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0"
-         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+# Maven 依赖
 
+下面的 POM 按[初始化器](../../ej-modules/ej-initializr/README.md)的标准 API 工程整理，使用 Boot 4.2.0 和 JDK 17。示例使用 H2，部署前请更换数据库驱动和连接配置。使用同一次构建的 Easy4j 依赖并按应用调整主类，详见[升级和版本回退](../../.agents/skills/easy4j/references/boot4.md)。
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.5.16</version>
+        <version>4.2.0</version>
         <relativePath/>
     </parent>
-    <groupId>${groupId}</groupId>
-    <artifactId>${artifactId}</artifactId>
-    <version>1.0-SNAPSHOT</version>
-    <packaging>jar</packaging>
 
-    <name>${name}</name>
-    <url>http://maven.apache.org</url>
+    <groupId>org.example</groupId>
+    <artifactId>your-service</artifactId>
+    <version>1.0</version>
 
     <properties>
-        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <maven.compiler.source>17</maven.compiler.source>
-        <maven.compiler.target>17</maven.compiler.target>
-        <maven.compiler.compilerVersion>17</maven.compiler.compilerVersion>
-        <commons-lang3.version>3.18.0</commons-lang3.version>
-        <ej.version>2.1.7</ej.version>
+        <java.version>17</java.version>
+        <easy4j.version>2.1.7</easy4j.version>
+        <mapstruct.version>1.6.3</mapstruct.version>
+        <lombok-mapstruct-binding.version>0.2.0</lombok-mapstruct-binding.version>
     </properties>
-
 
     <dependencies>
         <dependency>
-            <groupId>io.github.lbkones</groupId>
+            <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-spring-boot-starter</artifactId>
-            <version>${ej.version}</version>
+            <version>${easy4j.version}</version>
         </dependency>
-
-        <dependency>
-            <groupId>io.github.lbkones</groupId>
-            <artifactId>ej-nacos-client-3.X</artifactId>
-            <version>${ej.version}</version>
-        </dependency>
-
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-test</artifactId>
-            <scope>test</scope>
+            <artifactId>spring-boot-starter-validation</artifactId>
         </dependency>
-
         <dependency>
-            <groupId>org.junit.platform</groupId>
-            <artifactId>junit-platform-launcher</artifactId>
-            <scope>test</scope>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
         </dependency>
-
-
+        <dependency>
+            <groupId>org.mapstruct</groupId>
+            <artifactId>mapstruct</artifactId>
+            <version>${mapstruct.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <!-- 使用独立 Nacos 配置中心时才添加这一项。 -->
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-nacos-client-3.X</artifactId>
+            <version>${easy4j.version}</version>
+        </dependency>
     </dependencies>
-    <build>
-        
-        <plugins>
-            <plugin>
-                <groupId>org.springframework.boot</groupId>
-                <artifactId>spring-boot-maven-plugin</artifactId>
-            </plugin>
 
+    <build>
+        <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.8.1</version>
                 <configuration>
-                    <source>17</source>
-                    <target>17</target>
+                    <parameters>true</parameters>
+                    <!-- Lombok 先补齐访问器，绑定器让 MapStruct 等待模型就绪。 -->
                     <annotationProcessorPaths>
                         <path>
                             <groupId>org.projectlombok</groupId>
                             <artifactId>lombok</artifactId>
-                            <version>1.18.30</version>
+                            <version>${lombok.version}</version>
+                        </path>
+                        <path>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok-mapstruct-binding</artifactId>
+                            <version>${lombok-mapstruct-binding.version}</version>
                         </path>
                         <path>
                             <groupId>org.mapstruct</groupId>
                             <artifactId>mapstruct-processor</artifactId>
-                            <version>1.5.5.Final</version>
+                            <version>${mapstruct.version}</version>
+                        </path>
+                        <path>
+                            <groupId>org.springframework.boot</groupId>
+                            <artifactId>spring-boot-configuration-processor</artifactId>
+                            <version>4.2.0</version>
                         </path>
                     </annotationProcessorPaths>
                 </configuration>
             </plugin>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <mainClass>your.service.Application</mainClass>
+                    <excludes>
+                        <exclude>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                        </exclude>
+                    </excludes>
+                </configuration>
+            </plugin>
         </plugins>
-
-
     </build>
 </project>
 ```
+
 # 关闭系统表初始化和数据库轮询
 
 在启动前设置以下任一种配置，默认值为 `false`。

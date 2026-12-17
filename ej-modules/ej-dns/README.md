@@ -24,7 +24,7 @@ DNS 在这里指 Dubbo 3、Nacos 和 Sentinel。应用用 Dubbo 导出与引用�
 </dependency>
 ```
 
-本仓 Java 17 构建使用 Spring Boot 3.5.16、Dubbo 3.3.1 和 Nacos Client 3.0.3。Nacos 集成测试使用 Nacos Server 3.2.2。只接入 Dubbo 时用 `ej-dubbo3`。已有 Dubbo 应用可单独引入 `ej-nacos-dubbo3`。原生 Dubbo 注册参数、服务扫描、接口版本和超时继续使用 Dubbo 语法。
+本仓 Java 17 构建使用 Spring Boot 4.2.0、Dubbo 3.3.1 和 Nacos Client 3.1.1。Nacos 集成测试使用 Nacos Server 3.2.2。只接入 Dubbo 时用 `ej-dubbo3`。已有 Dubbo 应用可单独引入 `ej-nacos-dubbo3`。原生 Dubbo 注册参数、服务扫描、接口版本和超时继续使用 Dubbo 语法。
 
 ## 启用 Nacos 配置中心
 

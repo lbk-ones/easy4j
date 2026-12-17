@@ -24,11 +24,8 @@ import ej.spring.boot.starter.server.service.SysLogRecordService;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Import;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
@@ -37,7 +34,6 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 
-import static org.assertj.core.internal.bytebuddy.matcher.ElementMatchers.is;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -45,29 +41,19 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
- * SysLogRecordControllerTest2
+ * 使用 Boot 4 独立 MVC 测试上下文验证日志接口，服务层由 Spring Test 提供的模拟 Bean 隔离。
  *
  * @author bokun.li
  * @date 2025-05-31 00:54:11
  */
 @WebMvcTest(controllers = SysLogRecordController.class)
-@ContextConfiguration(classes = SysLogRecordControllerTest.class)
-@Import({SysLogRecordControllerTest.Config.class})
+@ContextConfiguration(classes = SysLogRecordController.class)
 public class SysLogRecordControllerTest {
-
-
-    @Configuration
-    public static class Config {
-        @Bean
-        public SysLogRecordController sysLogRecordController() {
-            return new SysLogRecordController();
-        }
-    }
 
     @Autowired
     private MockMvc mockMvc;
 
-    @MockBean
+    @MockitoBean
     private SysLogRecordService sysLogRecordService;
 
 

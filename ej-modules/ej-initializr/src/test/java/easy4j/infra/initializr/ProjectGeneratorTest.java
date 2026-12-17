@@ -1,11 +1,13 @@
 package easy4j.infra.initializr;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.apache.commons.lang3.ClassUtils;
+import io.github.lbkones.pure.text.SP;
+import io.github.lbkones.pure.text.StrUtil;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringBootVersion;
 import org.springframework.boot.env.PropertiesPropertySourceLoader;
 import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.core.io.ByteArrayResource;
 
 import java.io.ByteArrayInputStream;
@@ -36,6 +38,7 @@ class ProjectGeneratorTest {
                     "1.0", "org.demo", 8080, format, List.of(),
                     List.of("crud", "flyway", "cloudConfig", "cloudDiscovery"));
             var files = generator.render(request);
+            assertTrue(files.get("pom.xml").contains("<artifactId>ej-bom-springboot</artifactId>"));
             String config = files.get("src/main/resources/application." + format);
             assertFalse(config.contains("spring:") || config.contains("spring.") || config.contains("server:"));
             var source = new ByteArrayResource(config.getBytes(StandardCharsets.UTF_8));
@@ -53,7 +56,7 @@ class ProjectGeneratorTest {
     }
 
     /**
-     * 覆盖每个模板的两种配置格式，核对依赖版本，逐项解压比较预览并验证 Spring 配置。
+     * 覆盖每个模板的两种配置格式，核对依赖版本和随包升级指南，逐项解压比较预览并验证 Spring 配置。
      *
      * @throws Exception 读取模板、解压或配置解析失败
      */
@@ -79,26 +82,42 @@ class ProjectGeneratorTest {
                     assertEquals(1, catalog.starters.keySet().stream()
                             .filter(id -> pom.contains("<artifactId>" + id + "</artifactId>")).count());
                     assertFalse(pom.contains("ej-initializr"));
+                    assertFalse(pom.contains("<artifactId>ej-spring-cloud-seata</artifactId>"));
                     assertFalse(pom.contains("<artifactId>quartz</artifactId>"));
                     assertFalse(files.get("src/main/java/com/example/demo/AppApplication.java")
                             .contains("@EnableEasy4jSchedule"));
                     String parent = pom.substring(pom.indexOf("<parent>"), pom.indexOf("</parent>"));
                     assertTrue(parent.contains("<artifactId>spring-boot-starter-parent</artifactId>"));
                     assertTrue(parent.contains("<version>" + catalog.boot + "</version>"));
-                    assertFalse(pom.contains("<dependencyManagement>"));
+                    assertTrue(pom.contains("<java.version>17</java.version>"));
+                    assertTrue(pom.contains("<easy4j.version>" + catalog.version + "</easy4j.version>"));
                     /*
-                     * 生成项目单独继承 Boot 父 POM。核对 CVE-2025-48924 的修复版本
-                     * 与框架构建实际使用的 Commons Lang 一致，避免回退到 Boot 的旧版本。
+                     * 仅 SCA 和网关的预设工程需要统一 Spring Cloud 版本。
+                     * 普通应用没有 Cloud 模块时仍只依赖 Boot 父 POM 管理版本。
                      */
-                    assertTrue(pom.contains("<commons-lang3.version>"
-                            + ClassUtils.class.getPackage().getImplementationVersion() + "</commons-lang3.version>"));
+                    boolean cloud = entry.getKey().startsWith("sca-");
+                    assertEquals(cloud, pom.contains("<dependencyManagement>"));
+                    assertEquals(cloud, pom.contains("<artifactId>ej-bom-springboot</artifactId>"));
+                    assertEquals(cloud, pom.contains("<scope>import</scope>"));
+                    /*
+                     * Boot 4.2 的父 POM 已管理 Commons Lang 3.21.0，保留原来的
+                     * 3.18.0 覆盖会让独立工程回退，并阻止后续父 POM 更新生效。
+                     */
+                    assertFalse(pom.contains("<commons-lang3.version>"));
                     assertTrue(pom.contains("<artifactId>lombok-mapstruct-binding</artifactId>"));
                     assertTrue(pom.contains("<artifactId>mapstruct-processor</artifactId>"));
                     assertTrue(files.containsKey("src/main/java/com/example/demo/AppApplication.java"));
                     assertTrue(files.containsKey("src/main/java/com/example/demo/mapper/"));
                     assertEquals(request.features().contains("crud"), files.containsKey("requests.http"));
                     assertTrue(files.get("AGENTS.md").contains(".agents/skills/easy4j/SKILL.md"));
-                    assertTrue(files.containsKey(".agents/skills/easy4j/SKILL.md"));
+                    /*
+                     * 下载包离开框架仓库后仍需能打开迁移说明，避免仅在主仓库中保留相对链接。
+                     */
+                    String guide = ".agents/skills/easy4j/references/boot4.md";
+                    assertTrue(files.get("README.md").contains(guide));
+                    assertTrue(files.get(".agents/skills/easy4j/SKILL.md").contains("references/boot4.md"));
+                    assertTrue(files.get(guide).contains("Spring Boot " + catalog.boot));
+                    assertTrue(files.get(guide).contains("Easy4j " + catalog.version));
                     assertTrue(files.containsKey(".agents/skills/easy4j/references/startup.md"));
                     assertTrue(files.containsKey(".agents/skills/job/SKILL.md"));
                     assertFalse(files.containsKey("docs/ai/application-agents.md"));
@@ -133,7 +152,7 @@ class ProjectGeneratorTest {
     }
 
     /**
-     * 两种技术体系都使用相同的 TC 简写，环境变量交给生成的应用解析。
+     * 两种技术体系都使用相同的 TC 简写，按需引入对应的 Seata 模块，环境变量交给生成的应用解析。
      * 勾选文档只检查是否需要补充依赖，不能写入冗余的原生开关。
      *
      * @throws Exception 目录读取或配置解析失败
@@ -148,12 +167,20 @@ class ProjectGeneratorTest {
             for (String format : List.of("yaml", "properties")) {
                 var files = generator.render(new ProjectRequest(starter, template, "org.demo", "demo",
                         "1.0", "org.demo", 8080, format, List.of(), List.of(dubbo ? "tc" : "cloudTc", "docs")));
+                /*
+                 * SCA 不再传递引入 Seata。勾选事务时，标准应用与 SCA 都需显式声明该模块。
+                 */
+                String seata = dubbo ? "ej-seata-dubbo3" : "ej-spring-cloud-seata";
+                String dependency = "<artifactId>" + seata + "</artifactId>";
+                assertEquals(2, StrUtil.splitLiteral(files.get("pom.xml"), dependency).length);
+                assertTrue(files.get("README.md").contains("seata.client.undo.log-table"));
                 var config = files.get("src/main/resources/application." + format);
                 var source = new ByteArrayResource(config.getBytes(StandardCharsets.UTF_8));
                 var settings = "yaml".equals(format)
                         ? new YamlPropertySourceLoader().load("test", source).get(0)
                         : new PropertiesPropertySourceLoader().load("test", source).get(0);
                 assertEquals("${SEATA_TC:127.0.0.1:8091}", settings.getProperty("easy4j.seata-tc-url"));
+                assertEquals("true", String.valueOf(settings.getProperty("easy4j.seata-enable")));
                 assertNull(settings.getProperty("seata.service.grouplist.default"));
                 assertNull(settings.getProperty("knife4j.enable"));
                 assertNull(settings.getProperty("springdoc.api-docs.enabled"));
@@ -255,6 +282,11 @@ class ProjectGeneratorTest {
                         : new PropertiesPropertySourceLoader().load("test", source).get(0);
                 String excluded = settings.getProperty("spring.autoconfigure.exclude").toString();
                 assertTrue(excluded.startsWith(starter.config.get("spring.autoconfigure.exclude")));
+                /*
+                 * 用当前依赖的实际类型校验，防止目录与生成结果同时沿用旧包名而漏测。
+                 */
+                assertTrue(StrUtil.splitLiteralToList(excluded, SP.COMMA)
+                        .contains(DataSourceAutoConfiguration.class.getName()));
                 assertTrue(excluded.contains("easy4j.infra.log.Config"));
                 assertTrue(excluded.contains("easy4j.infra.dbaccess.Config"));
                 assertEquals(id.equals("sca-gateway-spring-boot-starter"),
@@ -345,6 +377,7 @@ class ProjectGeneratorTest {
             var files = generator.render(new ProjectRequest(starter, "api", "org.demo", "demo", "1",
                     "org.demo", 8080, "yaml", List.of(id), List.of("crud", "noDdl")));
             assertTrue(files.get("pom.xml").contains("<artifactId>" + id + "</artifactId>"));
+            assertTrue(files.get("pom.xml").contains("<artifactId>ej-bom-springboot</artifactId>"));
             for (String file : List.of("controller/req/NoteControllerReq", "dto/NoteDto", "domains/Note",
                     "service/INoteService", "service/impl/NoteServiceImpl", "mapstruct/MapperStruct",
                     "config/NoteOrmConfig", "mapper/NoteMapper")) {

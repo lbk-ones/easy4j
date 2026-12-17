@@ -31,7 +31,7 @@ import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
@@ -276,11 +276,11 @@ class GlobalExceptionHandlerTest {
     /**
      * 通过 HTTP 入口检查框架错误响应，确保原有业务码和 HTTP 状态保持兼容。
      *
-     * @param request 待发送的失败请求，不为空
+     * @param request Spring 7 普通请求或文件上传请求的构造器，不为空
      * @param expectedMessage 当前语言下的完整提示
      * @throws Exception 请求分发失败时抛出
      */
-    private void failure(MockHttpServletRequestBuilder request, String expectedMessage) throws Exception {
+    private void failure(AbstractMockHttpServletRequestBuilder<?> request, String expectedMessage) throws Exception {
         mvc.perform(request.accept(APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(BusCode.A00003))

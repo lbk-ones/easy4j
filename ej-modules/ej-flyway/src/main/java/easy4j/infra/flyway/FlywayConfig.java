@@ -18,9 +18,13 @@ import io.github.lbkones.pure.core.LogUtil;
 import easy4j.infra.base.starter.env.Easy4j;
 import io.github.lbkones.pure.system.SysConstant;
 import org.springframework.beans.factory.InitializingBean;
-import org.springframework.boot.autoconfigure.flyway.FlywayMigrationStrategy;
+import org.springframework.boot.flyway.autoconfigure.FlywayMigrationStrategy;
 import org.springframework.context.annotation.Bean;
 
+/**
+ * 在容器初始化时记录 Flyway 的启用状态，并向 Spring Boot 提供 Easy4j 的迁移策略。
+ * 迁移时机由 Spring Boot 的 Flyway 自动配置决定。
+ */
 public class FlywayConfig implements InitializingBean {
 
     @Override

@@ -19,7 +19,7 @@ import easy4j.infra.common.header.EasyResult;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.common.utils.json.JacksonUtil;
-import easy4j.infra.dbaccess.DBAccess;
+import easy4j.infra.dbaccess.orm.IDBAccess;
 import easy4j.infra.dbaccess.domain.SysLogRecord;
 import easy4j.infra.log.RequestLog;
 import easy4j.module.idempotent.WebIdempotent;
@@ -39,7 +39,7 @@ import java.util.Date;
 import java.util.List;
 
 /**
- * TestController
+ * 演示通过普通 Starter 写入 H2 日志、查询以及更新缓存。数据源与缓存生命周期由容器管理。
  *
  * @author bokun.li
  * @date 2025-05
@@ -49,7 +49,7 @@ import java.util.List;
 public class TestController {
 
     @Resource
-    DBAccess dbAccess;
+    IDBAccess dbAccess;
 
     @Autowired
     SysLogRecordMapper sysLogRecordMapper;
@@ -65,6 +65,12 @@ public class TestController {
         return EasyResult.ok("hello wolrd");
     }
 
+    /**
+     * 分配日志主键并保存请求内容，通过主键读取数据库实际保存的记录。
+     *
+     * @param sysLogRecord 请求提交的日志，覆盖其主键和创建时间
+     * @return 保存后重新读取的记录
+     */
     @PostMapping("saveLog")
     @RequestLog
     @WebIdempotent
@@ -73,13 +79,11 @@ public class TestController {
 
         sysLogRecord.setId(CommonKey.gennerString());
         sysLogRecord.setCreateDate(new Date());
-        int i = dbAccess.saveOne(sysLogRecord, SysLogRecord.class);
-
-        log.info("dynamicSave success effect rows:" + i);
-        SysLogRecord sysLogRecord1 = dbAccess.selectByPrimaryKey(sysLogRecord, SysLogRecord.class);
-
-
-        return EasyResult.ok(sysLogRecord1);
+        /*
+         * 当前 ORM 的 save 返回实体。业务响应仍从数据库读取，以覆盖列转换与默认值。
+         */
+        dbAccess.save(sysLogRecord, SysLogRecord.class);
+        return EasyResult.ok(dbAccess.queryById(sysLogRecord, SysLogRecord.class));
     }
 
     @RequestMapping("querySysLogRecord")
@@ -91,12 +95,17 @@ public class TestController {
     }
 
 
+    /**
+     * 保存示例数据后更新缓存，沿用接口原有的缓存键和记录顺序。
+     *
+     * @param name 缓存键
+     * @return 本次写入的五条日志
+     */
     @CachePut(cacheNames = SysConstant.PARAM_PREFIX, key = "#name")
     @RequestMapping("/cache/{name}")
     public EasyResult<List<SysLogRecord>> querySysLogRecord(@PathVariable(name = "name") String name) {
-        LambdaQueryWrapper<SysLogRecord> lambdaQueryWrapper = new LambdaQueryWrapper<>();
         List<SysLogRecord> list = getList(5);
-        int i = dbAccess.saveList(list, SysLogRecord.class);
+        dbAccess.save(list, SysLogRecord.class);
 
         Cache ttt = cacheManager.getCache("ttt");
         ttt.put("test", list.get(0));
