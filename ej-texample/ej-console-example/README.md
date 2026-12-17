@@ -4,9 +4,10 @@ JDK 17，在仓库根目录构建一次。控制台账号 `example` / `example-p
 
 | 场景 | 端口 | 依赖 |
 | --- | --- | --- |
-| 租户权限 `sauth-demo` | 9091 | 内存 H2，重启重置数据 |
+| [租户权限](#快速体验租户权限)、[代码预览](#从表结构到代码预览)、[日志](#从请求追到操作人) `sauth-demo` | 9091 | 内存 H2，重启重置数据 |
 | [远程鉴权](#双进程验证-ej-rpc-鉴权) | 9092、9093、19091 | 两个独立 H2 |
 | [Redis 监控](#快速查看-redis-监控) | 9089 | 内存 H2 和 Redis |
+| [Redis 与 RPC 联合演示](#同时查看-redis-和-rpc-监控) | 9089、19088 | 内存 H2 和独立测试 Redis |
 | 默认 `rpc` | 9088 | MySQL 和 Redis |
 
 ## 快速体验租户权限
@@ -27,8 +28,8 @@ java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.
 | 切换到星河零售（1002） | 3 名共享账号，林晓雨只有访客权限 |
 | 在星河零售点击「加入已有账号」 | 按姓名搜索并选择何远，已加入的 3 个账号不会重复出现 |
 | 在「角色管理」打开「配置权限」，筛选权限组 | 可批量勾选当前组，其他组的选择保留到提交 |
-| 登录两个租户并分别访问订单接口 | 1001 返回两条订单，1002 返回 `A00051` |
-| 将 1001 的林晓雨改为只读访客，复用原令牌访问订单 | 下一次请求即被拒绝，可在操作审计查看变更 |
+| [对比两个租户](#用-powershell-对比两个租户) | 1001 返回两条订单，1002 返回 `A00051` |
+| [撤销林晓雨的订单权限](#不重新登录验证角色变更) | 原令牌下一次请求即被拒绝 |
 | 在在线会话中下线该用户 | 对应令牌失效，另一租户的会话仍然可用 |
 
 ### 调整菜单与查看会话
@@ -46,13 +47,13 @@ java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.
 1. 「组织与成员」支持编辑工号、职务、直属部门和批量维护机构。点「查看 JSON」核对扩展信息。
 2. 在「应用管理」查看 `orders` 关联对象，也可从角色和部门反向维护。「授权关系」展示关联扩展信息。
 3. 「基础数据」提供 `order.status` 字典和 `orders.pageSize` 读取范围。
-4. 用下方业务账号在[接入调试](http://127.0.0.1:9091/e4j/console/tools/sauth/index.html#api)分别登录两个租户。应都能看到订单工作台。`order:read` 分别为 `true` 和 `false`，`orders.pageSize` 分别为 20 和 50。详见[业务 API](../../ej-modules/ej-sauth/API.md)。
+4. 在[接入调试](http://127.0.0.1:9091/e4j/console/tools/sauth/index.html#api)用 `lin` / `Easy4j-demo-2026` 登录，发送「权限检查 → 订单工作台 → 查询订单」。切换租户后重新登录。1001 和 1002 的 `order:read` 分别为 [true](../../img/readme/access-1001.png) 和 [false](../../img/readme/access-1002.png)，`orders.pageSize` 分别为 20 和 50。详见[业务 API](../../ej-modules/ej-sauth/API.md)。
 
 ![接入调试中查看当前账号的机构和任职信息](docs/sauth-api.png)
 
 ### 用 PowerShell 对比两个租户
 
-业务账号为 `lin` / `Easy4j-demo-2026`。在另一个终端运行。
+另开终端查询订单。1001 返回 `SO-2026-001`、`SO-2026-002`，1002 返回 `A00051`。注销后重用原令牌均应返回 `A00035`。
 
 ```powershell
 $base = 'http://127.0.0.1:9091'
@@ -62,9 +63,52 @@ foreach ($tenant in 1001, 1002) {
     if (-not $identity.data.token) { throw $identity.message }
     $headers = @{ 'X-Access-Token' = $identity.data.token }
     (Invoke-RestMethod "$base/sauth/me" -Headers $headers).data
-    Invoke-RestMethod "$base/example/sauth/orders" -Headers $headers
+    Invoke-RestMethod "$base/example/sauth/orders" -Headers $headers | ConvertTo-Json -Depth 4
+    Invoke-RestMethod "$base/sauth/logout" -Method Post -Headers $headers | Out-Null
+    Invoke-RestMethod "$base/example/sauth/orders" -Headers $headers | ConvertTo-Json -Depth 4
 }
 ```
+
+### 不重新登录，验证角色变更
+
+1. 在「接入调试」用 `lin` 登录 1001，确认有查询订单权限，保留该页。
+2. 另开[成员管理](http://127.0.0.1:9091/e4j/console/tools/sauth/index.html)，把林晓雨的角色改为[仅只读访客](../../img/readme/revoke-order.png)。回原页用原令牌复查，应立即失去权限。
+3. 在[操作审计](../../img/readme/role-audit.png)核对 `example` 给 `lin` 分配角色的记录，再恢复租户管理员权限。
+
+### 从表结构到代码预览
+
+在[代码生成器](http://127.0.0.1:9091/e4j/cg/index.html)勾选 `Controller` 和 `Service.Impl`，表前缀填 `SYS_SEC_ROLE`，去除表格前缀填 `SYS_SEC_`。[预览 Role.java](../../img/readme/preview.png) 不写文件，生成前核对目录和覆盖选项。
+
+[接口文档](http://127.0.0.1:9091/doc.html)使用独立账号 `easy4j` / `easy123`。可在内网工具集检查 `GET /sauth/menus` 返回的 JSON。
+
+### 从请求追到操作人
+
+`sauth-demo` 默认关闭请求和操作日志。停止原进程后按下方命令重启。[/example/order](src/main/java/example/console/ExampleController.java) 模拟下单约 3 秒，可观察幂等记录，不写入真实订单。
+
+<details>
+<summary>启用日志并用 PowerShell 模拟下单</summary>
+
+```powershell
+java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.profiles.active=sauth-demo --easy4j.db-request-log-enable=true --easy4j.operate-log-enable=true
+```
+
+另开终端执行。
+
+```powershell
+$base = 'http://127.0.0.1:9091'
+$body = @{ username = 'lin'; password = 'Easy4j-demo-2026'; tenantId = 1001 } | ConvertTo-Json
+$login = Invoke-RestMethod "$base/sauth/login" -Method Post -ContentType 'application/json' -Body $body
+if (-not $login.data.token) { throw $login.message }
+$headers = @{ 'X-Access-Token' = $login.data.token }
+Invoke-RestMethod "$base/example/ping" -Headers $headers
+Invoke-RestMethod "$base/example/order" -Method Post -Headers $headers | ConvertTo-Json
+Invoke-RestMethod "$base/example/ping" -Headers $headers
+Invoke-RestMethod "$base/sauth/logout" -Method Post -Headers $headers | Out-Null
+```
+
+</details>
+
+在[日志中心](http://127.0.0.1:9091/e4j/console/index.html#/logs)按 `example-order` 查[请求耗时和 Trace ID](../../img/readme/request-log.png)，按模块 `example`、动作 `create` 核对[操作人和结果](../../img/readme/order-log.png)。日志异步写入，稍后刷新。
 
 ### 双进程验证 ej-rpc 鉴权
 
@@ -113,7 +157,7 @@ easy4j.console.password=example-password
 
 ## 快速查看 Redis 监控
 
-已有 Redis 可复用，否则用 Kiri 创建本机实例。
+**只用独立测试 Redis。** 示例会写入短期键并故意触发类型错误。已有隔离实例可跳过以下 Kiri 命令。
 
 ```powershell
 docker --context kiri run -d --name easy4j-console-redis -p 127.0.0.1:16379:6379 redis:7.4
@@ -135,7 +179,19 @@ java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.
 | 库存降级详情 | 大约在启动 8 秒后出现五次 Redis 类型错误，随后约 30 秒进入熔断旁路，最后探测成功并恢复。每分钟重复一次 |
 | Redis 实例 | 显示真实 Redis 版本、连接、内存和 Key 空间。库存熔断期间 Redis 仍会正常响应 PING |
 
-仅短 TTL 演示键触发类型错误。回源函数为模拟，Redis 调用和指标为实测。
+`console-example:redis-demo:inventory` 触发 `WRONGTYPE` 时可查看[熔断与探测](../../img/readme/redis-inventory.png)。回源函数为模拟，Redis 调用和指标为实测。
+
+### 同时查看 Redis 和 RPC 监控
+
+沿用上方独立测试 Redis。停掉单独的 `redis-demo`，预留 9089、19088，绑定本机启动。
+
+```powershell
+java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.profiles.active=redis-demo,rpc --easy4j.rpc.server.bind-address=127.0.0.1
+```
+
+用控制台账号登录，等 15 秒查看统计。[任务调度](http://127.0.0.1:9089/e4j/console/index.html#/schedule)中 `DemoTraffic` 每 500 毫秒调用一次 `inventory-demo`。每 12 次有一次延迟 450 毫秒，超过客户端 220 毫秒超时。用 [RPC 监控](http://127.0.0.1:9089/e4j/console/tools/rpc-monitor.html)对照[调用趋势](../../img/readme/rpc-latency.png)和服务端结果。
+
+演示结束按 `Ctrl+C`。如需停止上方自建实例，执行 `docker --context kiri stop easy4j-console-redis`。
 
 ## 1. 准备完整示例的数据库和 Redis
 

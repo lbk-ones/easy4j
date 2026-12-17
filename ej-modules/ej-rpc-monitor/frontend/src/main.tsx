@@ -1,5 +1,7 @@
+/// <reference types="vite/client" />
+
 import { ArrowLeftOutlined, BarChartOutlined, CloudServerOutlined, DashboardOutlined, MenuOutlined,
-  RadarChartOutlined, ReloadOutlined } from '@ant-design/icons';
+  ReloadOutlined } from '@ant-design/icons';
 import { Breadcrumb, Button, ConfigProvider, Drawer, Layout, Menu, Skeleton } from 'antd';
 import type { MenuProps } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
@@ -8,6 +10,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HashRouter, Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import 'uno.css';
+import easy4jLogo from '../../../../img/easy4j.svg?inline';
 import { clock, decodeSnapshot, DEFAULT_POLL, display, useMonitorQuery, type MonitorContext, type Snapshot } from './data';
 import './style.less';
 
@@ -51,7 +54,7 @@ function pollingInterval(snapshot?: Snapshot) {
 function Navigation({ path, onNavigate }: { path: string; onNavigate?: () => void }) {
   return <nav className="monitor-nav" aria-label="RPC 监控导航">
     <Link to="/overview" className="monitor-brand" onClick={onNavigate}>
-      <span className="brand-icon" aria-hidden="true"><RadarChartOutlined /></span>
+      <img className="brand-icon" src={easy4jLogo} alt="" />
       <span><strong>微服务 RPC 监控</strong><small>Easy4j</small></span>
     </Link>
     <Menu mode="inline" items={menu} selectedKeys={[path]} onClick={onNavigate} />
@@ -128,6 +131,7 @@ function App() {
       Segmented: { trackBg: '#f3edf8', itemSelectedColor: '#6825be' },
     },
   }}>
+    <link rel="icon" type="image/svg+xml" href={easy4jLogo} />
     <HashRouter>
       <Routes>
         <Route element={<MonitorLayout />}>

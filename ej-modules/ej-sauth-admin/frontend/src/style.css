@@ -18,7 +18,7 @@ header { border-bottom: 1px solid var(--accent); }
 .grant-search, .dialog-title, .metrics a { display: flex; align-items: center; }
 .topline { min-height: 56px; gap: 12px; }
 .brand { color: var(--accent); font-size: 18px; font-weight: 700; gap: 11px; }
-.brand .anticon { color: #ff1973; font-size: 28px; }
+.brand img { flex-shrink: 0; width: 28px; height: 28px; }
 .brand small { color: var(--hover); border-left: 1px solid #722ed155; padding-left: 13px; line-height: 1.1; }
 .switcher, .topline .top-button {
   background: #ffffff68;
@@ -113,7 +113,7 @@ code { font-family: "Cascadia Code", Consolas, monospace; }
   .frame { width: calc(100% - 24px); }
   .brand small, .back span:last-child { display: none; }
   .brand { font-size: 15px; gap: 6px; }
-  .brand .anticon { font-size: 22px; }
+  .brand img { width: 22px; height: 22px; }
   .topline { flex-wrap: wrap; gap: 8px; padding-block: 10px; }
   .switcher { padding-left: 8px; }
   .switcher .ant-select { min-width: 134px; max-width: 50vw; }

@@ -12,6 +12,8 @@
 
 ## 验收结果
 
+[标准 API 压测报告](docs/boot42/performance/README.md)记录了启动耗时、内存占用及不同并发下的 PostgreSQL 查询吞吐量和延迟。
+
 各阶段是重叠的定向回归，不能累加。验证环境为 Windows、Microsoft JDK 17.0.19、Maven 3.9.11、PowerShell 7.7.0。
 
 | 阶段 | 构建成功 | 测试通过 / 总数 | 另行验证 |
@@ -60,6 +62,7 @@
 
 ### 3. 缓存、身份与调度
 
+- Boot 4.2 使用 Redisson Starter 4.9.0 和 `redisson-spring-data-42`。旧版 3.52.0 依赖已迁移的 `RedisProperties`，启动时会报 `ClassNotFoundException`。
 - [RedisCompatibilityTest](ej-starter/ej-spring-boot-starter/src/test/java/example/redis/RedisCompatibilityTest.java) 在 Redis 7.4.12 上验证 Boot 3 写、Boot 4 改、Boot 3 回读。保留字符串键、Jackson 2 值和会话前缀。普通缓存 30 分钟，`easy4j` 区域 20 分钟，Hash 24 小时、空 Hash 60 秒。本次会话 900 秒。关闭 Redis 时两类本地缓存隔离，写后 10 分钟到期。
 - Redis 锁按层释放，持锁栈不传给子线程。幂等通过随机值和 Lua 比较删除，只防执行期间的重复提交。[DatabaseLockTest](ej-starter/ej-spring-boot-starter/src/test/java/example/dblock/DatabaseLockTest.java) 验证 6 线程抢占过期锁只有 1 个成功。数据库幂等按键和原过期时间删除。MySQL 正时长向上对齐到秒，MariaDB、SQL Server 同路径未实测。
 - [SauthMvcBoundaryTest](ej-modules/ej-sauth/src/test/java/easy4j/module/sauth/controller/SauthMvcBoundaryTest.java) 覆盖租户隔离、撤权、异步重派和线程复用。OAuth2 内省改用 Jackson 3，身份源为测试替身。请求中断清除身份、令牌和 MDC，保留原异常。
@@ -73,13 +76,15 @@
 - Dubbo 3.3.1 走 Nacos，Easy4j RPC 验证直连 HTTP 和二进制 Kryo、Jackson。两代 JVM 双向互调通过。Dubbo 本地模板使用随机端口，移除 `DUBBO_IP_TO_BIND=127.0.0.1`。
 - [文档聚合模块](ej-modules/ej-knife4j-nacos-aggregation) 改用 Jakarta UI 和原生 Nacos 客户端。仅允许读取已配置下游的文档，逐路由配置凭据，业务调试走网关。Nacos 2.5.2 只验目录，3.2.2 验证下游。
 
-**Seata 需显式引入。** `seata.enabled=false` 不能修复旧环境处理器的 `config type can not be null`。[ej-seata-boot](ej-modules/ej-seata-boot) 为 2.5.0 登记原生配置类型，未验证 2.7.0。
+**Seata 需显式引入。** 上游 Starter 2.5.0 和 2.7.0 沿用旧环境处理器注册键，单设 `seata.enabled=false` 仍报 `config type can not be null`。[ej-seata-boot](ej-modules/ej-seata-boot) 为 2.5.0 登记原生配置类型，未验证与 2.7.0 的适配。
 
 Spring Cloud 项目显式依赖 `ej-spring-cloud-seata`，Dubbo 3 项目显式依赖 `ej-seata-dubbo3`。两端开启 `easy4j.seata-enable=true`，直连配置 `easy4j.seata-registry-type=file` 和 `easy4j.seata-tc-url`。AT 额外开启 `seata.enable-auto-data-source-proxy=true`，每个业务库预建回滚表。Cloud 默认表名为 `UNDO_LOG`，使用小写表名时设置 `seata.client.undo.log-table=undo_log`。未经适配的原生 Starter 和 Seata 2.7.0 仍按第一阶段记录看待。
 
 `easy4j.seata-nacos-group` 优先于公共组，独立地址不继承公共凭据。Dubbo TCC 验证跨线程 XID、确认和撤销。[独立双服务验证](docs/boot42/seata-at/README.md) 中订单和库存共用 XID，异常后两个分支均为 `PhaseTwo_Rollbacked`，回滚表为空，复用线程无残留。
 
 ## 复跑
+
+[`docs/boot42`](docs/boot42) 存放手动回归脚本、Seata 双服务示例和压测报告，不参与主工程打包。
 
 在根目录确认 `mvn -v` 使用 JDK 17。保留 `.agents` 和 `docs/ai/application-agents.md`。下面使用 PowerShell 7.4+ 和隔离仓库 `target/phase2-repo`。**只连接可清理的测试实例。**
 
@@ -93,7 +98,7 @@ Spring Cloud 项目显式依赖 `ej-spring-cloud-seata`，Dubbo 3 项目显式�
     -SeataAddress 127.0.0.1:18091
 ```
 
-交付脚本需要 Docker 和 `nacos/nacos-server:v3.2.2`、`postgres:16`、`mysql:8.4` 镜像。临时容器仅绑定回环地址，结束时回收。
+用 [phase6.ps1](docs/boot42/phase6.ps1) 生成并校验 34 个工程，再分别启动 [30 个应用](docs/boot42/start-generated.ps1)和 [4 个监控工程](docs/boot42/monitor.ps1)。本地需有 Docker 和 `nacos/nacos-server:v3.2.2`、`postgres:16`、`mysql:8.4` 镜像。临时容器仅绑定回环地址，结束时回收。
 
 ```powershell
 ./docs/boot42/phase6.ps1
@@ -111,22 +116,7 @@ mvn $repo -f ej-texample/pom.xml -T 2 -fae verify
 专项复测见 [新旧进程互通步骤](ej-starter/dubbo3-spring-boot-starter/README.md#spring-boot-新旧进程互通)、[双服务 AT 步骤](docs/boot42/seata-at/README.md) 和 [单库 DDL 步骤](ej-modules/ej-db-access/readme.md#单独验证一个数据库)。`SeataTransactionTest` 直连 TC 用 `-Ddns.seata=127.0.0.1:18091`，加 `-Ddns.nacos=127.0.0.1:18848` 改为注册中心发现。
 
 <details>
-<summary>分阶段复跑 · 原始基线、核心和 Web</summary>
-
-[verify.ps1](docs/boot42/verify.ps1) 从 `08ee487b` 导出副本，部分步骤预期失败。上游组合的执行方法、失败特征和边界详见 [Cloud 与 Seata 验证](docs/boot42/cloud/README.md) 和 [Dubbo、Redis 与文档验证](docs/boot42/middleware/README.md)。这些脚本仅用于验证，不能直接替代后续正式适配。
-
-```powershell
-# JAVA_HOME 指向已安装的 JDK 17
-$verify = './docs/boot42/verify.ps1'
-& $verify -Stage Baseline -Goal test
-& $verify -Stage Versions -Goal validate  # 预期失败，AOP Starter
-& $verify -Stage AspectJ -Goal compile    # 预期失败，Jackson 和 Nacos
-& $verify -Stage Starters -Goal compile   # 预期失败，Boot 类型迁移
-& $verify -Stage Imports -Goal compile    # 预期失败，定位剩余模块
-& $verify -Stage Control -Goal tree
-& $verify -Stage Control -Goal test
-& $verify -Stage Control -Goal compile -KeepMybatisVersion
-```
+<summary>单独验证核心启动、Web 和数据访问</summary>
 
 核心启动
 
@@ -206,7 +196,7 @@ foreach ($step in 'seed','upgrade','rollback') {
 
 备份原制品、配置、数据库和缓存样本，优先灰度无状态服务。配置优先级变化、历史数据不可读或事务异常时停止放量。排空旧写请求，等待 TC 处理在途分支，保留回滚表和日志，再恢复配套的制品、配置、分组与规则。
 
-- [版本回退演练](docs/boot42/rollback/README.md) 记录了原验收结果。两代示例 16 份源码及资源一致，各自 31 个框架依赖匹配。升级再回退，H2 记录数为 1 → 2 → 0，旧包 SHA-256 始终为 `EAD2AB9521193F4C47336AE75737690E3ED242A0076CCCE4947DE4AA4CCAC4CE`。当前回退脚本的两代版本校验尚未对齐，复跑前见演练说明。
+- 历史回退演练中，两代示例的 16 份源码及资源一致，各自 31 个框架依赖匹配。升级再回退，H2 记录数为 1 → 2 → 0，旧包 SHA-256 始终为 `EAD2AB9521193F4C47336AE75737690E3ED242A0076CCCE4947DE4AA4CCAC4CE`。
 - 该演练只覆盖标准 API 与 H2 文件库。生产历史库、破坏性 DDL、整集群降级、混合版本全局事务、XA 和 Saga 均需另验。
 - 旧节点按键释放幂等锁，过租期后不能假定仍然独占。Redis 账号需允许 Lua 比较删除和单机批量事务。集群只保证单键与 TTL 一起写入，未实测 Cluster、Sentinel、故障转移和生产 ACL。
 - 保留现有 `easy4j-cache` 路径，Actuator 仍会报告端点名称警告。

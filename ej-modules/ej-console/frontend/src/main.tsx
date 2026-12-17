@@ -1,3 +1,5 @@
+/// <reference types="vite/client" />
+
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HashRouter, Link, Route, Routes } from 'react-router-dom';
@@ -11,6 +13,7 @@ const ScheduleMonitor = lazy(() => import('./ScheduleMonitor'));
 import { ApiOutlined, AppstoreOutlined, ClockCircleOutlined, CodeOutlined, DatabaseOutlined, FileTextOutlined, LockOutlined, SafetyCertificateOutlined, ToolOutlined } from '@ant-design/icons';
 import zhCN from 'antd/locale/zh_CN';
 import 'dayjs/locale/zh-cn';
+import easy4jLogo from '../../../../img/easy4j.svg?inline';
 import 'uno.css';
 import './style.less';
 
@@ -145,10 +148,11 @@ function App() {
   }, []);
   const { brandName, brandSubtitle } = appearance;
   return <ConfigProvider locale={zhCN} theme={{token: {colorPrimary:'#722ed1', borderRadius: 10, fontFamily:'Microsoft YaHei, sans-serif'}}}>
+    <link rel="icon" type="image/svg+xml" href={easy4jLogo} />
     <HashRouter>
       <header className="header">
         <Link to="/" className="brand" aria-label={!brandName && !brandSubtitle ? '返回控制台首页' : undefined}>
-          <span className="brand-icon" aria-hidden="true"><AppstoreOutlined /></span>
+          <img className="brand-icon" src={easy4jLogo} alt="" width="34" height="34" />
           {brandName && <strong>{brandName}</strong>}
           {brandSubtitle && <small>{brandSubtitle}</small>}
         </Link>

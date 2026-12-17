@@ -34,9 +34,24 @@ body {
 }
 
 .header-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
     margin: 0 !important;
     color: var(--ant-color-primary) !important;
     font-size: 18px !important;
+}
+
+@media (max-width: 380px) {
+    .app-header {
+        padding-inline: 12px;
+    }
+
+    .header-title {
+        gap: 6px;
+        font-size: 16px !important;
+    }
 }
 
 /* 内容区域样式 */

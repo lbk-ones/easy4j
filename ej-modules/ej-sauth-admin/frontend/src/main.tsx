@@ -1,3 +1,5 @@
+/// <reference types="vite/client" />
+
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Alert, App, AutoComplete, Button, Checkbox, ConfigProvider, Descriptions, Modal, Dropdown, Empty, Form, Input,
@@ -5,11 +7,12 @@ import { Alert, App, AutoComplete, Button, Checkbox, ConfigProvider, Description
 import type { ColumnsType } from 'antd/es/table';
 import { ApartmentOutlined, AppstoreOutlined, ArrowLeftOutlined, AuditOutlined, BankOutlined,
   CheckCircleOutlined, DesktopOutlined, EllipsisOutlined, IdcardOutlined, FilterOutlined,
-  PlusOutlined, ReloadOutlined, SafetyCertificateOutlined, SearchOutlined, TeamOutlined,
+  PlusOutlined, ReloadOutlined, SearchOutlined, TeamOutlined,
   UserAddOutlined, UsergroupAddOutlined } from '@ant-design/icons';
 import zhCN from 'antd/locale/zh_CN';
 import { ApiOutlined, BookOutlined, BranchesOutlined, ClusterOutlined, ControlOutlined,
   GoldOutlined, LinkOutlined, ProfileOutlined } from '@ant-design/icons';
+import easy4jLogo from '../../../../img/easy4j.svg?inline';
 import { AppBindings, BatchOrganizations, EnterpriseFields, ExtraField, options, pretty,
   relationshipTypes, targetByPage, valueTypes } from './Enterprise';
 import type { Target } from './Enterprise';
@@ -571,7 +574,7 @@ function Workspace() {
   return <div className="layout">
     <header>
       <div className="frame topline">
-        <div className="brand"><SafetyCertificateOutlined /><span>身份与访问管理</span><small>Easy4j</small></div>
+        <div className="brand"><img src={easy4jLogo} alt="" /><span>身份与访问管理</span><small>Easy4j</small></div>
         <div className="switcher"><BankOutlined />
           <Select variant="borderless" value={tenant} placeholder="选择租户" disabled={loading || saving}
             aria-label="切换租户" showSearch={searchable} popupMatchSelectWidth={260}
@@ -757,6 +760,7 @@ createRoot(document.getElementById('root')!).render(
     Button: { primaryShadow: 'none', defaultShadow: 'none' },
     Table: { headerBg: '#f0f2f5', headerColor: '#51475e', rowHoverBg: '#faf6fe', borderColor: '#eeeaf3' },
   } }}>
+    <link rel="icon" type="image/svg+xml" href={easy4jLogo} />
     <App><Workspace /></App>
   </ConfigProvider>
 );

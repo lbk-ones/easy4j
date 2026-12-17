@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Easy4j · Spring Boot 4.2.0 依赖精简与启动实测</title>
+<style>
+
+*{box-sizing:border-box}
+html{--b:#007968;--ink:#182b3a;--sub:#526879;--line:#d8e2e5;;background:#f3f6f7;color:var(--ink);font:15px/1.65 system-ui,'Microsoft YaHei',sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1140px;margin:auto;padding:36px 28px 56px}
+header{border-bottom:1px solid var(--line);padding:10px 0 22px}
+h1{font-size:clamp(24px,4vw,36px);letter-spacing:-1px;margin:7px 0 10px;line-height:1.28}
+h2{margin:30px 0 10px;font-size:21px}
+h3{font-size:15px;margin:0 0 8px}
+p{margin:7px 0;color:var(--sub)}
+strong{color:var(--ink)}
+.brand{font-weight:750;color:var(--b);letter-spacing:1.5px;font-size:13px}
+.meta{font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:15px 0}
+.box,.scroll,details{background:white;border:1px solid var(--line);border-radius:12px}
+.box{padding:18px}
+.box b{font-size:30px;letter-spacing:-.5px;color:var(--b)}
+.sub{color:var(--sub);font-size:13px}
+.scroll{overflow:auto}
+table{border-collapse:collapse;width:100%;text-align:right;white-space:nowrap;font-size:14px}
+td,th{padding:11px 14px;border-bottom:1px solid #e6ebed}
+th{background:#ecf1f4;color:#40566a}
+tr:last-child td{border-bottom:none}
+td:first-child,th:first-child{text-align:left}
+tr:hover{background:#f5faf9}
+.call{border-left:3px solid var(--b);padding:10px 15px;color:var(--ink);background:#e6f2ef;margin:18px 0}
+summary{cursor:pointer;font-weight:650;padding:13px 16px}
+details{margin:10px 0;overflow:hidden}
+details .scroll{border:none;border-radius:0}
+details p{padding:0 16px 12px}
+code{font-family:Consolas,monospace;overflow-wrap:anywhere}
+.foot{font-size:13px;color:var(--sub);border-top:1px solid var(--line);margin-top:24px;padding-top:12px}
+@media(max-width:840px){main{padding:18px 14px}
+.grid{grid-template-columns:1fr;gap:8px}
+.box{padding:12px 15px}
+td,th{padding:9px 10px}}
+@media print{body{background:white;font-size:12px}
+main{padding:0}
+table{font-size:12px}
+.box,.scroll{break-inside:avoid}
+td,th{padding:5px}
+details{display:none}}
+
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand">EASY4J　/　标准 API</div>
+<h1>Spring Boot 4.2.0 · 依赖精简与启动实测</h1>
+<p class="meta">2026-12-17　·　Java 17　·　PostgreSQL 16.16　·　4 次独立启动</p>
+</header>
+<div class="grid">
+<section class="box"><h3>标准 API 包</h3><b>112.34</b><div class="sub">MiB</div></section>
+<section class="box"><h3>内置依赖</h3><b>225</b><div class="sub">个 JAR</div></section>
+<section class="box"><h3>首次读到数据</h3><b>8.921</b><div class="sub">秒</div></section>
+</div>
+<p class="call">依赖精简阶段的标准 API 示例包含 31 个 Easy4j 模块。逐个核对 JAR 的 SHA-256，均与独立 Maven 仓库中的构件一致。</p>
+<h2>启动与内存</h2>
+<div class="scroll">
+<table>
+<thead><tr><th scope="col">指标</th><th scope="col">中位数</th><th scope="col">最小值</th><th scope="col">最大值</th></tr></thead>
+<tbody>
+<tr><td>Boot 启动（秒）</td><td>7.474</td><td>7.433</td><td>7.598</td></tr>
+<tr><td>首次读到正确数据（秒）</td><td>8.921</td><td>8.872</td><td>9.027</td></tr>
+<tr><td>启动后工作集（MiB）</td><td>296.65</td><td>294.65</td><td>299.20</td></tr>
+<tr><td>启动后专用字节（MiB）</td><td>328.30</td><td>325.25</td><td>335.18</td></tr>
+</tbody>
+</table>
+</div>
+<p class="meta">从启动进程计时至首次读到正确的笔记。随后静置 1.6 秒，取 11 次内存采样的中位数。仅统计应用进程。</p>
+<details>
+<summary>查看四次启动记录</summary>
+<div class="scroll">
+<table>
+<thead><tr><th scope="col">轮次</th><th scope="col">Boot 启动（秒）</th><th scope="col">首次查询（秒）</th><th scope="col">启动后工作集（MiB）</th><th scope="col">专用字节（MiB）</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>7.598</td><td>9.027</td><td>294.65</td><td>328.34</td></tr>
+<tr><td>2</td><td>7.513</td><td>8.964</td><td>294.80</td><td>325.25</td></tr>
+<tr><td>3</td><td>7.435</td><td>8.872</td><td>298.50</td><td>328.26</td></tr>
+<tr><td>4</td><td>7.433</td><td>8.879</td><td>299.20</td><td>335.18</td></tr>
+</tbody>
+</table>
+</div>
+</details>
+<h2>测试条件</h2>
+<p>Windows x64、Intel Core i5-13600KF、Java 17.0.15、G1，<code>-Xms128m -Xmx512m -XX:ActiveProcessorCount=4</code>。应用、客户端与 Kiri 同机，Druid 上限 32 个连接。</p>
+<p>使用 4 个独立 JVM 依次运行，未清空系统文件缓存。每次启动读取 <code>GET /api/notes/1</code> 并校验 HTTP 状态和目标笔记内容。</p>
+<p>制品大小 117,800,390 字节。SHA-256 为 <code>F7090AD0CFE1F5EE0A55084686194D436DB1BCB83495CE0976DD1A7A294DFCB0</code>。</p>
+<div class="foot">本机短时测试，未覆盖混合读写、跨机网络和长时间生产负载。</div>
+</main>
+</body>
+</html>

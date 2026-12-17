@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Easy4j · Spring Boot 4.2.0 并发查询实测</title>
+<style>
+
+*{box-sizing:border-box}
+html{--b:#007968;--ink:#182b3a;--sub:#526879;--line:#d8e2e5;;background:#f3f6f7;color:var(--ink);font:15px/1.65 system-ui,'Microsoft YaHei',sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1140px;margin:auto;padding:36px 28px 56px}
+header{border-bottom:1px solid var(--line);padding:10px 0 22px}
+h1{font-size:clamp(24px,4vw,36px);letter-spacing:-1px;margin:7px 0 10px;line-height:1.28}
+h2{margin:30px 0 10px;font-size:21px}
+h3{font-size:15px;margin:0 0 8px}
+p{margin:7px 0;color:var(--sub)}
+strong{color:var(--ink)}
+.brand{font-weight:750;color:var(--b);letter-spacing:1.5px;font-size:13px}
+.meta{font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:15px 0}
+.box,.scroll,details{background:white;border:1px solid var(--line);border-radius:12px}
+.box{padding:18px}
+.box b{font-size:30px;letter-spacing:-.5px;color:var(--b)}
+.sub{color:var(--sub);font-size:13px}
+.scroll{overflow:auto}
+table{border-collapse:collapse;width:100%;text-align:right;white-space:nowrap;font-size:14px}
+td,th{padding:11px 14px;border-bottom:1px solid #e6ebed}
+th{background:#ecf1f4;color:#40566a}
+tr:last-child td{border-bottom:none}
+td:first-child,th:first-child{text-align:left}
+tr:hover{background:#f5faf9}
+.call{border-left:3px solid var(--b);padding:10px 15px;color:var(--ink);background:#e6f2ef;margin:18px 0}
+summary{cursor:pointer;font-weight:650;padding:13px 16px}
+details{margin:10px 0;overflow:hidden}
+details .scroll{border:none;border-radius:0}
+details p{padding:0 16px 12px}
+code{font-family:Consolas,monospace;overflow-wrap:anywhere}
+.foot{font-size:13px;color:var(--sub);border-top:1px solid var(--line);margin-top:24px;padding-top:12px}
+@media(max-width:840px){main{padding:18px 14px}
+.grid{grid-template-columns:1fr;gap:8px}
+.box{padding:12px 15px}
+td,th{padding:9px 10px}}
+@media print{body{background:white;font-size:12px}
+main{padding:0}
+table{font-size:12px}
+.box,.scroll{break-inside:avoid}
+td,th{padding:5px}
+details{display:none}}
+
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand">EASY4J　/　标准 API</div>
+<h1>Spring Boot 4.2.0 · 并发查询实测</h1>
+<p class="meta">2026-12-17　·　Java 17　·　PostgreSQL 16.16　·　4 次独立启动</p>
+</header>
+<div class="grid">
+<section class="box"><h3>64 并发吞吐量</h3><b>13,671</b><div class="sub">成功请求/秒</div></section>
+<section class="box"><h3>P95 延迟</h3><b>18.23</b><div class="sub">毫秒</div></section>
+<section class="box"><h3>P99 延迟</h3><b>35.65</b><div class="sub">毫秒</div></section>
+</div>
+<div class="call">三档并发共完成 <strong>917,064</strong> 次正式请求，错误 0 次。16 并发时吞吐量已接近 64 并发，P95 为 2.26 ms。</div>
+<h2>各档并发的吞吐和延迟</h2>
+<div class="scroll">
+<table>
+<thead><tr><th scope="col">并发</th><th scope="col">成功请求/秒</th><th scope="col">P50（ms）</th><th scope="col">P95（ms）</th><th scope="col">P99（ms）</th><th scope="col">工作集（MiB）</th><th scope="col">成功请求数</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>1,526.4</td><td>0.57</td><td>1.21</td><td>2.26</td><td>335.41</td><td>48,024</td></tr>
+<tr><td>16</td><td>13,598.6</td><td>1.01</td><td>2.26</td><td>3.24</td><td>336.55</td><td>434,582</td></tr>
+<tr><td>64</td><td>13,671.2</td><td>2.18</td><td>18.23</td><td>35.65</td><td>355.88</td><td>434,458</td></tr>
+</tbody>
+</table>
+</div>
+<p class="meta">成功请求数为四轮合计。其余指标取四轮中位数，P50、P95 和 P99 分别为每轮成功请求延迟的对应分位数。</p>
+<details>
+<summary>每轮的吞吐量与 SQL 调用次数</summary>
+<div class="scroll">
+<table>
+<thead><tr><th scope="col">轮次</th><th scope="col">1 并发 RPS</th><th scope="col">16 并发 RPS</th><th scope="col">64 并发 RPS</th><th scope="col">成功请求数</th><th scope="col">SQL 次数（含预热）</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>1,627.8</td><td>13,720.2</td><td>12,974.7</td><td>226,621</td><td>309,877</td></tr>
+<tr><td>2</td><td>1,321.9</td><td>13,796.2</td><td>13,669.3</td><td>230,329</td><td>313,573</td></tr>
+<tr><td>3</td><td>1,497.2</td><td>13,323.5</td><td>13,673.1</td><td>227,986</td><td>378,284</td></tr>
+<tr><td>4</td><td>1,555.6</td><td>13,477.0</td><td>13,978.9</td><td>232,128</td><td>310,157</td></tr>
+</tbody>
+</table>
+</div>
+<p>含预热共执行 1,311,891 次目标 SQL，与成功请求数逐轮一致。试跑及就绪探测不计入统计。</p>
+</details>
+<h2>启动与内存</h2>
+<div class="scroll">
+<table>
+<thead><tr><th scope="col">指标</th><th scope="col">中位数</th><th scope="col">最小值</th><th scope="col">最大值</th></tr></thead>
+<tbody>
+<tr><td>Boot 启动（秒）</td><td>7.784</td><td>3.681</td><td>8.163</td></tr>
+<tr><td>首次读到正确数据（秒）</td><td>9.261</td><td>4.417</td><td>9.594</td></tr>
+<tr><td>启动后工作集（MiB）</td><td>295.03</td><td>294.29</td><td>296.34</td></tr>
+<tr><td>负载工作集峰值（MiB）</td><td>385.80</td><td>377.41</td><td>389.89</td></tr>
+<tr><td>启动后专用字节（MiB）</td><td>329.20</td><td>324.52</td><td>340.47</td></tr>
+<tr><td>负载专用字节峰值（MiB）</td><td>412.17</td><td>404.91</td><td>419.81</td></tr>
+</tbody>
+</table>
+</div>
+<p class="meta">从启动进程计时至首次读到正确的笔记。随后静置 1.6 秒，取 11 次内存采样的中位数。仅统计应用进程。负载峰值按每轮正式压测期间约 100 ms 间隔的采样计算。</p>
+<details>
+<summary>每轮启动耗时与工作集</summary>
+<div class="scroll">
+<table>
+<thead><tr><th scope="col">轮次</th><th scope="col">Boot 启动（秒）</th><th scope="col">首次查询（秒）</th><th scope="col">启动后工作集（MiB）</th><th scope="col">负载峰值（MiB）</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>7.778</td><td>9.402</td><td>296.34</td><td>389.89</td></tr>
+<tr><td>2</td><td>7.789</td><td>9.119</td><td>294.29</td><td>377.41</td></tr>
+<tr><td>3</td><td>3.681</td><td>4.417</td><td>295.12</td><td>383.94</td></tr>
+<tr><td>4</td><td>8.163</td><td>9.594</td><td>294.95</td><td>387.67</td></tr>
+</tbody>
+</table>
+</div>
+</details>
+<h2>阶梯测试</h2>
+<p>同一个 JVM 预热 16 秒后，从 8 并发逐档升至 128，再降回 8。每档每次 6 秒，表中取两次中位数。该组单独运行，未计入上方四轮统计。</p>
+<div class="scroll">
+<table>
+<thead><tr><th scope="col">并发</th><th scope="col">成功请求/秒</th><th scope="col">P50（ms）</th><th scope="col">P95（ms）</th><th scope="col">P99（ms）</th></tr></thead>
+<tbody>
+<tr><td>8</td><td><span style="display:inline-block;vertical-align:middle;width:74px;height:7px;background:#eaf0f2;border-radius:3px;margin-right:12px" aria-hidden="true"><span style="display:block;border-radius:3px;height:7px;width:54.5%;background:#007968"></span></span><span style="display:inline-block;min-width:52px">12,287</span></td><td>0.63</td><td><span style="display:inline-block;vertical-align:middle;width:74px;height:7px;background:#eaf0f2;border-radius:3px;margin-right:12px" aria-hidden="true"><span style="display:block;border-radius:3px;height:7px;width:6.1%;background:#bc672c"></span></span><span style="display:inline-block;min-width:52px">0.84</span></td><td>1.19</td></tr>
+<tr><td>16</td><td><span style="display:inline-block;vertical-align:middle;width:74px;height:7px;background:#eaf0f2;border-radius:3px;margin-right:12px" aria-hidden="true"><span style="display:block;border-radius:3px;height:7px;width:84.4%;background:#007968"></span></span><span style="display:inline-block;min-width:52px">19,024</span></td><td>0.79</td><td><span style="display:inline-block;vertical-align:middle;width:74px;height:7px;background:#eaf0f2;border-radius:3px;margin-right:12px" aria-hidden="true"><span style="display:block;border-radius:3px;height:7px;width:8.8%;background:#bc672c"></span></span><span style="display:inline-block;min-width:52px">1.20</span></td><td>1.65</td></tr>
+<tr><td>24</td><td><span style="display:inline-block;vertical-align:middle;width:74px;height:7px;background:#eaf0f2;border-radius:3px;margin-right:12px" aria-hidden="true"><span style="display:block;border-radius:3px;height:7px;width:91.2%;background:#007968"></span></span><span style="display:inline-block;min-width:52px">20,540</span></td><td>1.04</td><td><span style="display:inline-block;vertical-align:middle;width:74px;height:7px;background:#eaf0f2;border-radius:3px;margin-right:12px" aria-hidden="true"><span style="display:block;border-radius:3px;height:7px;width:14.9%;background:#bc672c"></span></span><span style="display:inline-block;min-width:52px">2.03</span></td><td>2.79</td></tr>
+<tr><td>32</td><td><span style="display:inline-block;vertical-align:middle;width:74px;height:7px;background:#eaf0f2;border-radius:3px;margin-right:12px" aria-hidden="true"><span style="display:block;border-radius:3px;height:7px;width:93.0%;background:#007968"></span></span><span style="display:inline-block;min-width:52px">20,941</span></td><td>1.32</td><td><span style="display:inline-block;vertical-align:middle;width:74px;height:7px;background:#eaf0f2;border-radius:3px;margin-right:12px" aria-hidden="true"><span style="display:block;border-radius:3px;height:7px;width:21.7%;background:#bc672c"></span></span><span style="display:inline-block;min-width:52px">2.96</span></td><td>4.37</td></tr>
+<tr><td>48</td><td><span style="display:inline-block;vertical-align:middle;width:74px;height:7px;background:#eaf0f2;border-radius:3px;margin-right:12px" aria-hidden="true"><span style="display:block;border-radius:3px;height:7px;width:95.5%;background:#007968"></span></span><span style="display:inline-block;min-width:52px">21,524</span></td><td>1.85</td><td><span style="display:inline-block;vertical-align:middle;width:74px;height:7px;background:#eaf0f2;border-radius:3px;margin-right:12px" aria-hidden="true"><span style="display:block;border-radius:3px;height:7px;width:34.6%;background:#bc672c"></span></span><span style="display:inline-block;min-width:52px">4.73</span></td><td>7.70</td></tr>
+<tr><td>64</td><td><span style="display:inline-block;vertical-align:middle;width:74px;height:7px;background:#eaf0f2;border-radius:3px;margin-right:12px" aria-hidden="true"><span style="display:block;border-radius:3px;height:7px;width:100.0%;background:#007968"></span></span><span style="display:inline-block;min-width:52px">22,528</span></td><td>2.42</td><td><span style="display:inline-block;vertical-align:middle;width:74px;height:7px;background:#eaf0f2;border-radius:3px;margin-right:12px" aria-hidden="true"><span style="display:block;border-radius:3px;height:7px;width:44.1%;background:#bc672c"></span></span><span style="display:inline-block;min-width:52px">6.03</span></td><td>9.84</td></tr>
+<tr><td>128</td><td><span style="display:inline-block;vertical-align:middle;width:74px;height:7px;background:#eaf0f2;border-radius:3px;margin-right:12px" aria-hidden="true"><span style="display:block;border-radius:3px;height:7px;width:98.0%;background:#007968"></span></span><span style="display:inline-block;min-width:52px">22,088</span></td><td>5.03</td><td><span style="display:inline-block;vertical-align:middle;width:74px;height:7px;background:#eaf0f2;border-radius:3px;margin-right:12px" aria-hidden="true"><span style="display:block;border-radius:3px;height:7px;width:100.0%;background:#bc672c"></span></span><span style="display:inline-block;min-width:52px">13.66</span></td><td>19.68</td></tr>
+</tbody>
+</table>
+</div>
+<p>24 并发时达到本组最高吞吐量的 91.2%，P95 为 2.03 ms。对延迟敏感的业务可从 16 至 24 并发开始验证。</p>
+<details>
+<summary>JFR 采样与单次复核</summary>
+<p>独立 JFR 录制中，983 个请求线程执行样本有 84 个经过配置开关读取。请求线程的 Java 监视器竞争时长中，99.7% 涉及 <code>Properties</code> 锁，主要发生在枚举配置键时。此占比仅适用于监视器竞争事件。</p>
+<p>启动兼容性调整后的最终包另做 64 并发、10 秒复核。225,962 次正式请求均成功，吞吐为 22,592 请求/秒，P95 为 6.10 ms。单次复核独立于四轮压测。</p>
+</details>
+<h2>测试条件</h2>
+<p>Windows x64、Intel Core i5-13600KF、Java 17.0.15、G1，<code>-Xms128m -Xmx512m -XX:ActiveProcessorCount=4</code>。应用、客户端与 Kiri 同机，Druid 上限 32 个连接。</p>
+<p>使用 4 个独立 JVM 依次运行，未清空系统文件缓存。每次启动读取 <code>GET /api/notes/1</code> 并校验 HTTP 状态和目标笔记内容。</p>
+<p>标准 API 包为 112.35 MiB，内置 225 个依赖。每轮用 32 并发预热 12 秒，再轮换测试 1、16 和 64 并发，每档 8 秒。客户端用 HTTP 长连接反复查询 10,000 条笔记中的同一主键，未缓存查询结果。</p>
+<div class="foot">本机短时测试，未覆盖混合读写、跨机网络和长时间生产负载。</div>
+</main>
+</body>
+</html>

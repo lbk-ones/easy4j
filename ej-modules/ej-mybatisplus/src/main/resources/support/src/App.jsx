@@ -314,6 +314,7 @@ function App() {
       {contextHolder}
       <Header className='app-header'>
         <Title level={2} className='header-title'>
+          <img src='./easy.svg' width={32} height={32} alt='' />
           EASY4J代码生成
         </Title>
 

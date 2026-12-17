@@ -143,7 +143,7 @@ function Test-Archive([string]$Path, [string]$Name, [string]$Starter) {
             $actual = @($starterIds | Where-Object { "$_-$version.jar" -in $names })
             if ($actual.Count -ne 1 -or $actual[0] -ne $Starter) { throw "$Name 应用 Starter 异常 $actual" }
         }
-        # 候选版与旧基线同为 3.0.0，逐个比对安装仓库，防止只看文件名误判。
+        # 逐个比对安装仓库的构件哈希，避免混入同名但来源不同的 JAR。
         $modules = @($libraries | Where-Object { $_.Name -like 'ej-*' -or $_.Name -eq "$Starter-$version.jar" })
         if (!$modules.Count) { throw "$Name 缺少框架模块" }
         foreach ($module in $modules) {
