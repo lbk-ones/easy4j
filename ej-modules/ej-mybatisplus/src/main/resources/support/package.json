@@ -6,15 +6,16 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "check:security": "npm audit --package-lock-only --audit-level=high --registry=https://registry.npmjs.org && pnpm audit --audit-level=high --registry=https://registry.npmjs.org",
     "lint": "eslint .",
     "preview": "vite preview"
   },
   "dependencies": {
     "@ant-design/icons": "^6.1.1",
     "antd": "^6.3.5",
-    "axios": "^1.15.0",
+    "axios": "^1.22.0",
     "lodash-es": "^4.18.1",
-    "nanoid": "^5.1.9",
+    "nanoid": "^5.1.16",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
     "react-markdown": "^10.1.0",
@@ -30,6 +31,6 @@
     "eslint-plugin-react-refresh": "^0.4.26",
     "globals": "^16.5.0",
     "rollup-plugin-visualizer": "^6.0.11",
-    "vite": "^7.3.2"
+    "vite": "^7.3.8"
   }
 }
