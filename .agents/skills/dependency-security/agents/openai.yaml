@@ -1,0 +1,4 @@
+interface:
+  display_name: "依赖安全升级"
+  short_description: "核实 Easy4j 依赖漏洞，按最小范围升级并验证现有功能兼容性"
+  default_prompt: "使用 $dependency-security 优先修复一批有兼容补丁的依赖漏洞，验证现有功能并列出剩余风险。"

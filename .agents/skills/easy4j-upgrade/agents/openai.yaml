@@ -1,0 +1,4 @@
+interface:
+  display_name: "应用升级 Easy4j"
+  short_description: "升级业务应用依赖的 Easy4j 版本，迁移调用和配置并验证兼容性"
+  default_prompt: "使用 $easy4j-upgrade 将当前应用升级到兼容的 Easy4j 稳定版本，验证现有功能并说明回退方式。"
