@@ -22,6 +22,7 @@ import easy4j.infra.context.ThreadEasy4jContext;
 import easy4j.module.sauth.authentication.AuthenticationScopeType;
 import easy4j.module.sauth.authentication.AuthenticationType;
 import easy4j.module.sauth.core.SecurityService;
+import easy4j.module.sauth.domain.OnlineUserInfo;
 import easy4j.module.sauth.domain.SecurityUser;
 import easy4j.module.sauth.domain.SecurityAuthority;
 import easy4j.module.sauth.session.SessionStrategy;
@@ -99,45 +100,57 @@ public class SauthRpcProvider implements SauthRpc {
      */
     private Identity authenticate(SecurityUser input) {
         return ThreadEasy4jContext.isolated(() -> {
-            var result = new Identity();
             try {
-                var online = security.authentication(input, null);
-                var user = online.getUser();
-                var session = online.getSession();
-                result.setUserId(user.getUserId());
-                result.setUsername(user.getUsername());
-                result.setName(user.getUsernameCn());
-                result.setTenantId(user.getTenantId());
-                result.setToken(session.getShaToken());
-                result.setExpiresAt(session.getExpireTimeSeconds());
-                /*
-                 * 外部加载器的扩展映射可能包含任意业务对象，只复制拦截器需要的授权字段。
-                 */
-                var grants = new ArrayList<SecurityAuthority>();
-                for (var item : online.getAuthorityList()) {
-                    if (!item.isEnabled()) continue;
-                    var grant = new SecurityAuthority();
-                    grant.setEnabled(true);
-                    grant.setRoleCode(item.getRoleCode());
-                    grant.setRoleName(item.getRoleName());
-                    grant.setAuthorityCode(item.getAuthorityCode());
-                    grant.setAuthorityName(item.getAuthorityName());
-                    grant.setAuthorityType(item.getAuthorityType());
-                    grant.setMenuCode(item.getMenuCode());
-                    grant.setParentMenuCode(item.getParentMenuCode());
-                    grant.setMenuName(item.getMenuName());
-                    grant.setOrder(item.getOrder());
-                    grant.setPath(item.getPath());
-                    grant.setGroup(item.getGroup());
-                    grants.add(grant);
-                }
-                result.setAuthorities(grants);
+                return snapshot(security.authentication(input, null));
             } catch (EasyException denied) {
+                var result = new Identity();
                 String code = denied.getCode();
                 result.setErrorCode(code != null && code.matches("A[0-9]+") ? code : BusCode.A00051);
+                return result;
             }
-            return result;
         });
+    }
+
+    /**
+     * 从当前已核验的会话产生跨服务身份，供 ej-rpc 与 Nacos 的 HTTP 入口共用。
+     * 仅复制公开身份、访问令牌和有效权限，原始签名、密码及盐留在认证服务。
+     *
+     * @param online 当前请求认证通过后的在线身份，必须含有有效会话
+     * @return 独立的身份快照，不引用可变的权限扩展
+     */
+    public static Identity snapshot(OnlineUserInfo online) {
+        var result = new Identity();
+        var user = online.getUser();
+        var session = online.getSession();
+        result.setUserId(user.getUserId());
+        result.setUsername(user.getUsername());
+        result.setName(user.getUsernameCn());
+        result.setTenantId(user.getTenantId());
+        result.setToken(session.getShaToken());
+        result.setExpiresAt(session.getExpireTimeSeconds());
+        /*
+         * 外部加载器的扩展映射可能包含任意业务对象，只复制拦截器需要的授权字段。
+         */
+        var grants = new ArrayList<SecurityAuthority>();
+        for (var item : online.getAuthorityList()) {
+            if (!item.isEnabled()) continue;
+            var grant = new SecurityAuthority();
+            grant.setEnabled(true);
+            grant.setRoleCode(item.getRoleCode());
+            grant.setRoleName(item.getRoleName());
+            grant.setAuthorityCode(item.getAuthorityCode());
+            grant.setAuthorityName(item.getAuthorityName());
+            grant.setAuthorityType(item.getAuthorityType());
+            grant.setMenuCode(item.getMenuCode());
+            grant.setParentMenuCode(item.getParentMenuCode());
+            grant.setMenuName(item.getMenuName());
+            grant.setOrder(item.getOrder());
+            grant.setPath(item.getPath());
+            grant.setGroup(item.getGroup());
+            grants.add(grant);
+        }
+        result.setAuthorities(grants);
+        return result;
     }
 
     /**

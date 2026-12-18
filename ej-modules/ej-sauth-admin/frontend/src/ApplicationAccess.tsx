@@ -42,7 +42,7 @@ function IconPicker({url, value, onChange, id}: {
   }, [value,url]);
   return <Space wrap>
     <span className="client-icon">{preview ? <img src={preview} alt="图标预览"/> : <AppstoreOutlined/>}</span>
-    <input id={id} ref={input} type="file" hidden accept="image/png,image/jpeg" onChange={event=>{
+    <input id={id} ref={input} type="file" hidden style={{display:'none'}} accept="image/png,image/jpeg" onChange={event=>{
       const file = event.target.files?.[0];
       event.target.value = '';
       if (!file) return;

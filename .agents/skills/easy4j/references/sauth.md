@@ -18,8 +18,15 @@
 
 ## 分体部署
 
-- 默认 `easy4j.sauth.client-transport=nacos` 走 Nacos 内部 HTTP。由认证端核验租户时，业务端设 `easy4j.sauth.enabled=true`、`easy4j.sauth.server=false`、`easy4j.sauth.client-transport=ej-rpc`。默认 `easy4j.sauth.rpc-service-name=easy4j-ns-server`。业务端禁用本地 RBAC，不建认证表。客户端不会自动开放 HTTP 接口。
+- 非租户模式默认使用 `easy4j.sauth.client-transport=nacos`。先升级认证端，开启 `server` 和 `register-to-nacos`，业务端关闭这两项。默认客户端先调用认证端的 `POST /sauth/login`，再用当前令牌请求 `POST /sauth/remote/identity`。只向受信服务开放内部接口。邮箱验证码、滑块和改密从认证端登录，业务端凭令牌校验。
+- 由认证端核验租户时，业务端设 `easy4j.sauth.enabled=true`、`easy4j.sauth.server=false`、`easy4j.sauth.client-transport=ej-rpc`。默认 `easy4j.sauth.rpc-service-name=easy4j-ns-server`。业务端禁用本地 RBAC，不建认证表。客户端不会自动开放 HTTP 接口。
 - 双方引入 `ej-rpc` 并启用 `@EnableEasy4jRpc`。认证端开启本地认证及所需 RBAC，在 RPC 扫描包用 `@RpcService` 导出 `SauthRpcProvider` 子类，仅向受信网络开放。业务端用 `Easy4jRpcClient` 做密码登录、访问令牌及 JWT 校验、续期和当前会话注销。见[认证端与业务端配置](../../../../ej-modules/ej-sauth/README.md#通过-ej-rpc-远程鉴权)。
+
+## 用户池与登录策略
+
+- [用户池](../../../../ej-modules/ej-sauth-admin/README.md#用户池管理)维护全局账号，加入租户后才成为成员。控制台管理接口为 POST `/e4j/console/api/sauth/pool`、`pool/change`、`pool/audit`，使用控制台认证与 `X-Sauth-Admin: 1`，不传租户编号。
+- 内置用户表可设置 `easy4j.sauth.login` 与 `easy4j.sauth.oauth2.login`，后者逐项覆盖。按需配置 `identifiers`、`password-template` 或 `password-regex`、`password-max-days`、`max-failures`、`lock-seconds`、`count-failures`、`captcha`、`slider`。邮箱口令启用 `email-code`，提供 `LoginMailSender` 或 Spring 邮件服务。挑战与邮件使用 `DB_AUTH_LOGIN` 自动建表，详见[登录策略](../../../../ej-modules/ej-sauth/LOGIN.md)。
+- 请求先读 `/sauth/login-options`，按需取 `/sauth/challenge`、POST `/sauth/email-code`。登录使用密码或邮箱一次性口令。SSO 对应端点改用 `/oauth2` 前缀、表单与同源标记。应用可指定 `portal-template`、`portal-css` 或实现 `OAuthPortalCustomizer`，见[登录页定制](../../../../ej-modules/ej-sauth/PORTAL.md)。
 
 ## 调用与验证
 

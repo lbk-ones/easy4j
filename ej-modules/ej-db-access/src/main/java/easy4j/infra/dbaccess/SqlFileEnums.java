@@ -32,6 +32,7 @@ public enum SqlFileEnums {
     DB_AUTH_USER("db/auth-user", "权限用户信息"),
     DB_AUTH_USER_SESSION("db/auth", "权限用户会话"),
     DB_AUTH_RBAC("db/auth-rbac", "租户权限与组织目录"),
+    DB_AUTH_LOGIN("db/auth-login", "登录一次性校验凭据"),
     DB_AUTH_OAUTH("db/auth-oauth", "单点登录授权码与访问令牌"),
     DB_STORAGE("db/storage", "托管文件元信息"),
     DB_RPC_MONITOR("db/rpc-monitor", "主库 RPC 监控窗口与实例"),

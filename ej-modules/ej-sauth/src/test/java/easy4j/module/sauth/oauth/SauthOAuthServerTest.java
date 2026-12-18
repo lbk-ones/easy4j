@@ -100,6 +100,7 @@ class SauthOAuthServerTest {
         orm.save(link, AppLink.class);
         session = new SecuritySession();
         session.setUserId(userId);
+        session.setShaTokenType(SecuritySession.PORTAL_TOKEN);
         session.setUsername("test");
         session.setTenantId(101L);
         session.setRealToken(OAuthClients.randomValue());
@@ -119,6 +120,19 @@ class SauthOAuthServerTest {
     @AfterEach
     void close() {
         db.shutdown();
+    }
+
+    /**
+     * 普通业务登录令牌即使被放入同名 Cookie，也不能跳过单点登录的独立挑战或注销业务会话。
+     *
+     * @throws IOException 模拟请求读写失败
+     */
+    @Test
+    void ignoresBusinessSessionsInPortalCookies() throws IOException {
+        session.setShaTokenType(null);
+        assertEquals(401, get("/apps", null, true, null).getStatus());
+        assertEquals(204, post("/logout", "", "browser").getStatus());
+        verify(sessions, never()).deleteSession(anyString());
     }
 
     /**

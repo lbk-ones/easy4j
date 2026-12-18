@@ -116,6 +116,19 @@ try (var input = new ByteArrayInputStream(bytes)) {
 - 主库启用后经 `ej-db-access` 的 DynamicDDL 创建 [sys_storage_file](src/main/java/easy4j/module/storage/StorageFileRecord.java)，记录存储名、对象键、文件属性、公开标记和状态。更换同名实例的根目录或桶前先迁移对象。`easy4j.disabled.db.autoddl=true` 时需预建表，`easy4j.storage.metadata-enabled=false` 或无主库时只提供对象操作。
 - 上传先登记 `UPLOADING`，校验成功才发布 `READY`。删除先标为 `DELETING`，失败可按 ID 重试。元数据独立提交，业务回滚时应补偿删除新文件，替换时在提交后清理旧文件。进程中断后先核对陈旧的上传记录与实际对象，确认没有进行中的任务再清理。
 
+## 控制台管理
+
+启用 [ej-console 的文件存储管理](../ej-console/README.md#文件存储管理) 后，可按实例浏览、上传、预览、下载及删除托管文件，并复制公开文件的固定地址。页面使用内置 `ManagedFileStorage`，需要主库及文件元数据表。
+
+管理路径相对于 `/e4j/console/api/storage`，沿用控制台 HTTP Basic 认证。POST 需同源请求及 `X-Storage-Admin: 1`。查询参数使用 UTF-8 URL 编码。
+
+| 请求 | 参数和返回值 |
+| --- | --- |
+| `GET` | 可选 `store`、文件名片段 `name` 和从 1 开始的 `page`。返回实例名、类型和文件分页，每页最多 20 条，同时受控制台分页上限限制 |
+| `POST /upload` | 指定 `store`、`name`、`type`（媒体类型）和 `visibility=PRIVATE` 或 `PUBLIC`。正文为 `application/octet-stream`，要求明确的 Content-Length，返回文件快照 |
+| `GET /file` | 指定 `store`、`id`，以附件形式下载 |
+| `POST /delete` | 指定 `store`、`id`，删除成功返回 `{"deleted":true}`。清理失败可按原参数重试 |
+
 ## 兼容 EasyMinio
 
 使用原工具时单独配置下列参数，可与命名存储同时启用。

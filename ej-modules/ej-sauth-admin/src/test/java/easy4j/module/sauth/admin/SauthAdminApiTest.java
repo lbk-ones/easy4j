@@ -10,6 +10,7 @@ import easy4j.infra.dbaccess.dll.op.DynamicDDL;
 import easy4j.infra.dbaccess.domain.PageRes;
 import easy4j.infra.dbaccess.orm.IDBAccess;
 import easy4j.infra.dbaccess.orm.OrmFactory;
+import easy4j.infra.dbaccess.orm.conditions.UpdateBuild;
 import easy4j.infra.dbaccess.orm.conditions.WhereBuild;
 import easy4j.module.sauth.admin.AccessManagement.Command;
 import easy4j.module.sauth.domain.SecuritySession;
@@ -18,6 +19,7 @@ import easy4j.module.sauth.encryption.PwdEncryptionService;
 import easy4j.module.sauth.oauth.OAuthClients;
 import easy4j.module.sauth.rbac.RbacTables;
 import easy4j.module.sauth.rbac.RbacTables.Application;
+import io.github.lbkones.pure.time.SystemClock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,6 +39,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -210,6 +213,150 @@ class SauthAdminApiTest {
                 assertEquals(403, response.getStatus());
             }
         }
+    }
+
+    /**
+     * 在没有成员关系的账号上通过 HTTP 管理入口验证脱敏、查询、编辑和全局审计的隔离。
+     * 不允许把租户命令、用户表内部属性或跨站写请求交给用户池。
+     */
+    @Test
+    void managesGlobalAccountsWithoutCreatingMembers() {
+        var controller = new SauthConsoleController();
+        try (var app = new GenericApplicationContext()) {
+            app.setEnvironment(new MockEnvironment().withProperty("easy4j.console.username", "operator")
+                    .withProperty("easy4j.sauth.oauth2.server-enabled", "true")
+                    .withProperty("easy4j.sauth.oauth2.login.password-template", "strong"));
+            app.getBeanFactory().registerSingleton("accessManagement", service);
+            app.refresh();
+            try (var ignored = Easy4j.useApplicationContext(app)) {
+                var response = new MockHttpServletResponse();
+                var input = Map.of("action", "create", "username", "reader", "displayName", "读者",
+                        "password", "Reader-pass-2026", "email", "Reader@example.org", "phone", "13900001234",
+                        "idCard", "98765432109876543x", "mapCode", "example-user-01");
+                var receipt = assertInstanceOf(Map.class, controller.poolChange(request(input), response));
+                assertEquals(200, response.getStatus(), receipt.toString());
+                String id = (String) receipt.get("userId");
+                assertNotNull(id);
+                var page = assertInstanceOf(PageRes.class, controller.pool(request(Map.of(
+                        "keyword", "READER@", "enabled", true, "pageSize", 1)), response));
+                assertEquals(1, page.getTotal());
+                var json = JacksonUtil.toJson(page);
+                for (String secret : List.of("Reader-pass-2026", "reader@example.org", "13900001234",
+                        "98765432109876543", "example-user-01", "pwdSalt", "password")) {
+                    assertFalse(json.contains(secret));
+                }
+                assertTrue(json.contains("••••1234"));
+                assertTrue(service.snapshot(1L).members().isEmpty());
+                assertEquals(1, service.joinableAccounts(1L).size());
+                /*
+                 * 可选资料既能清空也能保留，编辑姓名不得覆盖密码、修改时间或账号启停状态。
+                 */
+                controller.poolChange(request(Map.of("action", "edit", "userId", id,
+                        "displayName", "新姓名", "email", "", "phone", "13800000001")), response);
+                assertEquals(200, response.getStatus());
+                var user = orm.queryByPrimaryKey(Long.valueOf(id), SecurityUser.class);
+                assertEquals("新姓名", user.getUsernameCn());
+                assertEquals("13800000001", user.getPhone());
+                assertNull(user.getEmail());
+                assertEquals("98765432109876543X", user.getIdCard());
+                assertNotNull(user.getPwdChangedAt());
+                assertTrue(user.isEnabled());
+                var logs = assertInstanceOf(List.class, controller.poolAudit(request(Map.of("userId", id)), response));
+                assertEquals(2, logs.size());
+                assertFalse(JacksonUtil.toJson(logs).contains(user.getPhone()));
+                assertEquals(1, service.snapshot(1L).audit().size());
+                for (var invalid : List.of(Map.of("action", "create", "username", "bad", "displayName", "弱密码",
+                                "password", "all-lowercase-password"),
+                        Map.of("action", "edit", "userId", id, "tenantId", 1),
+                        Map.of("action", "disable", "userId", id, "isEnabled", true),
+                        Map.of("action", "edit", "userId", id, "password", "NoMixedChange-2026"),
+                        Map.of("action", "enable", "userId", id, "email", "other@example.org"),
+                        Map.of("action", "resetPassword", "userId", id, "password", "short"),
+                        Map.of("action", "create", "username", user.getPhone(), "displayName", "别名冲突",
+                                "password", "Another-pass-2026"))) {
+                    var rejected = new MockHttpServletResponse();
+                    controller.poolChange(request(invalid), rejected);
+                    assertEquals(400, rejected.getStatus());
+                }
+                var crossSite = request(Map.of("action", "delete", "userId", id));
+                crossSite.addHeader("Sec-Fetch-Site", "cross-site");
+                controller.poolChange(crossSite, response);
+                assertEquals(403, response.getStatus());
+                assertEquals(2, service.pool().history(new UserPool.History(null)).size());
+                var deleted = new MockHttpServletResponse();
+                controller.poolChange(request(Map.of("action", "delete", "userId", id)), deleted);
+                assertEquals(200, deleted.getStatus());
+                assertTrue(service.joinableAccounts(1L).isEmpty());
+                assertEquals(0, service.pool().list(new UserPool.Query()).getTotal());
+                assertEquals(3, service.pool().history(new UserPool.History(null)).size());
+            }
+        }
+    }
+
+    /**
+     * 同一账号加入两个租户后，任何成员关系都禁止删除。停用与重置均跨租户撤销数据库会话，
+     * 密码修改和管理员解锁清除连续失败及临时锁定，累计次数保持不变。
+     */
+    @Test
+    void protectsSharedAccountsAndResetsTemporaryLocks() {
+        var c = new Command();
+        c.setAction("createUser");
+        c.setTenantId(1L);
+        c.setUsername("shared");
+        c.setPassword("Shared-pass-2026");
+        c.setDisplayName("共享");
+        service.execute(c, "operator");
+        c.setAction("join");
+        c.setTenantId(2L);
+        service.execute(c, "operator");
+        Long id = service.snapshot(1L).members().get(0).getUserId();
+        var pool = service.pool();
+        var first = pool.list(new UserPool.Query()).getRecords(UserPool.User.class).get(0);
+        assertEquals(List.of("1", "2"), first.tenantIds());
+        var change = new UserPool.Change();
+        change.setUserId(id);
+        change.setAction("delete");
+        assertThrows(EasyException.class, () -> pool.change(change, "operator"));
+        assertTrue(pool.history(new UserPool.History(id)).isEmpty());
+        for (String action : List.of("disable", "resetPassword")) {
+            for (long tenant : List.of(1L, 2L)) {
+                var session = new SecuritySession();
+                session.setUserId(id);
+                session.setTenantId(tenant);
+                session.setRealToken("test" + tenant);
+                session.setShaToken("test" + tenant);
+                orm.save(session, SecuritySession.class);
+            }
+            orm.update(new UpdateBuild().set(true, "pwd_locked_until", new Date(SystemClock.now() + 60_000))
+                    .set(true, "pwd_failure_total", 7L).set(true, "pwd_error_count", 3)
+                    .eq("user_id", id), SecurityUser.class);
+            change.setAction(action);
+            if (action.equals("resetPassword")) change.setPassword("Changed-pass-2026");
+            pool.change(change, "operator");
+            assertFalse(orm.exists(WhereBuild.get().eq("user_id", id), SecuritySession.class));
+            if (action.equals("disable")) {
+                var disabled = new UserPool.Query();
+                disabled.setEnabled(false);
+                assertEquals(1, pool.list(disabled).getTotal());
+                assertEquals(1, service.snapshot(2L).members().get(0).getActive());
+                change.setAction("enable");
+                pool.change(change, "operator");
+                change.setAction("unlock");
+                pool.change(change, "operator");
+            }
+            var user = orm.queryByPrimaryKey(id, SecurityUser.class);
+            assertTrue(user.isEnabled());
+            assertNull(user.getPwdLockedUntil());
+            assertEquals(0, user.getPwdErrorCount());
+            assertEquals(7L, user.getPwdFailureTotal());
+        }
+        c.setAction("resetPassword");
+        c.setUserId(id);
+        c.setPassword("Changed-again-2026");
+        service.execute(c, "operator");
+        var user = orm.queryByPrimaryKey(id, SecurityUser.class);
+        assertEquals(new PwdEncryptionService().encrypt(c.getPassword(), user), user.getPassword());
+        assertNotNull(user.getPwdChangedAt());
     }
 
     /**

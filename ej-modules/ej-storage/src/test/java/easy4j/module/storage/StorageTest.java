@@ -4,11 +4,13 @@ import easy4j.infra.base.properties.StorageProperties;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.context.Config;
 import easy4j.infra.context.api.storage.FileStorage;
+import easy4j.infra.dbaccess.Page;
 import easy4j.infra.dbaccess.dll.op.DynamicDDL;
 import easy4j.infra.dbaccess.orm.OrmFactory;
 import easy4j.infra.dbaccess.orm.conditions.WhereBuild;
 import io.github.lbkones.pure.concurrent.Easy4jThreads;
 import io.github.lbkones.pure.crypto.DigestUtil;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -229,7 +231,8 @@ class StorageTest {
     }
 
     /**
-     * 模拟挂载卷暂时无法删除对象。首次失败后固定链接必须失效，恢复卷后用同一文件编号可完成清理。
+     * 模拟挂载卷暂时无法删除对象。首次失败后固定链接必须失效，控制台可查看待清理记录，
+     * 恢复卷后用原存储和文件编号完成清理。
      *
      * @throws Exception 搭建独立 H2、模拟卷故障或调用文件服务失败
      */
@@ -257,9 +260,18 @@ class StorageTest {
             assertTrue(files.find(file.id()).isEmpty());
             assertEquals(404, get(servlet, "/" + file.id()).getStatus());
             assertEquals("DELETING", orm.queryByPrimaryKey(file.id(), StorageFileRecord.class).getFileState());
+            /*
+             * 待清理记录必须允许管理员发现并重试，但不能再次发布访问地址。
+             */
+            var retry = JsonMapper.shared().valueToTree(files.list("default", null, new Page<>(1, 10)))
+                    .path("records").path(0);
+            assertTrue(retry.path("deleting").asBoolean());
+            assertEquals(file.id(), retry.path("file").path("id").asString());
+            assertTrue(retry.path("file").path("url").isNull());
             Files.delete(object);
             Files.move(backup, object);
-            assertTrue(files.delete(file.id()));
+            assertFalse(files.delete("backup", file.id()));
+            assertTrue(files.delete("default", file.id()));
             assertFalse(Files.exists(object));
             assertNull(orm.queryByPrimaryKey(file.id(), StorageFileRecord.class));
             assertFalse(files.delete(file.id()));

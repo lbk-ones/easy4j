@@ -35,6 +35,25 @@ easy4j:
 
 「开发工具 → 内网工具集」在浏览器内处理 SQL、JSON、XML、日志、PDF 等。引入 [ej-initializr](../ej-initializr/README.md) 后，可在「初始化项目」预览配置、下载 Maven 工程 ZIP。两个入口均另开标签页。
 
+## 文件存储管理
+
+在同一应用引入 [ej-storage](../ej-storage/README.md)，配置主库与存储实例，保留 `easy4j.storage.metadata-enabled=true`。下面用两个独立目录演示实例切换。
+
+```properties
+easy4j.storage.url=local:${user.dir}/.easy4j-storage
+easy4j.storage.locations.archive=local:${user.dir}/.easy4j-archive
+```
+
+从「运维管理 → 文件存储管理」进入 `/e4j/console/index.html#/storage`。在 `default` 和 `archive` 间切换，按文件名搜索。只列出托管文件，直接写入桶或目录的对象不在此处显示。
+
+![文件存储管理](docs/storage.png)
+
+- **上传**　可多选，按顺序流式提交。同名文件分别生成独立编号。默认私有，选择公开后可复制固定访问地址，任何持有该地址的人都能读取。
+- **预览与下载**　支持常见图片、PDF、音视频及文本。文本最多 1 MiB，其他预览最多 32 MiB。HTML、SVG 和 XML 按纯文本显示。下载不受预览上限限制。
+- **删除**　移除文件和元数据，已有引用会失效。后端删除失败时，恢复存储后在「待清理」条目上重试。
+
+控制台账号可读写所有已配置实例中的托管文件，包括私有文件和应用图标。删除前请核对业务引用。仅向可信管理员开放控制台，上传大小可在反向代理限制。
+
 ## 控制台文案
 
 修改 `easy4j.console.appearance` 后重启应用并刷新页面。

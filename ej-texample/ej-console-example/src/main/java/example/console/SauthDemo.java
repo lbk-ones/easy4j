@@ -50,7 +50,7 @@ public class SauthDemo implements CommandLineRunner {
     }
 
     /**
-     * 初始化两个租户，演示同一个账号在不同租户下持有不同角色和应用范围。
+     * 初始化两个租户与仅供本机体验的邮箱标识，同一账号在不同租户下持有不同角色和应用范围。
      *
      * @param args 启动参数，示例只读取固定的本地数据
      */
@@ -90,6 +90,7 @@ public class SauthDemo implements CommandLineRunner {
             user.setSortOrder((i + 1) * 10);
             user.setUsername(accounts.get(i));
             user.setDisplayName(names.get(i));
+            user.setEmail(accounts.get(i) + "@example.org");
             user.setPassword("Easy4j-demo-2026");
             admin.execute(user, "demo");
             if (i < 3) {

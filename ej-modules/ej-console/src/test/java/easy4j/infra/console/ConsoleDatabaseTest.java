@@ -256,6 +256,11 @@ class ConsoleDatabaseTest {
             var modules = new OverviewController().modules(new MockHttpServletRequest(mock(ServletContext.class)));
             assertTrue(modules.getRecords().stream()
                     .anyMatch(module -> "rpc".equals(module.getId()) && module.isInstalled()));
+            /*
+             * 控制台不依赖存储模块。即使没有安装该模块，也应返回禁用入口及可操作的提示。
+             */
+            assertTrue(modules.getRecords().stream().anyMatch(module -> "storage".equals(module.getId())
+                    && !module.isInstalled() && module.getReason().contains("ej-storage")));
             assertEquals("RPC 未启用", json(request("GET", "/api/rpc")).get("message").asString());
             assertFalse(json(request("GET", "/api/schedule")).get("available").asBoolean());
             assertFalse(json(request("GET", "/api/redis")).get("available").asBoolean());

@@ -6,6 +6,8 @@
 
 ### 新增
 
+- 控制台新增[文件存储管理](ej-modules/ej-console/README.md#文件存储管理)和[全局用户池](ej-modules/ej-sauth-admin/README.md#用户池管理)。
+- 普通登录与单点登录支持[多标识、邮箱验证码、密码规则和安全挑战](ej-modules/ej-sauth/LOGIN.md)，应用可[定制登录页](ej-modules/ej-sauth/PORTAL.md)。
 - `ej-pure` 新增 `Lists`、`Maps`、`Sets`，提供 Guava 风格的常用工厂、集合运算、筛选和转换入口。
 - 新增 `TreeUtil`，支持从扁平数据建树、遍历、查找、筛选、按深度截断和映射输出。构建时检测重复标识和父子环。
 - 新增 `io.github.lbkones.pure.crypto` 加解密工具，覆盖对称加密、RSA、签名、摘要、HMAC 和密钥派生，并提供可选的 Bouncy Castle 国密支持。

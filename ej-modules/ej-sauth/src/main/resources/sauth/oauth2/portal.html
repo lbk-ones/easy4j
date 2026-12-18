@@ -4,15 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
-  <title>统一登录 · Easy4j</title>
-  <link rel="icon" href="./brand.svg" type="image/svg+xml">
+  <title>{{title}}</title>
+  <link rel="icon" href="{{logo}}">
   <link rel="stylesheet" href="./portal.css">
+  <link rel="stylesheet" href="./theme.css">
   <script src="./portal.js" defer></script>
 </head>
 <body data-screen="{{screen}}" data-tenant="{{tenant}}">
 <main id="login">
   <section class="identity">
-    <img class="brand" src="./brand.svg" alt="Easy4j">
+    <img class="brand" src="{{logo}}" alt="{{title}}">
     <div class="headline">
       <h1>一个账号，<br>连接你的工作。</h1>
       <p>登录后即可访问已授权的应用。</p>
@@ -57,30 +58,13 @@
     </svg>
   </section>
   <section class="login-form">
-    <img class="brand small" src="./brand.svg" alt="Easy4j">
-    <form id="sign-in" method="post" action="./login">
-      <h2>统一登录</h2>
-      <p class="hint">使用你的组织账号继续</p>
-      <label for="username">账号</label>
-      <input id="username" name="username" required autocomplete="username" maxlength="128" placeholder="请输入登录账号">
-      <label for="password">密码</label>
-      <div class="secret">
-        <input id="password" name="password" type="password" required autocomplete="current-password" maxlength="256" placeholder="请输入密码">
-        <button type="button" id="reveal" aria-label="显示密码" aria-pressed="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
-        </button>
-      </div>
-      <label for="tenant">租户编号 <span id="optional">单租户账号可不填</span></label>
-      <input id="tenant" name="tenant_id" inputmode="numeric" pattern="[1-9][0-9]*" maxlength="19" placeholder="请输入租户编号">
-      <div id="login-error" class="error" role="alert"></div>
-      <button type="submit" class="primary">登录</button>
-    </form>
-    <noscript>请启用 JavaScript 完成登录。</noscript>
+    <img class="brand small" src="{{logo}}" alt="{{title}}">
+    {{loginForm}}
   </section>
 </main>
 <div id="office">
   <header><div class="bar">
-    <img class="brand" src="./brand.svg" alt="Easy4j">
+    <img class="brand" src="{{logo}}" alt="{{title}}">
     <div class="account"><span id="avatar" aria-hidden="true"></span><span id="name"></span>
       <button type="button" id="logout">退出登录</button>
     </div>

@@ -27,6 +27,11 @@
     </dependencyManagement>
     <dependencies>
         <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-context-support</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
             <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-db-access</artifactId>
         </dependency>

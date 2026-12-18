@@ -17,11 +17,14 @@ import { AppBindings, BatchOrganizations, EnterpriseFields, ExtraField, options,
   relationshipTypes, targetByPage, valueTypes } from './Enterprise';
 import type { Target } from './Enterprise';
 import { ApiWorkbench } from './ApiWorkbench';
+import { api, endpoint, formatTime } from './adminApi';
+import { UserPool } from './UserPool';
 import { AppMark, CredentialReceipt, uploadIcon } from './ApplicationAccess';
 import { MenuOrder, parentMenus } from './MenuOrder';
 import './style.css';
 
 const pages = {
+  pool: { title: '用户池管理', icon: UsergroupAddOutlined, add: '' },
   members: { title: '成员管理', icon: TeamOutlined, add: 'createUser' },
   roles: { title: '角色管理', icon: IdcardOutlined, add: 'saveRole' },
   permissions: { title: '资源权限', icon: AppstoreOutlined, add: 'savePermission' },
@@ -39,7 +42,7 @@ const pages = {
 };
 type Page = keyof typeof pages;
 const navigation: {title: string; keys: Page[]}[] = [
-  {title:'组织与成员', keys:['members','organizations','departments','tenants']},
+  {title:'组织与成员', keys:['members','pool','organizations','departments','tenants']},
   {title:'应用与权限', keys:['applications','roles','permissions','links']},
   {title:'基础数据', keys:['dictionaries','dictItems','settings']},
   {title:'安全与审计', keys:['sessions','audit']},
@@ -62,7 +65,7 @@ export type Row = {
 export type Snapshot = Record<Page, Row[]> & {
   appLinks: Row[];
   tenantId: number; userRoles: Row[]; rolePermissions: Row[]; databaseSessions: boolean;
-  oauth2Enabled: boolean; iconsEnabled: boolean;
+  oauth2Enabled: boolean; iconsEnabled: boolean; passwordRule: string;
 };
 const actions: Record<string, string> = {
   saveOrganization: '保存机构', deleteOrganization: '删除机构', batchOrganizations: '批量维护机构',
@@ -77,14 +80,11 @@ const actions: Record<string, string> = {
   moveMenu: '移动菜单', deletePermission: '删除资源', assignPermissions: '配置权限', revoke: '下线会话',
 };
 const types: Record<string, string> = { api: '接口', menu: '菜单', button: '按钮' };
-const ids: Record<Page, keyof Row> = { members: 'userId', roles: 'roleCode', permissions: 'permissionCode',
+const ids: Record<Page, keyof Row> = { pool:'userId', members: 'userId', roles: 'roleCode', permissions: 'permissionCode',
   organizations: 'orgCode', departments: 'deptCode', applications: 'appCode', links: 'linkKey',
   dictionaries: 'dictCode', dictItems: 'itemId', settings: 'settingCode', api:'code',
   sessions: 'sessionId', tenants: 'tenantId', audit: 'eventId' };
-const endpoint = '../../api/sauth';
 const pageKeys = Object.keys(pages) as Page[];
-const formatTime = (time?: number | string) => !time ? '—' :
-  new Date(Number(time) || time).toLocaleString('zh-CN', { hour12: false });
 /**
  * 列表显示浏览器与操作系统，详情保留设备上报的完整原文。
  */
@@ -96,16 +96,6 @@ function clientName(agent?: string) {
   return [name ?? agent.split(' ')[0], platform].filter(Boolean).join(' · ');
 }
 const currentPage = (): Page => pageKeys.find(key => location.hash.split('?')[0] === '#' + key) ?? 'members';
-
-async function api(url: string, command?: object) {
-  const response = await fetch(url, command ? {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Sauth-Admin': '1' },
-    body: JSON.stringify(command),
-  } : { cache: 'no-store' });
-  const result = await response.json();
-  if (!response.ok || result.status === 0) throw new Error(result.message || '请求失败');
-  return result;
-}
 
 function Status({ active }: { active: number }) {
   return <span className={'status ' + (Number(active) ? 'on' : '')}>{Number(active) ? '已启用' : '已停用'}</span>;
@@ -231,6 +221,7 @@ function Workspace() {
   const [category, setCategory] = useState<string>();
   const [group, setGroup] = useState<string>();
   const [accounts, setAccounts] = useState<Option[]>();
+  const [joinName, setJoinName] = useState<string>();
   const [accountError, setAccountError] = useState('');
   const [form] = Form.useForm();
   const serial = useRef(0);
@@ -263,7 +254,7 @@ function Workspace() {
         ];
         setData({organizations:[], departments:[], applications:[], appLinks:[], dictionaries:[], dictItems:[],
           settings:[], ...result, ...result.directory, links});
-        if (!result.tenantId) location.hash = 'tenants';
+        if (!result.tenantId && currentPage() !== 'pool') location.hash = 'tenants';
       }
     } catch (problem) {
       if (request === serial.current) setError((problem as Error).message);
@@ -317,7 +308,8 @@ function Workspace() {
   const target = targetByPage[page];
   const objectCode = (record?: Row) => record ? String(page === 'dictItems' ? record.itemCode :
     page === 'links' ? record.code : record[ids[page]]) : undefined;
-  function open(name: string, record?: Row) {
+  function open(name: string, record?: Row, username?: string) {
+    setJoinName(username);
     setAction(name);
     setRow(record);
     setAccounts(undefined);
@@ -511,6 +503,7 @@ function Workspace() {
       {title:'目标标识',dataIndex:'targetCode'},
       {title:'操作',render:(_,r) => link('linkExtra',r,'编辑扩展')},
     ],
+    pool: [],
     api: [],
     sessions: [
       { title: '登录账号', render: (_, item) => <div><strong>{item.usernameCn || item.username}</strong>
@@ -530,7 +523,7 @@ function Workspace() {
       { title: '操作对象', dataIndex: 'targetName' },
     ],
   };
-  if (page !== 'api' && page !== 'sessions') {
+  if (page !== 'api' && page !== 'sessions' && page !== 'pool') {
     columns[page].splice(page === 'audit' ? columns[page].length : columns[page].length - 1, 0, {
       title:'扩展信息', width:96, render: (_,item) => <Button type="link" onClick={() => setExtra(pretty(item.extraJson))}>
         {item.extraJson && item.extraJson !== '{}' ? '查看 JSON' : '{ }'}</Button>,
@@ -584,6 +577,7 @@ function Workspace() {
     ? l.appCode === row?.appCode && l.targetType === 'member'
     : l.targetType === target && l.targetCode === objectCode(row));
   const initial = {
+    username: action === 'join' ? joinName : undefined,
     sortOrder: 0, active: 1, allowedScopes:'profile', resourceType: 'api', valueType:'text', published:0,
     dictCode: page === 'dictItems' ? scope : undefined, targetType:'member', organizations:[{active:1}],
     ...row, extraJson: row?.extraJson ? pretty(row.extraJson) : undefined, code: objectCode(row),
@@ -640,7 +634,7 @@ function Workspace() {
         })}
       </div>
       {error && <Alert type="error" title={error} showIcon />}
-      {selected && !Number(selected.active) && <Alert type="warning" title="当前租户已停用，成员无法登录" showIcon />}
+      {page !== 'pool' && selected && !Number(selected.active) && <Alert type="warning" title="当前租户已停用，成员无法登录" showIcon />}
       {!(error && !data) && <>
       {page === 'members' && <div className="metrics">{stats.map(({ key, title: name, icon: Icon }, i) =>
         <a href={'#' + key} key={key}>
@@ -649,7 +643,8 @@ function Workspace() {
             <strong>{key === 'sessions' && !data?.databaseSessions ? '—' : data?.[key].length ?? '—'}</strong>
           </div>
         </a>)}</div>}
-      {page === 'api' ? <ApiWorkbench key={tenant} data={data} reload={()=>load(tenant)} /> :
+      {page === 'pool' ? data && <UserPool data={data} reload={()=>load(tenant)}
+        join={name=>open('join',undefined,name)}/> : page === 'api' ? data && <ApiWorkbench key={tenant} data={data} reload={()=>load(tenant)} /> :
       <section className="panel" aria-label={title}>
         <div className={page === 'links' ? 'filters relation-filters' : 'filters'}>
           {page === 'links' ? relations?.fields.map(({key, label, options}) =>
@@ -752,9 +747,9 @@ function Workspace() {
           <AppBindings reverse={action === 'linkApps'} type={action === 'linkApps' ? target : 'member'}
             data={data} code={objectCode(row)!} />}
         {['createUser', 'resetPassword'].includes(action) && <Form.Item name="password" label="账号密码"
-          extra={action === 'resetPassword' ? '此操作影响该账号加入的所有租户。' : undefined}
-          rules={[...required, { min: 12, message: '请至少输入 12 个字符' }]}>
-          <Input.Password maxLength={128} autoComplete="new-password" placeholder="12 至 128 个字符" /></Form.Item>}
+          extra={[data?.passwordRule, action === 'resetPassword' && '此操作影响该账号加入的所有租户。'].filter(Boolean).join('。')}
+          rules={required}>
+          <Input.Password maxLength={128} autoComplete="new-password" placeholder="请输入符合要求的密码" /></Form.Item>}
         {action === 'savePermission' && <>
           <div className="form-row">
             <Form.Item name="resourceType" label="资源类型" rules={required}>

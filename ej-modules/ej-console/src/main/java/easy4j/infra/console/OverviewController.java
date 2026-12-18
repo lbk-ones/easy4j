@@ -50,7 +50,7 @@ public class OverviewController {
     }
 
     /**
-     * 检测当前应用的模块及外部工具入口。
+     * 检测当前应用的模块及外部工具入口。文件管理依赖托管文件服务，单独配置对象客户端时保持禁用。
      *
      * @param request 当前请求，用于获取 Servlet 映射和应用上下文路径
      * @return 供首页展示的模块和工具清单
@@ -64,6 +64,8 @@ public class OverviewController {
                 module("schedule", "任务调度", "easy4j.infra.schedule.Easy4jScheduler"),
                 module("rpc", "RPC 注册中心", RuntimeController.RPC_FACTORY),
                 module("redis", "Redis", "easy4j.module.redis.Config"),
+                availability("storage", "文件存储管理", ManagementController.hasBean("easy4j.module.storage.ManagedFileStorage"),
+                        "请启用 ej-storage 和主库文件元数据"),
                 availability("datasources", "数据源管理", ManagementController.hasBean("easy4j.module.datasource.dynamic.DynamicDataSource"), "多数据源未启用"),
                 availability("metrics", "指标管理", ManagementController.installed("easy4j.infra.actuator.MetricsProvider") && ManagementController.hasBean("io.micrometer.core.instrument.MeterRegistry"), "指标模块未启用"),
                 availability("security", "权限管理", ManagementController.hasBean("easy4j.module.sauth.core.SecurityService"), "认证模块未启用"),

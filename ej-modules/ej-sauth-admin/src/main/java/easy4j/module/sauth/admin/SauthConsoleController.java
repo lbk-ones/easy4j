@@ -16,6 +16,7 @@ package easy4j.module.sauth.admin;
 
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import easy4j.infra.context.api.storage.FileStorage;
+import easy4j.module.sauth.login.LoginPolicy;
 import io.github.lbkones.pure.system.SysConstant;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
@@ -44,9 +45,10 @@ public class SauthConsoleController {
      * @param data 本次查询的租户快照
      * @param oauth2Enabled 当前认证端是否开启单点登录
      * @param iconsEnabled 当前上下文是否存在托管文件服务
+     * @param passwordRule 创建和重置账号密码时生效的合并要求
      */
     private record ConsoleSnapshot(@JsonUnwrapped AccessManagement.Snapshot data,
-                                   boolean oauth2Enabled, boolean iconsEnabled) {
+                                   boolean oauth2Enabled, boolean iconsEnabled, String passwordRule) {
     }
 
     /**
@@ -75,7 +77,7 @@ public class SauthConsoleController {
              */
             return new ConsoleSnapshot(service.snapshot(tenantId),
                     Easy4j.getEjSysProperties().getSauth().getOauth2().isServerEnabled(),
-                    !Easy4j.getContext().getMapOfType(FileStorage.class).isEmpty());
+                    !Easy4j.getContext().getMapOfType(FileStorage.class).isEmpty(), LoginPolicy.passwordRule());
         } catch (EasyException | NumberFormatException failure) {
             response.setStatus(400);
             return Map.of("message", "请检查用户存储配置或租户编号");
@@ -86,7 +88,7 @@ public class SauthConsoleController {
      * 固定管理路由限定允许的操作，禁止由请求正文切换处理器。
      */
     private enum Operation {
-        COMMAND, CREATE_APPLICATION, CREATE_ORGANIZATION, GRANTS, USERS, DETAIL, ICON
+        COMMAND, CREATE_APPLICATION, CREATE_ORGANIZATION, GRANTS, USERS, DETAIL, ICON, POOL, POOL_CHANGE, POOL_AUDIT
     }
 
     /**
@@ -162,6 +164,42 @@ public class SauthConsoleController {
     }
 
     /**
+     * 分页查询全局账号。不接受租户过滤条件，未加入任何租户的账号仍可管理。
+     *
+     * @param request 控制台管理员发出的同源 JSON 请求
+     * @param response 禁止缓存查询结果，并返回校验状态
+     * @return 脱敏的账号分页或错误提示
+     */
+    @UMapping(url = "/api/sauth/pool", method = MethodType.POST)
+    public Object pool(HttpServletRequest request, HttpServletResponse response) {
+        return handle(request, response, Operation.POOL);
+    }
+
+    /**
+     * 提交用户池管理指令，全局操作和审计一并提交。
+     *
+     * @param request 控制台管理员发出的同源 JSON 请求
+     * @param response 禁止缓存并返回操作状态
+     * @return 操作回执或错误提示
+     */
+    @UMapping(url = "/api/sauth/pool/change", method = MethodType.POST)
+    public Object poolChange(HttpServletRequest request, HttpServletResponse response) {
+        return handle(request, response, Operation.POOL_CHANGE);
+    }
+
+    /**
+     * 独立查询用户池的全局审计记录，不混入任何单租户管理记录。
+     *
+     * @param request 控制台管理员发出的同源 JSON 请求
+     * @param response 禁止缓存并返回查询状态
+     * @return 最新的用户池变更或错误提示
+     */
+    @UMapping(url = "/api/sauth/pool/audit", method = MethodType.POST)
+    public Object poolAudit(HttpServletRequest request, HttpServletResponse response) {
+        return handle(request, response, Operation.POOL_AUDIT);
+    }
+
+    /**
      * 上传租户应用图标，接收受限的 PNG 或 JPEG 二进制内容。
      *
      * @param request 带控制台管理标记的同源请求
@@ -207,9 +245,21 @@ public class SauthConsoleController {
                         request.getParameter("code"), bytes, operator);
             }
             var reader = JacksonUtil.getMapper().reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+            /*
+             * 全局账号与成员指令禁止混用，严格拒绝 tenantId、权限和其他非用户池字段。
+             */
+            var strict = reader.with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+            if (operation == Operation.POOL) {
+                return service.pool().list(strict.forType(UserPool.Query.class).readValue(bytes));
+            }
+            if (operation == Operation.POOL_CHANGE) {
+                return service.pool().change(strict.forType(UserPool.Change.class).readValue(bytes), operator);
+            }
+            if (operation == Operation.POOL_AUDIT) {
+                return service.pool().history(strict.forType(UserPool.History.class).readValue(bytes));
+            }
             if (operation == Operation.USERS || operation == Operation.DETAIL) {
-                AdminUsers.Filter filter = reader.forType(AdminUsers.Filter.class)
-                        .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).readValue(bytes);
+                AdminUsers.Filter filter = strict.forType(AdminUsers.Filter.class).readValue(bytes);
                 return operation == Operation.USERS ? service.users().list(filter) : service.users().detail(filter);
             }
             AccessManagement.Command command = reader.forType(AccessManagement.Command.class).readValue(bytes);

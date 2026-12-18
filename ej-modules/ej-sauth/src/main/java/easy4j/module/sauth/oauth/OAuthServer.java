@@ -1,5 +1,8 @@
 package easy4j.module.sauth.oauth;
 
+import easy4j.module.sauth.login.LoginDenied;
+import easy4j.module.sauth.login.LoginGuard;
+
 import easy4j.infra.base.properties.SauthProperties;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.dbaccess.orm.IDBAccess;
@@ -138,6 +141,8 @@ public final class OAuthServer {
         try {
             var online = security.authentication(account, null);
             return online.getSession().getShaToken();
+        } catch (LoginDenied rejected) {
+            throw new OAuthFailure(rejected.getStatus(), rejected.getCode());
         } catch (EasyException rejected) {
             throw new OAuthFailure(401, "invalid_credentials");
         } finally {
@@ -151,7 +156,11 @@ public final class OAuthServer {
      * @param key 浏览器会话标识，空时不做操作
      */
     void logout(String key) {
-        if (StrUtil.isNotBlank(key)) sessions.deleteSession(key);
+        if (StrUtil.isBlank(key) || key.length() > 128) return;
+        SecuritySession session = sessions.getSession(key);
+        if (session != null && session.isPortalSession() && key.equals(session.getShaToken())) {
+            sessions.deleteSession(key);
+        }
     }
 
     /**
@@ -164,10 +173,11 @@ public final class OAuthServer {
     Principal current(String key) {
         if (StrUtil.isBlank(key) || key.length() > 128) return null;
         SecuritySession session = sessions.getSession(key);
-        if (session == null || !key.equals(session.getShaToken()) || !session.isValid()
+        if (session == null || !session.isPortalSession() || !key.equals(session.getShaToken()) || !session.isValid()
                 || session.getTenantId() == null || session.getUserId() == null) return null;
         SecurityUser user = orm.queryByPrimaryKey(session.getUserId(), SecurityUser.class);
-        if (!RbacIdentity.enabled(user) || !Objects.equals(user.getUsername(), session.getUsername())) return null;
+        if (!RbacIdentity.enabled(user) || !LoginGuard.sessionCurrent(user, session)
+                || !Objects.equals(user.getUsername(), session.getUsername())) return null;
         user.setTenantId(session.getTenantId());
         var online = new OnlineUserInfo(session, user);
         try {

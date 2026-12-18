@@ -14,6 +14,8 @@
  */
 package easy4j.module.sauth.domain;
 
+import easy4j.module.sauth.login.LoginAccount;
+
 import io.github.lbkones.pure.math.RandomUtil;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.crypto.DigestUtil;
@@ -32,7 +34,7 @@ import lombok.Data;
 import java.util.Date;
 
 /**
- * SecuritySession
+ * 登录会话，由配置的会话策略持久化。普通业务令牌与单点登录浏览器凭据分开验证。
  *
  * @author bokun.li
  * @date 2025-05
@@ -46,6 +48,11 @@ import java.util.Date;
         @DDLIndex(name = "ix_sec_expiry", keys = "expire_time_seconds")
 })
 public class SecuritySession implements ISecurityEasy4jSession {
+    /**
+     * 仅授权服务的登录入口能创建此类会话，旧业务令牌不具备单点登录资格。
+     */
+    public static final int PORTAL_TOKEN = 1;
+
 
     /**
      * sessionId
@@ -134,9 +141,9 @@ public class SecuritySession implements ISecurityEasy4jSession {
 
 
     /**
-     * 访问token生成方式
+     * 单点登录凭据为 PORTAL_TOKEN，其他值沿用业务会话语义。
      */
-    @Schema(description = "访问token生成方式")
+    @Schema(description = "会话凭据类型")
     @DDLField(name = "sha_token_type")
     private Integer shaTokenType;
 
@@ -197,6 +204,16 @@ public class SecuritySession implements ISecurityEasy4jSession {
 
 
     /**
+     * 核对服务端写入的会话用途，不从请求头或 Cookie 名称推断认证方式。
+     *
+     * @return 是否由统一登录页完成凭据校验
+     */
+    @JsonIgnore
+    public boolean isPortalSession() {
+        return Integer.valueOf(PORTAL_TOKEN).equals(shaTokenType);
+    }
+
+    /**
      * 核对存储的摘要，字段缺失时按无效会话处理。
      *
      * @return 摘要非空且匹配时返回真
@@ -254,6 +271,7 @@ public class SecuritySession implements ISecurityEasy4jSession {
         String usernameCn = reqUser.getUsernameCn();
         long duration = Easy4j.getEjSysProperties().getSauth().getSessionExpireTimeSeconds() * 1000L;
         long expireTimeMilli = SystemClock.now() + duration;
+        this.shaTokenType = reqUser instanceof LoginAccount input && input.isPortal() ? PORTAL_TOKEN : null;
         this.realToken = JWTUtils.genJwtToken(username, usernameCn, expireTimeMilli, null);
         this.shaTokenSalt = genSalt();
         this.shaToken = genShaToken();

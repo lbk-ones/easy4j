@@ -2,6 +2,8 @@
 
 Easy4j 3.0.0 的 `ej-sauth` 可为自有应用提供统一登录、应用工作台和保密客户端授权码流程。使用现有用户表、RBAC 和会话，无需另装 OAuth2 服务或客户端库。应用由管理员预先登记和授权，适合有可信后端的内部应用。未开放隐式授权、密码授权、刷新令牌和 OIDC ID Token。
 
+[定制品牌、布局和登录表单](PORTAL.md) · [多标识、邮箱口令和安全策略](LOGIN.md)
+
 ## 先看示例
 
 按[控制台示例](../../ej-texample/ej-console-example/README.md#体验单点登录)启动 `sauth-demo`，使用租户 `1001`、账号 `lin` 和示例密码。全程使用 `127.0.0.1`，避免和 `localhost` 混用导致 Cookie 不共享。
@@ -50,10 +52,12 @@ easy4j.sauth.oauth2.access-token-ttl-seconds=3600
 | `GET /oauth2/login?client_id=ej_...` | 自动定位租户和应用 |
 | `GET /oauth2/launch?tenant_id=1001&app=orders` | 指定应用启动，也支持 `client_id` |
 | `GET /oauth2/workbench`、`GET /oauth2/apps` | 工作台页面、当前登录者及其可见应用。后者未登录返回 401 |
-| `POST /oauth2/login` | 同源表单 `username`、`password`、可选 `tenant_id`，成功 204 并写入 `EJ_SSO` |
+| `GET /oauth2/login-options`、`GET /oauth2/challenge` | 读取当前入口策略与一次性图形、滑块挑战 |
+| `POST /oauth2/email-code` | 向已登记的邮箱发送一次性口令 |
+| `POST /oauth2/login` | 同源表单 `username` 加 `password` 或 `email_code`，按需携带 `tenant_id` 和挑战，成功 204 并写入 `EJ_SSO` |
 | `POST /oauth2/logout` | 同源空表单，注销中心会话并清除 Cookie，成功 204 |
 
-登录与退出提交 `application/x-www-form-urlencoded`，带 `X-Easy4j-SSO: 1`。Cookie 限定在 `/oauth2` 子路径，设置 HttpOnly 和 SameSite=Lax，HTTPS 下加 Secure。切换租户重新登录。业务系统另建的本地会话需自行销毁或定期内省，不会自动接收退出通知。
+统一登录与业务会话按服务端记录的用途隔离。升级前的工作台会话需重新登录，业务令牌不能代替 `EJ_SSO`。登录与退出提交 `application/x-www-form-urlencoded`，带 `X-Easy4j-SSO: 1`。Cookie 限定在 `/oauth2` 子路径，设置 HttpOnly 和 SameSite=Lax，HTTPS 下加 Secure。切换租户重新登录。业务系统另建的本地会话需自行销毁或定期内省，不会自动接收退出通知。
 
 ## 应用后端接入
 

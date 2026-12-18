@@ -78,6 +78,8 @@ Redis 要配置 `easy4j.redis-enable=true`。Nacos 配置中心和注册中心�
 
 ## 文件存储
 
+启用 `ej-console` 并配置主库和托管文件后，从[文件存储管理](../../../../ej-modules/ej-console/README.md#文件存储管理)切换实例、上传和管理已登记文件。上传默认私有，公开文件可复制固定地址。控制台入口为 `/e4j/console/index.html#/storage`。
+
 Easy4j 3.0.0 按需引入 `io.github.lbk-ones:ej-storage`。旧工具 `EasyMinio` 继续使用 `easy4j.minio-url` 和原凭据。新配置由 `EjSysProperties.storage` 绑定。
 
 - 单存储 `easy4j.storage.url=local:/srv/files`，多实例用 `easy4j.storage.locations.archive=s3:https://objects.example.org/archive?region=us-east-1@${AK}:${SK}`。目录用 `local` 或已挂载的 `nfs`。S3 兼容端点还支持 `minio/oss/cos/qiniu/unicom/ks3`，可在凭据前配置 `&style=virtual&list=v1`。结构化选项在 `easy4j.storage.stores.<名称>`。多实例需有 `default` 或配置 `easy4j.storage.default-store`。

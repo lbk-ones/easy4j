@@ -1,6 +1,6 @@
 :root {
   color-scheme: light;
-  --violet: #6630ce;
+  --accent: #6630ce;
   --muted: #696579;
   --line: #e4e3ec;
   font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
@@ -10,46 +10,90 @@
   -webkit-font-smoothing: antialiased;
 }
 * { box-sizing: border-box }
+[hidden] { display: none !important }
 body, h1, h2, h3, p { margin: 0 }
 body[data-screen=login] { display: grid; place-items: center; min-height: 100svh; padding: 36px 22px; background: radial-gradient(ellipse at 12% 5%, #e8e2fa, transparent 56%), #f5f6fb }
 body[data-screen=login] #office, body[data-screen=workbench] #login, .brand.small { display: none }
-.brand { width: 126px; display: block }
+.brand { width: 126px; max-height: 48px; object-fit: contain; object-position: left; display: block }
 #login { width: min(990px, 100%); display: grid; grid-template-columns: 1fr 1fr; min-height: 570px; background: white; border-radius: 26px; overflow: hidden; box-shadow: 0 24px 72px #2b175518, 0 4px 12px #39256905 }
 .identity { display: flex; flex-direction: column; align-items: flex-start; padding: 46px 0 34px; background: linear-gradient(134deg, #f3efff, #e8e2ff 60%, #e2e8ff); overflow: hidden }
 .identity .brand, .headline { margin-left: 12% }
-.headline { margin-top: 58px }
+.headline { margin-block: auto }
 .headline h1 { font-size: clamp(34px, 3vw, 41px); line-height: 1.31; letter-spacing: -.025em; font-weight: 740 }
 .headline p { color: #625779; margin-top: 19px; letter-spacing: .02em }
-.network { margin: auto 0 0; width: 100%; min-height: 205px; padding-top: 20px }
-.login-form { display: grid; align-content: center; justify-items: center; padding: 52px 12% }
-form { width: 100%; max-width: 346px }
+.network { width: 100%; min-height: 205px; padding-top: 20px }
+.login-form { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; justify-items: center; padding: 52px 12% }
+form { width: 100%; max-width: 346px; overflow-wrap: anywhere }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0 }
 h2 { font-size: 28px; line-height: 1.28; letter-spacing: -.02em }
 .hint { margin: 11px 0 31px; color: var(--muted) }
 label { display: flex; justify-content: space-between; align-items: baseline; margin: 20px 0 9px; font-weight: 550; font-size: 14px }
-#optional { font-size: 12px; color: var(--muted); font-weight: 400 }
-button, input { font: inherit; color: inherit; border-radius: 9px; border: 1px solid var(--line); background: white; transition: border-color .16s, box-shadow .16s, background .16s }
-input { width: 100%; height: 46px; padding: 0 14px; border-color: #dcd9e6 }
+#optional, #identifier-help { font-size: 12px; color: var(--muted); font-weight: 400 }
+.identifier-label { flex-wrap: wrap; gap: 4px 8px }
+button, input, select { font: inherit; color: inherit; border-radius: 9px; border: 1px solid var(--line); background: white; transition: border-color .16s, box-shadow .16s, background .16s }
+input { min-width: 0; width: 100%; height: 46px; padding: 0 14px; border-color: #dcd9e6 }
 input::placeholder { color: #908ba0; font-size: 14px }
 input:read-only { background: #f7f7fb; color: var(--muted) }
-input:focus, button:focus-visible, a:focus-visible { outline: none; border-color: #8b5cde; box-shadow: 0 0 0 3px #7738d41c }
+input:focus, button:focus-visible, a:focus-visible, select:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent) }
 button { cursor: pointer; font-size: 14px; padding: 8px 14px }
-button:hover { color: var(--violet); border-color: #c1a1fc }
+button:hover { color: var(--accent); border-color: #c1a1fc }
 button:disabled { opacity: .74; cursor: progress }
 button svg, .search svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; display: block }
 .secret, .search { position: relative }
 .secret input { padding-right: 48px }
 #reveal { position: absolute; top: 5px; right: 5px; color: var(--muted); border: none; padding: 8px }
-#reveal[aria-pressed=true] { color: var(--violet); background: #f0e8ff }
+#reveal[aria-pressed=true] { color: var(--accent); background: #f0e8ff }
 .error { color: #b82641; font-size: 13px; min-height: 38px; padding-top: 9px }
-.primary { width: 100%; font-size: 16px; color: white; background: var(--violet); border: 0; font-weight: 600; height: 47px; box-shadow: 0 4px 10px #652ace20 }
-.primary:hover { background: #5422b3; color: white }
+.primary { width: 100%; font-size: 16px; color: white; background: var(--accent); border: 0; font-weight: 600; height: 47px; box-shadow: 0 4px 10px #652ace20 }
+.primary:hover { background: color-mix(in srgb, var(--accent), black 14%); color: white }
+.note { font-size: 13px; color: var(--muted); line-height: 1.55 }
+.note:not(:empty) { margin-top: 8px }
+.inline-field, .identifier-box { display: flex; gap: 10px }
+#identifier { cursor: pointer; font-size: 14px; min-width: 93px; padding: 0 6px; color: var(--muted) }
+#methods { display: flex; padding: 4px; border-radius: 11px; background: #f2f2f8 }
+#methods button { flex: 1; font-weight: 500; padding: 9px 2px; background: transparent; border: none; color: var(--muted) }
+#methods button[aria-pressed=true] { color: var(--accent); background: white; box-shadow: 0 2px 6px #251e5012 }
+#send-code { color: var(--accent); white-space: nowrap; min-width: 108px; padding: 0 10px }
+#send-code:disabled { color: var(--muted); cursor: default }
+#challenge { margin-top: 18px }
+.validation-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px }
+.validation-heading strong { font-size: 14px; font-weight: 550 }
+#refresh { border: none; padding: 5px 0 5px 10px; color: var(--accent); font-size: 13px }
+#refresh:hover { text-decoration: underline }
+#new-captcha { flex: 0 0 122px; overflow: hidden; padding: 0; height: 46px }
+#captcha-image { display: block; width: 100%; height: 100%; object-fit: contain }
+#slider-group { padding: 11px 14px; border: 1px solid var(--line); border-radius: 10px }
+#captcha-group:not([hidden]) + #slider-group { margin-top: 12px }
+#slider-group label { margin: 0 0 8px; color: var(--muted); font-size: 13px; font-weight: 400; gap: 6px }
+#percent { color: var(--accent); font-variant-numeric: tabular-nums }
+.slider-wrap { max-width: 300px; margin: auto }
+#slider-image { display: block; width: 100%; height: auto; border-radius: 6px }
+/*
+ * 让两端的拇指中心与图片左右边界对齐。图片在窄屏等比缩放，始终提交整数百分比。
+ */
+#slider { display: block; appearance: none; cursor: ew-resize; margin: 1px -12px -6px; width: calc(100% + 24px); height: 36px; padding: 0; border: 0; background: linear-gradient(var(--line), var(--line)) center / calc(100% - 24px) 5px no-repeat; touch-action: pan-y }
+#slider::-webkit-slider-thumb { appearance: none; width: 24px; height: 24px; border-radius: 50%; border: 3px solid white; background: var(--accent); box-shadow: 0 1px 5px #24144155 }
+#slider::-moz-range-thumb { box-sizing: border-box; width: 24px; height: 24px; border-radius: 50%; border: 3px solid white; background: var(--accent); box-shadow: 0 1px 5px #24144155 }
+#slider:focus:not(:focus-visible) { box-shadow: none }
+.login-form:has(#challenge:not([hidden]), #change-password:not([hidden])) { padding-block: 28px }
+#sign-in:has(#challenge:not([hidden]), #change-password:not([hidden])) .hint { margin: 6px 0 14px }
+#fields:has(#challenge:not([hidden]), #change-password:not([hidden])) label:not([for=slider]) { margin: 13px 0 7px }
+#methods[hidden] + .identifier-label { margin-top: 0 }
+@media (max-height: 880px) {
+  body[data-screen=login]:has(#challenge:not([hidden])) { padding-block: 12px }
+  #sign-in:has(#challenge:not([hidden])) #login-error:empty { min-height: 20px }
+  #fields:has(#challenge:not([hidden])) label:not([for=slider]) { margin: 10px 0 5px }
+  #fields:has(#challenge:not([hidden])) input:not([type=range]), #new-captcha { height: 42px }
+  #fields:has(#challenge:not([hidden])) #reveal { top: 3px }
+  #challenge { margin-top: 10px }
+}
 header { background: white; border-bottom: 1px solid var(--line) }
 .bar, .workspace { width: min(1116px, 90vw); margin: auto }
 .bar, .account, .intro, .title, .card-foot, .list-heading { display: flex; align-items: center; gap: 14px }
 .bar, .intro, .card-foot { justify-content: space-between }
 .bar { height: 76px }
 .account { font-size: 14px; gap: 10px }
-#avatar, .mark, #count { display: grid; place-items: center; flex-shrink: 0; background: #efe8fc; color: var(--violet); font-weight: 600 }
+#avatar, .mark, #count { display: grid; place-items: center; flex-shrink: 0; background: #efe8fc; color: var(--accent); font-weight: 600 }
 #avatar { width: 34px; height: 34px; border-radius: 50% }
 #logout { margin-left: 12px; padding: 7px 12px; font-size: 13px }
 .workspace { padding: 52px 0 64px }
@@ -76,13 +120,14 @@ a.card:hover { border-color: #be9af8; box-shadow: 0 7px 20px #573b9612 }
 .card-foot { font-size: 13px; color: var(--muted); border-top: 1px solid #efedf4; padding-top: 15px }
 .card-foot span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .card-foot strong { flex-shrink: 0; font-weight: 500 }
-a.card strong { color: var(--violet); font-weight: 600 }
+a.card strong { color: var(--accent); font-weight: 600 }
 #status:not(:empty) { text-align: center; background: white; border-radius: 12px; border: 1px dashed #d6d1e4; padding: 56px 18px; margin-top: 10px }
 @media (max-width: 800px) {
   #login { display: block; min-height: 0; max-width: 460px; border-radius: 18px }
   .identity { display: none }
   .login-form { padding: 38px 9% 46px }
-  .brand.small { display: block; width: 114px; margin-bottom: 32px; justify-self: start }
+  .brand.small { display: block; width: 114px; margin-bottom: 24px; justify-self: start }
+  #sign-in input { font-size: 16px }
   .workspace { padding-top: 34px }
   .intro h1 { font-size: 27px }
   .search { width: 100%; margin-top: 12px }
@@ -95,5 +140,9 @@ a.card strong { color: var(--violet); font-weight: 600 }
 }
 @media (max-width: 400px) {
   body[data-screen=login] { padding: 16px 12px }
+  .login-form { padding-inline: 6% }
+  #captcha, #email-code, #username { padding-inline: 10px }
+  .inline-field, .identifier-box { gap: 6px }
+  #new-captcha { flex-basis: 105px }
   #avatar { display: none }
 }

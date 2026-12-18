@@ -14,6 +14,16 @@
  */
 package easy4j.module.sauth.config;
 
+import easy4j.module.sauth.login.LoginGuard;
+import easy4j.module.sauth.login.LoginAuthentication;
+import easy4j.module.sauth.login.LoginMailSender;
+import easy4j.module.sauth.login.SpringLoginMail;
+import easy4j.module.sauth.login.LoginPolicy;
+import easy4j.module.sauth.oauth.OAuthPortal;
+import easy4j.module.sauth.oauth.OAuthPortalCustomizer;
+import org.springframework.util.ClassUtils;
+import java.util.ArrayList;
+
 import easy4j.infra.base.resolve.StandAbstractEasy4jResolve;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.module.ModuleBoolean;
@@ -174,19 +184,49 @@ public class Config extends StandAbstractEasy4jResolve implements CommandLineRun
     }
 
     /**
+     * 登录入口共享主库与一次性校验表。邮件为可选能力，未启用时不初始化邮件服务。
+     *
+     * @param source 主数据源
+     * @param sessions 实际会话策略
+     * @param passwords 账号摘要实现
+     * @param senders 业务自定义验证码发送器
+     * @param application 当前应用容器
+     * @return 应用独立的策略和凭据校验器
+     */
+    @Bean
+    @Lazy(false)
+    @ConditionalOnProperty(name = {"easy4j.sauth.enabled", "easy4j.sauth.server"}, havingValue = "true")
+    public LoginGuard loginGuard(ObjectProvider<DataSource> source, ObjectProvider<SessionStrategy> sessions,
+                                 ObjectProvider<IPwdEncryptionService> passwords, ObjectProvider<LoginMailSender> senders,
+                                 ApplicationContext application) {
+        var settings = Easy4j.getEjSysPropertiesFromEnv(application.getEnvironment()).getSauth();
+        var base = new LoginPolicy(settings, false);
+        var oauth = settings.getOauth2().isServerEnabled() ? new LoginPolicy(settings, true) : base;
+        if (!base.enabled() && !oauth.enabled()) return new LoginGuard(settings, null, null, null, false);
+        LoginMailSender sender = senders.getIfAvailable();
+        if (sender == null && (base.usesMail() || oauth.usesMail())
+                && ClassUtils.isPresent("org.springframework.mail.MailSender", application.getClassLoader())) {
+            sender = SpringLoginMail.adapt(application);
+        }
+        return new LoginGuard(settings, source.getObject(), passwords.getObject(), sender,
+                sessions.getObject() instanceof DbSessionStrategy);
+    }
+
+    /**
      * 注册安全的账号登录和当前身份查询接口。
      *
      * @param service 当前应用实际选择的认证服务
      * @param rbac 内置租户服务，只在服务端开启 RBAC 时可用
      * @param orm 内置租户目录使用的数据库入口
+     * @param guard 本地登录策略
      * @return 登录控制器
      */
     @Bean
     @ConditionalOnProperty(name = {"easy4j.sauth.enabled", "easy4j.sauth.server"}, havingValue = "true")
     public IdentityController identityController(SecurityService service, ObjectProvider<RbacService> rbac,
-                                                 ObjectProvider<IDBAccess> orm) {
+                                                 ObjectProvider<IDBAccess> orm, LoginGuard guard) {
         var access = rbac.getIfAvailable();
-        return new IdentityController(service, access == null ? null : new RbacIdentity(orm.getObject(), access));
+        return new IdentityController(service, access == null ? null : new RbacIdentity(orm.getObject(), access), guard);
     }
 
     /**
@@ -195,6 +235,8 @@ public class Config extends StandAbstractEasy4jResolve implements CommandLineRun
      * @param source 本地授权主库
      * @param service 当前账号认证服务
      * @param sessions 当前应用的会话策略
+     * @param guard 本地登录策略
+     * @param customizer 可选的应用登录页定制器
      * @return 由容器托管的单点登录、授权和令牌端点
      * @throws IllegalStateException 已选择外部账号服务
      */
@@ -203,13 +245,15 @@ public class Config extends StandAbstractEasy4jResolve implements CommandLineRun
     @ConditionalOnProperty(name = {"easy4j.sauth.enabled", "easy4j.sauth.server", "easy4j.sauth.rbac-enabled",
             "easy4j.sauth.oauth2.server-enabled"}, havingValue = "true")
     public ServletRegistrationBean<OAuthServlet> oauth2Servlet(DataSource source, SecurityService service,
-                                                               SessionStrategy sessions) {
+                                                               SessionStrategy sessions, LoginGuard guard,
+                                                               ObjectProvider<OAuthPortalCustomizer> customizer) {
         var settings = Easy4j.getEjSysProperties().getSauth();
         if (!"default".equals(settings.getUserImplType())) {
             throw new IllegalStateException("内置 OAuth2 授权服务器需要使用默认账号表");
         }
         var server = new OAuthServer(source, service, sessions, settings.getOauth2());
-        return new ServletRegistrationBean<>(new OAuthServlet(server), "/oauth2/*");
+        var portal = new OAuthPortal(settings.getOauth2(), customizer.getIfAvailable());
+        return new ServletRegistrationBean<>(new OAuthServlet(server, portal, guard), "/oauth2/*");
     }
 
     /**
@@ -261,25 +305,38 @@ public class Config extends StandAbstractEasy4jResolve implements CommandLineRun
     }
 
     /**
-     * 聚合当前应用的认证扩展，按认证名称优先匹配 Spring Bean。
+     * 装配当前应用的本地或远程认证入口，本地扩展按认证名称优先匹配 Spring Bean。
      *
      * @param sessions 会话存储
      * @param authorization 授权策略
      * @param context 当前请求的安全上下文
      * @param authenticators 业务注册的认证器，可为空集合
+     * @param guards 本地账号服务的可选登录策略
      * @return 负责认证和会话绑定的服务
      */
     @Bean
     @ModuleBoolean(SysConstant.EASY4J_SAUTH_ENABLE)
     @ConditionalOnMissingBean(SecurityService.class)
     public SecurityService securityService(ObjectProvider<SessionStrategy> sessions, SecurityAuthorization authorization,
-                                           SecurityContext context, ObjectProvider<AuthenticationCore> authenticators) {
+                                           SecurityContext context, ObjectProvider<AuthenticationCore> authenticators,
+                                           ObjectProvider<LoginGuard> guards) {
         var settings = Easy4j.getEjSysProperties().getSauth();
         if (!settings.isServer() && settings.getClientTransport() == SauthProperties.ClientTransport.EJ_RPC) {
             return new RpcSecurityService(Easy4j.getContext(), context, settings.getRpcServiceName());
         }
-        return new Easy4jSecurityService(sessions.getObject(), authorization, context,
-                authenticators.orderedStream().toList());
+        /*
+         * 用户尚未登录时没有可供内部查询接口校验的会话。标准 Nacos 客户端
+         * 先由认证中心签发令牌，业务应用只绑定核验后的身份。保留自定义认证链。
+         */
+        var implementations = new ArrayList<>(authenticators.orderedStream().toList());
+        if (!settings.isServer() && implementations.isEmpty() && "default".equals(settings.getUserImplType())) {
+            return new RpcSecurityService(Easy4j.getContext(), context);
+        }
+        var guard = guards.getIfAvailable();
+        if (guard != null && guard.enabled()) {
+            implementations.add(new LoginAuthentication(guard));
+        }
+        return new Easy4jSecurityService(sessions.getObject(), authorization, context, implementations);
     }
 
     //密码加密方式
@@ -292,12 +349,13 @@ public class Config extends StandAbstractEasy4jResolve implements CommandLineRun
 
 
     /**
-     * 注册原有 RPC 接口。内置多租户模式仅向应用提供受限的身份接口。
+     * 仅在非租户认证端注册 Nacos 内部 HTTP 接口，避免客户端暴露服务端会话操作。
      *
-     * @return 传统远程认证控制器
+     * @return 认证端内部控制器
      */
     @Bean
     @ModuleBoolean(SysConstant.EASY4J_SAUTH_ENABLE)
+    @ConditionalOnProperty(name = "easy4j.sauth.server", havingValue = "true")
     @ConditionalOnProperty(name = "easy4j.sauth.rbac-enabled", havingValue = "false", matchIfMissing = true)
     @ConditionalOnProperty(name = "easy4j.sauth.register-to-nacos", havingValue = "true", matchIfMissing = true)
     @Conditional(LocalOrNacos.class)

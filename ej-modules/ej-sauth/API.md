@@ -2,6 +2,8 @@
 
 启动[控制台示例](../../ej-texample/ej-console-example/README.md)的 `sauth-demo`，在[接入调试](http://127.0.0.1:9091/e4j/console/tools/sauth/index.html#api)登录业务账号，或导入 [OpenAPI 3.0](../ej-sauth-admin/frontend/public/sauth-openapi.json) 并指定服务根地址。业务端无需控制台。浏览器单点登录、授权码、令牌内省和撤销见 [OAuth2](OAUTH2.md)。创建应用、用户查询、创建组织、授权与图标上传见[管理接口](../ej-sauth-admin/README.md#接入调试与管理接口)。
 
+启用[多标识、邮箱验证码或安全挑战](LOGIN.md)时，先查询 `GET /sauth/login-options` 并根据开关构建表单。
+
 ## 先跑通一次登录
 
 以下 PowerShell 示例使用本机 H2 演示数据。改为 `1002` 再执行，订单读取权限会从 `true` 变为 `false`，每页条数从 `20` 变为 `50`。接入实际服务时替换地址和演示凭据。
@@ -41,7 +43,10 @@ try {
 
 | 请求 | 输入 | 成功时的 `data` |
 | --- | --- | --- |
-| `POST /sauth/login` | `username`、`password`，多租户时指定 `tenantId` | 当前身份和 `token` |
+| `GET /sauth/login-options` | 无 | 可用标识、图形与滑块开关、邮箱模式和密码要求 |
+| `GET /sauth/challenge` | 仅在启用图形或滑块时调用 | 一次性挑战编号和图片 |
+| `POST /sauth/email-code` | `username` 填邮箱，按需传租户和挑战 | 已接受申请 |
+| `POST /sauth/login` | `username` 加 `password` 或 `emailCode`，多租户时指定 `tenantId`，按需传标识和挑战 | 当前身份和 `token` |
 | `GET /sauth/me` | 无 | `userId`、`username`、`name`、`tenantId`、`roles`、`permissions`、`staffNo`、`jobTitle`、`organizations`、`departments` 和 `applications` |
 | `POST /sauth/logout` | 无 | 本地会话是否已撤销 |
 

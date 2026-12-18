@@ -5,6 +5,8 @@ import easy4j.infra.context.AutoRegisterContext;
 import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.context.api.storage.FileStorage;
 import easy4j.infra.context.api.storage.StoredFile;
+import easy4j.infra.dbaccess.Page;
+import easy4j.infra.dbaccess.domain.PageRes;
 import easy4j.infra.dbaccess.orm.IDBAccess;
 import easy4j.infra.dbaccess.orm.OrmFactory;
 import easy4j.infra.dbaccess.orm.conditions.UpdateBuild;
@@ -24,6 +26,8 @@ import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -141,13 +145,37 @@ public final class ManagedFileStorage implements FileStorage, AutoRegisterContex
     /**
      * 将元数据转换为内部快照，物理对象键不对业务暴露。
      *
-     * @param row 已完成上传的记录
-     * @return 私有文件的固定地址为空
+     * @param row 通过上传校验、已发布或正在删除的记录
+     * @return 私有文件和待清理文件的固定地址为空
      */
     private StoredFile snapshot(StorageFileRecord row) {
         return new StoredFile(row.getFileId(), row.getStoreName(), row.getOriginalName(), row.getContentType(),
                 row.getFileSize(), row.getSha256(), row.getCreatedAt(),
-                Integer.valueOf(1).equals(row.getPublicRead()) ? URL_PREFIX + row.getFileId() : null);
+                Integer.valueOf(1).equals(row.getPublicRead()) && !DELETING.equals(row.getFileState())
+                        ? URL_PREFIX + row.getFileId() : null);
+    }
+
+    /**
+     * 分页查询指定存储中已发布或等待删除重试的托管文件。控制台仅接收文件快照和重试标志。
+     *
+     * @param store 已验证的存储实例名
+     * @param name 原始文件名片段，空则不筛选
+     * @param page 已校验页码及每页上限的分页参数
+     * @return 按登记时间和文件编号降序排列的分页结果，不包含对象键
+     */
+    PageRes list(String store, String name, Page<StorageFileRecord> page) {
+        var result = orm.queryPage(WhereBuild.get().eq("store_name", store)
+                        .in("file_state", List.of(READY, DELETING))
+                        .like(StrUtil.isNotBlank(name), "original_name", name)
+                        .desc("created_at", "file_id"),
+                page, StorageFileRecord.class);
+        /*
+         * 部分数据库按不区分大小写的规则比较字符串。只向当前实例的页面返回名称严格匹配的记录。
+         */
+        return result.setRecords(result.getRecords(StorageFileRecord.class).stream()
+                .filter(row -> store.equals(row.getStoreName()))
+                .map(row -> Map.of("file", snapshot(row), "deleting", DELETING.equals(row.getFileState())))
+                .toList());
     }
 
     /**
@@ -208,9 +236,22 @@ public final class ManagedFileStorage implements FileStorage, AutoRegisterContex
      */
     @Override
     public boolean delete(String id) throws IOException {
+        return delete(null, id);
+    }
+
+    /**
+     * 校验存储归属后删除文件，允许按原实例和文件编号继续清理失败的删除。
+     *
+     * @param store 控制台显式选择的实例，内部接口传空表示按文件编号自动定位
+     * @param id 文件编号
+     * @return 不存在、实例不符、上传中或竞争失败时返回假
+     * @throws IOException 存储后端未能完成删除
+     */
+    boolean delete(String store, String id) throws IOException {
         if (id == null || !id.matches("[0-9a-f]{32}")) return false;
         var row = orm.queryByPrimaryKey(id, StorageFileRecord.class);
-        return row != null && !UPLOADING.equals(row.getFileState()) && remove(row, row.getFileState());
+        return row != null && (store == null || store.equals(row.getStoreName()))
+                && !UPLOADING.equals(row.getFileState()) && remove(row, row.getFileState());
     }
 
     /**

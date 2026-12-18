@@ -27,7 +27,7 @@ import lombok.EqualsAndHashCode;
 import java.util.Date;
 
 /**
- * SecurityUser
+ * 内置全局账号，登录策略通过独立字段保存密码变更时间、连续错误和累计错误。
  *
  * @author bokun.li
  * @date 2025-05
@@ -246,6 +246,18 @@ public class SecurityUser extends AbstractSecurityEasy4jUser {
     @Schema(description = "密码错误次数")
     @DDLField(name = "pwd_error_count", isNotNull = true, defInt = 0, comment = "密码验证失败次数")
     private Integer pwdErrorCount = 0;
+
+    @Schema(description = "密码最近修改时间")
+    @DDLField(name = "pwd_changed_at")
+    private Date pwdChangedAt;
+
+    @Schema(description = "临时锁定截止时间")
+    @DDLField(name = "pwd_locked_until")
+    private Date pwdLockedUntil;
+
+    @Schema(description = "累计密码错误次数")
+    @DDLField(name = "pwd_failure_total", isNotNull = true, defInt = 0)
+    private Long pwdFailureTotal = 0L;
 
 
     /**

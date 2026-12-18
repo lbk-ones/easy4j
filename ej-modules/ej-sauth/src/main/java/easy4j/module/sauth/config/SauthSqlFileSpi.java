@@ -14,6 +14,9 @@
  */
 package easy4j.module.sauth.config;
 
+import easy4j.module.sauth.login.LoginPolicy;
+import easy4j.module.sauth.login.LoginProof;
+
 import easy4j.infra.base.properties.EjSysProperties;
 import easy4j.infra.base.properties.SauthProperties;
 import easy4j.infra.base.starter.env.Easy4j;
@@ -98,6 +101,10 @@ public final class SauthSqlFileSpi implements SqlFileSpi {
     static List<SqlFileEnums> entries(SauthProperties settings, boolean databaseSessions) {
         List<SqlFileEnums> items = new ArrayList<>();
         if ("default".equals(settings.getUserImplType())) items.add(SqlFileEnums.DB_AUTH_USER);
+        if ("default".equals(settings.getUserImplType()) && (new LoginPolicy(settings, false).needsProof()
+                || settings.getOauth2().isServerEnabled() && new LoginPolicy(settings, true).needsProof())) {
+            items.add(SqlFileEnums.DB_AUTH_LOGIN);
+        }
         if (databaseSessions) items.add(SqlFileEnums.DB_AUTH_USER_SESSION);
         if (settings.isRbacEnabled()) items.add(SqlFileEnums.DB_AUTH_RBAC);
         if (settings.isRbacEnabled() && "default".equals(settings.getUserImplType())
@@ -118,6 +125,7 @@ public final class SauthSqlFileSpi implements SqlFileSpi {
         return switch (item) {
             case DB_AUTH_USER -> List.of(SecurityUser.class);
             case DB_AUTH_USER_SESSION -> List.of(SecuritySession.class);
+            case DB_AUTH_LOGIN -> List.of(LoginProof.class);
             case DB_AUTH_OAUTH -> List.of(OAuthGrant.class);
             case DB_AUTH_RBAC -> List.of(RbacTables.models());
             default -> List.of();

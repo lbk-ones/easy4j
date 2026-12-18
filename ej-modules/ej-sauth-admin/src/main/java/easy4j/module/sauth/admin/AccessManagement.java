@@ -25,7 +25,6 @@ import easy4j.infra.dbaccess.orm.conditions.WhereBuild;
 import easy4j.module.sauth.domain.SecuritySession;
 import easy4j.module.sauth.domain.SecurityUser;
 import easy4j.module.sauth.encryption.IPwdEncryptionService;
-import easy4j.module.sauth.encryption.PwdEncryptionService;
 import easy4j.module.sauth.rbac.RbacTables.*;
 import io.github.lbkones.pure.core.ObjectUtil;
 import io.github.lbkones.pure.text.StrUtil;
@@ -46,7 +45,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * 控制台管理员的跨租户管理入口。每条命令限定一个租户，关联按租户内的唯一索引校验。
+ * 控制台管理员的跨租户管理入口。租户命令按租户内的唯一索引校验，用户池通过独立入口管理。
  * 所有写操作与审计共用一次 JDBC 事务，服务实例不保存请求状态。
  */
 @RequiredArgsConstructor
@@ -67,6 +66,17 @@ public class AccessManagement {
     public AdminUsers users() {
         CheckUtils.checkTrue(!localUsers, "成员查询需要内置用户表");
         return new AdminUsers(orm);
+    }
+
+    /**
+     * 仅为已认证的全局控制台管理员开放账号管理。用户池不使用当前选中租户作为查询条件。
+     *
+     * @return 全局用户池管理器
+     * @throws easy4j.infra.common.exception.EasyException 未启用本地用户表
+     */
+    public UserPool pool() {
+        CheckUtils.checkTrue(!localUsers, "用户池管理需要内置用户表");
+        return new UserPool(orm, transactions, passwords, databaseSessions);
     }
 
     /**
@@ -409,17 +419,25 @@ public class AccessManagement {
     private String changeMember(Command input) {
         Long tenant = input.tenantId;
         if ("createUser".equals(input.action) || "join".equals(input.action)) {
-            CheckUtils.checkTrue(StrUtil.isBlank(input.username) || !input.username.matches("[a-zA-Z0-9_.@-]{1,100}"),
-                    "请检查登录账号");
+            SecurityUser user;
             if ("createUser".equals(input.action)) {
-                CheckUtils.checkTrue(StrUtil.isBlank(input.displayName) || input.displayName.length() > 100, "请填写用户姓名");
-                var user = SecurityUser.of(null, input.username, input.displayName);
-                user.setCreateTime(new Date());
-                encodePassword(user, input.password);
-                orm.save(user, SecurityUser.class);
+                var account = new UserPool.Change();
+                account.setUsername(input.username);
+                account.setDisplayName(input.displayName);
+                account.setEmail(input.email);
+                account.setPhone(input.phone);
+                account.setPassword(input.password);
+                user = pool().create(account);
+            } else {
+                CheckUtils.checkTrue(StrUtil.isBlank(input.username) || input.username.length() > 128, "请检查登录账号");
+                /*
+                 * 与用户池删除操作在同一账号行串行执行，不能把刚刚删除的账号加入租户。
+                 */
+                int locked = orm.update(new UpdateBuild().setSql(true, "is_deleted = is_deleted")
+                        .eq("username", input.username).eq("is_deleted", 0), SecurityUser.class);
+                CheckUtils.checkTrue(locked != 1, "账号不存在或已删除");
+                user = orm.queryOne(WhereBuild.get().eq("username", input.username), SecurityUser.class);
             }
-            var user = orm.queryOne(WhereBuild.get().eq("username", input.username), SecurityUser.class);
-            CheckUtils.checkTrue(user == null || Integer.valueOf(1).equals(user.getIsDeleted()), "账号不存在");
             var member = new Member();
             member.setTenantId(tenant);
             member.setUserId(user.getUserId());
@@ -444,12 +462,7 @@ public class AccessManagement {
                 orm.update(new UpdateBuild().set(true, "sort_order", input.sortOrder)
                         .eq("tenant_id", tenant).eq("user_id", input.userId), Member.class);
             }
-            case "resetPassword" -> {
-                encodePassword(user, input.password);
-                orm.update(new UpdateBuild().set(true, "password", user.getPassword())
-                        .set(true, "pwd_salt", user.getPwdSalt()).eq("user_id", input.userId), SecurityUser.class);
-                if (databaseSessions) orm.delete(WhereBuild.get().eq("user_id", input.userId), SecuritySession.class);
-            }
+            case "resetPassword" -> pool().resetPassword(user, input.password);
             case "assignRoles" -> {
                 CheckUtils.checkTrue(input.grants == null, "请选择角色");
                 var previous = orm.query(member, UserRole.class);
@@ -486,19 +499,6 @@ public class AccessManagement {
             }
         }
         return user.getUsername();
-    }
-
-    /**
-     * 由当前加密策略和独立随机盐生成摘要。
-     *
-     * @param user 接收新摘要的账号
-     * @param password 需要设置的密码
-     */
-    private void encodePassword(SecurityUser user, String password) {
-        CheckUtils.checkTrue(StrUtil.isBlank(password) || password.length() < 12 || password.length() > 128,
-                "密码长度应为 12 到 128 个字符");
-        user.setPwdSalt(PwdEncryptionService.newSalt());
-        user.setPassword(passwords.encrypt(password, user));
     }
 
     /**

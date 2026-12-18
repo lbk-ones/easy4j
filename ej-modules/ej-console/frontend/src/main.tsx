@@ -10,7 +10,8 @@ const Snapshot = lazy(() => import('./Snapshot'));
 const Management = lazy(() => import('./Management'));
 const RedisMonitor = lazy(() => import('./RedisMonitor'));
 const ScheduleMonitor = lazy(() => import('./ScheduleMonitor'));
-import { ApiOutlined, AppstoreOutlined, ClockCircleOutlined, CodeOutlined, DatabaseOutlined, FileTextOutlined, LockOutlined, SafetyCertificateOutlined, ToolOutlined } from '@ant-design/icons';
+const Storage = lazy(() => import('./Storage'));
+import { ApiOutlined, AppstoreOutlined, ClockCircleOutlined, CodeOutlined, DatabaseOutlined, FileTextOutlined, FolderOpenOutlined, LockOutlined, SafetyCertificateOutlined, ToolOutlined } from '@ant-design/icons';
 import zhCN from 'antd/locale/zh_CN';
 import 'dayjs/locale/zh-cn';
 import easy4jLogo from '../../../../img/easy4j.svg?inline';
@@ -54,6 +55,7 @@ const info: Record<string, { icon: React.ReactNode; description: string }> = {
   schedule: { icon: <ClockCircleOutlined />, description: '管理任务分发、工作节点与执行历史' },
   rpc: { icon: <ApiOutlined />, description: '查看 JDBC 注册中心节点' },
   redis: { icon: <DatabaseOutlined />, description: '查看实例趋势、业务缓存和降级回源' },
+  storage: { icon: <FolderOpenOutlined />, description: '切换存储、管理文件与固定访问地址' },
   datasources: { icon: <DatabaseOutlined />, description: '查看已注册的多数据源' },
   metrics: { icon: <AppstoreOutlined />, description: '查询应用指标及当前测量值' },
   sauth: { icon: <SafetyCertificateOutlined />, description: '管理租户、成员、角色与资源权限' },
@@ -164,6 +166,7 @@ function App() {
             <Route path={toolkitRoute} element={<IntranetToolkit />} />
             <Route path="/logs/*" element={<div className="page"><Link className="back" to="/">← 返回工作台</Link><Logs /></div>} />
             <Route path="/redis" element={<div className="page"><Link className="back" to="/">← 返回工作台</Link><RedisMonitor /></div>} />
+            <Route path="/storage" element={<div className="page"><Link className="back" to="/">← 返回工作台</Link><Storage /></div>} />
             <Route path="/schedule" element={<div className="page schedule-page"><Link className="back" to="/">← 返回工作台</Link><ScheduleMonitor /></div>} />
             {['datasources', 'metrics', 'security', 'flyway'].map(section => <Route key={section} path={'/' + section} element={<div className="page"><Link className="back" to="/">← 返回工作台</Link><Management section={section} /></div>} />)}
             <Route path="/:section" element={<div className="page"><Link className="back" to="/">← 返回工作台</Link><Snapshot /></div>} />

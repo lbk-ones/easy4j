@@ -632,13 +632,165 @@
             "format": "int64"
           }
         ]
+      },
+      "PoolQuery": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "keyword": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "搜索账号、姓名、邮箱或电话"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "pageNo": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 20
+          }
+        }
+      },
+      "PoolUser": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "userId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "username": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "创建后不可更名"
+          },
+          "displayName": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 254
+          },
+          "idCard": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "mapCode": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "pwdErrorCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pwdFailureTotal": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pwdChangedAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pwdLockedUntil": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "createTime": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lastLoginTime": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tenantIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        }
+      },
+      "PoolCommand": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "create",
+              "edit",
+              "resetPassword",
+              "enable",
+              "disable",
+              "unlock",
+              "delete"
+            ]
+          },
+          "userId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "username": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "创建后不可更名"
+          },
+          "displayName": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 254
+          },
+          "idCard": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "mapCode": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "writeOnly": true
+          }
+        }
       }
     }
   },
   "paths": {
     "/sauth/login": {
       "post": {
-        "summary": "密码登录",
+        "summary": "密码或邮箱验证码登录",
         "operationId": "login",
         "parameters": [
           {
@@ -714,7 +866,8 @@
                 "properties": {
                   "username": {
                     "type": "string",
-                    "example": "lin"
+                    "description": "登录标识，邮箱验证码方式填邮箱",
+                    "maxLength": 254
                   },
                   "password": {
                     "type": "string",
@@ -725,11 +878,55 @@
                     "format": "int64",
                     "example": 1001,
                     "description": "多租户时必填"
+                  },
+                  "identifier": {
+                    "type": "string",
+                    "description": "默认自动识别，按 login-options 的配置选择",
+                    "enum": [
+                      "username",
+                      "email",
+                      "phone",
+                      "idCard"
+                    ]
+                  },
+                  "challengeId": {
+                    "type": "string",
+                    "description": "一次性挑战编号"
+                  },
+                  "captcha": {
+                    "type": "string",
+                    "description": "图形验证码"
+                  },
+                  "slider": {
+                    "type": "string",
+                    "description": "滑块中心位置百分比",
+                    "example": "65"
+                  },
+                  "emailCode": {
+                    "type": "string",
+                    "description": "邮箱验证码，与密码二选一",
+                    "format": "password"
+                  },
+                  "newPassword": {
+                    "type": "string",
+                    "description": "到期后与原密码一起提交的新密码",
+                    "format": "password"
                   }
                 },
                 "required": [
-                  "username",
-                  "password"
+                  "username"
+                ],
+                "oneOf": [
+                  {
+                    "required": [
+                      "password"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "emailCode"
+                    ]
+                  }
                 ]
               }
             }
@@ -1762,7 +1959,7 @@
       },
       "post": {
         "operationId": "startSsoSession",
-        "summary": "建立浏览器会话",
+        "summary": "建立单点登录会话",
         "security": [],
         "parameters": [
           {
@@ -1785,7 +1982,9 @@
                 "type": "object",
                 "properties": {
                   "username": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "登录标识，邮箱验证码方式填邮箱",
+                    "maxLength": 254
                   },
                   "password": {
                     "type": "string",
@@ -1794,11 +1993,55 @@
                   "tenant_id": {
                     "type": "integer",
                     "format": "int64"
+                  },
+                  "identifier": {
+                    "type": "string",
+                    "description": "默认自动识别，按 login-options 的配置选择",
+                    "enum": [
+                      "username",
+                      "email",
+                      "phone",
+                      "idCard"
+                    ]
+                  },
+                  "challenge_id": {
+                    "type": "string",
+                    "description": "一次性挑战编号"
+                  },
+                  "captcha": {
+                    "type": "string",
+                    "description": "图形验证码"
+                  },
+                  "slider": {
+                    "type": "string",
+                    "description": "滑块中心位置百分比",
+                    "example": "65"
+                  },
+                  "email_code": {
+                    "type": "string",
+                    "description": "邮箱验证码，与密码二选一",
+                    "format": "password"
+                  },
+                  "new_password": {
+                    "type": "string",
+                    "description": "到期后与原密码一起提交的新密码",
+                    "format": "password"
                   }
                 },
                 "required": [
-                  "username",
-                  "password"
+                  "username"
+                ],
+                "oneOf": [
+                  {
+                    "required": [
+                      "password"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "email_code"
+                    ]
+                  }
                 ]
               }
             }
@@ -1808,11 +2051,17 @@
           "204": {
             "description": "已设置 HttpOnly Cookie"
           },
+          "400": {
+            "description": "请求或挑战无效"
+          },
           "401": {
             "description": "凭据无效"
           },
           "403": {
             "description": "请求标记或来源无效"
+          },
+          "429": {
+            "description": "账号临时锁定"
           }
         }
       }
@@ -2337,6 +2586,440 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/e4j/console/api/sauth/pool": {
+      "post": {
+        "summary": "分页查询全局用户池",
+        "operationId": "listPoolUsers",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Sauth-Admin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoolQuery"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "pageNo": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "pageSize": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "total": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "records": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PoolUser"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数无效或目标不存在"
+          },
+          "401": {
+            "description": "未登录控制台"
+          },
+          "403": {
+            "description": "请求标记、类型或来源无效"
+          },
+          "409": {
+            "description": "重复登记"
+          },
+          "413": {
+            "description": "请求过大"
+          }
+        },
+        "description": "跨租户查询未删除账号。电话、邮箱、身份证号和映射码脱敏，时间为毫秒。"
+      }
+    },
+    "/e4j/console/api/sauth/pool/change": {
+      "post": {
+        "summary": "管理全局账号",
+        "operationId": "changePoolUser",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Sauth-Admin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoolCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "userId": {
+                      "type": "string",
+                      "pattern": "^[1-9][0-9]*$"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数无效或目标不存在"
+          },
+          "401": {
+            "description": "未登录控制台"
+          },
+          "403": {
+            "description": "请求标记、类型或来源无效"
+          },
+          "409": {
+            "description": "重复登记"
+          },
+          "413": {
+            "description": "请求过大"
+          }
+        },
+        "description": "创建填写账号、姓名和密码，不自动加入租户。其他操作填写 userId。编辑时省略保留可选项，空串清除。重置需新密码。删除仅适用于无租户关联的账号。"
+      }
+    },
+    "/e4j/console/api/sauth/pool/audit": {
+      "post": {
+        "summary": "查询全局用户池操作记录",
+        "operationId": "poolAudit",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Sauth-Admin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "userId": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]*$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "eventId": {
+                        "type": "string"
+                      },
+                      "targetName": {
+                        "type": "string",
+                        "pattern": "^[1-9][0-9]*$"
+                      },
+                      "operatorName": {
+                        "type": "string"
+                      },
+                      "actionName": {
+                        "type": "string"
+                      },
+                      "createdAt": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数无效或目标不存在"
+          },
+          "401": {
+            "description": "未登录控制台"
+          },
+          "403": {
+            "description": "请求标记、类型或来源无效"
+          },
+          "409": {
+            "description": "重复登记"
+          },
+          "413": {
+            "description": "请求过大"
+          }
+        },
+        "description": "仅包含最近 100 条全局账号操作，省略 userId 查询全部。"
+      }
+    },
+    "/sauth/login-options": {
+      "get": {
+        "summary": "读取标识类型、邮件登录、图形、滑块开关和密码要求",
+        "security": [],
+        "operationId": "sauthloginoptions",
+        "responses": {
+          "200": {
+            "description": "结果在 data 中"
+          }
+        }
+      }
+    },
+    "/sauth/challenge": {
+      "get": {
+        "summary": "获取一次性 challengeId 及 captchaImage、sliderImage",
+        "security": [],
+        "operationId": "sauthchallenge",
+        "responses": {
+          "200": {
+            "description": "结果在 data 中"
+          }
+        }
+      }
+    },
+    "/sauth/email-code": {
+      "post": {
+        "summary": "申请邮箱登录验证码",
+        "security": [],
+        "parameters": [],
+        "operationId": "sauthEmailCode",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "username": {
+                    "type": "string",
+                    "description": "登录标识，邮箱验证码方式填邮箱",
+                    "maxLength": 254
+                  },
+                  "tenantId": {
+                    "type": "integer",
+                    "format": "int64",
+                    "example": 1001,
+                    "description": "多租户时必填"
+                  },
+                  "identifier": {
+                    "type": "string",
+                    "description": "默认自动识别，按 login-options 的配置选择",
+                    "enum": [
+                      "username",
+                      "email",
+                      "phone",
+                      "idCard"
+                    ]
+                  },
+                  "challengeId": {
+                    "type": "string",
+                    "description": "一次性挑战编号"
+                  },
+                  "captcha": {
+                    "type": "string",
+                    "description": "图形验证码"
+                  },
+                  "slider": {
+                    "type": "string",
+                    "description": "滑块中心位置百分比",
+                    "example": "65"
+                  }
+                },
+                "required": [
+                  "username"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已受理，使用新挑战登录"
+          },
+          "429": {
+            "description": "发送过于频繁"
+          }
+        }
+      }
+    },
+    "/oauth2/login-options": {
+      "get": {
+        "summary": "读取标识类型、邮件登录、图形、滑块开关和密码要求",
+        "security": [],
+        "operationId": "ssologinoptions",
+        "responses": {
+          "200": {
+            "description": "返回 JSON 对象"
+          }
+        }
+      }
+    },
+    "/oauth2/challenge": {
+      "get": {
+        "summary": "获取一次性 challengeId 及 captchaImage、sliderImage",
+        "security": [],
+        "operationId": "ssochallenge",
+        "responses": {
+          "200": {
+            "description": "返回 JSON 对象"
+          }
+        }
+      }
+    },
+    "/oauth2/email-code": {
+      "post": {
+        "summary": "申请邮箱登录验证码",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-Easy4j-SSO",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "operationId": "ssoEmailCode",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "username": {
+                    "type": "string",
+                    "description": "登录标识，邮箱验证码方式填邮箱",
+                    "maxLength": 254
+                  },
+                  "tenant_id": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "identifier": {
+                    "type": "string",
+                    "description": "默认自动识别，按 login-options 的配置选择",
+                    "enum": [
+                      "username",
+                      "email",
+                      "phone",
+                      "idCard"
+                    ]
+                  },
+                  "challenge_id": {
+                    "type": "string",
+                    "description": "一次性挑战编号"
+                  },
+                  "captcha": {
+                    "type": "string",
+                    "description": "图形验证码"
+                  },
+                  "slider": {
+                    "type": "string",
+                    "description": "滑块中心位置百分比",
+                    "example": "65"
+                  }
+                },
+                "required": [
+                  "username"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "已受理，使用新挑战登录"
+          },
+          "429": {
+            "description": "发送过于频繁"
           }
         }
       }

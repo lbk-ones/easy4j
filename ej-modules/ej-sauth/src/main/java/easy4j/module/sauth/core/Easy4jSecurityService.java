@@ -14,6 +14,11 @@
  */
 package easy4j.module.sauth.core;
 
+import easy4j.module.sauth.login.LoginGuard;
+import easy4j.module.sauth.login.LoginAuthentication;
+import easy4j.module.sauth.login.LoginDenied;
+import easy4j.module.sauth.authentication.AuthenticationType;
+
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.module.sauth.rbac.RbacService;
@@ -34,7 +39,7 @@ import java.util.function.Consumer;
 
 
 /**
- * Easy4jSecurityService
+ * 按请求选择认证器、验证凭据与租户，在全部校验通过后创建或绑定会话。
  *
  * @author bokun.li
  * @date 2025-05
@@ -117,6 +122,15 @@ public class Easy4jSecurityService extends AbstractSecurityService {
         if (authenticationCore == null) {
             authenticationCore = AuthenticationFactory.get(type);
         }
+        /*
+         * 启用交互登录策略时，禁止通过旧式 Basic 或直接以 JWT 类型提交密码跳过挑战。
+         * 已签发的 JWT 仍通过拦截器作用域正常验证。
+         */
+        if (customAuthenticators.get(AuthenticationType.UserNamePassword.name()) instanceof LoginAuthentication
+                && (AuthenticationType.Basic.name().equals(type) || AuthenticationType.Jwt.name().equals(type)
+                && securityUser.getScope() == AuthenticationScopeType.Authentication)) {
+            throw new LoginDenied("invalid_credentials", 401);
+        }
         AuthenticationContext ctx = AuthenticationFactory.ctx(securityUser);
         ctx.setCheckSession(securityUser.getCheckSession() == null || securityUser.getCheckSession());
         authenticationCore.querySession(ctx);
@@ -131,6 +145,13 @@ public class Easy4jSecurityService extends AbstractSecurityService {
         boolean rbac = Easy4j.getEjSysProperties().getSauth().isRbacEnabled();
         if (rbac && securityUser.getScope() == AuthenticationScopeType.Authentication) {
             ctx.setDbSession(null);
+        }
+        /*
+         * 单点登录 Cookie 只供授权端点使用，不能以同一串值替代业务访问令牌。
+         */
+        if (ctx.getDbSession() instanceof SecuritySession stored && stored.isPortalSession()
+                || !LoginGuard.sessionCurrent(ctx.getDbUser(), ctx.getDbSession())) {
+            throw new EasyException(BusCode.A00035);
         }
         initTenantId(securityUser, ctx);
 

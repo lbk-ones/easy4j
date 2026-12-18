@@ -20,7 +20,7 @@ import lombok.Setter;
 import java.util.List;
 
 /**
- * 统一绑定 easy4j.sauth 下的认证和授权选项。只有配置令牌内省端点时才连接外部授权服务器。
+ * 统一绑定 easy4j.sauth 下的认证、登录策略和授权选项。单点登录按字段继承普通登录策略。
  * 这些配置由应用启动时绑定，密钥不参与字符串输出。
  */
 @Getter
@@ -180,12 +180,124 @@ public class SauthProperties {
     private OAuth2 oauth2 = new OAuth2();
 
     /**
+     * 内置账号登录策略，单点登录未指定的项按字段继承。
+     */
+    private Login login = new Login();
+
+    /**
+     * 登录策略只在配置绑定阶段修改，未设置的字段保留为空，供两个入口合并。
+     */
+    @Getter
+    @Setter
+    public static class Login {
+        /**
+         * 密码可用的标识列表，默认 username，可选 email、phone、idCard。
+         */
+        private List<String> identifiers;
+
+        /**
+         * 是否开启邮箱一次性验证码登录，默认关闭。
+         */
+        private Boolean emailCode;
+
+        /**
+         * 邮箱验证码有效期，默认 300 秒。
+         */
+        private Integer emailCodeSeconds;
+
+        /**
+         * 同邮箱最短重发间隔，默认 60 秒。
+         */
+        private Integer resendSeconds;
+
+        /**
+         * Spring 邮件发件地址，缺省使用 spring.mail.username。
+         */
+        private String mailFrom;
+
+        /**
+         * 新密码模板，默认 standard，可选 basic、strong、strict 或 custom。
+         */
+        private String passwordTemplate;
+
+        /**
+         * 自定义新密码正则，匹配完整密码。
+         */
+        private String passwordRegex;
+
+        /**
+         * 连续密码错误锁定阈值，默认 0 不自动锁定。
+         */
+        private Integer maxFailures;
+
+        /**
+         * 是否统计密码错误，默认关闭，配置正阈值时自动统计。
+         */
+        private Boolean countFailures;
+
+        /**
+         * 锁定持续时间，默认 900 秒。
+         */
+        private Integer lockSeconds;
+
+        /**
+         * 密码最长使用天数，默认 0 不限制。
+         */
+        private Integer passwordMaxDays;
+
+        /**
+         * 是否校验图形验证码，默认关闭。
+         */
+        private Boolean captcha;
+
+        /**
+         * 是否校验滑块位置，默认关闭。
+         */
+        private Boolean slider;
+
+        /**
+         * 图形和滑块挑战有效期，默认 120 秒。
+         */
+        private Integer challengeSeconds;
+    }
+
+    /**
      * 本地授权服务器仅用于内置租户目录，生命周期受登录会话限制。
      * 外部令牌内省使用独立的保密客户端，受众限定为当前应用。
      */
     @Getter
     @Setter
     public static class OAuth2 {
+        /**
+         * 登录页专属策略，未填字段沿用普通登录。
+         */
+        private Login login = new Login();
+
+        /**
+         * 统一登录标题。
+         */
+        private String portalTitle;
+
+        /**
+         * 登录页提示文案。
+         */
+        private String portalHint;
+
+        /**
+         * 应用内标识图片地址。
+         */
+        private String portalLogo;
+
+        /**
+         * 应用提供的登录模板类路径。
+         */
+        private String portalTemplate;
+
+        /**
+         * 应用提供的追加样式类路径。
+         */
+        private String portalCss;
+
         /**
          * 启用授权码、令牌内省、登录页和工作台，默认关闭。
          */

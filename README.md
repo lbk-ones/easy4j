@@ -45,6 +45,8 @@ java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.
 | [运维工作台](http://127.0.0.1:9091/e4j/console/index.html) | `example` | `example-password` | 浏览器弹出的 HTTP Basic 登录框 |
 | [身份与访问管理 → 接入调试](http://127.0.0.1:9091/e4j/console/tools/sauth/index.html#api) | `lin`（林晓雨） | `Easy4j-demo-2026` | 在页面内登录业务账号，验证当前租户的权限 |
 
+可在[文件存储管理](ej-modules/ej-console/README.md#文件存储管理)切换目录，在[用户池](ej-modules/ej-sauth-admin/README.md#用户池管理)维护账号。
+
 用 `lin` 登录[应用工作台](http://127.0.0.1:9091/oauth2/login?tenant_id=1001)，在订单和报表之间切换，或[直达订单](http://127.0.0.1:9091/oauth2/login?tenant_id=1001&app=orders)。
 
 用 `lin` 在「接入调试」查询订单。租户 `1001` 可查到两条，切换到 `1002` 重新登录后返回 `A00051`（无权限）。

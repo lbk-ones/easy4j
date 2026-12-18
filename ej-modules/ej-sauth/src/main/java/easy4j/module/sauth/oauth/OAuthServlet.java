@@ -1,7 +1,11 @@
 package easy4j.module.sauth.oauth;
 
+import easy4j.infra.base.properties.SauthProperties;
+import easy4j.module.sauth.login.LoginGuard;
+import easy4j.module.sauth.login.LoginAccount;
+import easy4j.module.sauth.login.LoginDenied;
+
 import easy4j.infra.context.ThreadEasy4jContext;
-import easy4j.module.sauth.domain.SecurityUser;
 import io.github.lbkones.pure.text.StrUtil;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,6 +34,27 @@ public final class OAuthServlet extends HttpServlet {
             "/portal.js", "text/javascript", "/brand.svg", "image/svg+xml");
     private static final Set<String> CLIENT_ENDPOINTS = Set.of("/token", "/introspect", "/revoke");
     private final OAuthServer server;
+    private final OAuthPortal portal;
+    private final LoginGuard guard;
+
+    /**
+     * 独立测试和手动装配时使用默认模板和原有密码登录。
+     *
+     * @param server 认证服务
+     */
+    public OAuthServlet(OAuthServer server) {
+        this(server, new OAuthPortal(new SauthProperties.OAuth2(), null), null);
+    }
+
+    /**
+     * 手动装配应用模板，沿用原有密码登录。
+     *
+     * @param server 认证服务
+     * @param portal 应用模板
+     */
+    public OAuthServlet(OAuthServer server, OAuthPortal portal) {
+        this(server, portal, null);
+    }
 
     /**
      * 隔离请求级会话缓存，禁止浏览器、代理及脚本缓存凭据或跨域嵌入登录页。
@@ -47,7 +72,7 @@ public final class OAuthServlet extends HttpServlet {
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader("X-Frame-Options", "DENY");
         response.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; "
-                + "img-src 'self' https:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+                + "img-src 'self' https: data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
         try {
             ThreadEasy4jContext.isolated(() -> {
                 try {
@@ -57,6 +82,9 @@ public final class OAuthServlet extends HttpServlet {
                     throw new UncheckedIOException(failure);
                 }
             });
+        } catch (LoginDenied rejected) {
+            response.setStatus(rejected.getStatus());
+            json(response, Map.of("error", rejected.getCode()));
         } catch (OAuthFailure failure) {
             if ("invalid_client".equals(failure.getMessage())) {
                 response.setHeader("WWW-Authenticate", "Basic realm=\"Easy4j OAuth2\"");
@@ -98,6 +126,19 @@ public final class OAuthServlet extends HttpServlet {
         }
         if (!"GET".equals(request.getMethod()) || CLIENT_ENDPOINTS.contains(path) || "/logout".equals(path)) {
             throw new OAuthFailure(405, "invalid_request");
+        }
+        if ("/theme.css".equals(path)) {
+            response.setContentType("text/css");
+            response.getWriter().write(portal.theme());
+            return;
+        }
+        if ("/login-options".equals(path)) {
+            json(response, guard == null ? Map.of("identifiers", Set.of("username")) : guard.options(true));
+            return;
+        }
+        if ("/challenge".equals(path) && guard != null) {
+            json(response, guard.challenge(true, request.getRemoteAddr()));
+            return;
         }
         if (ASSETS.containsKey(path)) {
             response.setContentType(ASSETS.get(path));
@@ -152,11 +193,11 @@ public final class OAuthServlet extends HttpServlet {
             tenant = owner;
         }
         if (current == null || !current.accepts(tenant)) {
-            page(response, "login", tenant);
+            page(response, "login", tenant, params);
         } else if (code != null || client != null) {
             redirect(response, current.entry(code, client));
         } else if ("/workbench".equals(path)) {
-            page(response, "workbench", null);
+            page(response, "workbench", null, params);
         } else {
             redirect(response, request.getContextPath() + "/oauth2/workbench");
         }
@@ -181,7 +222,7 @@ public final class OAuthServlet extends HttpServlet {
         try {
             String scope = server.validate(app, params);
             if (current == null || !current.accepts(app.getTenantId())) {
-                page(response, "login", app.getTenantId());
+                page(response, "login", app.getTenantId(), params);
                 return;
             }
             result = "code=" + server.authorize(app, current, scope, params.get("code_challenge"));
@@ -202,7 +243,7 @@ public final class OAuthServlet extends HttpServlet {
      * @throws OAuthFailure 客户端认证、授权码或请求不合法
      */
     private void post(String path, HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if ("/login".equals(path) || "/logout".equals(path)) {
+        if ("/login".equals(path) || "/logout".equals(path) || "/email-code".equals(path)) {
             OAuthHttp.sameOrigin(request);
             var form = OAuthHttp.form(request);
             String previous = OAuthHttp.session(request);
@@ -210,12 +251,23 @@ public final class OAuthServlet extends HttpServlet {
                 server.logout(previous);
                 OAuthHttp.cookie(request, response, null);
             } else {
-                var account = new SecurityUser();
-                account.setUsername(OAuthHttp.required(form, "username", 128));
-                account.setPassword(OAuthHttp.required(form, "password", 256));
+                var account = new LoginAccount(true, form.get("identifier"), form.get("email_code"),
+                        form.get("challenge_id"), form.get("captcha"), form.get("slider"), form.get("new_password"));
+                account.setUsername(OAuthHttp.required(form, "username", 254));
                 account.setTenantId(OAuthHttp.tenant(form));
                 account.setIp(request.getRemoteAddr());
                 account.setUserAgent(StrUtil.subPre(request.getHeader("User-Agent"), 512));
+                if ("/email-code".equals(path)) {
+                    if (guard == null) throw new OAuthFailure(400, "email_unavailable");
+                    guard.send(account);
+                    response.setStatus(204);
+                    return;
+                }
+                if (StrUtil.isBlank(account.getEmailCode())) {
+                    account.setPassword(OAuthHttp.required(form, "password", 256));
+                } else if (guard == null || !guard.policy(true).usesMail() || form.containsKey("password")) {
+                    throw new OAuthFailure(400, "invalid_request");
+                }
                 String key = server.login(account);
                 if (!key.equals(previous)) server.logout(previous);
                 OAuthHttp.cookie(request, response, key);
@@ -248,11 +300,12 @@ public final class OAuthServlet extends HttpServlet {
      * @param response 当前响应
      * @param screen 内部指定的登录或工作台模式
      * @param tenant 可选的已核对租户
+     * @param params 已解析的请求参数，定制器只接收筛选后的应用标识
      * @throws IOException 模板读取或页面写入失败
      */
-    private void page(HttpServletResponse response, String screen, Long tenant) throws IOException {
-        String html = new String(resource("/portal.html"), StandardCharsets.UTF_8)
-                .replace("{{screen}}", screen).replace("{{tenant}}", tenant == null ? "" : tenant.toString());
+    private void page(HttpServletResponse response, String screen, Long tenant,
+                      Map<String, String> params) throws IOException {
+        String html = portal.render(screen, tenant, params);
         response.setContentType("text/html");
         response.getWriter().write(html);
     }

@@ -242,3 +242,9 @@ code { font-family: "Cascadia Code", Consolas, monospace; }
 .api-payload { margin: 0 0 16px; }
 .api-payload summary { cursor: pointer; color: var(--accent); }
 @media (max-width: 980px) { .api-category { display: none; } }
+
+.login-probe .ant-select, .login-probe .ant-select-auto-complete { width:100% }
+.login-probe .probe-slider { display:grid; gap:6px; color:#637087; font-size:13px; width:min(100%,300px) }
+.login-probe .probe-slider img { max-width:100%; border-radius:8px }
+.login-probe .probe-slider input { width:100%; margin:0; accent-color:#6540c0 }
+.login-probe .ant-space-compact img { border-radius:0 6px 6px 0; object-fit:contain }

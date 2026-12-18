@@ -1,3 +1,4 @@
+import { LoginRequest } from './LoginRequest';
 import { useState } from 'react';
 import { Alert, App, Button, Input, Select, Space, Tag } from 'antd';
 import { CodeOutlined, PlayCircleOutlined } from '@ant-design/icons';
@@ -7,7 +8,7 @@ import { AdminRequest, adminEndpoints } from './AdminRequest';
 import { CredentialReceipt } from './ApplicationAccess';
 
 const endpoints = [
-  ['login', '密码登录', 'POST', '用当前租户编号、登录账号和密码换取会话。成功后使用 data.token。'],
+  ['login', '用户登录', 'POST', '通过 GET /sauth/login-options 获取登录方式，按需获取 /sauth/challenge。成功后自动填入会话令牌。'],
   ['me', '当前身份', 'GET', '查看用户编号、姓名、租户、任职机构、部门、应用和权限。此接口不会再次下发令牌。'],
   ['profile', '组织与任职', 'GET', '读取工号、职务、机构和从直属部门到根部门的层级。'],
   ['applications', '可见应用', 'GET', '查看应用入口及各应用与当前用户权限的交集。'],
@@ -28,8 +29,6 @@ export function ApiWorkbench({data,reload}: {data?: Snapshot;reload:()=>Promise<
   const [access,setAccess] = useState('');
   const [index,setIndex] = useState(0);
   const [token,setToken] = useState('');
-  const [username,setUsername] = useState<string>();
-  const [password,setPassword] = useState('');
   const [app,setApp] = useState<string>();
   const [value,setValue] = useState<string>();
   const [output,setOutput] = useState('');
@@ -38,6 +37,12 @@ export function ApiWorkbench({data,reload}: {data?: Snapshot;reload:()=>Promise<
   const login = id === 'login';
   const admin = id.startsWith('admin/');
   const inspect = id === 'introspect';
+  const clients = (data?.applications ?? []).filter(r=>!!r.clientId);
+  const selected = clients.find(r=>r.clientId===client);
+  const clientProblem = !clients.length ? '当前租户没有已签发密钥的应用，请先在应用管理中创建应用或签发密钥。'
+    : selected && !Number(selected.active) ? '该应用已停用。请先在应用管理中启用。'
+    : selected && !selected.redirectUri ? '该应用未配置授权回调地址。请先在应用管理中编辑应用，填写精确回调地址。'
+    : undefined;
   const scoped = id === 'menus' || id === 'check';
   const choices = id === 'dictionaries' ? data?.dictionaries.map(d => ({label:d.displayName + ' · ' + d.dictCode,value:d.dictCode}))
     : id === 'settings' ? data?.settings.filter(s => Number(s.published) && Number(s.active))
@@ -47,20 +52,18 @@ export function ApiWorkbench({data,reload}: {data?: Snapshot;reload:()=>Promise<
     inspect ? '../../../../oauth2/introspect' : '../../../../sauth/' + id, location.href);
   if (scoped && app) url.searchParams.set('appCode',app);
   if (choices && value) url.searchParams.set(id === 'check' ? 'permission' : 'code',value);
-  const example = login ? JSON.stringify({username:username || 'lin',password:'<登录密码>',tenantId:data?.tenantId},null,2)
-    : inspect ? 'Authorization: Basic <客户端凭据>\n\ntoken=<access_token>' : 'X-Access-Token: <data.token>';
+  const example = inspect ? 'Authorization: Basic <客户端凭据>\n\ntoken=<access_token>' : 'X-Access-Token: <data.token>';
   async function send(body?:object) {
     setBusy(true);
     setOutput('');
     try {
-      if (login) setToken('');
       const headers:Record<string,string> = admin ? {'X-Sauth-Admin':'1','Content-Type':'application/json'}
         : inspect ? {Authorization:'Basic ' + btoa(client + ':' + secret)}
-        : login ? {'Content-Type':'application/json'} : {'X-Access-Token':token.trim()};
+        : {'X-Access-Token':token.trim()};
       const response = await fetch(url, {
         method, credentials:admin ? 'same-origin' : 'omit', cache:'no-store', redirect:'error', headers,
         body:admin ? JSON.stringify(body) : inspect ? new URLSearchParams({token:access,token_type_hint:'access_token'})
-          : login ? JSON.stringify({username,password,tenantId:data?.tenantId}) : undefined,
+          : undefined,
       });
       const result = await response.json();
       if (admin && result.clientSecret) {
@@ -70,16 +73,12 @@ export function ApiWorkbench({data,reload}: {data?: Snapshot;reload:()=>Promise<
         result.clientSecret = '•••••• 仅在本次凭据窗口显示';
       }
       if (admin && response.ok && !id.startsWith('admin/users')) await reload();
-      if (login && result.data?.token) {
-        setToken(result.data.token);
-        result.data.token = '•••••• 已自动填入调试令牌';
-      }
       if (id === 'logout' && String(result.code) === '0') setToken('');
       setOutput('HTTP ' + response.status + '\n' + JSON.stringify(result,null,2));
     } catch {
       setOutput('请求失败，请检查当前应用是否启用本地认证服务和内置 RBAC。');
     } finally {
-      setPassword(''); setSecret(''); setAccess('');
+      setSecret(''); setAccess('');
       setBusy(false);
     }
   }
@@ -90,24 +89,29 @@ export function ApiWorkbench({data,reload}: {data?: Snapshot;reload:()=>Promise<
       {['login','admin/applications','introspect'].includes(key) &&
         <small className="api-category">{key === 'login' ? '业务身份' : key === 'introspect' ? 'OAuth2' : '管理接口'}</small>}
       <button disabled={busy} className={i === index ? 'chosen' : ''} onClick={() => {
-        setIndex(i); setValue(undefined); setOutput(''); setPassword(''); setSecret(''); setAccess('');
+        setIndex(i); setValue(undefined); setOutput(''); setSecret(''); setAccess('');
       }}><Tag color={verb === 'POST' ? 'purple' : 'cyan'}>{verb}</Tag>{label}</button></div>)}</div>
     <div className="api-request">
       <h2>{title}</h2><code>{method} {url.pathname}{url.search}</code>
       <p>{description}</p>
       {inspect && !data?.oauth2Enabled ? <Alert type="info" title="请先启用 easy4j.sauth.oauth2.server-enabled"/> :
+        login ? <LoginRequest key={data?.tenantId} data={data} busy={busy} setBusy={setBusy} setToken={setToken} setOutput={setOutput}/> :
         admin ? data?.tenantId ? <AdminRequest key={id} data={data} id={id} busy={busy} send={send}/>
         : <Alert type="info" title="请先创建并选择租户"/> : <Space orientation="vertical" className="full">
         {inspect ? <>
-          <Select placeholder="选择客户端" showSearch={{optionFilterProp:'label'}} value={client} onChange={setClient}
-            options={data?.applications.filter(r=>r.clientId && r.redirectUri).map(r=>({
-              label:r.displayName+' · '+r.clientId,value:r.clientId}))}/>
+          <Select placeholder="选择客户端" aria-label="选择客户端" allowClear showSearch={{optionFilterProp:'label'}}
+            value={selected?.clientId} disabled={busy || !clients.length} onChange={id=>{
+              setClient(id); setSecret(''); setAccess(''); setOutput('');
+            }}
+            options={clients.map(r=>({
+              label:r.displayName+' · '+r.appCode+' · '+r.clientId+(!Number(r.active) ? '（停用）' : !r.redirectUri ? '（缺少回调）' : ''),
+              value:r.clientId!
+            }))}/>
+          {clientProblem && <Alert showIcon type="warning" title={clientProblem}
+            action={<a href="#applications">应用管理</a>}/>}
+          {selected && !clientProblem && <small>已选客户端 <code>{selected.clientId}</code></small>}
           <Input.Password autoComplete="new-password" value={secret} onChange={e=>setSecret(e.target.value)} placeholder="客户端密钥"/>
           <Input.Password autoComplete="off" value={access} onChange={e=>setAccess(e.target.value)} placeholder="访问令牌 access_token"/>
-        </> : login ? <>
-          <Select placeholder="选择登录账号" showSearch={{optionFilterProp:'label'}} value={username} onChange={setUsername}
-            options={data?.members.filter(m=>Number(m.active)).map(m=>({label:m.usernameCn+' · '+m.username,value:m.username}))} />
-          <Input.Password value={password} onChange={e=>setPassword(e.target.value)} autoComplete="new-password" placeholder="业务账号密码" />
         </> : <Input.Password value={token} onChange={e=>setToken(e.target.value)} autoComplete="off"
           placeholder="登录后自动填入，也可粘贴 X-Access-Token" />}
         {scoped && <Select allowClear showSearch={{optionFilterProp:'label'}} value={app} onChange={setApp}
@@ -117,9 +121,9 @@ export function ApiWorkbench({data,reload}: {data?: Snapshot;reload:()=>Promise<
         <pre className="json-view">{example}</pre>
         <Space wrap>
           <Button icon={<PlayCircleOutlined />} type="primary" loading={busy}
-            disabled={(inspect ? !client || !secret || !access : login ? !username || !password : !token.trim()) || (!!choices && !value)}
+            disabled={(inspect ? !selected || !!clientProblem || !secret || !access : !token.trim()) || (!!choices && !value)}
             onClick={()=>send()}>发送请求</Button>
-          <Button disabled={busy} onClick={()=>{setToken('');setPassword('');setSecret('');setAccess('');setOutput('');}}>清空凭据</Button>
+          <Button disabled={busy} onClick={()=>{setToken('');setSecret('');setAccess('');setOutput('');}}>清空凭据</Button>
         </Space>
         <small>凭据仅在当前调试页内存中使用，切换租户或离开页面时清空。登录和退出会实际变更会话。</small>
       </Space>}

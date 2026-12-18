@@ -14,6 +14,11 @@
  */
 package easy4j.module.sauth.controller;
 
+import easy4j.module.sauth.login.LoginAccount;
+import easy4j.module.sauth.login.LoginGuard;
+import easy4j.module.sauth.login.LoginDenied;
+import java.util.Map;
+
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.header.EasyResult;
 import easy4j.infra.common.utils.BusCode;
@@ -21,7 +26,6 @@ import easy4j.module.sauth.annotations.NoLogin;
 import easy4j.module.sauth.core.SecurityService;
 import easy4j.module.sauth.domain.OnlineUserInfo;
 import easy4j.module.sauth.domain.SecurityAuthority;
-import easy4j.module.sauth.domain.SecurityUser;
 import io.github.lbkones.pure.text.StrUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -40,6 +44,7 @@ import java.util.List;
 public class IdentityController {
     private final SecurityService service;
     private final RbacIdentity directory;
+    private final LoginGuard guard;
 
     /**
      * 独立身份认证场景无需组织目录。
@@ -57,6 +62,18 @@ public class IdentityController {
      * @param directory 内置租户服务，外部授权模式下为空
      */
     public IdentityController(SecurityService service, RbacIdentity directory) {
+        this(service, directory, null);
+    }
+
+    /**
+     * Spring 装配时为两个身份入口提供相同的策略和挑战存储。
+     *
+     * @param service 本地认证服务
+     * @param directory 可选租户目录
+     * @param guard 策略服务，兼容手动装配时可为空
+     */
+    public IdentityController(SecurityService service, RbacIdentity directory, LoginGuard guard) {
+        this.guard = guard;
         this.service = service;
         this.directory = directory;
     }
@@ -64,11 +81,107 @@ public class IdentityController {
     /**
      * 只接受登录必需的字段。
      *
-     * @param username 全局账号名
+     * @param username 账号、邮箱、身份证号或手机号
      * @param password 登录密码
      * @param tenantId 租户选择，单租户可省略
+     * @param identifier 可选标识类型，默认自动识别
+     * @param emailCode 邮箱一次性口令，与密码二选一
+     * @param challengeId 图片挑战编号
+     * @param captcha 图形验证码
+     * @param slider 滑块位置百分比
+     * @param newPassword 密码到期时提交的新密码
      */
-    public record Login(String username, String password, Long tenantId) {
+    public record Login(String username, String password, Long tenantId, String identifier, String emailCode,
+                        String challengeId, String captcha, String slider, String newPassword) {
+        /**
+         * 兼容只提交账号密码的调用方。
+         *
+         * @param username 登录标识
+         * @param password 密码
+         * @param tenantId 可选租户
+         */
+        public Login(String username, String password, Long tenantId) {
+            this(username, password, tenantId, null, null, null, null, null, null);
+        }
+
+        /**
+         * 从可信的请求上下文读取来源地址，不接受调用方自行指定登录入口。
+         *
+         * @param request 当前请求
+         * @return 只在本次校验中使用的凭据
+         */
+        private LoginAccount account(HttpServletRequest request) {
+            var user = new LoginAccount(false, identifier, emailCode, challengeId, captcha, slider, newPassword);
+            user.setUsername(username);
+            user.setPassword(password);
+            user.setTenantId(tenantId);
+            user.setIp(request.getRemoteAddr());
+            return user;
+        }
+
+        /**
+         * 防止日志通过请求对象字符串输出登录明文。
+         *
+         * @return 固定的脱敏提示
+         */
+        @Override
+        public String toString() {
+            return "Login[已隐藏登录凭据]";
+        }
+    }
+
+    /**
+     * 查询普通登录要求，只公开提交表单所需字段。
+     *
+     * @return 登录方式及挑战开关
+     */
+    @NoLogin
+    @GetMapping("/login-options")
+    public EasyResult<Map<String, Object>> options() {
+        return EasyResult.ok(guard == null ? Map.of("identifiers", List.of("username")) : guard.options(false));
+    }
+
+    /**
+     * 返回一次性图形与滑块挑战，客户端不能缓存或跨入口复用。
+     *
+     * @param request 当前请求
+     * @param response 挑战响应
+     * @return 挑战编号和图像
+     */
+    @NoLogin
+    @GetMapping("/challenge")
+    public EasyResult<Map<String, Object>> challenge(HttpServletRequest request, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        return EasyResult.ok(guard == null ? Map.of() : guard.challenge(false, request.getRemoteAddr()));
+    }
+
+    /**
+     * 申请邮箱一次性登录口令，不向客户端披露账号是否存在。
+     *
+     * @param input 邮箱、租户和已配置挑战
+     * @param request 当前请求
+     * @param response 禁止缓存的投递回执
+     * @return 请求已接收
+     */
+    @NoLogin
+    @PostMapping(value = "/email-code", consumes = "application/json")
+    public EasyResult<Boolean> emailCode(@RequestBody Login input, HttpServletRequest request,
+                                         HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        if (guard == null) throw new LoginDenied("email_unavailable", 400);
+        guard.send(input.account(request));
+        return EasyResult.ok(true);
+    }
+
+    /**
+     * 返回登录界面可识别的业务错误，不暴露底层校验和邮件实现。
+     *
+     * @param failure 已脱敏的登录拒绝原因
+     * @return 稳定错误码及提示
+     */
+    @ExceptionHandler(LoginDenied.class)
+    public EasyResult<Void> rejected(LoginDenied failure) {
+        return EasyResult.error(failure.getCode(), failure.getMessage());
     }
 
     /**
@@ -106,11 +219,10 @@ public class IdentityController {
                                       HttpServletRequest request,
                                       HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-store");
-        var user = new SecurityUser();
-        user.setUsername(input.username());
-        user.setPassword(input.password());
-        user.setTenantId(input.tenantId());
-        user.setIp(request.getRemoteAddr());
+        var user = input.account(request);
+        if (StrUtil.isNotBlank(input.emailCode()) && (guard == null || !guard.policy(false).usesMail())) {
+            throw new LoginDenied("invalid_credentials", 401);
+        }
         /*
          * 设备编号只用于会话展示和定位，身份仍由服务端凭据校验决定。
          */

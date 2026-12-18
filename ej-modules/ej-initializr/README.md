@@ -5,7 +5,7 @@
 构建和生成工程使用同一批 Boot 4 构件，Maven 仓库与旧版隔离。[升级与回退](../../.agents/skills/easy4j/references/boot4.md)
 
 - 标准、轻量、JPA、Dubbo 3 和 SCA 工程可选[文件存储](../ej-storage/README.md)。`modules` 选择 `ej-storage` 后默认使用工作目录的 `.easy4j-storage`。轻量工程无主库，支持对象操作。
-- 上述带主库的四种工程还可选「身份管理与单点登录」（`features` 的 `sauthAdmin`），包含控制台和[登录页](../ej-sauth/OAUTH2.md)。启动前设置 `CONSOLE_PASSWORD`、`SAUTH_JWT_SECRET`。H2 使用 HikariCP 建表，已有表可重新选择 `noDdl`。应用图标需另选文件存储。
+- 上述带主库的四种工程还可选「身份管理与单点登录」（`features` 的 `sauthAdmin`），包含控制台和[登录页](../ej-sauth/OAUTH2.md)。启动前设置 `CONSOLE_PASSWORD`、`SAUTH_JWT_SECRET`。H2 使用 HikariCP 建表，已有表可重新选择 `noDdl`。应用图标需另选文件存储。可在[用户池](../ej-sauth-admin/README.md#用户池管理)预置账号，按需配置[登录策略](../ej-sauth/LOGIN.md)和[登录页外观](../ej-sauth/PORTAL.md)。带主库的控制台还可[管理托管文件](../ej-console/README.md#文件存储管理)。
 
 ## 嵌入已有应用
 

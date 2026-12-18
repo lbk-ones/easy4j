@@ -62,6 +62,13 @@ public class ConsoleServlet extends Easy4jServlet {
         if (ClassUtils.isPresent(accessController, loader)) {
             controllers.add(ClassUtils.resolveClassName(accessController, loader));
         }
+        /*
+         * 文件管理接口复用控制台认证，仅在安装存储模块时参与分发。匿名固定地址仍由独立只读入口提供。
+         */
+        String storageController = "easy4j.module.storage.StorageConsoleController";
+        if (ClassUtils.isPresent(storageController, loader)) {
+            controllers.add(ClassUtils.resolveClassName(storageController, loader));
+        }
         setObtainClasses(controllers.toArray(Class<?>[]::new));
         this.context = context;
         setRedirectHome("index.html");

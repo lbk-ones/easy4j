@@ -315,7 +315,7 @@
     },
     "sauthAdmin": {
       "label": "身份管理与单点登录",
-      "note": "包含控制台，H2 示例用 HikariCP 建表。设置 CONSOLE_PASSWORD 和 SAUTH_JWT_SECRET，在控制台创建用户和应用后访问 /oauth2/login。应用图标另选文件存储。",
+      "note": "包含控制台，H2 示例用 HikariCP 建表。设置 CONSOLE_PASSWORD 和 SAUTH_JWT_SECRET，在用户池创建账号并加入租户，授权应用后访问 /oauth2/login。登录策略用 easy4j.sauth.login，单点登录可单独覆盖。",
       "dependencies": ["ej-sauth-admin"],
       "config": {
         "easy4j.console.enabled": "true",
@@ -556,7 +556,7 @@
       "name": "文件存储（本地、NFS、S3、MinIO 等）",
       "label": "文件存储",
       "group": "数据与任务",
-      "note": "easy4j.storage.url 默认写入工作目录的 .easy4j-storage。多存储用 easy4j.storage.locations，旧工具保留 easy4j.minio-url。固定地址需主库和元数据表。",
+      "note": "easy4j.storage.url 默认写入工作目录的 .easy4j-storage。多存储用 easy4j.storage.locations，旧工具保留 easy4j.minio-url。固定地址需主库和元数据表。启用控制台后可切换实例、管理托管文件。",
       "config": {
         "easy4j.storage.url": "local:${user.dir}/.easy4j-storage"
       }

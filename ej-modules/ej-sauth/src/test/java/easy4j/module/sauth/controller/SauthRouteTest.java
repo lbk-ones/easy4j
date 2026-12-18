@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 
 /**
- * 通过实际认证配置和 Spring MVC 路由表校验调试页的接口。
+ * 通过实际认证配置和 Spring MVC 路由表校验业务入口和内部认证路由。
  * 直接调用控制器无法发现漏注册时请求被静态资源处理器接管的问题。
  */
 class SauthRouteTest {
@@ -45,7 +45,7 @@ class SauthRouteTest {
     }
 
     /**
-     * 本地服务端始终提供三个身份接口，只有启用内置 RBAC 时才暴露六个租户查询接口。
+     * 本地服务端始终提供六个身份与登录校验接口，只有启用内置 RBAC 时才暴露六个租户查询接口。
      *
      * @param enabled 是否开启内置租户授权
      */
@@ -77,13 +77,41 @@ class SauthRouteTest {
                             }
                         }
                     });
-                    var expected = new HashSet<>(Set.of("POST /sauth/login", "GET /sauth/me", "POST /sauth/logout"));
+                    var expected = new HashSet<>(Set.of("POST /sauth/login", "GET /sauth/me", "POST /sauth/logout",
+                            "GET /sauth/login-options", "GET /sauth/challenge", "POST /sauth/email-code"));
                     if (enabled) {
                         expected.addAll(Set.of("GET /sauth/profile", "GET /sauth/applications",
                                 "GET /sauth/menus", "GET /sauth/check", "GET /sauth/dictionaries",
                                 "GET /sauth/settings"));
                     }
                     assertEquals(expected, routes);
+                });
+    }
+
+    /**
+     * 客户端默认也有注册开关，不能因此暴露认证端的内部会话接口。
+     *
+     * @param server 是否运行本地认证服务
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void restrictsNacosRoutesToProvider(boolean server) {
+        new WebApplicationContextRunner()
+                .withInitializer(context -> context.addBeanFactoryPostProcessor(
+                        new LazyInitializationBeanFactoryPostProcessor()))
+                .withUserConfiguration(MvcConfig.class, Config.class)
+                .withBean(EventPublisher.class, () -> mock(EventPublisher.class))
+                .withBean(IDBAccess.class, () -> mock(IDBAccess.class))
+                .withBean(SecurityService.class, () -> mock(SecurityService.class))
+                .withPropertyValues("easy4j.sauth.enabled=true", "easy4j.sauth.server=" + server,
+                        "easy4j.sauth.register-to-nacos=true", "easy4j.disabled.db.autoddl=true")
+                .run(context -> {
+                    var mappings = context.getBean(RequestMappingHandlerMapping.class);
+                    var paths = new HashSet<String>();
+                    mappings.getHandlerMethods().keySet().forEach(mapping -> paths.addAll(mapping.getPatternValues()));
+                    assertEquals(server, paths.contains("/sauth/remote/identity"));
+                    assertEquals(server, paths.contains("/sauth/getSession/{token}"));
+                    assertEquals(server, paths.contains("/sauth/saveSession"));
                 });
     }
 }

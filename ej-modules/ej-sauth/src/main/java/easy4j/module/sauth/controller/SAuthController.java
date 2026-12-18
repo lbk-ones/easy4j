@@ -15,13 +15,19 @@
 package easy4j.module.sauth.controller;
 
 import easy4j.infra.base.starter.env.Easy4j;
+import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.header.EasyResult;
+import easy4j.infra.common.utils.BusCode;
 import easy4j.module.sauth.core.Easy4jAuth;
 import easy4j.module.sauth.core.loadauthority.LoadAuthorityApi;
 import easy4j.module.sauth.core.loaduser.LoadUserApi;
 import easy4j.module.sauth.domain.*;
+import easy4j.module.sauth.rpc.SauthRpc;
+import easy4j.module.sauth.rpc.SauthRpcProvider;
 import easy4j.module.sauth.session.SessionStrategy;
 import io.swagger.v3.oas.annotations.Hidden;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
@@ -29,7 +35,8 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 供内部调用
+ * 为非租户认证中心提供内部 HTTP 接口，当前会话由认证拦截器核验。
+ * 控制器无请求状态，新版 Nacos 客户端只读取当前调用者的身份快照。
  *
  * @author bokun.li
  * @date 2025-06-18
@@ -41,6 +48,37 @@ public class SAuthController {
 
     @Autowired
     SessionStrategy sessionStrategy;
+
+    /**
+     * 按已认证的会话获取当前用户与权限。续期只能作用于调用者本人的会话。
+     *
+     * @param request 已由认证拦截器绑定身份的请求
+     * @param response 返回身份时禁用缓存
+     * @param seconds 可选续期秒数，不能超过服务端配置的有效期
+     * @return 服务端核验后的当前身份，不包含原始会话实体
+     * @throws EasyException 未持有业务会话或会话已失效
+     */
+    @PostMapping("remote/identity")
+    public EasyResult<SauthRpc.Identity> remoteIdentity(HttpServletRequest request, HttpServletResponse response,
+                                                        @RequestParam(name = "seconds", required = false) Integer seconds) {
+        response.setHeader("Cache-Control", "no-store");
+        /*
+         * 只采用拦截器放入的会话。外部 Bearer 身份没有本地会话，不能换取业务令牌。
+         */
+        var online = (OnlineUserInfo) request.getAttribute(OnlineUserInfo.class.getName());
+        if (online == null || online.getSession() == null || !online.getSession().isValid()) {
+            throw new EasyException(BusCode.A00035);
+        }
+        var identity = SauthRpcProvider.snapshot(online);
+        if (seconds != null) {
+            int limit = Easy4j.getEjSysProperties().getSauth().getSessionExpireTimeSeconds();
+            if (seconds < 1) throw new EasyException(BusCode.A00035);
+            var session = sessionStrategy.refreshSession(identity.getToken(), Math.min(limit, seconds), TimeUnit.SECONDS);
+            if (session == null || !session.isValid()) throw new EasyException(BusCode.A00035);
+            identity.setExpiresAt(session.getExpireTimeSeconds());
+        }
+        return EasyResult.ok(identity);
+    }
 
     @GetMapping("getOnlineUserByToken/{token}")
     public EasyResult<OnlineUserInfo> getOnlineUserByToken(@PathVariable String token) {

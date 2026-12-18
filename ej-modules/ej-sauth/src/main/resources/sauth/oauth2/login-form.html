@@ -1,0 +1,68 @@
+<form id="sign-in" method="post" action="./login">
+  <h2 id="login-title">{{title}}</h2>
+  <p class="hint" id="login-hint">{{hint}}</p>
+  <fieldset id="fields" disabled aria-labelledby="login-title">
+    <div id="methods" role="group" aria-label="登录方式" hidden>
+      <button id="use-password" type="button" aria-pressed="true">密码登录</button>
+      <button id="use-email" type="button" aria-pressed="false">邮箱验证码登录</button>
+    </div>
+    <label for="username" class="identifier-label">
+      <span id="identifier-label">账号</span>
+      <span id="identifier-help"></span>
+    </label>
+    <div class="identifier-box">
+      <select id="identifier" aria-label="登录标识" hidden>
+        <option value="">自动识别</option>
+      </select>
+      <input id="username" name="username" required autocomplete="username" maxlength="128" placeholder="请输入登录账号">
+    </div>
+    <div id="password-group">
+      <label for="password" id="password-label">密码</label>
+      <div class="secret">
+        <input id="password" name="password" type="password" required autocomplete="current-password" maxlength="256" placeholder="请输入密码">
+        <button type="button" id="reveal" aria-label="显示密码" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+      <fieldset id="change-password" hidden disabled>
+        <label for="new-password">新密码</label>
+        <input id="new-password" name="new_password" type="password" autocomplete="new-password" maxlength="128" required aria-describedby="password-rule" placeholder="请输入新密码">
+        <p id="password-rule" class="note"></p>
+        <label for="confirm-password">确认新密码</label>
+        <input id="confirm-password" type="password" autocomplete="new-password" maxlength="128" required placeholder="请再次输入新密码">
+      </fieldset>
+    </div>
+    <label for="tenant">租户编号 <span id="optional">单租户账号可不填</span></label>
+    <input id="tenant" name="tenant_id" inputmode="numeric" pattern="[1-9][0-9]*" maxlength="19" placeholder="请输入租户编号">
+    <fieldset id="challenge" hidden>
+      <div class="validation-heading">
+        <strong id="validation-title">安全验证</strong>
+        <button type="button" id="refresh">换一组</button>
+      </div>
+      <div class="inline-field" id="captcha-group" hidden>
+        <input id="captcha" name="captcha" aria-label="图形验证码" placeholder="图形验证码" maxlength="16" autocomplete="off" autocapitalize="off" disabled required>
+        <button type="button" id="new-captcha" aria-label="更换验证码">
+          <img id="captcha-image" alt="图形验证码">
+        </button>
+      </div>
+      <div id="slider-group" hidden>
+        <label for="slider">拖动滑块，对准图中标记中心 <output id="percent" for="slider"></output></label>
+        <div class="slider-wrap">
+          <img id="slider-image" alt="滑块目标位置" width="300" height="72">
+          <input type="range" min="0" max="100" step="1" value="0" id="slider" name="slider" disabled>
+        </div>
+      </div>
+    </fieldset>
+    <div id="email-group" hidden>
+      <label for="email-code">邮箱验证码</label>
+      <div class="inline-field">
+        <input id="email-code" name="email_code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="请输入验证码" disabled required>
+        <button type="button" id="send-code">发送验证码</button>
+      </div>
+      <p class="note" role="status" id="email-notice"></p>
+    </div>
+  </fieldset>
+  <div id="login-error" class="error" role="alert"></div>
+  <button type="submit" id="submit" class="primary" disabled>正在加载…</button>
+</form>
+<noscript>请启用 JavaScript 完成登录。</noscript>

@@ -38,7 +38,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * 业务应用的远程认证入口。通过上下文延迟取得 RPC 代理，不依赖具体传输模块。
+ * 业务应用的远程认证入口。按部署方式使用 Nacos HTTP 接口或延迟取得 ej-rpc 代理。
  * 仅在当前请求保存服务端核验结果，每个新请求重新验证令牌和租户权限。
  */
 public final class RpcSecurityService implements SecurityService {
@@ -59,6 +59,17 @@ public final class RpcSecurityService implements SecurityService {
         this.context = context;
         this.sessions = sessions;
         this.serviceName = serviceName;
+    }
+
+    /**
+     * 使用 Nacos 发现认证中心，沿用远程身份恢复、回调和退出清理规则。
+     *
+     * @param context 当前应用上下文
+     * @param sessions 业务线程内的会话上下文
+     */
+    public RpcSecurityService(Easy4jContext context, SecurityContext sessions) {
+        this(context, sessions, null);
+        remote = new NacosSauthRpc(context);
     }
 
     /**

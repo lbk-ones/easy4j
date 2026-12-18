@@ -14,26 +14,40 @@
  */
 package easy4j.module.sauth.rpc;
 
-import tools.jackson.core.type.TypeReference;
+import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.i18n.I18nUtils;
+import easy4j.infra.common.utils.json.JacksonUtil;
+import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.context.api.sca.Easy4jNacosInvokerApi;
+import easy4j.infra.context.api.sca.NacosInvokeDto;
+import easy4j.module.sauth.config.Config;
 import easy4j.module.sauth.context.SecurityContext;
+import easy4j.module.sauth.controller.IdentityController;
+import easy4j.module.sauth.controller.SAuthController;
 import easy4j.module.sauth.core.NacosInvokerApi;
 import easy4j.module.sauth.core.loadauthority.LoadAuthorityByRpcDefault;
 import easy4j.module.sauth.core.loaduser.LoadUserByRpcDefault;
+import easy4j.module.sauth.domain.OnlineUserInfo;
 import easy4j.module.sauth.domain.SecurityAuthority;
-import easy4j.module.sauth.domain.SecurityUser;
 import easy4j.module.sauth.domain.SecuritySession;
+import easy4j.module.sauth.domain.SecurityUser;
+import io.github.lbkones.pure.system.SysConstant;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.core.type.TypeReference;
 
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 /**
- * 使用模拟的内部 HTTP 调用核对默认 Nacos 客户端的首次查询与请求缓存。
+ * 校验 Nacos 首次登录顺序、服务端身份边界，以及原有内部查询的请求缓存。
  */
 class SauthNacosClientTest {
 
@@ -75,6 +89,110 @@ class SauthNacosClientTest {
                     {"code":"0","data":{"username":"lin","sessionId":11}}
                     """, new TypeReference<SecuritySession>() {});
             assertEquals(11L, session.getSessionId());
+        }
+    }
+
+    /**
+     * 复现首次登录被会话查询拦截的场景。首次请求只能使用密码登录入口，
+     * 取得令牌后才能查询受保护的身份，并且两个请求都不能透传调用方的身份。
+     */
+    @Test
+    void logsInBeforeLoadingProtectedIdentity() {
+        var context = mock(Easy4jContext.class);
+        var http = mock(Easy4jNacosInvokerApi.class);
+        when(context.get(Easy4jNacosInvokerApi.class)).thenReturn(http);
+        var client = new NacosSauthRpc(context);
+        try (var messages = mockStatic(I18nUtils.class)) {
+            messages.when(I18nUtils::getOperateSuccessStr).thenReturn("操作成功");
+            when(http.post(any())).thenReturn("""
+                    {"code":"0","data":{"username":"lin","token":"issued","roles":["operator"]}}
+                    """, """
+                    {"code":"0","data":{"username":"lin","token":"issued","expiresAt":"4102444800000",
+                     "authorities":[{"authorityCode":"order:read","enabled":true}]}}
+                    """);
+            var identity = client.login("lin", "test-only", null, null, "browser", "mobile");
+            assertEquals("order:read", identity.getAuthorities().get(0).getAuthorityCode());
+            assertEquals(4102444800000L, identity.getExpiresAt());
+            var calls = ArgumentCaptor.forClass(NacosInvokeDto.class);
+            verify(http, times(2)).post(calls.capture());
+            var first = calls.getAllValues().get(0);
+            assertEquals("/sauth/login", first.getPath());
+            assertTrue(first.isResetHeader());
+            assertTrue(first.isJson());
+            assertFalse(first.getHttpHeaders().containsHeader(SysConstant.X_ACCESS_TOKEN));
+            assertFalse(first.getHttpHeaders().containsHeader(HttpHeaders.COOKIE));
+            var input = assertInstanceOf(IdentityController.Login.class, first.getBody());
+            assertEquals("lin", input.username());
+            assertEquals("test-only", input.password());
+            assertFalse(input.toString().contains("test-only"));
+            var next = calls.getAllValues().get(1);
+            assertEquals(Config.AUTH_SERVER_NAME, next.getServerName());
+            assertEquals(SysConstant.NACOS_AUTH_GROUP, next.getGroup());
+            assertEquals("/sauth/remote/identity", next.getPath());
+            assertNull(next.getBody());
+            assertTrue(next.isResetHeader());
+            assertEquals("issued", next.getHttpHeaders().getFirst(SysConstant.X_ACCESS_TOKEN));
+            assertEquals("X-Access-Token=issued", next.getHttpHeaders().getFirst(HttpHeaders.COOKIE));
+            verifyNoMoreInteractions(http);
+        }
+    }
+
+    /**
+     * 认证被拒绝时不得继续加载用户或签发本地会话。令牌为空或含额外 Cookie 时禁止发起查询。
+     */
+    @Test
+    void rejectsInvalidCredentialsWithoutCallingSessionApis() {
+        var context = mock(Easy4jContext.class);
+        var http = mock(Easy4jNacosInvokerApi.class);
+        when(context.get(Easy4jNacosInvokerApi.class)).thenReturn(http);
+        var client = new NacosSauthRpc(context);
+        try (var messages = mockStatic(I18nUtils.class)) {
+            messages.when(I18nUtils::getOperateSuccessStr).thenReturn("操作成功");
+            when(http.post(any())).thenReturn("""
+                    {"code":"A00033","data":null}
+                    """);
+            assertEquals("A00033", client.login("lin", "wrong", null, null, null, null).getErrorCode());
+            assertEquals("A00035", client.verify(null, false).getErrorCode());
+            assertThrows(EasyException.class, () -> client.verify("bad; other=value", false));
+            verify(http).post(argThat(call -> "/sauth/login".equals(call.getPath())));
+            verifyNoMoreInteractions(http);
+        }
+    }
+
+    /**
+     * 身份快照只能来自当前请求已核验的本地会话，不能包含账号凭据或外部权限附加数据。
+     */
+    @Test
+    void returnsOnlyVerifiedSessionFields() {
+        var controller = new SAuthController();
+        var request = new MockHttpServletRequest();
+        var response = new MockHttpServletResponse();
+        assertThrows(EasyException.class, () -> controller.remoteIdentity(request, response, null));
+        var user = SecurityUser.of(42L, "lin", "测试");
+        user.setPassword("private-password");
+        user.setPwdSalt("private-salt");
+        var online = new OnlineUserInfo(user);
+        request.setAttribute(OnlineUserInfo.class.getName(), online);
+        assertThrows(EasyException.class, () -> controller.remoteIdentity(request, response, null));
+        var session = new SecuritySession();
+        session.setRealToken("private-signature");
+        session.setShaTokenSalt("private-session-salt");
+        session.setShaToken(session.genShaToken());
+        session.setExpireTimeSeconds(4102444800000L);
+        online.setSession(session);
+        var item = new SecurityAuthority();
+        item.setEnabled(true);
+        item.setAuthorityCode("order:read");
+        item.setExtMap(Map.of("sensitive", "private-extra"));
+        online.setAuthorityList(Set.of(item, new SecurityAuthority()));
+        try (var messages = mockStatic(I18nUtils.class)) {
+            messages.when(I18nUtils::getOperateSuccessStr).thenReturn("操作成功");
+            var snapshot = controller.remoteIdentity(request, response, null).getData();
+            assertEquals("no-store", response.getHeader(HttpHeaders.CACHE_CONTROL));
+            assertEquals(session.getShaToken(), snapshot.getToken());
+            assertEquals(1, snapshot.getAuthorities().size());
+            assertNull(snapshot.getAuthorities().get(0).getExtMap());
+            assertFalse(JacksonUtil.toJson(snapshot).contains("private-"));
         }
     }
 }

@@ -55,6 +55,8 @@
 | --- | --- |
 | `easy4j.sauth.enabled`、`easy4j.sauth.server` | 启用认证、作为认证服务端，默认均关闭 |
 | `easy4j.sauth.oauth2.server-enabled`、`code-ttl-seconds`、`access-token-ttl-seconds` | [单点登录与令牌内省](ej-modules/ej-sauth/OAUTH2.md) 默认关闭，授权码 90 秒，访问令牌 3600 秒 |
+| `easy4j.sauth.login.*`、`easy4j.sauth.oauth2.login.*` | [登录标识、密码规则、锁定、改密与挑战](ej-modules/ej-sauth/LOGIN.md)，单点登录按字段继承 |
+| `easy4j.sauth.oauth2.portal-*` | [登录页模板、品牌与样式](ej-modules/ej-sauth/PORTAL.md) |
 | `easy4j.sauth.jwt-secret` | JWT 签名密钥 |
 | `easy4j.sauth.session-expire-time-seconds`、`easy4j.sauth.session-refresh-time-remaining` | 有效期 10800 秒，续期窗口 600 秒 |
 | `easy4j.sauth.session-storage-type` | 默认 `db`，使用 `redis` 还须启用 Redis |
