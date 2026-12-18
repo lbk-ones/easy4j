@@ -117,7 +117,9 @@ Seata 直连地址使用 `easy4j.seata-tc-url=${SEATA_TC:127.0.0.1:8091}`。
 
 ## 维护模板和目录
 
-修改 [catalog.json](src/main/resources/easy4j-initializr/catalog.json) 和 [templates](src/main/resources/easy4j-initializr/templates)。宿主可用同路径资源覆盖，目录整体替换，重启生效。只接受可信模板。`process-resources` 会打包仓库的规则与技能，更新后需重新构建部署。
+修改 [catalog.json](src/main/resources/easy4j-initializr/catalog.json) 和 [templates](src/main/resources/easy4j-initializr/templates)。宿主可用同路径资源覆盖，目录整体替换，重启生效。只接受可信模板。
+
+Maven 在 `process-resources` 阶段生成 `application-guides.zip`。IDEA 直接运行本仓库的 `ej-initializr/target/classes` 时，若缺少归档，初始化器会读取仓库的 `docs/ai/application-agents.md` 和 `.agents/skills/`。发布包始终使用内置归档，更新规则后需重新构建。
 
 | 字段 | 作用 |
 | --- | --- |

@@ -8,7 +8,9 @@ import org.springframework.boot.SpringBootVersion;
 import org.springframework.boot.env.PropertiesPropertySourceLoader;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
+import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.ClassPathResource;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -20,10 +22,37 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 从交付给应用的类路径读取目录，验证全部预设能生成独立工程及其依赖配置。
- * 校验只使用构建产物和内存中的归档，不依赖源码目录。
+ * 另模拟 IDE 跳过 Maven 资源处理的场景，核对两种启动方式生成的应用规则。
  */
 class ProjectGeneratorTest {
     private final JsonMapper mapper = JsonMapper.shared();
+
+    /**
+     * IDEA 直接运行控制台时只有普通资源，仍应能初始化并生成与 Maven 构建一致的工程。
+     * 仅在线程上下文隐藏规则归档，不移动编译目录的文件，结束后恢复原类加载器。
+     *
+     * @throws Exception 初始化器装配、工程渲染或归档读取失败
+     */
+    @Test
+    void generatesApplicationGuidesWithoutMavenArchive() throws Exception {
+        var request = new ProjectRequest("ej-spring-nd-boot-starter", "api", "org.demo", "sample",
+                "1.0", "org.demo", 8080, "yaml", List.of(), List.of("crud"));
+        var expected = new ProjectGenerator(mapper).render(request);
+        var thread = Thread.currentThread();
+        var original = thread.getContextClassLoader();
+        String archive = "easy4j-initializr/application-guides.zip";
+        try (var loader = new FilteredClassLoader(new ClassPathResource(archive))) {
+            thread.setContextClassLoader(loader);
+            assertFalse(new ClassPathResource(archive).exists());
+            var generator = new ProjectGenerator(mapper);
+            var files = generator.render(request);
+            assertTrue(files.get("AGENTS.md").contains(".agents/skills/easy4j/SKILL.md"));
+            assertTrue(files.containsKey(".agents/skills/job/SKILL.md"));
+            assertEquals(expected, files);
+        } finally {
+            thread.setContextClassLoader(original);
+        }
+    }
 
     /**
      * 默认项目不带存储 SDK。用户选择 MinIO 时只引入 Easy4j 模块，凭据由部署环境提供。

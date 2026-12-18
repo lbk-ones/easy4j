@@ -10,8 +10,12 @@ import io.github.lbkones.pure.text.StrUtil;
 import org.springframework.core.io.ClassPathResource;
 
 import java.io.ByteArrayOutputStream;
+import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -21,7 +25,8 @@ import java.util.zip.ZipOutputStream;
 
 /**
  * 在应用启动时读取受信任的目录和模板，每次请求只在内存组装工程。
- * 不访问宿主项目源码、不运行 Maven，也不解析宿主环境中的密码占位符。
+ * 发布包只使用类路径资源。直接运行框架模块时可读取本仓库的应用规则，
+ * 不搜索宿主工作目录、不运行 Maven，也不解析宿主环境中的密码占位符。
  */
 final class ProjectGenerator {
 
@@ -35,8 +40,8 @@ final class ProjectGenerator {
      * 预加载全部模板，让缺失的资源或无效的引用在装配时就能发现。
      *
      * @param mapper 独立使用的 JSON 解析器
-     * @throws IOException 目录或被引用的模板无法读取
-     * @throws IllegalStateException 目录包含不允许的组合
+     * @throws IOException 目录、模板或应用规则无法读取
+     * @throws IllegalStateException 目录组合无效、规则路径非法或必需的技能缺失
      */
     ProjectGenerator(ObjectMapper mapper) throws IOException {
         try (var input = new ClassPathResource(ROOT + "catalog.json").getInputStream()) {
@@ -70,26 +75,75 @@ final class ProjectGenerator {
                 templates.put(name, IoUtil.readUtf8(input));
             }
         }
-        /*
-         * 技能示例中的占位符须原样保留。预览共享只读文本，下载直接写原始字节，
-         * 让以后随技能发布的非文本资源也能完整复制。
-         */
         var archive = new ClassPathResource(ROOT + "application-guides.zip");
-        try (var zip = new ZipInputStream(archive.getInputStream(), StandardCharsets.UTF_8)) {
-            for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
-                String path = entry.getName();
-                if ((!path.equals("AGENTS.md") && !path.startsWith(".agents/"))
-                        || path.contains("../") || path.contains("\\") || path.contains(":")) {
-                    throw new IllegalStateException("应用规则文件路径无效 " + path);
+        if (archive.exists()) {
+            /*
+             * Maven 构建冻结了规则。已有归档损坏时保留异常，不能用开发目录掩盖发布错误。
+             */
+            try (var zip = new ZipInputStream(archive.getInputStream(), StandardCharsets.UTF_8)) {
+                for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                    addGuide(entry.getName(), zip.readAllBytes());
                 }
-                byte[] bytes = zip.readAllBytes();
-                guides.put(path, bytes);
-                guidePreview.put(path, new String(bytes, StandardCharsets.UTF_8));
             }
+        } else {
+            loadDevelopmentGuides();
         }
         if (!guides.containsKey("AGENTS.md") || !guides.containsKey(".agents/skills/easy4j/SKILL.md")) {
             throw new IllegalStateException("初始化器未包含应用规则或 Easy4j Skill");
         }
+    }
+
+    /**
+     * IDE 直接编译不会执行 Maven 的归档任务。仅允许从本模块的编译输出定位框架仓库，
+     * 按构建时的映射读取应用约定和技能，目录流在启动阶段关闭。
+     *
+     * @throws IOException 缺少构建归档且无法确认开发目录，或规则文件不可读
+     * @throws IllegalStateException 技能路径不能安全写入生成的工程
+     */
+    private void loadDevelopmentGuides() throws IOException {
+        var source = ProjectGenerator.class.getProtectionDomain().getCodeSource();
+        var location = source == null ? null : source.getLocation();
+        Path classes = location != null && "file".equals(location.getProtocol())
+                ? Path.of(URI.create(location.toExternalForm())).toRealPath() : null;
+        if (classes == null || !classes.endsWith("ej-modules/ej-initializr/target/classes")) {
+            throw new FileNotFoundException("缺少 " + ROOT + "application-guides.zip，请重新构建 ej-initializr");
+        }
+        /*
+         * 固定从初始化器模块回到仓库根目录，不能使用启动进程的工作目录。
+         * 应用约定与框架自身的 AGENTS.md 不同，目录和文件均不得借链接越出仓库。
+         */
+        Path module = classes.getParent().getParent();
+        Path root = module.getParent().getParent();
+        Path rules = root.resolve("docs/ai/application-agents.md");
+        Path skills = root.resolve(".agents/skills");
+        if (!Files.isRegularFile(module.resolve("pom.xml"))
+                || !rules.equals(rules.toRealPath()) || !skills.equals(skills.toRealPath())) {
+            throw new FileNotFoundException("无法定位 ej-initializr 对应的应用规则，请执行 Maven process-resources");
+        }
+        addGuide("AGENTS.md", Files.readAllBytes(rules));
+        try (var files = Files.find(skills, Integer.MAX_VALUE, (path, attrs) -> attrs.isRegularFile())) {
+            for (Path file : files.sorted().toList()) {
+                if (file.equals(file.toRealPath())) {
+                    addGuide(root.relativize(file).toString().replace('\\', '/'), Files.readAllBytes(file));
+                }
+            }
+        }
+    }
+
+    /**
+     * 预览保留规则中的占位符，下载保留原始字节，两种来源使用相同的路径校验。
+     *
+     * @param path 生成工程内的相对路径
+     * @param bytes 由生成器持有的原始内容
+     * @throws IllegalStateException 规则路径不在允许的范围内
+     */
+    private void addGuide(String path, byte[] bytes) {
+        if ((!path.equals("AGENTS.md") && !path.startsWith(".agents/"))
+                || path.contains("../") || path.contains("\\") || path.contains(":")) {
+            throw new IllegalStateException("应用规则文件路径无效 " + path);
+        }
+        guides.put(path, bytes);
+        guidePreview.put(path, new String(bytes, StandardCharsets.UTF_8));
     }
 
     /**
