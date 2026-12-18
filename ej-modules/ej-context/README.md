@@ -1,6 +1,6 @@
 # ej-context
 
-注入当前 Spring 容器的 `easy4j.infra.context.Easy4jContext`。组件按容器隔离，请求数据在同一线程的模块间共享。
+注入当前 Spring 容器的 `io.github.lbkones.context.Easy4jContext`。组件按容器隔离，请求数据在同一线程的模块间共享。
 
 ## 注册与查找组件
 
@@ -11,7 +11,7 @@
 
 ## 托管文件
 
-[FileStorage](src/main/java/easy4j/infra/context/api/storage/FileStorage.java) 定义上传、查询、打开和删除契约。[ej-storage](../ej-storage/README.md) 在配置存储、主库和 Spring JDBC 后注册实现。通过 `context.get(FileStorage.class)` 获取。可选集成先检查 `context.getMapOfType(FileStorage.class)`。调用方负责鉴权和关流，仅 `PUBLIC` 返回 `/e4j/files/{id}` 固定地址。
+[FileStorage](src/main/java/io/github/lbkones/context/api/storage/FileStorage.java) 定义上传、查询、打开和删除契约。[ej-storage](../ej-storage/README.md) 在配置存储、主库和 Spring JDBC 后注册实现。通过 `context.get(FileStorage.class)` 获取。可选集成先检查 `context.getMapOfType(FileStorage.class)`。调用方负责鉴权和关流，仅 `PUBLIC` 返回 `/e4j/files/{id}` 固定地址。
 
 ## 请求和任务边界
 
@@ -21,7 +21,7 @@
 
 ## 验证
 
-[隔离测试](src/test/java/easy4j/infra/context/ContextIsolationTest.java) 覆盖同名注册、父子容器、子线程、TTL 和嵌套异常恢复。
+[隔离测试](src/test/java/io/github/lbkones/context/ContextIsolationTest.java) 覆盖同名注册、父子容器、子线程、TTL 和嵌套异常恢复。
 
 ```text
 mvn -pl :ej-context -am test "-Dtest=SingleEasy4J4jContextTest,ContextIsolationTest" "-Dsurefire.failIfNoSpecifiedTests=false"

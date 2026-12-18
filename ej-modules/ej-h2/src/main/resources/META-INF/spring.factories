@@ -1,2 +1,2 @@
 org.springframework.boot.EnvironmentPostProcessor=\
-easy4j.module.h2.H2Environment
+io.github.lbkones.h2.H2Environment

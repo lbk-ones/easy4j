@@ -1,2 +1,2 @@
-ejSeataConsumer=easy4j.module.seatadubbo3.SeataConsumerFilter
-ejSeataProvider=easy4j.module.seatadubbo3.SeataProviderFilter
+ejSeataConsumer=io.github.lbkones.seatadubbo3.SeataConsumerFilter
+ejSeataProvider=io.github.lbkones.seatadubbo3.SeataProviderFilter

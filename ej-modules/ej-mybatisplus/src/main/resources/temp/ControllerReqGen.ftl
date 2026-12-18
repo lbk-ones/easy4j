@@ -1,6 +1,6 @@
 package ${parentPackageName}.${controllerReqPackageName};
 import ${parentPackageName}.${dtoPackageName}.${returnDtoName};
-import easy4j.module.mybatisplus.base.PageDto;
+import io.github.lbkones.mybatisplus.base.PageDto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import java.io.Serializable;

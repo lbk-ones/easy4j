@@ -71,7 +71,7 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <configuration>
-                    <mainClass>io.github.lbkones.monitor.SpringBootAdminServletApplication</mainClass>
+                    <mainClass>template.service.templatemonitor.SpringBootAdminServletApplication</mainClass>
                 </configuration>
             </plugin>
         </plugins>

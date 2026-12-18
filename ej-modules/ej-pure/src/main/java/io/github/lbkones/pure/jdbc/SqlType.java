@@ -14,7 +14,6 @@
  */
 package io.github.lbkones.pure.jdbc;
 
-import easy4j.infra.common.enums.DbType;
 import io.github.lbkones.pure.collection.MapUtil;
 import io.github.lbkones.pure.collection.SetUtil;
 import io.github.lbkones.pure.text.SP;

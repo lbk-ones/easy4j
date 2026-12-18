@@ -34,24 +34,12 @@
             <artifactId>ej-base</artifactId>
             <version>${revision}</version>
         </dependency>
-        <!--DNS-->
-        <!--        <dependency>-->
-        <!--            <groupId>easy4j.module.dnspom</groupId>-->
-        <!--            <artifactId>ej-dnspom</artifactId>-->
-        <!--            <version>${revision}</version>-->
-        <!--        </dependency>-->
         <!--datasource-->
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-datasource</artifactId>
             <version>${revision}</version>
         </dependency>
-        <!--jaeger-->
-        <!--        <dependency>-->
-        <!--            <groupId>easy4j.module.jaeger</groupId>-->
-        <!--            <artifactId>ej-jaeger</artifactId>-->
-        <!--            <version>${revision}</version>-->
-        <!--        </dependency>-->
         <!--mapstruct-->
         <dependency>
             <groupId>io.github.lbk-ones</groupId>

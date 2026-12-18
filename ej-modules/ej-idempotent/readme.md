@@ -14,4 +14,4 @@
 
 ## 扩展
 
-实现 `easy4j.infra.context.api.idempotent` 中的 `Easy4jIdempotentKeyGenerator` 或 `Easy4jIdempotentStorage`。生成器 Bean 名为 `keyGeneratorType + "KeyGenerator"`，存储 Bean 名为 `storageType.getType() + "IdempotentStorage"`。
+实现 `io.github.lbkones.context.api.idempotent` 中的 `Easy4jIdempotentKeyGenerator` 或 `Easy4jIdempotentStorage`。生成器 Bean 名为 `keyGeneratorType + "KeyGenerator"`，存储 Bean 名为 `storageType.getType() + "IdempotentStorage"`。

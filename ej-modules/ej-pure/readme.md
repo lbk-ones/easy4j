@@ -4,18 +4,19 @@
 
 ## 工具包
 
-在 `io.github.lbkones.pure` 下按职责导入工具。
+3.0.0 仅提供 `io.github.lbkones.pure` 下的工具。泛型提取直接使用 `bean.Convert`，正则转义使用 `text.StrUtil.escapeRegex`。
 
 | 子包 | 常用工具 |
 | --- | --- |
 | `bean` | `BeanUtil`、`ReflectUtil`、`Convert`、`LambdaUtil` |
 | `collection` | `ListTs`、`Lists`、`MapUtil`、`Maps`、`SetUtil`、`Sets`、`ArrayUtil`、`TupleUtil` |
-| `concurrent` | `Easy4jThreads`、`NamedThreadFactory`、`TaskRunner` |
-| `core` | `Assert`、`ObjectUtil`、`ExceptionUtil`、`LogUtil` |
-| `io` | `IoUtil`、`ConfigFormatDetector` |
-| `jdbc` | `SqlType`、`JdbcResultUtil`、`Wrapper` |
+| `concurrent` | `Easy4jThreads`、`NamedThreadFactory`、`DelayExecutor`、`DelayTaskExecutor`、`TaskRunner`、`ObjectHolder`、`MonitoredBlockingQueue` |
+| `core` | `Assert`、`ObjectUtil`、`ExceptionUtil`、`LogUtil`、`BusCode`、`Desc`、`ExceptionList` |
+| `io` | `IoUtil`、`ConfigFormatDetector`、`MimeType` |
+| `jdbc` | `DbType`、`SqlType`、`JdbcResultUtil`、`Wrapper` |
 | `math` | `NumberUtil`、`RandomUtil`、`Snowflake` |
 | `net` | `ConnectionString`、`HttpUtil`、`NetUtil` |
+| `shell` | `ShellExecutor`、`AbstractShell` |
 | `spring` | `SpringUtil`、`EnableSpringUtil` |
 | `system` | `SystemUtil`、`ServiceLoaderUtil`、`PackageScanner` |
 | `text` | `StrUtil`、`NamingCase`、`PinyinUtil`、`SP` |
@@ -54,7 +55,7 @@ String query = database.validationQuery();
 
 覆盖 `DbType` 全部具体类型。空值或未知协议返回 `DbType.OTHER`，未知驱动和校验语句为 `null`。共用 MySQL 协议的 Doris、StarRocks 和共用 PostgreSQL 协议的 openGauss 由 `ej-db-access` 连接后识别，分页与 DDL 取决于已注册方言。
 
-原有 `easy4j.infra.common.utils.SqlType` 和 `JdbcUrlUtil.identifyDriver` 保留为兼容入口。新入口对 Oracle 返回 `oracle.jdbc.OracleDriver`，旧包保留 `oracle.jdbc.driver.OracleDriver`。
+Oracle 驱动统一解析为 `oracle.jdbc.OracleDriver`。
 
 ## 密码学工具
 

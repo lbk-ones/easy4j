@@ -1,4 +1,4 @@
-consumerException=easy4j.module.dubbo3.ConsumerExceptionFilter
-providerException=easy4j.module.dubbo3.ProviderExceptionFilter
-dubboTrace=easy4j.module.dubbo3.DubboTraceFilter
-exception=easy4j.module.dubbo3.ExceptionFilter
+consumerException=io.github.lbkones.dubbo3.ConsumerExceptionFilter
+providerException=io.github.lbkones.dubbo3.ProviderExceptionFilter
+dubboTrace=io.github.lbkones.dubbo3.DubboTraceFilter
+exception=io.github.lbkones.dubbo3.ExceptionFilter

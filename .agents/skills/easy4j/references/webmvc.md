@@ -4,7 +4,7 @@
 
 ## 先确认接入范围
 
-- 沿用自动配置。`ej-webmvc` 的 `easy4j.infra.webmvc.Config` 注册 `GlobalExceptionHandler` 和名为 `localeResolver` 的 `EasyLocaleResolver`。`ej-common` 的 `easy4j.infra.common.i18n.Config` 提供消息源、`I18nBean`、`I18nUtils` 和语言拦截器。
+- 沿用自动配置。`ej-webmvc` 的 `io.github.lbkones.webmvc.Config` 注册 `GlobalExceptionHandler` 和名为 `localeResolver` 的 `EasyLocaleResolver`。`ej-common` 的 `io.github.lbkones.common.i18n.Config` 提供消息源、`I18nBean`、`I18nUtils` 和语言拦截器。
 - 仅处理进入 Spring MVC 异常解析器的异常。控制器 `@ExceptionHandler` 或高优先级 Advice 可能先处理。过滤器、网关、后台任务和已提交响应须另行处理。
 - `EasyResult` 失败时也可能返回 HTTP 200，按 `isSuccess()` 或业务码判断，勿依赖译文。
 - MVC 前置检查拒绝或中止时，当前线程执行已通过扩展的完成回调，清理身份、令牌和链路 MDC。嵌套转发保留外层状态，异步重分发恢复链路。扩展自身检查失败时须自行释放资源。
@@ -25,7 +25,7 @@
 CheckUtils.checkTrue(order == null, "ORDER_NOT_FOUND", String.valueOf(id));
 ```
 
-- `easy4j.infra.common.header.CheckUtils.checkTrue` 条件为真时抛异常。也可直接 `throw EasyException.wrap("ORDER_NOT_FOUND", String.valueOf(id));`，类型为 `easy4j.infra.common.exception.EasyException`。
+- `io.github.lbkones.common.header.CheckUtils.checkTrue` 条件为真时抛异常。也可直接 `throw EasyException.wrap("ORDER_NOT_FOUND", String.valueOf(id));`，类型为 `io.github.lbkones.common.exception.EasyException`。
 - 订单 7 的英文响应为 `ORDER_NOT_FOUND` 和 `Order 7 was not found.`。直接包装业务异常的 `CompletionException`、`ExecutionException`、`InvocationTargetException` 同样处理。
 - `EasyResult.toI18n` 兼容无参消息码和历史纯文本。所有资源均缺键时返回 `A00003` 和异常原文。**异常文本及参数必须可以公开**，禁传密码、令牌、堆栈、SQL 或下游原始报错。提前翻译会丢失业务码。
 - 手动转换用 `EasyResult.toI18n(businessException, locale)`，null 取当前线程语言。确认资源存在后可用 `EasyResult.parseFromI18n` 构造失败响应。非业务异常交全局处理器，`EasyResult.error(Throwable)` 和非业务异常的 `toI18n` 可能泄露堆栈。
@@ -60,7 +60,7 @@ order.customer=Customer
 order.required=Please enter a customer.
 ```
 
-- 校验失败分别显示 `【customer-客户】请填写客户` 和 `【customer-Customer】Please enter a customer.`。保留字段路径，字段说明优先使用 `@Schema.description`，为空时读取 `easy4j.infra.common.annotations.Desc`。固定说明只在中文请求中追加。希望文档保留可读标题时，可用 `@Schema(title = "客户")` 并将字段名消息键放入 `@Desc("{order.customer}")`。
+- 校验失败分别显示 `【customer-客户】请填写客户` 和 `【customer-Customer】Please enter a customer.`。保留字段路径，字段说明优先使用 `@Schema.description`，为空时读取 `io.github.lbkones.pure.core.Desc`。固定说明只在中文请求中追加。希望文档保留可读标题时，可用 `@Schema(title = "客户")` 并将字段名消息键放入 `@Desc("{order.customer}")`。
 - 已插值提示直接使用。完整 `{消息键}` 查消息源，缺失时用通用提示。Spring Validator 用 `errors.reject("order.required")` 登记无参消息码。无默认提示时按 Spring 候选码顺序查找。提示勿含被拒值，勿依赖约束顺序或分隔符解析字段。
 - 约束直接标在 `@RequestParam("page")` 等参数上，显式指定公开名称，避免依赖编译器保留参数名。返回值违规属服务端故障，仅返回系统错误。
 

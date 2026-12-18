@@ -2,7 +2,7 @@
 
 应用只选一个 Starter。`dubbo3-spring-boot-starter`、`jpa-spring-boot-starter`、`sca-spring-boot-starter` 分别集成 DNS、JPA、SCA，均含 `ej-spring-boot-starter` 通用模块。
 
-无主库用 `ej-spring-nd-boot-starter` 和 `easy4j.infra.base.starter.Easy4JStarterNd`，省去 `ej-datasource` 并排除 Spring JDBC 和 H2 驱动。缺少 Spring JDBC 时不装配 Flyway、ORM、MyBatis-Plus 会话工厂和数据库日志。补依赖后复查依赖树。
+无主库用 `ej-spring-nd-boot-starter` 和 `io.github.lbkones.base.starter.Easy4JStarterNd`，省去 `ej-datasource` 并排除 Spring JDBC 和 H2 驱动。缺少 Spring JDBC 时不装配 Flyway、ORM、MyBatis-Plus 会话工厂和数据库日志。补依赖后复查依赖树。
 
 Easy4j 3.0.0 使用 Java 17、Spring Boot 4.2.0 和 Jackson 3。使用同一次构建的 Starter 与 BOM。移除 Commons Lang 3.18.0 覆盖，沿用初始化器 Boot 父 POM 的 3.21.0。迁移见 [Boot 4 指南](boot4.md)。
 
@@ -21,7 +21,7 @@ Easy4j 3.0.0 使用 Java 17、Spring Boot 4.2.0 和 Jackson 3。使用同一次�
 ```java
 package com.example.orders;
 
-import easy4j.infra.base.starter.Easy4JStarter;
+import io.github.lbkones.base.starter.Easy4JStarter;
 import org.springframework.boot.SpringApplication;
 
 /**

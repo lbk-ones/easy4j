@@ -4,9 +4,9 @@
 
 [调度架构](../../../../ej-modules/ej-schedule/README.md#调度架构)中，仅中心注入 `Easy4jScheduler`。
 
-1. [父任务](../../../../ej-modules/ej-schedule/src/test/java/example/schedule/DailyReports.java)设 `@Easy4jSchedule(dispatch = false, ...)`，从 `context.getMergedJobDataMap()` 取本次参数。每个子任务用独立 `JobDataMap` 传批次、主键。父任务完成仅代表提交结束，子任务各记流水。
-2. [启动加载器](../../../../ej-modules/ej-schedule/src/test/java/example/schedule/ReportPlanLoader.java)在调度器启动前按稳定主键分页读表，每行一键。未完成 ONCE 调 `scheduleTempJob(job)`，CRON 调 `scheduleJob(job.setCronTab(expression))`。独占分组按键刷新，完整读取成功后再清旧键。
-3. [Worker](../../../../ej-modules/ej-schedule/src/test/java/example/schedule/ReportHandler.java)按主键、ONCE、完成标记为空更新，仅命中一行才执行业务。标记与结果同库同事务，失败回滚。重启只补新增和未完成的 ONCE，外部副作用按业务键去重。异步明细会清理，不能据此判定成功。
+1. [父任务](../../../../ej-modules/ej-schedule/src/test/java/io/github/lbkones/schedule/example/schedule/DailyReports.java)设 `@Easy4jSchedule(dispatch = false, ...)`，从 `context.getMergedJobDataMap()` 取本次参数。每个子任务用独立 `JobDataMap` 传批次、主键。父任务完成仅代表提交结束，子任务各记流水。
+2. [启动加载器](../../../../ej-modules/ej-schedule/src/test/java/io/github/lbkones/schedule/example/schedule/ReportPlanLoader.java)在调度器启动前按稳定主键分页读表，每行一键。未完成 ONCE 调 `scheduleTempJob(job)`，CRON 调 `scheduleJob(job.setCronTab(expression))`。独占分组按键刷新，完整读取成功后再清旧键。
+3. [Worker](../../../../ej-modules/ej-schedule/src/test/java/io/github/lbkones/schedule/example/schedule/ReportHandler.java)按主键、ONCE、完成标记为空更新，仅命中一行才执行业务。标记与结果同库同事务，失败回滚。重启只补新增和未完成的 ONCE，外部副作用按业务键去重。异步明细会清理，不能据此判定成功。
 
 `workerOnly` 默认 `false`，允许中心回退。仅在远端执行时用
 

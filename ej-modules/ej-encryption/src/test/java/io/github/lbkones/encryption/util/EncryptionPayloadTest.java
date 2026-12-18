@@ -1,6 +1,6 @@
 package io.github.lbkones.encryption.util;
 
-import easy4j.infra.common.utils.json.JacksonUtil;
+import io.github.lbkones.common.utils.json.JacksonUtil;
 import io.github.lbkones.pure.crypto.SecureUtil;
 import org.junit.jupiter.api.Test;
 

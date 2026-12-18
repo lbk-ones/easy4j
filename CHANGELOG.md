@@ -29,7 +29,8 @@
 
 ### 升级说明
 
-- 使用旧 `io.github.lbkones.pure.utils.*` 路径的源码需改为 `io.github.lbkones.pure.*` 下对应的职责子包。断言工具使用 `io.github.lbkones.pure.core.Assert`。原 `easy4j.infra.common` 兼容入口继续可用。[工具包列表](./ej-modules/ej-pure/readme.md#工具包)
+- Java 包统一按[模块坐标](README.md#java-包名)命名。升级时更新导入、扫描路径、SPI 与反射类名，重新编译调用方。
+- `ej-pure` 移除旧包兼容层。工具直接从 `io.github.lbkones.pure` 的职责子包导入，泛型解析用 `bean.Convert`，正则转义用 `text.StrUtil.escapeRegex`。[工具包列表](./ej-modules/ej-pure/readme.md#工具包)
 
 ## 2.1.7 - 2026-12-08
 
@@ -121,7 +122,7 @@
 
 ## 2.1.2 - 2026-06-25
 
-- 新增多数据源 Flyway 迁移（`easy4j.infra.flyway.Easy4jFlywayMigrationStrategy.dynamicDataSourceMigrate`）、`ListTs.doLoop`、`@OperateLog` 和[加解密与脱敏](ej-modules/ej-encryption/README.md)。
+- 新增多数据源 Flyway 迁移（`io.github.lbkones.flyway.Easy4jFlywayMigrationStrategy.dynamicDataSourceMigrate`）、`ListTs.doLoop`、`@OperateLog` 和[加解密与脱敏](ej-modules/ej-encryption/README.md)。
 - 代码生成支持切库刷新表、统一路径后缀。修复 Controller 包名、MapperStruct 实现类更名和 MySQL 无符号类型识别。
 - 修复 Boot 3 动态数据源和 `@RequestLog` 请求体记录。升级 Hutool，补充 [Starter 文档](ej-starter/ej-spring-boot-starter/README.md)。
 - `ej-spring-cloud` 提供 5 个按需引入的子模块。`ej-spring-cloud-pure-nacos` 支持独立升级 Nacos。
@@ -154,45 +155,45 @@
 <summary>1.0.0 常用类及完整包名</summary>
 
 ```text
-easy4j.infra.base.starter.env.Easy4j            系统参数与远端配置
-easy4j.module.sauth.core.Easy4jAuth             认证、鉴权和用户信息
-easy4j.infra.dbaccess.dialect.v2.DialectV2      数据库方言
-easy4j.infra.dbaccess.dynamic.dll.op.DynamicDDL 建表与逆向工程
-easy4j.infra.dbaccess.dynamic.DynamicTableQuery 动态表查询
-easy4j.infra.dbaccess.DBAccess                  直连数据库的 ORM
-easy4j.infra.dbaccess.TempDataSource            临时数据源，每次获取新连接
-easy4j.infra.common.utils.ThreadPoolUtils       线程池
-easy4j.infra.common.utils.SP                    字符串常量
-easy4j.infra.common.utils.ServiceLoaderUtils    SPI 加载与缓存
-easy4j.infra.common.utils.ListTs                集合操作
-easy4j.infra.common.utils.EasyMap               Map 操作
-easy4j.infra.common.utils.BusCode               国际化消息码
-easy4j.infra.common.utils.lambda.EasyLambda     Lambda 工具
-easy4j.infra.common.utils.json.JacksonUtil      JSON 处理
-easy4j.infra.common.utils.xml.JacksonXmlUtil    XML 处理，替代旧工具
-easy4j.infra.common.utils.ObjectHolder          单例持有器
-easy4j.infra.common.header.EasyResult           泛型响应
-easy4j.infra.common.i18n.I18nUtils              国际化
-easy4j.infra.common.header.CheckUtils           参数校验
-easy4j.infra.common.exception.EasyException     业务与国际化异常
-easy4j.infra.common.utils.EStopWatch            分段计时
-easy4j.infra.log.DbLog                          数据库日志
-easy4j.module.mapstruct.TransferMapper          不使用 ConversionService 时的 MapStruct 映射
-easy4j.module.redis.RedisCacheWithFallback      Redis 查询降级
-easy4j.module.seed.CommonKey                    雪花 ID
-easy4j.module.mybatisplus.IdGenner              MyBatis-Plus 主键
-easy4j.module.seed.leaf.LeafGenIdService        Leaf 主键
-easy4j.infra.context.api.lock.RedissonLock      Redis 分布式锁
-easy4j.infra.context.api.lock.DbLock            数据库分布式锁
-easy4j.infra.context.Easy4jContext              框架上下文
+io.github.lbkones.base.starter.env.Easy4j            系统参数与远端配置
+io.github.lbkones.sauth.core.Easy4jAuth             认证、鉴权和用户信息
+io.github.lbkones.dbaccess.dialect.v2.DialectV2      数据库方言
+io.github.lbkones.dbaccess.dynamic.dll.op.DynamicDDL 建表与逆向工程
+io.github.lbkones.dbaccess.dynamic.DynamicTableQuery 动态表查询
+io.github.lbkones.dbaccess.DBAccess                  直连数据库的 ORM
+io.github.lbkones.dbaccess.TempDataSource            临时数据源，每次获取新连接
+io.github.lbkones.common.utils.ThreadPoolUtils       线程池
+io.github.lbkones.pure.text.SP                    字符串常量
+io.github.lbkones.common.utils.ServiceLoaderUtils    SPI 加载与缓存
+io.github.lbkones.pure.collection.ListTs                集合操作
+io.github.lbkones.common.utils.EasyMap               Map 操作
+io.github.lbkones.pure.core.BusCode               国际化消息码
+io.github.lbkones.common.utils.lambda.EasyLambda     Lambda 工具
+io.github.lbkones.common.utils.json.JacksonUtil      JSON 处理
+io.github.lbkones.common.utils.xml.JacksonXmlUtil    XML 处理，替代旧工具
+io.github.lbkones.pure.concurrent.ObjectHolder          单例持有器
+io.github.lbkones.common.header.EasyResult           泛型响应
+io.github.lbkones.common.i18n.I18nUtils              国际化
+io.github.lbkones.common.header.CheckUtils           参数校验
+io.github.lbkones.common.exception.EasyException     业务与国际化异常
+io.github.lbkones.pure.time.EStopWatch            分段计时
+io.github.lbkones.log.DbLog                          数据库日志
+io.github.lbkones.mapstruct.TransferMapper          不使用 ConversionService 时的 MapStruct 映射
+io.github.lbkones.redis.RedisCacheWithFallback      Redis 查询降级
+io.github.lbkones.seed.CommonKey                    雪花 ID
+io.github.lbkones.mybatisplus.IdGenner              MyBatis-Plus 主键
+io.github.lbkones.seed.leaf.LeafGenIdService        Leaf 主键
+io.github.lbkones.context.api.lock.RedissonLock      Redis 分布式锁
+io.github.lbkones.context.api.lock.DbLock            数据库分布式锁
+io.github.lbkones.context.Easy4jContext              框架上下文
 cn.hutool.extra.spring.SpringUtil               获取 Spring Bean
 cn.hutool.core.convert.Convert                  类型转换
 cn.hutool.core.date.DateUtil                    日期时间
 cn.hutool.core.util.StrUtil                     字符串处理
-easy4j.infra.common.utils.minio.EasyMinio       MinIO
-easy4j.infra.common.utils.EasyExcelUtils        Excel
-easy4j.infra.common.utils.MonitoredBlockingQueue阻塞队列监控
-easy4j.infra.common.utils.OSUtils               系统信息
+io.github.lbkones.storage.minio.EasyMinio       MinIO
+io.github.lbkones.common.utils.EasyExcelUtils        Excel
+io.github.lbkones.pure.concurrent.MonitoredBlockingQueue阻塞队列监控
+io.github.lbkones.common.utils.OSUtils               系统信息
 org.springframework.cache.CacheManager          Redis 或 Caffeine 缓存管理
 ```
 

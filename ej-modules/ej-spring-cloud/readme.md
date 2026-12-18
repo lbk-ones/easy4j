@@ -50,7 +50,7 @@ easy4j.force-register-to-registry=true
 
 ## 独立 Nacos 配置客户端
 
-`ej-spring-cloud-pure-nacos` 直接使用 Nacos Client `3.2.2`。主启动类添加 `@EnableNacosConfigCenter`（`io.github.lbkones.nacos.pure`）。先发布 `order-service.properties` 和 `common.properties`。地址、用户名、密码、命名空间和分组均必填。
+`ej-spring-cloud-pure-nacos` 直接使用 Nacos Client `3.2.2`。主启动类添加 `@EnableNacosConfigCenter`（`io.github.lbkones.scpurenacos`）。先发布 `order-service.properties` 和 `common.properties`。地址、用户名、密码、命名空间和分组均必填。
 
 优先用 `spring.cloud.nacos.config.server-addr`，缺省支持 `easy4j.nacos-config-url`。下列地址简写由独立适配器解析。Easy4j 引导时可用 `easy4j.nacos-config-enable` 控制订阅。
 

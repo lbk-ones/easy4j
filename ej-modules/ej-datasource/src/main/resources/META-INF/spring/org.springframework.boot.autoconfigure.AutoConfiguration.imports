@@ -1,2 +1,2 @@
-easy4j.module.datasource.Config
-easy4j.module.datasource.dynamic.DataSourceConfig
+io.github.lbkones.datasource.Config
+io.github.lbkones.datasource.dynamic.DataSourceConfig

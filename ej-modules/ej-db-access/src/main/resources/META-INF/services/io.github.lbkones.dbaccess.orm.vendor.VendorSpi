@@ -1,0 +1,2 @@
+io.github.lbkones.dbaccess.orm.vendor.DefaultVendorSpi
+io.github.lbkones.dbaccess.orm.vendor.MybatisPlusVendorSpi

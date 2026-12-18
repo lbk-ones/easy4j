@@ -1,2 +1,2 @@
 org.springframework.boot.EnvironmentPostProcessor=\
-easy4j.module.idempotent.IdempotentEnvironment
+io.github.lbkones.idempotent.IdempotentEnvironment

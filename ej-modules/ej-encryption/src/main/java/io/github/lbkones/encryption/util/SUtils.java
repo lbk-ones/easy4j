@@ -14,7 +14,7 @@
  */
 package io.github.lbkones.encryption.util;
 
-import easy4j.infra.base.starter.env.Easy4j;
+import io.github.lbkones.base.starter.env.Easy4j;
 import io.github.lbkones.encryption.config.EncryptionProperties;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;

@@ -49,7 +49,7 @@
       },
       "features": ["crud", "console", "docs", "mask", "redis", "actuator", "standaloneNacos"],
       "modules": ["ej-storage", "ej-initializr", "ej-xxl-job", "ej-nacos-client-3.X"],
-      "applicationAnnotation": "easy4j.infra.base.starter.Easy4JStarterNd"
+      "applicationAnnotation": "io.github.lbkones.base.starter.Easy4JStarterNd"
     },
     "jpa-spring-boot-starter": {
       "label": "JPA 应用",
@@ -205,7 +205,7 @@
       "description": "Knife4j · Nacos",
       "includes": ["ej-sactuator"],
       "config": {
-        "spring.autoconfigure.exclude": "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration,easy4j.infra.dbaccess.Config",
+        "spring.autoconfigure.exclude": "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration,io.github.lbkones.dbaccess.Config",
         "easy4j.nacos-url": "${NACOS_ADDR:127.0.0.1:8848}",
         "easy4j.data-ids": "{{artifact}}.yaml",
         "easy4j.knife4j-nacos-aggregation": "true"
@@ -232,7 +232,7 @@
       "description": "独立监控查询",
       "includes": ["ej-rpc-monitor", "ej-db-access"],
       "config": {
-        "spring.autoconfigure.exclude": "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration,easy4j.infra.dbaccess.Config",
+        "spring.autoconfigure.exclude": "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration,io.github.lbkones.dbaccess.Config",
         "easy4j.console.username": "${CONSOLE_USER:admin}",
         "easy4j.console.password": "${CONSOLE_PASSWORD}",
         "easy4j.rpc-monitor.query.enabled": "true",
@@ -305,7 +305,7 @@
       "label": "定时任务示例",
       "note": "使用内存调度，延时 5 秒后首次触发，之后每分钟触发一次。默认本机执行一片，可在运维控制台调整分片数。启用内部建表后可按批次查看各片日志。开启分发前先配置共享注册中心和 Worker。",
       "dependencies": ["ej-schedule", "org.quartz-scheduler:quartz"],
-      "annotation": "easy4j.infra.schedule.EnableEasy4jSchedule",
+      "annotation": "io.github.lbkones.schedule.EnableEasy4jSchedule",
       "config": {
         "spring.quartz.job-store-type": "memory"
       },
@@ -359,7 +359,7 @@
       "label": "代码生成器",
       "note": "开发环境工具，入口 /e4j/cg/",
       "dependencies": ["ej-mybatisplus"],
-      "annotation": "easy4j.module.mybatisplus.codegen.servlet.EnableCodeGen"
+      "annotation": "io.github.lbkones.mybatisplus.codegen.servlet.EnableCodeGen"
     },
     "redis": {
       "label": "Redis 连接",
@@ -446,7 +446,7 @@
         "easy4j.force-register-to-registry": "true",
         "easy4j.nacos-discovery-enable": "true"
       },
-      "annotation": "io.github.lbkones.registry.nacos.EnableEasy4jDiscoveryClient"
+      "annotation": "io.github.lbkones.scregistrynacos.EnableEasy4jDiscoveryClient"
     },
     "cloudTc": {
       "label": "Seata 事务",
@@ -574,7 +574,7 @@
     "ej-spring-cloud-openfeign": {
       "name": "OpenFeign 客户端",
       "group": "Spring Cloud",
-      "annotation": "io.github.lbkones.cloud.openfeign.EnableEasy4jOpenFeign"
+      "annotation": "io.github.lbkones.scopenfeign.EnableEasy4jOpenFeign"
     },
     "ej-spring-cloud-seata": {
       "name": "Seata 分布式事务",
@@ -633,7 +633,7 @@
       "config": {
         "easy4j.nacos-url": "${NACOS_ADDR:127.0.0.1:8848}",
         "easy4j.data-ids": "{{artifact}}.yaml",
-        "spring.autoconfigure.exclude": "com.alibaba.cloud.sentinel.gateway.scg.SentinelSCGAutoConfiguration,easy4j.infra.webmvc.Config",
+        "spring.autoconfigure.exclude": "com.alibaba.cloud.sentinel.gateway.scg.SentinelSCGAutoConfiguration,io.github.lbkones.webmvc.Config",
         "spring.main.web-application-type": "reactive",
         "easy4j.nacos-config-enable": "false",
         "easy4j.nacos-discovery-enable": "false",
@@ -648,7 +648,7 @@
     "ej-spring-cloud-pure-nacos": {
       "name": "独立 Nacos 配置适配",
       "group": "Spring Cloud",
-      "annotation": "io.github.lbkones.nacos.pure.EnableNacosConfigCenter",
+      "annotation": "io.github.lbkones.scpurenacos.EnableNacosConfigCenter",
       "config": {
         "easy4j.nacos-config-enable": "false",
         "easy4j.nacos-config-url": "${NACOS_ADDR:127.0.0.1:8848}"

@@ -17,9 +17,9 @@ package ${packageName};
 <#list importList as imp>
 import ${imp};
 </#list>
-import easy4j.infra.common.header.EasyResult;
-import easy4j.module.jpa.base.BaseController;
-import easy4j.module.sentinel.annotation.FlowDegradeResource;
+import io.github.lbkones.common.header.EasyResult;
+import io.github.lbkones.jpa.base.BaseController;
+import io.github.lbkones.sentinel.annotation.FlowDegradeResource;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;

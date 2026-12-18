@@ -11,7 +11,7 @@
 | `RedisCacheWithFallback` | 读写、按原因回源及按实例熔断 | 区分普通和空结果命中，记录回源、加载、回填与熔断 |
 | `ej-scache` | Spring Redis、Caffeine | 二期按实际启用的管理器和层级登记 |
 
-现有实现见 [控制台 Redis 读取](src/main/java/easy4j/infra/console/RuntimeController.java)、[普通 Redis 缓存](../ej-redis/src/main/java/easy4j/module/redis/RedisEasy4jCacheImpl.java)、[降级缓存](../ej-redis/src/main/java/easy4j/module/redis/RedisCacheWithFallback.java)、[Spring 缓存管理器](../ej-scache/src/main/java/easy4j/infra/cache/Config.java)。指标范围以 [Redis 指标原稿](../ej-redis/指标.md) 为依据。
+现有实现见 [控制台 Redis 读取](src/main/java/io/github/lbkones/console/RuntimeController.java)、[普通 Redis 缓存](../ej-redis/src/main/java/io/github/lbkones/redis/RedisEasy4jCacheImpl.java)、[降级缓存](../ej-redis/src/main/java/io/github/lbkones/redis/RedisCacheWithFallback.java)、[Spring 缓存管理器](../ej-scache/src/main/java/io/github/lbkones/scache/Config.java)。指标范围以 [Redis 指标原稿](../ej-redis/指标.md) 为依据。
 
 ## 页面结构
 

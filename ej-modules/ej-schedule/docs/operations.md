@@ -78,7 +78,7 @@ Worker 在后台回传明细。队列满时，分片终态在工作线程同步�
 
 ## 配置表
 
-以下属性使用 `easy4j.schedule.` 前缀，默认值见 [ScheduleProperties](../../ej-base/src/main/java/easy4j/infra/base/properties/ScheduleProperties.java)。
+以下属性使用 `easy4j.schedule.` 前缀，默认值见 [ScheduleProperties](../../ej-base/src/main/java/io/github/lbkones/base/properties/ScheduleProperties.java)。
 
 | 属性 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -106,7 +106,7 @@ Worker 在后台回传明细。队列满时，分片终态在工作线程同步�
 
 ## 验证
 
-仓库根目录使用 Java 17 和 Maven。[H2 双 Worker 测试](../src/test/java/easy4j/infra/schedule/ScheduleShardingTest.java)覆盖回传丢失、停发和补跑，[游标测试](../src/test/java/easy4j/infra/schedule/dispatch/ShardBatchTest.java)结算一百万片。
+仓库根目录使用 Java 17 和 Maven。[H2 双 Worker 测试](../src/test/java/io/github/lbkones/schedule/ScheduleShardingTest.java)覆盖回传丢失、停发和补跑，[游标测试](../src/test/java/io/github/lbkones/schedule/dispatch/ShardBatchTest.java)结算一百万片。
 
 ```shell
 mvn -pl :ej-schedule -am test "-Dtest=*Schedule*Test,Dispatch*Test,JobHistoryTest,Shard*Test,S3Scan*Test,JdbcNodeRegistryTest,NacosNodeRegistryTest,RegistryShutdownTest" "-Dsurefire.failIfNoSpecifiedTests=false"
@@ -126,4 +126,4 @@ mvn -pl :ej-schedule -am test "-Dtest=*Schedule*Test,Dispatch*Test,JobHistoryTes
 mvn -pl :ej-schedule -am test "-Dtest=JdbcDatabaseRegistryTest,NacosRegistryTest,NacosRpcIntegrationTest,DispatchBackendTest" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
-[DispatchBackendTest](../src/test/java/easy4j/infra/schedule/DispatchBackendTest.java) 分别在两个数据库上验证 JDBC 和 Nacos 注册，共四种组合。通过真实回环 RPC 检查单次参数、节点停发、本机回退、恢复分发、回传写库和节点注销。缺少环境变量时会跳过相应组合。
+[DispatchBackendTest](../src/test/java/io/github/lbkones/schedule/DispatchBackendTest.java) 分别在两个数据库上验证 JDBC 和 Nacos 注册，共四种组合。通过真实回环 RPC 检查单次参数、节点停发、本机回退、恢复分发、回传写库和节点注销。缺少环境变量时会跳过相应组合。

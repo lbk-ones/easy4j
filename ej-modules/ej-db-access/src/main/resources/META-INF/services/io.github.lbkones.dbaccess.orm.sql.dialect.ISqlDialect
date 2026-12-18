@@ -1,0 +1,6 @@
+io.github.lbkones.dbaccess.orm.sql.dialect.OracleInsertSql
+io.github.lbkones.dbaccess.orm.sql.dialect.JdbcGeneratedKeyInsertSql
+io.github.lbkones.dbaccess.orm.sql.dialect.OracleBatchInsertSql
+io.github.lbkones.dbaccess.orm.sql.dialect.JdbcBatchInsertSql
+io.github.lbkones.dbaccess.orm.sql.dialect.JdbcBatchUpdateByPrimaryKeysSql
+io.github.lbkones.dbaccess.orm.sql.dialect.JdbcBatchDeleteByPrimaryKeysSql

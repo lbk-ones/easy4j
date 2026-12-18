@@ -26,7 +26,7 @@
 | 日志与 SPI | `LogUtil`、`ExceptionUtil`、`ServiceLoaderUtil` | `compact` 格式化日志、`getStackTraceInfo` 输出异常堆栈、`loadList` 复用 SPI 发现结果、`clearCache` 清除发现缓存 |
 | 密码学 | `io.github.lbkones.pure.crypto.SecureUtil`、`DigestUtil`、`KeyUtil`、`SmUtil`（同属 `io.github.lbkones.pure.crypto`） | AES-GCM、ChaCha20-Poly1305、RSA-OAEP、签名、HMAC、摘要、密钥导入导出及可选 BC 国密算法 |
 | 常量 | `SP`、`SysConstant` | 分隔符、字符集名称、文件后缀、已有配置键名和请求头名称。配置绑定及默认值由 `EjSysProperties` 维护 |
-| 线程、队列与延时任务 | `Easy4jThreads`、`NamedThreadFactory`、`MonitoredBlockingQueue`、`easy4j.infra.common.utils.delay.DelayExecutor` | 创建线程和执行器、提供命名平台线程工厂、登记 JVM 停机钩子、读取队列指标、提交延时任务 |
+| 线程、队列与延时任务 | `Easy4jThreads`、`NamedThreadFactory`、`MonitoredBlockingQueue`、`io.github.lbkones.pure.concurrent.DelayExecutor` | 创建线程和执行器、提供命名平台线程工厂、登记 JVM 停机钩子、读取队列指标、提交延时任务 |
 | 配置格式与包扫描 | `ConfigFormatDetector`、`PackageScanner` | `detect` 推断配置格式、`scanPackage` 扫描类型、`scanPackageForClassName` 只收集类名 |
 | 计时与对象注册 | `EStopWatch`、`ObjectHolder` | `startTask`、`step`、`prettyPrint`、按键或类型注册和查找对象 |
-| 进程与类型识别 | `easy4j.infra.common.shell.ShellExecutor`、`easy4j.infra.common.enums.DbType`、`easy4j.infra.common.utils.servletmvc.MimeType` | 执行本地命令、识别数据库类型、按文件后缀或 Content-Type 查找 MIME 类型 |
+| 进程与类型识别 | `io.github.lbkones.pure.shell.ShellExecutor`、`io.github.lbkones.pure.jdbc.DbType`、`io.github.lbkones.pure.io.MimeType` | 执行本地命令、识别数据库类型、按文件后缀或 Content-Type 查找 MIME 类型 |

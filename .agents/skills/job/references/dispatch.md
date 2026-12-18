@@ -15,10 +15,10 @@
 [节点注册](../../../../ej-modules/ej-schedule/README.md#切换-worker-注册中心)由 `RegistryFactory.createNodeRegistry` 创建 `Registry`，仅负责发现和停发，独立于 `easy4j.rpc.register-type`。
 
 1. 在 `@Easy4jSchedule` 设 `dispatch=true, handler="report.refresh"`，或用 `JobInfo.setHandler(...).setDispatch(true)` 调 `Easy4jScheduler.scheduleTempJob` 或 `scheduleJob`。仅正数 `fixedRate` 可配首次延时 `delay`（毫秒），后续间隔不变，不能代替一次性任务。
-2. 用 `@Easy4jTaskHandler("report.refresh")` 标记无参方法、仅接收 `easy4j.infra.schedule.handler.TaskContext` 的方法或 `TaskHandler` 实现类。名称在节点内唯一。
+2. 用 `@Easy4jTaskHandler("report.refresh")` 标记无参方法、仅接收 `io.github.lbkones.schedule.handler.TaskContext` 的方法或 `TaskHandler` 实现类。名称在节点内唯一。
 3. 配置中心用 `<group>.<实际任务名>.dispatch` 和 `.handler` 覆盖，删除恢复注解。关闭分发执行原任务。无可用节点时中心告警，先找本机同名 Handler，再回退原任务。**停发所有节点仍可回退，停业务请暂停任务。** 同键串行等待回传或超时，超时后远端可能仍在执行。
 
-业务线程用 `easy4j.infra.schedule.history.JobLog.log("已完成")` 记录日志。中心经 `ej-db-access` ORM 异步写 `sys_his_job_detail`，拥塞或连接超时可能丢记录。`easy4j.schedule.retention-days` 默认 30，非正数不清理。关闭自动建表会停用内置历史和 JDBC 注册。
+业务线程用 `io.github.lbkones.schedule.history.JobLog.log("已完成")` 记录日志。中心经 `ej-db-access` ORM 异步写 `sys_his_job_detail`，拥塞或连接超时可能丢记录。`easy4j.schedule.retention-days` 默认 30，非正数不清理。关闭自动建表会停用内置历史和 JDBC 注册。
 
 控制台可查全局执行、历史参数和日志、节点压力及任务计数，按节点停发或恢复，清理过期明细。
 

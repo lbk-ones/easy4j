@@ -1,2 +1,2 @@
 org.springframework.boot.EnvironmentPostProcessor=\
-easy4j.module.sadmin.config.BootAdminConfig
+io.github.lbkones.sadmin.config.BootAdminConfig

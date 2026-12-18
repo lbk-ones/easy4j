@@ -1,2 +1,2 @@
 org.springframework.boot.EnvironmentPostProcessor=\
-easy4j.module.nacosdubbo3.EnvironmentInit
+io.github.lbkones.nacosdubbo3.EnvironmentInit

@@ -1,4 +1,4 @@
 org.springframework.boot.EnvironmentPostProcessor=\
-easy4j.module.redis.Easys4jRedisEnvironment
+io.github.lbkones.redis.Easys4jRedisEnvironment
 org.springframework.boot.autoconfigure.AutoConfigurationImportFilter=\
-easy4j.module.redis.ImportFilter
+io.github.lbkones.redis.ImportFilter

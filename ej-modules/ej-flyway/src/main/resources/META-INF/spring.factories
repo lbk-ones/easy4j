@@ -1,4 +1,4 @@
 org.springframework.boot.EnvironmentPostProcessor=\
-easy4j.infra.flyway.FlywayEnviroment
+io.github.lbkones.flyway.FlywayEnviroment
 org.springframework.boot.autoconfigure.AutoConfigurationImportFilter=\
-easy4j.infra.flyway.ImportFilter
+io.github.lbkones.flyway.ImportFilter

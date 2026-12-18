@@ -1,2 +1,2 @@
 org.springframework.boot.EnvironmentPostProcessor=\
-io.github.lbkones.seata.boot.SeataConfigEnvironmentPostProcessor
+io.github.lbkones.seataboot.SeataConfigEnvironmentPostProcessor

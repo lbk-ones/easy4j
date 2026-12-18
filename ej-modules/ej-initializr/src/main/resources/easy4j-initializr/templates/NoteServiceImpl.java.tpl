@@ -7,7 +7,7 @@ import {{package}}.dto.NoteDto;
 import {{package}}.service.INoteService;
 import {{package}}.domains.Note;
 import {{package}}.mapstruct.MapperStruct;
-import easy4j.infra.common.header.CheckUtils;
+import io.github.lbkones.common.header.CheckUtils;
 import org.springframework.stereotype.Service;
 
 import java.util.List;

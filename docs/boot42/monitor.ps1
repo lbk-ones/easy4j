@@ -44,11 +44,11 @@ try {
     $jar.Dispose()
 }
 @'
-import easy4j.infra.dbaccess.orm.OrmFactory;
-import easy4j.infra.rpc.monitor.JdbcRpcMetricStore;
-import easy4j.infra.rpc.monitor.RpcMetricBatch;
-import easy4j.infra.rpc.monitor.RpcMonitorProperties;
-import easy4j.infra.rpc.monitor.RpcObserver;
+import io.github.lbkones.dbaccess.orm.OrmFactory;
+import io.github.lbkones.rpc.monitor.JdbcRpcMetricStore;
+import io.github.lbkones.rpc.monitor.RpcMetricBatch;
+import io.github.lbkones.rpc.monitor.RpcMonitorProperties;
+import io.github.lbkones.rpc.monitor.RpcObserver;
 
 import java.sql.SQLException;
 import java.util.List;

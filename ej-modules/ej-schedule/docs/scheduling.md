@@ -34,7 +34,7 @@ order.OrderTasks_rundaily.handler=order.scan
 
 ## 动态创建任务和分发参数
 
-中心注入 `easy4j.infra.schedule.Easy4jScheduler`（下称 `scheduler`）。用同包 `JobInfo` 和 `org.quartz.JobDataMap` 注册，处理 `SchedulerException` 及 `UnrecognizedTimeZoneException`。
+中心注入 `io.github.lbkones.schedule.Easy4jScheduler`（下称 `scheduler`）。用同包 `JobInfo` 和 `org.quartz.JobDataMap` 注册，处理 `SchedulerException` 及 `UnrecognizedTimeZoneException`。
 
 ```java
 var defaults = new JobDataMap();
@@ -65,15 +65,15 @@ Worker 注册 `@Easy4jTaskHandler("report.refresh")`，按 `task.getShardInfo()`
 
 ## 注解任务拆分并传参
 
-如果每份工作共用一个任务键和调度时间，优先用分片。若需要为每份报表传入独立的地区和日期，参考 [DailyReports](../src/test/java/example/schedule/DailyReports.java)。
+如果每份工作共用一个任务键和调度时间，优先用分片。若需要为每份报表传入独立的地区和日期，参考 [DailyReports](../src/test/java/io/github/lbkones/schedule/example/schedule/DailyReports.java)。
 
 1. 中心用 `dispatch=false` 的父方法接收调度。手工验证时触发 `report-batch.DailyReports_splitDaily`，参数填 `{"date":"2026-12-15"}`。
 2. 分别为 `east` 和 `west` 创建新的 `JobDataMap`，显式写入父批次、日期和地区，调用 `scheduleTempJob` 生成两个 `report-region` 组的任务。子任务只接收各自的参数。
-3. Worker 上的 [ReportHandler](../src/test/java/example/schedule/ReportHandler.java) 按 `report.generate` 处理，各有独立流水。父任务成功只表明已提交完毕。若中途提交失败，先前提交的任务仍会执行，重跑应按业务键去重。
+3. Worker 上的 [ReportHandler](../src/test/java/io/github/lbkones/schedule/example/schedule/ReportHandler.java) 按 `report.generate` 处理，各有独立流水。父任务成功只表明已提交完毕。若中途提交失败，先前提交的任务仍会执行，重跑应按业务键去重。
 
 ## 启动读表并按行分发
 
-[完整报表示例](../src/test/java/example/schedule/)让一个中心独占 `report-plan` 分组。两端启用 `@EnableEasy4jSchedule(basePackages = "example.schedule")`、`@OrmMapperScan(basePackageClasses = ReportPlanMapper.class)` 和 Spring 事务，扫描示例组件并共享业务库。即使使用 Nacos，Worker 仍需连接该业务库。
+[完整报表示例](../src/test/java/io/github/lbkones/schedule/example/schedule/)让一个中心独占 `report-plan` 分组。两端启用 `@EnableEasy4jSchedule(basePackages = "io.github.lbkones.schedule.example.schedule")`、`@OrmMapperScan(basePackageClasses = ReportPlanMapper.class)` 和 Spring 事务，扫描示例组件并共享业务库。即使使用 Nacos，Worker 仍需连接该业务库。
 
 | 业务计划 | 中心启动时 | Worker 执行时 |
 | --- | --- | --- |
@@ -81,13 +81,13 @@ Worker 注册 `@Easy4jTaskHandler("report.refresh")`，按 `task.getShardInfo()`
 | ONCE 已完成 | 跳过并移除遗留计划 | 重复请求不会再次写入报表 |
 | CRON 且表达式有效 | 按键注册或替换周期计划 | 按当次流水生成报表，保留下一个周期 |
 
-[ReportPlanLoader](../src/test/java/example/schedule/ReportPlanLoader.java) 在 Quartz 启动前按主键升序每页读 200 行。切换触发器先删旧定义，读完才清理失效计划。单行错误记日志，存储故障中止启动。新增计划下次启动加载，需立即生效时在事务提交后注册。
+[ReportPlanLoader](../src/test/java/io/github/lbkones/schedule/example/schedule/ReportPlanLoader.java) 在 Quartz 启动前按主键升序每页读 200 行。切换触发器先删旧定义，读完才清理失效计划。单行错误记日志，存储故障中止启动。新增计划下次启动加载，需立即生效时在事务提交后注册。
 
-[ReportHandler.generate](../src/test/java/example/schedule/ReportHandler.java) 用 `@Transactional(rollbackFor = Exception.class)` 同库提交结果和完成标记。失败回滚，修复后重启补发。外部调用和消息按业务键去重，勿复用成功主键或用异步历史判断完成。
+[ReportHandler.generate](../src/test/java/io/github/lbkones/schedule/example/schedule/ReportHandler.java) 用 `@Transactional(rollbackFor = Exception.class)` 同库提交结果和完成标记。失败回滚，修复后重启补发。外部调用和消息按业务键去重，勿复用成功主键或用异步历史判断完成。
 
 ### 运行报表示例
 
-在仓库根目录运行 [ReportScheduleExampleTest](../src/test/java/example/schedule/ReportScheduleExampleTest.java)。示例使用 `DynamicDDL` 创建计划表和结果表，在独立的中心、Worker 容器之间通过回环 TCP 通信，覆盖按地区拆分、节点晚上线、非法日期回滚和重启补发。
+在仓库根目录运行 [ReportScheduleExampleTest](../src/test/java/io/github/lbkones/schedule/example/schedule/ReportScheduleExampleTest.java)。示例使用 `DynamicDDL` 创建计划表和结果表，在独立的中心、Worker 容器之间通过回环 TCP 通信，覆盖按地区拆分、节点晚上线、非法日期回滚和重启补发。
 
 ```shell
 mvn -pl :ej-schedule -am test "-Dtest=ReportScheduleExampleTest" "-Dsurefire.failIfNoSpecifiedTests=false"

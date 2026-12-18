@@ -105,14 +105,14 @@ dubbo.metadata-report.address=nacos://meta:8848@${META_USER}:${META_PASSWORD}
 
 1. `environment.getProperty("orders.banner")` 初值为 `orders-v1`。删除 `orders.properties` 后回退到 `shared`，重发后恢复。
 2. 把 `common.yaml` 的 `defaults.timeout` 改成 `3000`，检查 `orders.timeout`。无效更新保留旧快照，缺失或空白推送按删除处理。
-3. 单键用 `io.github.lbkones.config.api.ConfigCenterFactory`，每个应用订阅一次。`subscribe` 返回初值，后续回调在配置中心线程执行。删除且无回退值时收到 `null`。
+3. 单键用 `io.github.lbkones.configapi.ConfigCenterFactory`，每个应用订阅一次。`subscribe` 返回初值，后续回调在配置中心线程执行。删除且无回退值时收到 `null`。
 
 ```java
 String initial = ConfigCenterFactory.get(environment).subscribe("orders.banner",
         (key, value, kind) -> banner.set(value));
 ```
 
-其中 `banner` 可用 `AtomicReference<String>` 保存，初始化时也要处理返回值。多键联动时使用 Spring 的 `@EventListener` 监听 `easy4j.module.nacosdubbo3.NacosConfigChangedEvent`，从 `dataId()`、`group()` 和 `keys()` 判断变更，再从当前环境重读最终值。参见[提供方监听实例](../../ej-starter/dubbo3-spring-boot-starter/src/test/java/easy4j/dns/provider/EchoProvider.java)。
+其中 `banner` 可用 `AtomicReference<String>` 保存，初始化时也要处理返回值。多键联动时使用 Spring 的 `@EventListener` 监听 `io.github.lbkones.nacosdubbo3.NacosConfigChangedEvent`，从 `dataId()`、`group()` 和 `keys()` 判断变更，再从当前环境重读最终值。参见[提供方监听实例](../../ej-starter/dubbo3-spring-boot-starter/src/test/java/io/github/lbkones/dubbo3starter/dns/provider/EchoProvider.java)。
 
 普通单例中的 `@Value` 字段不会自行重新注入。端口、注册中心地址、协议、连接池和已导出的 Dubbo 服务需要重启或由组件明确重建。启动时如未成功创建配置客户端，非严格模式保留本地配置，需要在连接恢复后重启。关闭 Spring 容器将释放该环境的监听、按键订阅和配置客户端。
 

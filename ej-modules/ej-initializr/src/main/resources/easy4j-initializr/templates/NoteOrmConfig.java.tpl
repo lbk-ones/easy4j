@@ -1,7 +1,7 @@
 package {{package}}.config;
 
 import {{package}}.mapper.NoteMapper;
-import easy4j.infra.dbaccess.orm.mapper.OrmMapperScan;
+import io.github.lbkones.dbaccess.orm.mapper.OrmMapperScan;
 import org.springframework.context.annotation.Configuration;
 
 /**

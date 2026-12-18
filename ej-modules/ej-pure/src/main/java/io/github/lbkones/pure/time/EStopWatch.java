@@ -28,7 +28,7 @@ import java.util.List;
  * @date 2025-06-03 21:32:33
  */
 public class EStopWatch {
-    private static final Logger LOGGER = LoggerFactory.getLogger("easy4j.infra.common.utils.EStopWatch");
+    private static final Logger LOGGER = LoggerFactory.getLogger(EStopWatch.class);
 
     private final List<Long> timestamps = new ArrayList<>();
     private final List<String> stepNames = new ArrayList<>();

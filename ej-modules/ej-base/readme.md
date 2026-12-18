@@ -1,6 +1,6 @@
 # ej-base 参数系统
 
-业务代码注入 [EjSysProperties](src/main/java/easy4j/infra/base/properties/EjSysProperties.java)。启动期显式传入当前环境，兼容 Spring 原生键时用 [Easy4j](src/main/java/easy4j/infra/base/starter/env/Easy4j.java) 单键读取。
+业务代码注入 [EjSysProperties](src/main/java/io/github/lbkones/base/properties/EjSysProperties.java)。启动期显式传入当前环境，兼容 Spring 原生键时用 [Easy4j](src/main/java/io/github/lbkones/base/starter/env/Easy4j.java) 单键读取。
 
 ## 配置和读取
 
@@ -11,7 +11,7 @@ easy4j:
     retention-days: 7
 ```
 
-注入 `EjSysProperties properties` 后，`properties.getServerName()` 返回 `order-service`，`properties.getSchedule().getRetentionDays()` 返回 `7`。省略 `retention-days` 时取 [ScheduleProperties](src/main/java/easy4j/infra/base/properties/ScheduleProperties.java) 的默认值 30 天。
+注入 `EjSysProperties properties` 后，`properties.getServerName()` 返回 `order-service`，`properties.getSchedule().getRetentionDays()` 返回 `7`。省略 `retention-days` 时取 [ScheduleProperties](src/main/java/io/github/lbkones/base/properties/ScheduleProperties.java) 的默认值 30 天。
 
 ## 读取方式
 
@@ -37,5 +37,5 @@ easy4j:
 
 1. 业务配置用独立前缀和 `@ConfigurationProperties`。框架参数放入 `EjSysProperties` 或其子对象，注明用途、单位、范围和默认值。
 2. 例如在 `ScheduleProperties` 增加 `int batchSize = 100` 和访问器，对应 `easy4j.schedule.batch-size`。新分组在根对象初始化并标注 `@NestedConfigurationProperty`。
-3. 顶层简写用 `@SpringVs(desc = ..., vs = ...)` 映射原生键，确保[解析器](src/main/java/easy4j/infra/base/resolve/AbstractEasy4jResolve.java)在第三方组件初始化前写入。共享键放入 `SysConstant`。
-4. 参考 [EnvironmentChainTest](src/test/java/easy4j/infra/base/starter/env/EnvironmentChainTest.java) 验证缺省、覆盖、非法值和别名回退。涉及启动顺序时从实际入口验证。
+3. 顶层简写用 `@SpringVs(desc = ..., vs = ...)` 映射原生键，确保[解析器](src/main/java/io/github/lbkones/base/resolve/AbstractEasy4jResolve.java)在第三方组件初始化前写入。共享键放入 `SysConstant`。
+4. 参考 [EnvironmentChainTest](src/test/java/io/github/lbkones/base/starter/env/EnvironmentChainTest.java) 验证缺省、覆盖、非法值和别名回退。涉及启动顺序时从实际入口验证。

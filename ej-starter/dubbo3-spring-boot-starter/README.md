@@ -23,16 +23,16 @@ Starter 只在测试时依赖 H2，应用需显式声明。
 
 ## 2. 准备两个进程
 
-[双进程测试源码](src/test/java/easy4j/dns)中，两端各自只扫描自己的实现包。
+[双进程测试源码](src/test/java/io/github/lbkones/dubbo3starter/dns)中，两端各自只扫描自己的实现包。
 
 | 位置 | 入口和作用 |
 | --- | --- |
-| [共享接口](src/test/java/easy4j/dns/EchoService.java) | 两端使用同一全限定名、方法签名、参数和返回模型。将接口放入共享契约包 |
-| [提供端启动类](src/test/java/easy4j/dns/provider/ProviderApplication.java) | 在应用根包组合 `@Easy4JStarter` 和 `@EnableDubbo`，扫描本包及子包。测试里的就绪文件和标准输入只用于进程协调 |
-| [提供端实现](src/test/java/easy4j/dns/provider/EchoProvider.java) | `@DubboService(version = "1.0.0")` 导出接口。启动时注入 `probe.message`，订阅变更后从环境重读 |
-| [消费端](src/test/java/easy4j/dns/consumer/ConsumerApplication.java) | 在 Spring Bean 上用 `@DubboReference(version = "1.0.0", retries = 0, timeout = 3000)` 注入代理。超时单位为毫秒，通过 Nacos 发现提供者 |
+| [共享接口](src/test/java/io/github/lbkones/dubbo3starter/dns/EchoService.java) | 两端使用同一全限定名、方法签名、参数和返回模型。将接口放入共享契约包 |
+| [提供端启动类](src/test/java/io/github/lbkones/dubbo3starter/dns/provider/ProviderApplication.java) | 在应用根包组合 `@Easy4JStarter` 和 `@EnableDubbo`，扫描本包及子包。测试里的就绪文件和标准输入只用于进程协调 |
+| [提供端实现](src/test/java/io/github/lbkones/dubbo3starter/dns/provider/EchoProvider.java) | `@DubboService(version = "1.0.0")` 导出接口。启动时注入 `probe.message`，订阅变更后从环境重读 |
+| [消费端](src/test/java/io/github/lbkones/dubbo3starter/dns/consumer/ConsumerApplication.java) | 在 Spring Bean 上用 `@DubboReference(version = "1.0.0", retries = 0, timeout = 3000)` 注入代理。超时单位为毫秒，通过 Nacos 发现提供者 |
 
-启动注解来自 `easy4j.infra.base.starter`、`org.apache.dubbo.config.spring.context.annotation`，服务注解来自 `org.apache.dubbo.config.annotation`。应用直接调用 `SpringApplication.run`。
+启动注解来自 `io.github.lbkones.base.starter`、`org.apache.dubbo.config.spring.context.annotation`，服务注解来自 `org.apache.dubbo.config.annotation`。应用直接调用 `SpringApplication.run`。
 
 ## 3. 配置注册发现和配置中心
 
@@ -82,7 +82,7 @@ dubbo.protocol.port=-1
 1. 提供端在 `DNS_DEMO` 上线后启动消费端，`echoService.echo()` 应返回 `initial`。
 2. `@Value` 只读初值。热更新用 `@EventListener` 监听 `NacosConfigChangedEvent` 或 `ConfigCenterFactory.get(environment).subscribe(...)` 订阅单键。检查 [Data ID、分组和覆盖顺序](../../ej-modules/ej-dns/README.md#启用-nacos-配置中心)。
 3. `EasyResult` 失败或 `EasyException` 对应 `RpcException.isBiz()`。网络和超时异常由 Dubbo 处理，非幂等写入显式设置重试策略。
-4. Sentinel 由 Dubbo SPI 加载。消费端为 `easy4j.dns.EchoService:echo()` 配置零 QPS，检查 `BlockException.isBlockException`，恢复规则后再调用。应用配置不会自动转成规则。
+4. Sentinel 由 Dubbo SPI 加载。消费端为 `io.github.lbkones.dubbo3starter.dns.EchoService:echo()` 配置零 QPS，检查 `BlockException.isBlockException`，恢复规则后再调用。应用配置不会自动转成规则。
 5. 停止提供端，确认实例注销。服务发现异常时核对接口版本、分组、命名空间、网络和扫描包。
 
 ## 可选的 Seata 分布式事务
@@ -97,7 +97,7 @@ dubbo.protocol.port=-1
 mvn -pl :dubbo3-spring-boot-starter -am test "-Dtest=DnsIntegrationTest" "-Ddns.nacos=127.0.0.1:18848" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
-[DnsIntegrationTest](src/test/java/easy4j/dns/DnsIntegrationTest.java) 使用随机分组和内存 H2，验证上下线、业务错误、限流恢复及同一 Dubbo 引用的配置变化。
+[DnsIntegrationTest](src/test/java/io/github/lbkones/dubbo3starter/dns/DnsIntegrationTest.java) 使用随机分组和内存 H2，验证上下线、业务错误、限流恢复及同一 Dubbo 引用的配置变化。
 
 | 操作 | `echo()` 预期值 |
 | --- | --- |
@@ -124,10 +124,10 @@ $module = 'ej-starter/dubbo3-spring-boot-starter'
 git archive -o "$work/source.zip" 08ee487b pom.xml ej-modules ej-starter .agents docs/ai/application-agents.md
 if ($LASTEXITCODE) { throw '导出旧版源码失败' }
 [IO.Compression.ZipFile]::ExtractToDirectory("$work/source.zip", "$work/old")
-Copy-Item -LiteralPath "$module/src/test/java/easy4j/dns" -Destination "$work/old/$module/src/test/java/easy4j" -Recurse -Force
+Copy-Item -LiteralPath "$module/src/test/java/io/github/lbkones/dubbo3starter/dns" -Destination "$work/old/$module/src/test/java/easy4j" -Recurse -Force
 $options = @('-B', '-ntp', '-am', '-pl', ':dubbo3-spring-boot-starter', 'test',
     '-Dtest=DnsIntegrationTest', '-Dsurefire.failIfNoSpecifiedTests=false', "-Ddns.nacos=$nacos")
-$report = "$module/target/surefire-reports/TEST-easy4j.dns.DnsIntegrationTest.xml"
+$report = "$module/target/surefire-reports/TEST-io.github.lbkones.dubbo3starter.dns.DnsIntegrationTest.xml"
 function Save-DnsClasspath([string]$source, [string]$file) {
     if ($LASTEXITCODE) { throw "构建失败 $source" }
     $suite = ([xml](Get-Content -LiteralPath $source -Raw)).testsuite

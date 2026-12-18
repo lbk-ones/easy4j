@@ -1,10 +1,10 @@
 package {{package}}.job;
 
-import easy4j.infra.schedule.Easy4jSchedule;
-import easy4j.infra.schedule.Easy4jTaskHandler;
-import easy4j.infra.schedule.ShardInfo;
-import easy4j.infra.schedule.handler.TaskContext;
-import easy4j.infra.schedule.history.JobLog;
+import io.github.lbkones.schedule.Easy4jSchedule;
+import io.github.lbkones.schedule.Easy4jTaskHandler;
+import io.github.lbkones.schedule.ShardInfo;
+import io.github.lbkones.schedule.handler.TaskContext;
+import io.github.lbkones.schedule.history.JobLog;
 import lombok.extern.slf4j.Slf4j;
 import org.quartz.JobExecutionContext;
 import org.springframework.stereotype.Component;

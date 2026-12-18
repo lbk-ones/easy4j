@@ -3,7 +3,7 @@
 方法加 `@Easy4jSchedule`，必填 `name`，只接收一个 `org.quartz.JobExecutionContext`。有依赖时由 Spring 管理所在类。扫描器优先识别类注解，类任务和方法任务应分开声明。
 
 ```java
-import easy4j.infra.schedule.Easy4jSchedule;
+import io.github.lbkones.schedule.Easy4jSchedule;
 import org.quartz.JobExecutionContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

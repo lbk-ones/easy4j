@@ -17,4 +17,4 @@ java -jar ej-texample/ej-rpc-example/ej-rpc-example-main/target/ej-rpc-example-m
 
 `easy4j.rpc.monitor` 采集写入，`easy4j.rpc-monitor.query` 查询同一 H2 库。用 `SERVER_PORT`、`RPC_DEMO_PORT`、`RPC_DEMO_PASSWORD` 覆盖控制台端口 9096、RPC 端口 19296 和密码。
 
-示例关闭 `ResFuture` 日志，超时仍计入趋势。排查失败时开启 `example.rpc.DemoTraffic` 的 DEBUG 日志。
+示例关闭 `ResFuture` 日志，超时仍计入趋势。排查失败时开启 `io.github.lbkones.rpcexample.DemoTraffic` 的 DEBUG 日志。

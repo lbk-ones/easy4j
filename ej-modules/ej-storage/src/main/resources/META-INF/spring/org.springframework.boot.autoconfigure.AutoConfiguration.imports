@@ -1,4 +1,4 @@
-easy4j.module.minio.MinioAutoConfiguration
-easy4j.module.storage.StorageAutoConfiguration
-easy4j.module.storage.StorageMetadataConfiguration
-easy4j.module.storage.StorageWebConfiguration
+io.github.lbkones.storage.minio.MinioAutoConfiguration
+io.github.lbkones.storage.StorageAutoConfiguration
+io.github.lbkones.storage.StorageMetadataConfiguration
+io.github.lbkones.storage.StorageWebConfiguration

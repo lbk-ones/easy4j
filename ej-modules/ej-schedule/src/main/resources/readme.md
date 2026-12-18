@@ -4,7 +4,7 @@
 
 ## 运行时任务
 
-中心注入 `easy4j.infra.schedule.Easy4jScheduler`。任务名和分组构成 `JobKey`。`JobInfo.setJobDataMap` 提供默认参数，`startJob(name, group, map)` 仅本次覆盖同名键。`TaskContext.getParameters()` 返回合并的 JSON 快照。持久化时遵守 JobStore 序列化规则。
+中心注入 `io.github.lbkones.schedule.Easy4jScheduler`。任务名和分组构成 `JobKey`。`JobInfo.setJobDataMap` 提供默认参数，`startJob(name, group, map)` 仅本次覆盖同名键。`TaskContext.getParameters()` 返回合并的 JSON 快照。持久化时遵守 JobStore 序列化规则。
 
 | 入口 | 使用方式 |
 | --- | --- |
@@ -30,4 +30,4 @@
 
 Quartz 默认通过 `Easy4jThreads` 创建 25 个平台工作线程，由调度器负责关闭。线程池选项位于 `spring.quartz.properties.org.quartz.threadPool`，包括 `threadCount`、`threadPriority`、`threadNamePrefix` 和 `makeThreadsDaemons`。Worker 执行池使用 `easy4j.schedule.worker-threads`，不参与 Quartz 触发器竞争。
 
-调用 `easy4j.infra.schedule.history.JobLog.log(...)` 追加当前任务日志。中心通过 `JobHistory` 查询和清理本命名空间的历史。Spring 容器管理调度器、工作池、注册中心、异步队列和调度通信端点的生命周期。
+调用 `io.github.lbkones.schedule.history.JobLog.log(...)` 追加当前任务日志。中心通过 `JobHistory` 查询和清理本命名空间的历史。Spring 容器管理调度器、工作池、注册中心、异步队列和调度通信端点的生命周期。

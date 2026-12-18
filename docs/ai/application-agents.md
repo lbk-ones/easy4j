@@ -29,12 +29,12 @@
 - 增删改同时加 `@WebIdempotent`、`@RequestLog`，核对拦截器、键、存储与日志开关。完成后仍须防重时校验业务唯一键并加唯一约束。Easy4j 3.0.0 关闭自动建表（`easy4j.disabled.db.autoddl=true`）会跳过数据库幂等、请求和操作日志，Redis 幂等仍生效。
 - 启用 Sentinel 时，所有增删改查（含详情、分页）加 `@SentinelResource`。`value` 用接口最终名称，与流控规则一致。
 - `ControllerReq`、实体和返回模型（DTO、VO、分页记录）各用独立文件的顶层 `public class`，禁用 `record` 和内部类。使用 Lombok，优先 `@Getter`、`@Setter`，保留只读和自定义逻辑。类和字段加 OpenAPI 3 的 `@Schema`。
-- `MapperStruct` 用 `@Mapper(uses = {TransferMapper.class})` 复用 `easy4j.module.mapstruct.TransferMapper`。MapStruct 无法表达时才用 `BeanUtil`。限制读写字段，区分未传与清空，禁止请求覆盖主键、租户、版本和审计字段。
+- `MapperStruct` 用 `@Mapper(uses = {TransferMapper.class})` 复用 `io.github.lbkones.mapstruct.TransferMapper`。MapStruct 无法表达时才用 `BeanUtil`。限制读写字段，区分未传与清空，禁止请求覆盖主键、租户、版本和审计字段。
 - 沿用应用异常与业务码。核对 `CheckUtils` 的断言方向，`checkTrue` 接收失败条件。正常分支用普通判断。提示、异常和校验使用稳定消息键，默认维护 `zh_CN`、`en_US`，键和参数一致。
 
 ## 持久化与事务
 
-- 先确认持久层与数据源。`ej-db-access` 优先用 `@OrmMapperScan` 注册继承 `IDBAccessBase<T>` 的 Mapper。版本支持时接口继承 `easy4j.infra.dbaccess.orm.base.IService<T>`，实现继承同包 `ServiceImpl<M, T>`，构造器注入 Mapper。旧版沿用可用入口。
+- 先确认持久层与数据源。`ej-db-access` 优先用 `@OrmMapperScan` 注册继承 `IDBAccessBase<T>` 的 Mapper。版本支持时接口继承 `io.github.lbkones.dbaccess.orm.base.IService<T>`，实现继承同包 `ServiceImpl<M, T>`，构造器注入 Mapper。旧版沿用可用入口。
 - 复杂联表用 `SqlWrapper` 配合 `queryJoin`、`queryPageJoin` 或 `queryMapJoin`。值用参数绑定，动态字段和排序用服务端白名单。逐表核对租户、权限、逻辑删除，分页确保排序稳定和计数正确。
 - 原子操作在业务入口声明事务，确保经过 Spring 代理，事务管理器与 Mapper 共用数据源。更新、删除前查范围，写后查行数。覆盖并发、回滚和重试，防止重复写入或覆盖他人修改。
 

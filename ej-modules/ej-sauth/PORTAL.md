@@ -36,7 +36,7 @@ easy4j:
 
 ## 按租户和应用选择页面
 
-应用可注册一个线程安全的 [OAuthPortalCustomizer](src/main/java/easy4j/module/sauth/oauth/OAuthPortalCustomizer.java) Bean。下面的示例以单栏模板为基础，在 `app.css` 中为 `.orders` 设置独立配色。在现有配置类中引入 `easy4j.module.sauth.oauth.OAuthPortalCustomizer` 和 `org.springframework.context.annotation.Bean`。
+应用可注册一个线程安全的 [OAuthPortalCustomizer](src/main/java/io/github/lbkones/sauth/oauth/OAuthPortalCustomizer.java) Bean。下面的示例以单栏模板为基础，在 `app.css` 中为 `.orders` 设置独立配色。在现有配置类中引入 `io.github.lbkones.sauth.oauth.OAuthPortalCustomizer` 和 `org.springframework.context.annotation.Bean`。
 
 ```java
 /**

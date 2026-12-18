@@ -3,8 +3,8 @@
 在具体类上加 `@Easy4jSchedule`，实现 `org.quartz.Job` 或继承 `AbstractEasy4jJob` 获取执行日志和指标。`name` 默认取类简单名。依赖注入由应用的 Spring Quartz 任务工厂负责，需在目标应用验证。
 
 ```java
-import easy4j.infra.schedule.AbstractEasy4jJob;
-import easy4j.infra.schedule.Easy4jSchedule;
+import io.github.lbkones.schedule.AbstractEasy4jJob;
+import io.github.lbkones.schedule.Easy4jSchedule;
 import org.quartz.JobExecutionContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

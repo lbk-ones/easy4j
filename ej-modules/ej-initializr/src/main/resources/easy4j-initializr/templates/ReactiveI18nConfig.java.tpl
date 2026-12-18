@@ -1,7 +1,7 @@
 package {{package}}.config;
 
-import easy4j.infra.common.i18n.I18nBean;
-import easy4j.infra.common.i18n.I18nUtils;
+import io.github.lbkones.common.i18n.I18nBean;
+import io.github.lbkones.common.i18n.I18nUtils;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

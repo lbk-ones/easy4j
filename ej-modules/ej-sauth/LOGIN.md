@@ -63,7 +63,7 @@ easy4j:
 
 启用 `easy4j.sauth.login.email-code=true` 或仅启用 `easy4j.sauth.oauth2.login.email-code=true`。二选一接入发送器，未提供时启动报错。
 
-- 应用已有邮件或消息服务时注册 [LoginMailSender](src/main/java/easy4j/module/sauth/login/LoginMailSender.java) Bean，方法 `send(email, code, seconds, from)` 同步提交投递，失败抛出异常。自定义实现优先。
+- 应用已有邮件或消息服务时注册 [LoginMailSender](src/main/java/io/github/lbkones/sauth/login/LoginMailSender.java) Bean，方法 `send(email, code, seconds, from)` 同步提交投递，失败抛出异常。自定义实现优先。
 - 使用 [Spring Boot 邮件服务](https://docs.spring.io/spring-boot/reference/io/email.html)时，在业务应用引入 `org.springframework.boot:spring-boot-starter-mail`，配置如下。普通密码登录无需邮件依赖。
 
 ```properties

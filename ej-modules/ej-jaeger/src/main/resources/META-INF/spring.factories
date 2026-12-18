@@ -1,2 +1,2 @@
 org.springframework.context.ApplicationListener=\
-easy4j.module.jaeger.spring.logback.ApplicationRunListener
+io.github.lbkones.jaeger.spring.logback.ApplicationRunListener

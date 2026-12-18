@@ -5,7 +5,7 @@ import {{package}}.controller.req.NotePageControllerReq;
 import {{package}}.controller.req.NoteUpdateControllerReq;
 import {{package}}.dto.NoteDto;
 import {{package}}.service.INoteService;
-import easy4j.infra.common.header.EasyResult;
+import io.github.lbkones.common.header.EasyResult;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;

@@ -21,7 +21,7 @@
 
 请求日志需要 Spring MVC，操作日志需要 Spring AOP 及其自动配置。写库须有数据源及建表权限。请求表由内部 ORM 初始化，操作表在启用后初始化。
 
-Logback 已并入 `easy4j.infra.log.logback`，保留 `ej-log` 即可，配置键不变。自定义 XML 见[格式和优先级](#格式和优先级)。
+Logback 已并入 `io.github.lbkones.log.logback`，保留 `ej-log` 即可，配置键不变。自定义 XML 见[格式和优先级](#格式和优先级)。
 
 ## Logback 应用日志
 
@@ -115,7 +115,7 @@ logging.structured.json.context.include=false
 
 ```xml
 <encoder class="org.springframework.boot.logging.logback.StructuredLogEncoder">
-    <format>easy4j.infra.log.logback.Easy4jJsonFormatter</format>
+    <format>io.github.lbkones.log.logback.Easy4jJsonFormatter</format>
     <charset>UTF-8</charset>
 </encoder>
 ```
@@ -194,7 +194,7 @@ receivers:
 在应用的 Spring Boot 启动类或配置类上添加 `@EnableEasy4jOperateLog`。
 
 ```java
-import easy4j.infra.log.operate.EnableEasy4jOperateLog;
+import io.github.lbkones.log.operate.EnableEasy4jOperateLog;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
@@ -208,7 +208,7 @@ public class Application {
 ### 标注业务方法
 
 ```java
-import easy4j.infra.log.operate.OperateLog;
+import io.github.lbkones.log.operate.OperateLog;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -251,8 +251,8 @@ public class OrderService {
 ### 标注 Controller 方法
 
 ```java
-import easy4j.infra.log.DbLog;
-import easy4j.infra.log.RequestLog;
+import io.github.lbkones.log.DbLog;
+import io.github.lbkones.log.RequestLog;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;

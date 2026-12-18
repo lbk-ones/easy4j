@@ -118,7 +118,7 @@
                         </goals>
                         <configuration>
                             <target>
-                                <java sourcefile="${project.basedir}/src/checks/java/OrmAccessContract.java"
+                                <java sourcefile="${project.basedir}/src/checks/java/io/github/lbkones/dbaccess/orm/OrmAccessContract.java"
                                       classpathref="maven.compile.classpath" fork="true"
                                       resultproperty="orm.contract.exit" outputproperty="orm.contract.output">
                                     <jvmarg value="-Dfile.encoding=${project.build.sourceEncoding}"/>

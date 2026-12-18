@@ -25,6 +25,7 @@ description: 按项目实际依赖的 Easy4j 版本编写或维护 Java 应用�
 - 用户提示、异常和校验使用稳定业务码或消息键，同步维护 zh_CN 和 en_US。沿用应用异常与错误码。Servlet MVC 用 CheckUtils 或 EasyException.wrap 传递消息键和可公开参数，核对断言方向和空值语义。正常分支用条件判断，避免向客户端返回含堆栈的 EasyResult.error(Throwable)。
 - ej-db-access 优先用 @OrmMapperScan 和继承 `IDBAccessBase<T>` 的 Mapper。版本支持时接口继承 `IService<T>`，实现继承 `ServiceImpl<M, T>`，构造器注入 Mapper。复杂联表必须用 SqlWrapper 配合 queryJoin、queryPageJoin 或 queryMapJoin，禁止普通 query、@OrmQuery 手写联表或逐行查库替代。
 - 类间映射用 MapStruct 的 @Mapper(uses = {TransferMapper.class}) 复用 ej-mapstruct 转换。只有映射无法表达时才用 BeanUtil，并说明限制。
+- 3.0.0 源码的 Java 包按模块坐标生成，`io.github.lbk-ones:ej-db-access` 对应 `io.github.lbkones.dbaccess`。长模块按[包名约定](../../../README.md#java-包名)缩写。工具类只从 `io.github.lbkones.pure` 的职责子包导入。
 - 优先复用目标版本 ej-pure 首选包，核对空值、顺序、重复键、可变性、异常和线程安全。用 Easy4jThreads 创建线程、执行器和停机钩子，第三方通过扩展点接入线程工厂，保留容量、属性和关闭语义。
 - easy4j.* 查对应版本 EjSysProperties。应用配置用自有前缀和类型化绑定。认证、加密、凭据和协议沿用应用约定。
 - 沿用模块命名、事务、编码与版权声明。类型在顶部 import，必要时才用全限定名。类、构造器和方法用中文多行 Javadoc 说明参数、返回值和异常。关键逻辑用中文多行块注释说明顺序、边界与资源责任。长参数和复杂链式调用换行。

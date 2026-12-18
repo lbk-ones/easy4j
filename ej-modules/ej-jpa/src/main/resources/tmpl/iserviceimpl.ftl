@@ -23,8 +23,8 @@ import io.github.lbkones.pure.bean.ReflectUtil;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.collection.MapUtil;
-import easy4j.module.jpa.base.BaseEntity;
-import easy4j.module.seed.CommonKey;
+import io.github.lbkones.jpa.base.BaseEntity;
+import io.github.lbkones.seed.CommonKey;
 import org.springframework.data.domain.Page;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,7 +40,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-import easy4j.module.jpa.page.SortDto;
+import io.github.lbkones.jpa.page.SortDto;
 
 /**
  * 实现 ${domainName} 的查询和事务写入，使用 JPA 实体的审计字段与乐观锁版本。

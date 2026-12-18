@@ -13,7 +13,7 @@ description: 在 Easy4j 应用中使用 ej-schedule 注册、配置、验证或�
 - 需要定时调用已有服务或组件的一个方法时，阅读 [方法级任务](references/method-job.md)。
 - 动态创建任务、分发参数或配置 Worker 时，参阅[调度示例](../../../ej-modules/ej-schedule/README.md#动态创建任务和分发参数)。
 
-导入 `easy4j.infra.schedule.EnableEasy4jSchedule`，在应用配置类上添加 `@EnableEasy4jSchedule`。默认扫描启用类所在包及子包，任务位于其他包时显式指定 `basePackages`。任务名与分组组成 Quartz `JobKey`。先核对已有键，避免发布时意外新增任务或遗留旧触发器。
+导入 `io.github.lbkones.schedule.EnableEasy4jSchedule`，在应用配置类上添加 `@EnableEasy4jSchedule`。默认扫描启用类所在包及子包，任务位于其他包时显式指定 `basePackages`。任务名与分组组成 Quartz `JobKey`。先核对已有键，避免发布时意外新增任务或遗留旧触发器。
 
 ## 配置与验证
 

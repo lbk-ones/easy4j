@@ -10,7 +10,7 @@ Easy4j 3.0.0 的 `ej-sauth` 可为自有应用提供统一登录、应用工作�
 
 - [统一登录](http://127.0.0.1:9091/oauth2/login) 进入[应用工作台](http://127.0.0.1:9091/oauth2/workbench)，只展示有权访问的应用。
 - [直接进入订单](http://127.0.0.1:9091/oauth2/login?tenant_id=1001&app=orders) 首次要求登录，已有同租户会话时直接进入。订单端完成授权码兑换、内省、即时撤销后展示结果。
-- [SsoClientDemo](../../ej-texample/ej-console-example/src/main/java/example/console/SsoClientDemo.java) 使用 JDK HTTP 在同一示例进程内模拟两个独立客户端。打开[报表中心](http://127.0.0.1:9091/oauth2/login?tenant_id=1001&app=reports)可验证同一会话无需重新登录。生产应用应在自己的后端完成回调，独立保存凭据和应用会话。
+- [SsoClientDemo](../../ej-texample/ej-console-example/src/main/java/io/github/lbkones/consoleexample/app/SsoClientDemo.java) 使用 JDK HTTP 在同一示例进程内模拟两个独立客户端。打开[报表中心](http://127.0.0.1:9091/oauth2/login?tenant_id=1001&app=reports)可验证同一会话无需重新登录。生产应用应在自己的后端完成回调，独立保存凭据和应用会话。
 
 | 登录页 | 应用工作台 |
 | --- | --- |

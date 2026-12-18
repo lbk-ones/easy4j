@@ -1,2 +1,2 @@
 org.springframework.boot.EnvironmentPostProcessor=\
-io.github.lbkones.sentinel.AlibabaSentinelEnvironment
+io.github.lbkones.scsentinel.AlibabaSentinelEnvironment

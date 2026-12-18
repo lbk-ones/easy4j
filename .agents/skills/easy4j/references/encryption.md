@@ -72,7 +72,7 @@ public class ContactView {
 
 ## 联调验证
 
-运行 [MVC 回归测试](../../../../ej-modules/ej-encryption/src/test/java/com/example/encryption/EncryptionMvcTest.java)，覆盖无密钥仅脱敏、长报文双向分块、公钥还原、首条为空后继续脱敏和 `@NoEncrypt`。解密失败先检查密钥对、块大小、字符集、请求头和外层 `data` 字段。
+运行 [MVC 回归测试](../../../../ej-modules/ej-encryption/src/test/java/io/github/lbkones/encryption/example/EncryptionMvcTest.java)，覆盖无密钥仅脱敏、长报文双向分块、公钥还原、首条为空后继续脱敏和 `@NoEncrypt`。解密失败先检查密钥对、块大小、字符集、请求头和外层 `data` 字段。
 
 ```text
 mvn -pl :ej-encryption -am test "-Dtest=EncryptionMvcTest,DecryptionFilterTest,RsaEncryptionProviderTest,MaskingUtilTest" "-Dsurefire.failIfNoSpecifiedTests=false"

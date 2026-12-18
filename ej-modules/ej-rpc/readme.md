@@ -23,10 +23,10 @@ easy4j.rpc.client.host=127.0.0.1
 
 ```java
 
-import easy4j.infra.rpc.integrated.spring.annotations.EnableEasy4jRpc;
-import easy4j.infra.rpc.integrated.spring.annotations.RpcService;
+import io.github.lbkones.rpc.integrated.spring.annotations.EnableEasy4jRpc;
+import io.github.lbkones.rpc.integrated.spring.annotations.RpcService;
 import org.springframework.boot.SpringApplication;
-import easy4j.infra.base.starter.Easy4JStarter;
+import io.github.lbkones.base.starter.Easy4JStarter;
 
 @Easy4JStarter
 @EnableEasy4jRpc
@@ -55,7 +55,7 @@ public class IApiServiceImpl implements IApiService {
 
 ```java
 
-import easy4j.infra.rpc.integrated.spring.annotations.RpcProxy;
+import io.github.lbkones.rpc.integrated.spring.annotations.RpcProxy;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -129,7 +129,7 @@ Easy4jRpcClient client = context.get(Easy4jRpcClient.class);
 OrderApi orders = client.reference("orders", OrderApi.class);
 ```
 
-注入的 `context` 为 `Easy4jContext`，接口位于 `easy4j.infra.context.api.rpc`。关闭服务监听后仍可回调。通过 Java SPI `RpcPayloadTypes` 声明 DTO，双方保持相同契约。
+注入的 `context` 为 `Easy4jContext`，接口位于 `io.github.lbkones.context.api.rpc`。关闭服务监听后仍可回调。通过 Java SPI `RpcPayloadTypes` 声明 DTO，双方保持相同契约。
 
 `@RpcProxy(url = "...")` 或 `easy4j.rpc.reference.<服务名>.url` 支持 `http://`、`easy4j://`，旧式 `127.0.0.1:9898` 使用客户端默认协议。仅本机直连时设 `easy4j.rpc.server.bind-address=127.0.0.1`，默认通配监听。
 
@@ -205,11 +205,11 @@ easy4j.rpc.server.heart-info-report-fix-rate-milli=5000
 注册中心启动后调用 `control(服务名, 实例地址, 更新回调)`，地址用注册中心中的 `IP:端口`。
 
 ```java
-import easy4j.infra.registry.RetryType;
-import easy4j.infra.registry.ServiceControl;
-import easy4j.infra.rpc.enums.LbType;
-import easy4j.infra.rpc.integrated.IntegratedFactory;
-import easy4j.infra.rpc.utils.Host;
+import io.github.lbkones.registry.RetryType;
+import io.github.lbkones.registry.ServiceControl;
+import io.github.lbkones.rpc.enums.LbType;
+import io.github.lbkones.rpc.integrated.IntegratedFactory;
+import io.github.lbkones.rpc.utils.Host;
 
 ServiceControl governance = IntegratedFactory.getServiceControl();
 Host provider = Host.of("10.0.0.12:9898");
@@ -275,11 +275,11 @@ easy4j:
 ```java
 package com.example.rpc;
 
-import easy4j.infra.rpc.enums.ExecutorSide;
-import easy4j.infra.rpc.filter.Activate;
-import easy4j.infra.rpc.filter.RpcFilter;
-import easy4j.infra.rpc.filter.RpcFilterChain;
-import easy4j.infra.rpc.filter.RpcFilterContext;
+import io.github.lbkones.rpc.enums.ExecutorSide;
+import io.github.lbkones.rpc.filter.Activate;
+import io.github.lbkones.rpc.filter.RpcFilter;
+import io.github.lbkones.rpc.filter.RpcFilterChain;
+import io.github.lbkones.rpc.filter.RpcFilterContext;
 
 import java.util.UUID;
 
@@ -293,7 +293,7 @@ public class TraceIdFilter implements RpcFilter {
 }
 ```
 
-在实现类所在模块创建 `src/main/resources/META-INF/services/easy4j.infra.rpc.filter.RpcFilter`，每行填写一个实现类的全限定名。
+在实现类所在模块创建 `src/main/resources/META-INF/services/io.github.lbkones.rpc.filter.RpcFilter`，每行填写一个实现类的全限定名。
 
 ```text
 com.example.rpc.TraceIdFilter
@@ -324,10 +324,10 @@ easy4j:
 ```java
 package com.example.rpc;
 
-import easy4j.infra.rpc.domain.RpcRequest;
-import easy4j.infra.rpc.domain.RpcResponse;
-import easy4j.infra.rpc.domain.Transport;
-import easy4j.infra.rpc.server.ServerHandler;
+import io.github.lbkones.rpc.domain.RpcRequest;
+import io.github.lbkones.rpc.domain.RpcResponse;
+import io.github.lbkones.rpc.domain.Transport;
+import io.github.lbkones.rpc.server.ServerHandler;
 
 public class PingHandler implements ServerHandler {
     @Override
@@ -342,7 +342,7 @@ public class PingHandler implements ServerHandler {
 }
 ```
 
-在服务端创建 `src/main/resources/META-INF/services/easy4j.infra.rpc.server.ServerHandler`，写入实现类全限定名。
+在服务端创建 `src/main/resources/META-INF/services/io.github.lbkones.rpc.server.ServerHandler`，写入实现类全限定名。
 
 ```text
 com.example.rpc.PingHandler
@@ -351,10 +351,10 @@ com.example.rpc.PingHandler
 客户端用 Easy4j 地址发送命令请求，无需共享服务接口。
 
 ```java
-import easy4j.infra.rpc.client.RpcClientFactory;
-import easy4j.infra.rpc.domain.RpcRequest;
-import easy4j.infra.rpc.domain.RpcResponse;
-import easy4j.infra.rpc.utils.Host;
+import io.github.lbkones.rpc.client.RpcClientFactory;
+import io.github.lbkones.rpc.domain.RpcRequest;
+import io.github.lbkones.rpc.domain.RpcResponse;
+import io.github.lbkones.rpc.utils.Host;
 
 RpcRequest request = new RpcRequest();
 request.serverHandler("demo.ping");
@@ -414,6 +414,6 @@ easy4j.rpc.registry-jdbc-check-period=10000
 
 ## 扩展协议
 
-实现 `easy4j.infra.rpc.protocol.RpcProtocol` 并在 `META-INF/services/easy4j.infra.rpc.protocol.RpcProtocol` 中声明实现类。用 `name()` 返回唯一协议名，用 `match()` 判断连接首包并处理分段到达，用 `configureServer()` 安装 Netty 编解码器和请求处理器。客户端调用通过 `invoke()` 和 `sendAsync()` 进入协议实现，仍可复用 RPC 代理、注册发现、负载均衡和重试。
+实现 `io.github.lbkones.rpc.protocol.RpcProtocol` 并在 `META-INF/services/io.github.lbkones.rpc.protocol.RpcProtocol` 中声明实现类。用 `name()` 返回唯一协议名，用 `match()` 判断连接首包并处理分段到达，用 `configureServer()` 安装 Netty 编解码器和请求处理器。客户端调用通过 `invoke()` 和 `sendAsync()` 进入协议实现，仍可复用 RPC 代理、注册发现、负载均衡和重试。
 
 在服务端协议列表和消费者协议配置中填入该名称即可启用，也可以通过同名 URL scheme 直连。

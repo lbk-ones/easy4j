@@ -1,2 +1,2 @@
 org.springframework.boot.EnvironmentPostProcessor=\
-easy4j.infra.schedule.Environment
+io.github.lbkones.schedule.Environment

@@ -65,7 +65,7 @@ easy4j.disabled.db.autoddl=true
 | JDBC Quartz | 强制 `spring.quartz.jdbc.initialize-schema=never` 和 `spring.quartz.auto-startup=false`，停止建表和集群轮询 |
 | 仍可运行 | 内存 Quartz、Redis 幂等、业务访问预建表、连接池校验、独立启用的 Flyway 迁移 |
 
-见 [DisabledDatabaseTest](src/test/java/easy4j/module/spring/boot/DisabledDatabaseTest.java)。单体和 DNS 应用默认加载 `bootstrap` 与 `application` 的 properties、yml 或 yaml 文件。同目录同层级下后者优先。显式指定 `spring.config.name` 时按该名称加载。
+见 [DisabledDatabaseTest](src/test/java/io/github/lbkones/bootstarter/DisabledDatabaseTest.java)。单体和 DNS 应用默认加载 `bootstrap` 与 `application` 的 properties、yml 或 yaml 文件。同目录同层级下后者优先。显式指定 `spring.config.name` 时按该名称加载。
 
 ## 使用 Nacos 做配置中心
 
@@ -123,7 +123,7 @@ Mapper XML 放在 `classpath:mappers/{数据库名}/**/*.xml`，`namespace` 使�
 
 ## 配置速查
 
-下表列常用键，实际默认值和别名见 [EjSysProperties](../../ej-modules/ej-base/src/main/java/easy4j/infra/base/properties/EjSysProperties.java) 及子对象。连接串、空密码、ACL 与分项覆盖见[中间件连接指南](../../docs/connections.md)。
+下表列常用键，实际默认值和别名见 [EjSysProperties](../../ej-modules/ej-base/src/main/java/io/github/lbkones/base/properties/EjSysProperties.java) 及子对象。连接串、空密码、ACL 与分项覆盖见[中间件连接指南](../../docs/connections.md)。
 
 ### 服务、数据库与 HTTP
 

@@ -2,7 +2,7 @@
 
 ## 分片调度与单片补跑
 
-先核对构件支持 `easy4j.infra.schedule.ShardInfo` 及所用方法。同批数据按稳定主键分片，用 `@Easy4jSchedule(shardCount = 4, ...)` 或 `JobInfo.setShardCount(4)`。片数 1～16,777,216，默认 1（关闭），提高上限前升级全部中心、Worker 和控制台。独立任务键、时间或参数用[子任务](dynamic.md#在中心动态拆分和加载任务)。
+先核对构件支持 `io.github.lbkones.schedule.ShardInfo` 及所用方法。同批数据按稳定主键分片，用 `@Easy4jSchedule(shardCount = 4, ...)` 或 `JobInfo.setShardCount(4)`。片数 1～16,777,216，默认 1（关闭），提高上限前升级全部中心、Worker 和控制台。独立任务键、时间或参数用[子任务](dynamic.md#在中心动态拆分和加载任务)。
 
 **筛选数据**。类或方法用 `ShardInfo.current(context)`，Handler 用 `task.getShardInfo()`。无参 Handler 不支持多片。编号从 0 起，用 `shard.shardIndex()`、`shard.shardCount()` 限定源端查询范围。中心回退也须筛选，避免每片处理全量。
 

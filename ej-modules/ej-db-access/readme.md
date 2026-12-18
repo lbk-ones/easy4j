@@ -4,12 +4,12 @@ JDBC ORM 提供实体映射、SQL 构造、方言与事务连接。常用入口�
 
 ## 最小接入
 
-引入含 `easy4j.infra.dbaccess.orm.mapper` 的 `io.github.lbk-ones:ej-db-access` 和 JDBC 驱动。配置 Spring 数据源后自动提供 `IDBAccess`，无需 XML 或 MyBatis。
+引入含 `io.github.lbkones.dbaccess.orm.mapper` 的 `io.github.lbk-ones:ej-db-access` 和 JDBC 驱动。配置 Spring 数据源后自动提供 `IDBAccess`，无需 XML 或 MyBatis。
 
 以[订单实体](../../.agents/skills/easy4j/references/database.md)为例。以下类型分文件放在同一 Mapper 包。
 
 ```java
-import easy4j.infra.dbaccess.orm.mapper.OrmMapperScan;
+import io.github.lbkones.dbaccess.orm.mapper.OrmMapperScan;
 import org.springframework.context.annotation.Configuration;
 
 /**
@@ -22,9 +22,9 @@ public class OrderDatabaseConfiguration {
 ```
 
 ```java
-import easy4j.infra.dbaccess.orm.IDBAccessBase;
-import easy4j.infra.dbaccess.orm.conditions.WhereBuild;
-import easy4j.infra.dbaccess.orm.mapper.OrmQuery;
+import io.github.lbkones.dbaccess.orm.IDBAccessBase;
+import io.github.lbkones.dbaccess.orm.conditions.WhereBuild;
+import io.github.lbkones.dbaccess.orm.mapper.OrmQuery;
 import java.util.List;
 
 /**
@@ -58,7 +58,7 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 
 ### 通用业务服务
 
-业务接口继承 [IService<T>](src/main/java/easy4j/infra/dbaccess/orm/base/IService.java)，`@Service` 实现继承 [ServiceImpl<M, T>](src/main/java/easy4j/infra/dbaccess/orm/base/ServiceImpl.java)。构造器调用 `super(mapper)`，用 `baseMapper` 执行自定义查询。无需扫描服务基类。
+业务接口继承 [IService<T>](src/main/java/io/github/lbkones/dbaccess/orm/base/IService.java)，`@Service` 实现继承 [ServiceImpl<M, T>](src/main/java/io/github/lbkones/dbaccess/orm/base/ServiceImpl.java)。构造器调用 `super(mapper)`，用 `baseMapper` 执行自定义查询。无需扫描服务基类。
 
 单条 `save` 返回可回填主键的实体，`updateById` 默认忽略空属性，更新、删除和批量写入返回影响行数。批量写入经 Spring 事务代理调用，按需在业务入口指定事务管理器。常用接口见[服务方法对照](../../.agents/skills/easy4j/references/database.md#通用业务服务)，完整业务示例见[订单增删改查](../../.agents/skills/easy4j/references/application.md#业务接口与实现)。
 
@@ -79,7 +79,7 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
  * @return 可供多个 Mapper 共用的无状态扩展
  */
 @org.springframework.context.annotation.Bean
-public easy4j.infra.dbaccess.orm.mapper.OrmMethodResolver entityNameResolver() {
+public io.github.lbkones.dbaccess.orm.mapper.OrmMethodResolver entityNameResolver() {
     return (mapper, entity, method, access) -> {
         if (!method.getName().equals("entityName") || method.getParameterCount() != 0
                 || method.getReturnType() != String.class) {
@@ -92,15 +92,15 @@ public easy4j.infra.dbaccess.orm.mapper.OrmMethodResolver entityNameResolver() {
 
 ## SQL 构造与命名参数
 
-[SQL](src/main/java/easy4j/infra/dbaccess/jdbc/SQL.java) 离线构造增删改查，每次操作独享实例。[DDL](src/main/java/easy4j/infra/dbaccess/jdbc/DDL.java) 渲染建表模板和方言约束，应用通过 `DynamicDDL` 自动建表。
+[SQL](src/main/java/io/github/lbkones/dbaccess/jdbc/SQL.java) 离线构造增删改查，每次操作独享实例。[DDL](src/main/java/io/github/lbkones/dbaccess/jdbc/DDL.java) 渲染建表模板和方言约束，应用通过 `DynamicDDL` 自动建表。
 
 用 `IDBAccess access` 按订单编号查询 PostgreSQL 第二页。表名、列名和排序由应用控制，值交给 JDBC 绑定。
 
 ```java
-import easy4j.infra.common.enums.DbType;
-import easy4j.infra.dbaccess.Page;
-import easy4j.infra.dbaccess.dialect.PageDialect;
-import easy4j.infra.dbaccess.jdbc.SQL;
+import io.github.lbkones.pure.jdbc.DbType;
+import io.github.lbkones.dbaccess.Page;
+import io.github.lbkones.dbaccess.dialect.PageDialect;
+import io.github.lbkones.dbaccess.jdbc.SQL;
 import java.util.List;
 import java.util.Map;
 
@@ -119,7 +119,7 @@ var rows = access.query(sql, PurchaseOrder.class,
 - `query`、`queryOne`、`queryMapListBySql`、`sql`、`setSql` 每段可选位置参数或一个命名 Map。混用、缺键或传空集合抛 `AccessException`。允许 `null`，Map 须支持空值。集合与数组展开，`byte[]` 按单值绑定。
 - 名称可重复，引号、注释与 PostgreSQL `::` 不占参数。缓存至多 256 条模板，不缓存实参。`last` 和脚本只接受可信 SQL，不支持命名绑定。
 - 组合多个条件时，`sql("a = :a or b = :b", params).eq("id", id)` 会先给原生条件加括号，确保两个分支都受主键约束。`setIncrBy`、`setDecrBy` 的数值通过 JDBC 参数传递，顺序与 SET 子句一致。
-- `@OrmQuery` 接受单个 Map、`@OrmParam("customerId")` 或 `-parameters` 编译保留的名称，注解优先。首列支持基础类型及包装类、字符串、数值、枚举和字节数组。见 [Mapper 测试](src/test/java/easy4j/infra/dbaccess/orm/OrmNamedSqlTest.java)。
+- `@OrmQuery` 接受单个 Map、`@OrmParam("customerId")` 或 `-parameters` 编译保留的名称，注解优先。首列支持基础类型及包装类、字符串、数值、枚举和字节数组。见 [Mapper 测试](src/test/java/io/github/lbkones/dbaccess/orm/OrmNamedSqlTest.java)。
 - `PageDialect.of(DbType)` 与 `PageDialect.of(String)` 支持离线分页。H2 用 OFFSET FETCH，Db2 按 11+ 处理。SQL Server 缺少排序时按 id 降序，带参数的排序需 2012+。手工分页只取数，总数用 `queryPage` 或 `queryPageJoin`。
 - `queryOne` 和 `exists` 会限制驱动最多返回一行。`exists` 查询常量 1，分组分页按分组数量统计。联表渲染保留原始表项，包装器和条件仍由单次请求独占。
 - 普通 `in` 传空集合时不会匹配记录，`notIn` 的空集合会被拒绝，避免删除或更新意外扩大范围。批量写入按首行校验各行列名，JDBC 批处理还要求占位符一致。
@@ -134,7 +134,7 @@ easy4j.orm.max-page-size=1000
 easy4j.orm.query-timeout-seconds=30
 ```
 
-启用租户、逻辑删除和版本检查时替换配置。字段注解位于 `easy4j.infra.dbaccess.orm.plugin`。提供 `IObtainTenantId` Bean 从请求或任务取租户，禁止在单例插件保存租户。
+启用租户、逻辑删除和版本检查时替换配置。字段注解位于 `io.github.lbkones.dbaccess.orm.plugin`。提供 `IObtainTenantId` Bean 从请求或任务取租户，禁止在单例插件保存租户。
 
 ```properties
 easy4j.orm.plugins=tenantIdPlugin,logicDeletePlugin,versionLockPlugin,blockAttackPlugin,pageLimitPlugin,queryTimeoutPlugin
@@ -154,12 +154,12 @@ easy4j.orm.query-timeout-seconds=15
 
 ### 语句指标
 
-[OrmMetricsPlugin](src/main/java/easy4j/infra/dbaccess/orm/plugin/impl/OrmMetricsPlugin.java) 默认关闭。Spring 应用将插件注册为 Bean，并在已有 `easy4j.orm.plugins` 中追加 `ormMetricsPlugin`。独立实例可按下面的方式接入。
+[OrmMetricsPlugin](src/main/java/io/github/lbkones/dbaccess/orm/plugin/impl/OrmMetricsPlugin.java) 默认关闭。Spring 应用将插件注册为 Bean，并在已有 `easy4j.orm.plugins` 中追加 `ormMetricsPlugin`。独立实例可按下面的方式接入。
 
 ```java
-import easy4j.infra.dbaccess.orm.OperateType;
-import easy4j.infra.dbaccess.orm.OrmFactory;
-import easy4j.infra.dbaccess.orm.plugin.impl.OrmMetricsPlugin;
+import io.github.lbkones.dbaccess.orm.OperateType;
+import io.github.lbkones.dbaccess.orm.OrmFactory;
+import io.github.lbkones.dbaccess.orm.plugin.impl.OrmMetricsPlugin;
 
 var metrics = new OrmMetricsPlugin();
 var access = OrmFactory.getInternal(dataSource, config -> config.addPlugin(metrics));
@@ -178,12 +178,12 @@ Spring Bean 实现 `IPlugin`，将 `getName()` 加入 `easy4j.orm.plugins`。同
 
 ## 字段类型映射
 
-各数据库的类型枚举实现 [FieldType](src/main/java/easy4j/infra/dbaccess/dll/FieldType.java)。`getFromDataType(String)` 查 SQL 类型，`getByClass(Class<?>)` 推断字段类型。空值或未知名称返回 `null`。
+各数据库的类型枚举实现 [FieldType](src/main/java/io/github/lbkones/dbaccess/dll/FieldType.java)。`getFromDataType(String)` 查 SQL 类型，`getByClass(Class<?>)` 推断字段类型。空值或未知名称返回 `null`。
 
 ```java
-import easy4j.infra.dbaccess.dll.DB2FieldType;
-import easy4j.infra.dbaccess.dll.FieldType;
-import easy4j.infra.dbaccess.dll.MySQLFieldType;
+import io.github.lbkones.dbaccess.dll.DB2FieldType;
+import io.github.lbkones.dbaccess.dll.FieldType;
+import io.github.lbkones.dbaccess.dll.MySQLFieldType;
 
 FieldType amount = DB2FieldType.getFromDataType("decimal(12,2)");
 String sqlName = amount.getFieldType();              // DECIMAL
@@ -196,7 +196,7 @@ String titleTemplate = title.sqlTemplate();          // VARCHAR({0})
 
 - `javaTypes()` 按声明顺序返回只读列表，首项是默认反向映射。原有枚举的数组、列表及基本类型和包装类型访问方法继续可用。
 - 建表器根据 `FieldType.getParameters()` 区分无参数、长度、精度与小数位、枚举成员。无参数类型的 `sqlTemplate()` 返回类型名。Doris 和 StarRocks 还通过 `isKeyAllowed()` 判断模型键和分桶列资格。
-- [FieldTypeDefaults](src/main/java/easy4j/infra/dbaccess/dll/FieldTypeDefaults.java) 集中维护默认值。常规长度为 255，定点数默认精度为 6、小数位为 4。建表时优先使用 `dataTypeAttr`，再读取 `dataLength` 和 `dataDecimal`，缺省的参数按类型和 `OpConfig` 补齐。例如 `@DDLField(dataType = "DECIMAL", dataTypeAttr = {"12", "0"})` 显式保留零小数位。MySQL 和 MariaDB 的 `ENUM`、`SET` 需通过 `dataTypeAttr` 提供成员。
+- [FieldTypeDefaults](src/main/java/io/github/lbkones/dbaccess/dll/FieldTypeDefaults.java) 集中维护默认值。常规长度为 255，定点数默认精度为 6、小数位为 4。建表时优先使用 `dataTypeAttr`，再读取 `dataLength` 和 `dataDecimal`，缺省的参数按类型和 `OpConfig` 补齐。例如 `@DDLField(dataType = "DECIMAL", dataTypeAttr = {"12", "0"})` 显式保留零小数位。MySQL 和 MariaDB 的 `ENUM`、`SET` 需通过 `dataTypeAttr` 提供成员。
 - 升级时将旧键模型接口的类型引用替换为 `FieldType`，参数枚举改用 `FieldType.Parameters` 并重新编译。自定义候选范围可使用 `FieldType.findByName(types, name)` 或 `FieldType.findByClass(types, javaType)`，两者均按传入顺序匹配。查找完整产品类型时优先使用枚举的索引入口。
 - 类型名忽略大小写。Oracle 和 Db2 忽略括号参数，同名时按声明顺序取首项。H2 和 SQL Server 先匹配完整名称，再尝试去掉列修饰符。读取带列宽的 JDBC 元数据时使用方言的 `getJavaClassByTypeNameAndDbType`，例如 MySQL 将 `BIT#1` 映射为 `int`，将 `BIT#8` 映射为 `byte[]`。
 
@@ -214,7 +214,7 @@ String titleTemplate = title.sqlTemplate();          // VARCHAR({0})
 - SQLite 建表时省略表和列注释。新增普通列可直接执行，已有表新增主键、唯一列或存储生成列需要单独迁移，新增普通非空列需提供默认值。`truncate` 使用 `DELETE FROM`，保留自增序列进度。需要启动脚本的模块应提供 `sqlite.sql`。
 - 两种数据库使用 `save` 保存多行并回填自增主键时，会复用预编译语句逐行读取生成键。无需回填时可使用 `batchSave`。
 
-[集成测试](src/test/java/easy4j/infra/dbaccess/dll/op/MariaDBAndSQLiteTest.java) 默认使用临时 SQLite 文件。设置 `EASY4J_TEST_MARIADB_URL`、`EASY4J_TEST_MARIADB_USER` 和 `EASY4J_TEST_MARIADB_PASSWORD` 可同时验证 MariaDB。请使用没有 `ej_dialect_entry` 表的独立测试库。
+[集成测试](src/test/java/io/github/lbkones/dbaccess/dll/op/MariaDBAndSQLiteTest.java) 默认使用临时 SQLite 文件。设置 `EASY4J_TEST_MARIADB_URL`、`EASY4J_TEST_MARIADB_USER` 和 `EASY4J_TEST_MARIADB_PASSWORD` 可同时验证 MariaDB。请使用没有 `ej_dialect_entry` 表的独立测试库。
 
 ## 共享 JDBC 协议的数据库
 
@@ -241,11 +241,11 @@ Doris 和 StarRocks 建表注意事项
 
 ### 接入新的数据库变种
 
-1. 实现 [DatabaseVariant](src/main/java/easy4j/infra/dbaccess/dialect/DatabaseVariant.java)，提供唯一小写 `dbType()` 和基础方言 `baseType()`。标识可以独立于 `DbType` 枚举。默认按标识忽略大小写匹配产品信息，也可覆盖 `matches`，必要时通过 `matchesServer` 进行只读确认。
-2. 在 `META-INF/services/easy4j.infra.dbaccess.dialect.DatabaseVariant` 中单独一行填写提供者全限定名。提供者按 SPI 顺序在内置规则之后匹配，须无状态且线程安全。
+1. 实现 [DatabaseVariant](src/main/java/io/github/lbkones/dbaccess/dialect/DatabaseVariant.java)，提供唯一小写 `dbType()` 和基础方言 `baseType()`。标识可以独立于 `DbType` 枚举。默认按标识忽略大小写匹配产品信息，也可覆盖 `matches`，必要时通过 `matchesServer` 进行只读确认。
+2. 在 `META-INF/services/io.github.lbkones.dbaccess.dialect.DatabaseVariant` 中单独一行填写提供者全限定名。提供者按 SPI 顺序在内置规则之后匹配，须无状态且线程安全。
 3. 按需覆盖 `createDialect` 定制 ORM 分页、标识符和元数据，覆盖 `createOperation` 返回特定 DDL 操作的新实例。驱动把列类型报告为别名时，可在列约束实现中覆盖 `sameDataType` 以避免预览误报。未覆盖的操作沿用基础方言。自定义 ORM 语句可通过现有 `ISqlDialect` SPI 按 `RuntimeContext.getDbType()` 匹配。确认兼容基础初始化脚本后才启用 `supportsBaseScripts()`。
 
-[测试提供者](src/test/java/easy4j/infra/dbaccess/dialect/TestDatabaseVariant.java) 演示仅替换表选项。[变种集成测试](src/test/java/easy4j/infra/dbaccess/dll/op/DatabaseVariantIntegrationTest.java) 可通过环境变量 `EASY4J_VARIANT_TESTS=true` 启用。分别设置 `EASY4J_TEST_DORIS_`、`EASY4J_TEST_STARROCKS_`、`EASY4J_TEST_OPEN_GAUSS_` 前缀的 `URL`、`USER`、`PASSWORD`，URL 填写普通 JDBC 地址。使用独立测试库，确保没有 `ej_variant_entry`、`ej_variant_detail` 和 `ej_variant_generated` 同名表。
+[测试提供者](src/test/java/io/github/lbkones/dbaccess/dialect/TestDatabaseVariant.java) 演示仅替换表选项。[变种集成测试](src/test/java/io/github/lbkones/dbaccess/dll/op/DatabaseVariantIntegrationTest.java) 可通过环境变量 `EASY4J_VARIANT_TESTS=true` 启用。分别设置 `EASY4J_TEST_DORIS_`、`EASY4J_TEST_STARROCKS_`、`EASY4J_TEST_OPEN_GAUSS_` 前缀的 `URL`、`USER`、`PASSWORD`，URL 填写普通 JDBC 地址。使用独立测试库，确保没有 `ej_variant_entry`、`ej_variant_detail` 和 `ej_variant_generated` 同名表。
 
 ```shell
 mvn -pl :ej-db-access -am test "-Dtest=DatabaseVariant*Test" -Dsurefire.failIfNoSpecifiedTests=false
@@ -253,9 +253,9 @@ mvn -pl :ej-db-access -am test "-Dtest=DatabaseVariant*Test" -Dsurefire.failIfNo
 
 ## 接口对照与升级注意事项
 
-`IDBAccess` 和 `IDBAccessBase<T>` 共同继承 [IDBAccessCommon](src/main/java/easy4j/infra/dbaccess/orm/IDBAccessCommon.java)。获取连接、执行脚本和按表名查询的签名只在父接口声明。应用仍按原方式注入 `IDBAccess` 或具体 Mapper。通过反射枚举全部操作时使用 `getMethods()`，以包含继承的方法。
+`IDBAccess` 和 `IDBAccessBase<T>` 共同继承 [IDBAccessCommon](src/main/java/io/github/lbkones/dbaccess/orm/IDBAccessCommon.java)。获取连接、执行脚本和按表名查询的签名只在父接口声明。应用仍按原方式注入 `IDBAccess` 或具体 Mapper。通过反射枚举全部操作时使用 `getMethods()`，以包含继承的方法。
 
-实体操作中 `IDBAccess` 接收 `Class<T>`，`IDBAccessBase<T>` 省略类型，`DBAccess<T>` 转发。Maven 编译时由 [OrmAccessContract](src/checks/java/OrmAccessContract.java) 双向检查签名、泛型、可变参数和异常。检查器不随应用发布。IDE 可委托 Maven 或运行 `mvn -pl :ej-db-access -am compile "-Dmaven.test.skip=true"`。
+实体操作中 `IDBAccess` 接收 `Class<T>`，`IDBAccessBase<T>` 省略类型，`DBAccess<T>` 转发。Maven 编译时由 [OrmAccessContract](src/checks/java/io/github/lbkones/dbaccess/orm/OrmAccessContract.java) 双向检查签名、泛型、可变参数和异常。检查器不随应用发布。IDE 可委托 Maven 或运行 `mvn -pl :ej-db-access -am compile "-Dmaven.test.skip=true"`。
 
 - `dynamicSave`、`dynamicUpdate`、`queryMapJoin` 和 `queryMapListBySql` 仅在 `IDBAccess` 一侧声明方法泛型。为兼容已有实现，两端保留各自的声明，仍由编译检查核对参数和返回值。
 - 仅绑定接口保留兼容重载 `update(IUpdateBuild)`，两个入口都支持通过 `IWhere` 传入 `FUpdateBuild<T>`。
@@ -291,6 +291,6 @@ mvn -pl :ej-db-access -am test -Pddl-docker -Dtest=OrmMapperDialectTest -Dsurefi
 mvn -pl :ej-db-access -am test -Dtest=OrmBatchPerformanceTest -Dorm.benchmark=true -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
-[跨库测试](src/test/java/easy4j/infra/dbaccess/dll/op/OrmMapperDialectTest.java) 在 H2、MySQL、PostgreSQL、Oracle、SQL Server、DB2 上建独立测试表，验证 Mapper、生成键、分页、批处理和回滚。仅在开发测试库执行，需要创建和删除测试表的权限。
+[跨库测试](src/test/java/io/github/lbkones/dbaccess/dll/op/OrmMapperDialectTest.java) 在 H2、MySQL、PostgreSQL、Oracle、SQL Server、DB2 上建独立测试表，验证 Mapper、生成键、分页、批处理和回滚。仅在开发测试库执行，需要创建和删除测试表的权限。
 
-[性能样本](src/test/java/easy4j/infra/dbaccess/orm/OrmBatchPerformanceTest.java) 在 H2 写入 3,000 行，每批 200，预热 4 轮，取 9 轮耗时和当前线程分配字节的中位数。需使用支持线程分配统计的 JDK。该样本适合在同一台机器上做改动前后对照。
+[性能样本](src/test/java/io/github/lbkones/dbaccess/orm/OrmBatchPerformanceTest.java) 在 H2 写入 3,000 行，每批 200，预热 4 轮，取 9 轮耗时和当前线程分配字节的中位数。需使用支持线程分配统计的 JDK。该样本适合在同一台机器上做改动前后对照。

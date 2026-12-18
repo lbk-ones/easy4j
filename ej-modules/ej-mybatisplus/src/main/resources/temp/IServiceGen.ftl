@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.extension.service.IService;
 import ${parentPackageName}.${controllerReqPackageName}.${domainName}ControllerReq;
 import ${parentPackageName}.${entityPackageName}.${entityName};
 import ${parentPackageName}.${dtoPackageName}.${entityName}Dto;
-import easy4j.module.mybatisplus.base.EasyPageRes;
+import io.github.lbkones.mybatisplus.base.EasyPageRes;
 import java.util.List;
 /**
  * ${headerDesc}

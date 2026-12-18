@@ -18,9 +18,9 @@
 ## 框架约束
 
 - **工具** 先查 [ej-pure 工具速查](.agents/skills/easy4j/references/tool-index.md)和已有调用。核对空值、顺序、重复键、可变性、异常及线程安全，语义相符必须复用。模型、校验、SPI 和方言按职责复用。模块专用逻辑就近保留，新增跨模块通用工具放 `ej-pure`，扩展时兼容原调用。
-- **包名** 使用 `io.github.lbkones.pure` 的职责子包，密码学用 `crypto`。旧包仅兼容历史代码。类型转换和泛型解析用 `Convert`，正则转义用 `StrUtil.escapeRegex`，常用字符串用 `SP`。Hutool、Jodd 版本仅在 Maven `dependencyManagement` 维护。
+- **包名** 根包由模块的 [Maven 坐标](README.md#java-包名)确定。通用工具只从 `io.github.lbkones.pure` 的职责子包导入，密码学用 `crypto`。类型转换和泛型解析用 `Convert`，正则转义用 `StrUtil.escapeRegex`，常用字符串用 `SP`。Hutool、Jodd 版本仅在 Maven `dependencyManagement` 维护。
 - **常量** 含义明确的字面量可就地使用。难以理解或多处同步的值就近命名，模块常量留在模块内，跨模块共享常量放 `io.github.lbkones.pure.system.SysConstant`。
-- **校验** 业务错误码、异常和字段校验复用 `easy4j.infra.common.header.CheckUtils`，提供参数名或业务错误码。可继续执行的正常分支用普通条件判断。
+- **校验** 业务错误码、异常和字段校验复用 `io.github.lbkones.common.header.CheckUtils`，提供参数名或业务错误码。可继续执行的正常分支用普通条件判断。
 - **线程** 自建线程、线程工厂、执行器、定时执行器和 JVM 停机钩子统一用 `Easy4jThreads`。第三方管理生命周期时通过扩展点传入其线程工厂，保留平台线程要求、守护属性与关闭语义。
 - **配置** 所有 `easy4j.*` 配置由 `ej-base` 的 `EjSysProperties` 及子对象定义、绑定和提供默认值。模块按需转为运行时模型，保留配置键、兼容别名和启动生效顺序。
 - **数据库** 内部模块涉及数据库操作或自动建表必须引入 `ej-db-access`。读写用其 ORM，自动建表用 `DynamicDDL`。

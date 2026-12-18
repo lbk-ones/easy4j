@@ -63,7 +63,7 @@ private String phone;
 
 ## 可运行示例
 
-[MVC 测试](src/test/java/com/example/encryption/EncryptionMvcTest.java) 包含 Controller、明文排除、仅脱敏模式和长报文双向验证。可在仓库根目录运行。
+[MVC 测试](src/test/java/io/github/lbkones/encryption/example/EncryptionMvcTest.java) 包含 Controller、明文排除、仅脱敏模式和长报文双向验证。可在仓库根目录运行。
 
 ```text
 mvn -pl :ej-encryption -am test "-Dtest=EncryptionMvcTest,DecryptionFilterTest,RsaEncryptionProviderTest,MaskingUtilTest" "-Dsurefire.failIfNoSpecifiedTests=false"

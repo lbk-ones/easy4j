@@ -1,24 +1,24 @@
 # ej-registry 共享注册中心
 
-单独使用 [Registry](src/main/java/easy4j/infra/registry/Registry.java) 只需 `io.github.lbk-ones:ej-registry`（`ej-bom` 管理版本）。`ej-schedule → ej-rpc → ej-registry` 已包含此依赖。路径订阅和节点发现共用客户端，默认 JDBC，也支持 Nacos Naming。
+单独使用 [Registry](src/main/java/io/github/lbkones/registry/Registry.java) 只需 `io.github.lbk-ones:ej-registry`（`ej-bom` 管理版本）。`ej-schedule → ej-rpc → ej-registry` 已包含此依赖。路径订阅和节点发现共用客户端，默认 JDBC，也支持 Nacos Naming。
 
 | 创建入口 | 适用场景 | 谁负责关闭 |
 | --- | --- | --- |
 | `factory.get(config, connections)` | 同一工厂复用客户端，提供服务治理缓存。按名称操作默认使用业务命名空间 `default`，租期 15 秒 | 调用 `factory.close()` |
 | `RegistryFactory.createNodeRegistry(config, dataSource, namespace, ttlMillis)` | 指定业务命名空间和租期，独立管理应用或 Worker 的生命周期 | 调用 `registry.close()` |
 
-业务命名空间只影响心跳与发现，路径注册始终使用完整路径。原 `NodeRegistry` 调用改用 `easy4j.infra.registry.Registry` 并重新编译，方法签名不变。
+业务命名空间只影响心跳与发现，路径注册始终使用完整路径。原 `NodeRegistry` 调用改用 `io.github.lbkones.registry.Registry` 并重新编译，方法签名不变。
 
 ## 路径注册和订阅
 
 每个注册库用一个工厂。应用持有 `dataSource`，在启动和关闭时管理工厂及客户端。
 
 ```java
-import easy4j.infra.registry.RegisterInfoType;
-import easy4j.infra.registry.Registry;
-import easy4j.infra.registry.RegistryAddress;
-import easy4j.infra.registry.RegistryConfig;
-import easy4j.infra.registry.RegistryFactory;
+import io.github.lbkones.registry.RegisterInfoType;
+import io.github.lbkones.registry.Registry;
+import io.github.lbkones.registry.RegistryAddress;
+import io.github.lbkones.registry.RegistryConfig;
+import io.github.lbkones.registry.RegistryFactory;
 
 RegistryConfig config = new RegistryConfig();
 try (RegistryFactory factory = new RegistryFactory()) {
@@ -44,29 +44,29 @@ try (RegistryFactory factory = new RegistryFactory()) {
 
 | 原有入口 | 当前入口 |
 | --- | --- |
-| RPC 注册中心接口、事件、快照、监听器、注册异常 | 从 `easy4j.infra.registry` 导入对应类型 |
-| `RegisterType`、`RegisterInfoType`、`RetryType`、`ServiceManagement` | 从 `easy4j.infra.registry` 导入 |
-| JDBC 实现、Nacos 实现和 `NacosRegistryConfig` | 分别从 `easy4j.infra.registry.jdbc` 和 `easy4j.infra.registry.nacos` 导入 |
-| RPC 宿主中的静态 `RegistryFactory.get()` 和 `close()` | 由 `easy4j.infra.rpc.integrated.IntegratedFactory` 提供 `getRegistry()` 和 `closeRegistry()`，一般交给宿主管理 |
+| RPC 注册中心接口、事件、快照、监听器、注册异常 | 从 `io.github.lbkones.registry` 导入对应类型 |
+| `RegisterType`、`RegisterInfoType`、`RetryType`、`ServiceManagement` | 从 `io.github.lbkones.registry` 导入 |
+| JDBC 实现、Nacos 实现和 `NacosRegistryConfig` | 分别从 `io.github.lbkones.registry.jdbc` 和 `io.github.lbkones.registry.nacos` 导入 |
+| RPC 宿主中的静态 `RegistryFactory.get()` 和 `close()` | 由 `io.github.lbkones.rpc.integrated.IntegratedFactory` 提供 `getRegistry()` 和 `closeRegistry()`，一般交给宿主管理 |
 | `ServiceControl.INSTANCE` | RPC 启动后用 `IntegratedFactory.getServiceControl()`，独立客户端用 `factory.getServiceControl()` |
 | RPC 的 `ServiceManagement.getServiceManagement(service, host, config)` | `IntegratedFactory.getServiceManagement(service, host, config)`，独立客户端通过 `ServiceControl.lookup(service, address)` 读取 |
 | 无参 `JdbcOperate` | RPC 中用 `IntegratedFactory.getRegistryJdbc()`，独立使用时传入连接管理器或 JDBC 地址 |
 
 ## 按业务名管理节点
 
-- [RegistryNode](src/main/java/easy4j/infra/registry/RegistryNode.java) 是只读快照，包含节点编号、主机、端口、服务名集合、扩展指标、心跳时间和启停状态。
-- [JdbcRegistry](src/main/java/easy4j/infra/registry/jdbc/JdbcRegistry.java) 和 [NacosRegistry](src/main/java/easy4j/infra/registry/nacos/NacosRegistry.java) 共享租约和发现逻辑。每个节点每次心跳只写一行或一个临时实例，即使发布了多个服务名。
-- [JdbcRegistryStore](src/main/java/easy4j/infra/registry/jdbc/JdbcRegistryStore.java) 封装建表、路径批量查询、写入和临时记录回收。[ej-rpc](../ej-rpc/readme.md#注册中心) 和业务节点客户端共用这层存储。
+- [RegistryNode](src/main/java/io/github/lbkones/registry/RegistryNode.java) 是只读快照，包含节点编号、主机、端口、服务名集合、扩展指标、心跳时间和启停状态。
+- [JdbcRegistry](src/main/java/io/github/lbkones/registry/jdbc/JdbcRegistry.java) 和 [NacosRegistry](src/main/java/io/github/lbkones/registry/nacos/NacosRegistry.java) 共享租约和发现逻辑。每个节点每次心跳只写一行或一个临时实例，即使发布了多个服务名。
+- [JdbcRegistryStore](src/main/java/io/github/lbkones/registry/jdbc/JdbcRegistryStore.java) 封装建表、路径批量查询、写入和临时记录回收。[ej-rpc](../ej-rpc/readme.md#注册中心) 和业务节点客户端共用这层存储。
 
 ### 最小调用
 
 双方各自持有长生命周期客户端，共用注册后端、命名空间和租期。先监听，再发布其他进程可达的地址。
 
 ```java
-import easy4j.infra.registry.Registry;
-import easy4j.infra.registry.RegistryNode;
-import easy4j.infra.registry.RegistryConfig;
-import easy4j.infra.registry.RegistryFactory;
+import io.github.lbkones.registry.Registry;
+import io.github.lbkones.registry.RegistryNode;
+import io.github.lbkones.registry.RegistryConfig;
+import io.github.lbkones.registry.RegistryFactory;
 
 import java.util.List;
 import java.util.Map;
@@ -112,7 +112,7 @@ Nacos 临时实例以 `e4j-nodes-<业务命名空间摘要>` 发布，按元数�
 
 ## JDBC 注册库
 
-JDBC 后端通过 `ej-db-access` 的 ORM 访问 `sys_e4j_jdbc_reg_data`。启动时先探测注册表，已有 RPC 注册库直接复用。缺表时通过 `DynamicDDL` 从 [SysE4jJdbcRegData](src/main/java/easy4j/infra/registry/jdbc/SysE4jJdbcRegData.java) 生成目标数据库的表、路径唯一约束和类型索引，无需部署建表脚本。注册中心借用专用连接执行建表，归还后再复查，允许多个实例同时首次启动。
+JDBC 后端通过 `ej-db-access` 的 ORM 访问 `sys_e4j_jdbc_reg_data`。启动时先探测注册表，已有 RPC 注册库直接复用。缺表时通过 `DynamicDDL` 从 [SysE4jJdbcRegData](src/main/java/io/github/lbkones/registry/jdbc/SysE4jJdbcRegData.java) 生成目标数据库的表、路径唯一约束和类型索引，无需部署建表脚本。注册中心借用专用连接执行建表，归还后再复查，允许多个实例同时首次启动。
 
 新表保留路径唯一性，MySQL 的路径长度为 768，其余沿用 2000。支持身份列的数据库由数据库生成主键。早于 12c 的 Oracle 由客户端分配负数主键，与旧版触发器使用的正数序列隔离。
 

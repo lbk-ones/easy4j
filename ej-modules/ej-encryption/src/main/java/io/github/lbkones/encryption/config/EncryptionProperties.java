@@ -16,7 +16,7 @@ package io.github.lbkones.encryption.config;
 
 import io.github.lbkones.pure.text.SP;
 import io.github.lbkones.pure.text.StrUtil;
-import easy4j.infra.base.properties.ApiEncryptionProperties;
+import io.github.lbkones.base.properties.ApiEncryptionProperties;
 import org.springframework.beans.BeanUtils;
 
 import java.util.stream.Stream;

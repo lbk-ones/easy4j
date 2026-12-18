@@ -14,7 +14,7 @@
  */
 package io.github.lbkones.encryption.model;
 
-import easy4j.infra.common.utils.json.JacksonUtil;
+import io.github.lbkones.common.utils.json.JacksonUtil;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Getter;
 import lombok.Setter;

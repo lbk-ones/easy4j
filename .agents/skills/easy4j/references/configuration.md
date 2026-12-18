@@ -15,7 +15,7 @@ Quartz 每个调度器默认由 `Easy4jThreads` 创建 25 个平台线程。用 
 
 ## Logback 日志采集
 
-Easy4j 3.0.0 的 `ej-log` 提供 Logback、请求和操作日志。核对 `easy4j.infra.log.logback` 和 `EjSysProperties.logback`。Boot 4.2.0 默认控制台和文件均输出文本，关闭数据库自动建表不影响 Logback。
+Easy4j 3.0.0 的 `ej-log` 提供 Logback、请求和操作日志。核对 `io.github.lbkones.log.logback` 和 `EjSysProperties.logback`。Boot 4.2.0 默认控制台和文件均输出文本，关闭数据库自动建表不影响 Logback。
 
 容器只采集标准输出时，下列 Properties 和 YAML 配置任选一种。
 
@@ -83,8 +83,8 @@ Redis 要配置 `easy4j.redis-enable=true`。Nacos 配置中心和注册中心�
 Easy4j 3.0.0 按需引入 `io.github.lbk-ones:ej-storage`。旧工具 `EasyMinio` 继续使用 `easy4j.minio-url` 和原凭据。新配置由 `EjSysProperties.storage` 绑定。
 
 - 单存储 `easy4j.storage.url=local:/srv/files`，多实例用 `easy4j.storage.locations.archive=s3:https://objects.example.org/archive?region=us-east-1@${AK}:${SK}`。目录用 `local` 或已挂载的 `nfs`。S3 兼容端点还支持 `minio/oss/cos/qiniu/unicom/ks3`，可在凭据前配置 `&style=virtual&list=v1`。结构化选项在 `easy4j.storage.stores.<名称>`。多实例需有 `default` 或配置 `easy4j.storage.default-store`。
-- 注入 `easy4j.module.storage.StorageManager`，`manager.store(null)` 取默认实例。对象操作用 `put(key, input, size, contentType)`、`open(key)`、`stat(key)`、`list(prefix, after, limit)`、`delete(key)`，跨实例用 `manager.transfer(from, key, to, target, move)`。输入和返回流由调用方关闭，容器负责关闭管理器。
-- 有主库、Spring JDBC 且未关闭 `easy4j.storage.metadata-enabled` 时，`Easy4j.getContext().get(FileStorage.class)` 获取 `easy4j.infra.context.api.storage.FileStorage`。`files.upload(null, name, mime, input, size, FileStorage.Visibility.PUBLIC)` 需要精确长度，`url()` 返回 `/e4j/files/{id}`，前端加上下文路径。私有文件用 `PRIVATE`，业务鉴权后 `open(id)`。关闭自动建表须预建 `sys_storage_file`，业务回滚自行 `delete(id)`。详见[存储模块](../../../../ej-modules/ej-storage/README.md)。
+- 注入 `io.github.lbkones.storage.StorageManager`，`manager.store(null)` 取默认实例。对象操作用 `put(key, input, size, contentType)`、`open(key)`、`stat(key)`、`list(prefix, after, limit)`、`delete(key)`，跨实例用 `manager.transfer(from, key, to, target, move)`。输入和返回流由调用方关闭，容器负责关闭管理器。
+- 有主库、Spring JDBC 且未关闭 `easy4j.storage.metadata-enabled` 时，`Easy4j.getContext().get(FileStorage.class)` 获取 `io.github.lbkones.context.api.storage.FileStorage`。`files.upload(null, name, mime, input, size, FileStorage.Visibility.PUBLIC)` 需要精确长度，`url()` 返回 `/e4j/files/{id}`，前端加上下文路径。私有文件用 `PRIVATE`，业务鉴权后 `open(id)`。关闭自动建表须预建 `sys_storage_file`，业务回滚自行 `delete(id)`。详见[存储模块](../../../../ej-modules/ej-storage/README.md)。
 
 ## 关闭 Druid 并使用 HikariCP
 
@@ -144,7 +144,7 @@ orders:
 `ej-base` 注册 `EjSysProperties`。下例读取 `easy4j.redis-enable` 声明值。启动转换也影响 Redis 启用条件，运行时核对缓存 Bean 是否装配。
 
 ```java
-import easy4j.infra.base.properties.EjSysProperties;
+import io.github.lbkones.base.properties.EjSysProperties;
 import org.springframework.stereotype.Component;
 
 /**

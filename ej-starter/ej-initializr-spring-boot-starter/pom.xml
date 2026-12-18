@@ -52,7 +52,7 @@
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <version>${spring-boot.version}</version>
                 <configuration>
-                    <mainClass>easy4j.initializr.InitializrApplication</mainClass>
+                    <mainClass>io.github.lbkones.initializrstarter.InitializrApplication</mainClass>
                     <classifier>exec</classifier>
                     <!-- 独立工具运行时无需编译期注解处理器。 -->
                     <excludes>

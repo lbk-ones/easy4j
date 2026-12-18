@@ -14,6 +14,7 @@
  */
 package io.github.lbkones.encryption.provider;
 
+import io.github.lbkones.encryption.util.RsaKeyGenerator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -31,8 +32,8 @@ public class RsaEncryptionProviderTest {
 
     @BeforeEach
     public void setUp() throws Exception {
-        KeyPair keyPair = io.github.lbkones.encryption.util.RsaKeyGenerator.generateKeyPair(512);
-        testPrivateKey = io.github.lbkones.encryption.util.RsaKeyGenerator.getPrivateKeyBase64(keyPair);
+        KeyPair keyPair = RsaKeyGenerator.generateKeyPair(512);
+        testPrivateKey = RsaKeyGenerator.getPrivateKeyBase64(keyPair);
         provider = new RsaEncryptionProvider();
         provider.setPrivateKey(testPrivateKey);
     }

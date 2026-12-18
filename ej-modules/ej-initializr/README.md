@@ -146,7 +146,7 @@ Maven 在 `process-resources` 阶段生成 `application-guides.zip`。IDEA 直�
 }
 ```
 
-新建 `templates/guide.md.tpl` 即可提供示例文档。`{{java}}` 表示带根包的主源码目录，`{{package}}` 为 Java 包名，`{{artifact}}` 为工程名，`{{port}}` 为端口。其他变量见 [ProjectGenerator](src/main/java/easy4j/infra/initializr/ProjectGenerator.java)。Spring 与 Maven 的 `${...}` 不会在生成时求值。
+新建 `templates/guide.md.tpl` 即可提供示例文档。`{{java}}` 表示带根包的主源码目录，`{{package}}` 为 Java 包名，`{{artifact}}` 为工程名，`{{port}}` 为端口。其他变量见 [ProjectGenerator](src/main/java/io/github/lbkones/initializr/ProjectGenerator.java)。Spring 与 Maven 的 `${...}` 不会在生成时求值。
 
 ## 验证
 

@@ -1,2 +1,2 @@
-easy4j.infra.common.i18n.Config
-easy4j.infra.common.i18n.ServletMessages
+io.github.lbkones.common.i18n.Config
+io.github.lbkones.common.i18n.ServletMessages

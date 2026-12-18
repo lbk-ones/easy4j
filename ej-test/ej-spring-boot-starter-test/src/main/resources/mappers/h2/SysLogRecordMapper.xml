@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="ej.spring.boot.starter.server.mapper.SysLogRecordMapper">
+<mapper namespace="ej.spring.boot.starter.test.bootstartertest.mapper.SysLogRecordMapper">
 
-    <select id="selectByTag" resultType="easy4j.infra.dbaccess.domain.SysLogRecord">
+    <select id="selectByTag" resultType="io.github.lbkones.dbaccess.domain.SysLogRecord">
         SELECT *
         FROM sys_log_record
         WHERE tag = #{tag}
     </select>
 
-    <select id="selectByOperateCode" resultType="easy4j.infra.dbaccess.domain.SysLogRecord">
+    <select id="selectByOperateCode" resultType="io.github.lbkones.dbaccess.domain.SysLogRecord">
         SELECT *
         FROM sys_log_record
         WHERE operate_code = #{operateCode}
     </select>
 
-    <select id="selectByCreateDateBetween" resultType="easy4j.infra.dbaccess.domain.SysLogRecord">
+    <select id="selectByCreateDateBetween" resultType="io.github.lbkones.dbaccess.domain.SysLogRecord">
         SELECT *
         FROM sys_log_record
         WHERE create_date BETWEEN #{startDate} AND #{endDate}

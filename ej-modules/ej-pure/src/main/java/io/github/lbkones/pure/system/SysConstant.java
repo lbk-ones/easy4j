@@ -26,7 +26,7 @@ import io.github.lbkones.pure.text.SP;
 public class SysConstant {
 
     /**
-     * 保留公开无参构造器，供原包路径下的兼容类使用。
+     * 创建系统常量容器，常量通过类名访问。
      */
     public SysConstant() {
     }

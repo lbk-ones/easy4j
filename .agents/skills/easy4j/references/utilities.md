@@ -10,7 +10,7 @@
 | 类之间的拷贝 | [MapStruct 映射](application.md#对象映射)，仅在无法实现时用 `bean.BeanUtil` | 字段白名单、空值覆盖、注解处理器生成结果 |
 | 类型转换和反射 | `bean.Convert`、`bean.ReflectUtil` | 目标类型、转换失败策略、成员可见性 |
 | 日期、时间与耗时 | `time.DateUtil`、`LocalDateTimeUtil`、`SystemClock` | 时区和精度，时间戳使用墙钟，耗时使用单调时钟 |
-| 通用断言与业务校验 | `core.Assert`、`easy4j.infra.common.header.CheckUtils` | 条件触发方向、异常类型及业务错误码 |
+| 通用断言与业务校验 | `core.Assert`、`io.github.lbkones.common.header.CheckUtils` | 条件触发方向、异常类型及业务错误码 |
 | Spring 容器 | `spring.SpringUtil` | 应用 Bean 优先构造器注入，静态查找前确认容器已绑定 |
 | 线程、执行器和停机钩子 | `concurrent.Easy4jThreads` | 生命周期、线程属性、队列、拒绝策略及关闭 |
 | 树构建与查询 | `tree.TreeUtil` | 根标识、排序、孤立节点和重复标识 |
@@ -23,7 +23,7 @@
 
 ## JDBC 数据库识别
 
-`io.github.lbkones.pure.jdbc.SqlType.resolve(url)` 只需 JDK 和 `ej-pure`，建连接另需驱动。用 `dbType()`、`driverClassName()`、`validationQuery()` 取结果。旧版先核对入口，兼容 API 有 `easy4j.infra.common.utils.SqlType` 和 `JdbcUrlUtil.identifyDriver`。
+`io.github.lbkones.pure.jdbc.SqlType.resolve(url)` 只需 JDK 和 `ej-pure`，建连接另需驱动。用 `dbType()`、`driverClassName()`、`validationQuery()` 取结果。数据库枚举从 `io.github.lbkones.pure.jdbc.DbType` 导入。
 
 未知产品返回 `DbType.OTHER`，未知驱动或校验语句返回 `null`。包装协议可单独识别外层驱动。MySQL、PostgreSQL 兼容产品由 `ej-db-access` 在连接后确认，ORM 和建表方言需另查支持范围。
 
@@ -32,8 +32,8 @@
 先过滤空元素和无关数据。`ListTs.toMap` 遇重复键保留首项。`checkTrue` 在失败条件为真且消息键非空时抛异常，参数见[中英文国际化](application.md#中英文国际化)。
 
 ```java
-import easy4j.infra.common.exception.EasyException;
-import easy4j.infra.common.header.CheckUtils;
+import io.github.lbkones.common.exception.EasyException;
+import io.github.lbkones.common.header.CheckUtils;
 import io.github.lbkones.pure.collection.ListTs;
 
 import java.util.Collection;

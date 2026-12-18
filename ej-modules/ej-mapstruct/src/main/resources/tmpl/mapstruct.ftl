@@ -16,7 +16,7 @@ package ${currentPackageName};
 <#list importList as imp>
 import ${imp};
 </#list>
-import easy4j.module.mapstruct.TransferMapper;
+import io.github.lbkones.mapstruct.TransferMapper;
 import org.mapstruct.Mapper;
 import org.mapstruct.factory.Mappers;
 <#list lineList as line>

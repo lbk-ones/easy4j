@@ -1,2 +1,2 @@
 org.springframework.boot.EnvironmentPostProcessor=\
-easy4j.infra.knife.nacos.aggregation.DocNacosAggEnvironment
+io.github.lbkones.knife4jnacosagg.DocNacosAggEnvironment

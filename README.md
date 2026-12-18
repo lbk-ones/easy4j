@@ -119,7 +119,7 @@ Easy4j 3.0.0 是破坏性升级，使用 Jackson 3 和 RestClient。请重新编
 ```java
 package demo;
 
-import easy4j.infra.base.starter.Easy4JStarter;
+import io.github.lbkones.base.starter.Easy4JStarter;
 import org.springframework.boot.SpringApplication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -180,7 +180,7 @@ easy4j:
 
 控制台默认关闭。启用时限制管理页和代码生成器访问范围，使用独立 Basic 凭据，避免记录完整连接串。示例账号仅限本机。
 
-[连接简写与覆盖顺序](docs/connections.md) · [配置索引](var.md) · [配置源码](ej-modules/ej-base/src/main/java/easy4j/infra/base/properties/EjSysProperties.java)
+[连接简写与覆盖顺序](docs/connections.md) · [配置索引](var.md) · [配置源码](ej-modules/ej-base/src/main/java/io/github/lbkones/base/properties/EjSysProperties.java)
 
 ## 模块导航
 
@@ -202,12 +202,27 @@ easy4j:
 | 需求 | 模块与指南 |
 | --- | --- |
 | 启动、配置与工具 | [基础环境](ej-modules/ej-base/readme.md) · [通用工具 ej-pure](ej-modules/ej-pure/readme.md) · [Nacos 配置中心](ej-modules/ej-config/README.md) |
-| 表结构、查询与迁移 | [JDBC ORM](ej-modules/ej-db-access/readme.md) · [动态 DDL](ej-modules/ej-db-access/src/main/java/easy4j/infra/dbaccess/dll/readme.md) · [Druid 与动态数据源](ej-modules/ej-datasource) · [MyBatis-Plus](ej-modules/ej-mybatisplus) · [JPA](ej-modules/ej-jpa/README.md) · [Flyway](ej-modules/ej-flyway) |
+| 表结构、查询与迁移 | [JDBC ORM](ej-modules/ej-db-access/readme.md) · [动态 DDL](ej-modules/ej-db-access/src/main/java/io/github/lbkones/dbaccess/dll/readme.md) · [Druid 与动态数据源](ej-modules/ej-datasource) · [MyBatis-Plus](ej-modules/ej-mybatisplus) · [JPA](ej-modules/ej-jpa/README.md) · [Flyway](ej-modules/ej-flyway) |
 | 登录、授权与数据保护 | [Sauth 与租户 RBAC](ej-modules/ej-sauth/README.md) · [单点登录](ej-modules/ej-sauth/OAUTH2.md) · [管理界面](ej-modules/ej-sauth-admin/README.md) · [Spring Security](ej-modules/ej-security/README.md) · [加解密与脱敏](ej-modules/ej-encryption/README.md) |
 | 服务调用与治理 | [Easy4j RPC](ej-modules/ej-rpc/readme.md) · [服务发现](ej-modules/ej-rpc/service-discovery.md) · [DNS（Dubbo 3、Nacos、Sentinel）](ej-modules/ej-dns/README.md) · [Dubbo Starter](ej-starter/dubbo3-spring-boot-starter/README.md) · [Spring Cloud、OpenFeign、Gateway、Sentinel 与 Seata](ej-modules/ej-spring-cloud/readme.md) |
 | 一致性与并发 | [本地消息表](ej-modules/ej-ltl-transactional/README.md) · [幂等](ej-modules/ej-idempotent/readme.md) · [分布式锁](ej-modules/ej-lock/readme.md) · [分布式 ID](ej-modules/ej-seed) |
 | 缓存、存储与检索 | [Redis 与降级缓存](ej-modules/ej-redis/README.md) · [文件存储与固定地址](ej-modules/ej-storage/README.md) · [Elasticsearch](ej-modules/ej-elasticsearch) |
 | 任务与可观测性 | [任务调度与分发](ej-modules/ej-schedule/README.md) · [共享注册中心](ej-modules/ej-registry/README.md) · [XXL-JOB](ej-modules/ej-xxl-job) · [运维工作台](ej-modules/ej-console/README.md) · [RPC 监控](ej-modules/ej-rpc-monitor/README.md) · [Logback 采集、请求和操作日志](ej-modules/ej-log/README.md) · [Jaeger](ej-modules/ej-jaeger) |
+
+## Java 包名
+
+3.0.0 按 Maven 坐标确定模块根包。去掉 `groupId` 中的短横杠，再拼接去掉开头 `ej-` 和所有短横杠的 `artifactId`，统一使用小写。例如 `io.github.lbk-ones:ej-db-access` 对应 `io.github.lbkones.dbaccess`。模块内保留职责子包。
+
+| 模块 | `io.github.lbkones` 下的包名 |
+| --- | --- |
+| `ej-sauth`、`ej-sauth-admin`、`ej-rpc-monitor` | `sauth`、`sauthadmin`、`rpcmonitor` |
+| `ej-spring-cloud-*` | 以 `sc` 开头，如 `scopenfeign`、`scregistrynacos` |
+| `ej-spring-boot-starter`、`ej-spring-nd-boot-starter` | `bootstarter`、`ndbootstarter` |
+| 其他 `*-spring-boot-starter` | 保留功能名和 `starter`，如 `scastarter`、`rpcmonitorstarter` |
+| `ej-elasticsearch`、`ej-ltl-transactional`、`ej-knife4j-nacos-aggregation` | `es`、`ltltx`、`knife4jnacosagg` |
+| `ej-nacos-client-2.X`、`ej-nacos-client-3.X` | `nacosclient2x`、`nacosclient3x` |
+
+升级时同步修改 import、反射类名、扫描路径和 SPI 声明，再全量重新编译。[ej-pure](ej-modules/ej-pure/readme.md) 已移除旧包兼容类。Maven 坐标和 `easy4j.*` 配置键保持不变。
 
 ## 开发与贡献
 

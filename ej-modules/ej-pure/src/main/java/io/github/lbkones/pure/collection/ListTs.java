@@ -56,7 +56,7 @@ import java.util.stream.StreamSupport;
 public class ListTs {
 
     /**
-     * 保留公开无参构造器，供旧包名对应的兼容类和已有子类调用。
+     * 保留公开无参构造器，供集合工具的子类调用。
      */
     public ListTs() {
     }

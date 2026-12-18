@@ -14,7 +14,7 @@
  */
 package io.github.lbkones.encryption.util;
 
-import easy4j.infra.common.utils.json.JacksonUtil;
+import io.github.lbkones.common.utils.json.JacksonUtil;
 import io.github.lbkones.pure.bean.ReflectUtil;
 import tools.jackson.databind.ObjectMapper;
 import io.github.lbkones.encryption.annotation.MaskField;

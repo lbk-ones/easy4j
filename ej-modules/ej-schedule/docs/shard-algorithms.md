@@ -1,6 +1,6 @@
 # 分片算法选用
 
-`shard` 即 `easy4j.infra.schedule.ShardInfo`。注解任务用 `ShardInfo.current(context)`，处理器用 `task.getShardInfo()`。编号从 0 开始，默认 1 片，最大 16,777,216，与 Worker 数量、地址及批次号无关。
+`shard` 即 `io.github.lbkones.schedule.ShardInfo`。注解任务用 `ShardInfo.current(context)`，处理器用 `task.getShardInfo()`。编号从 0 开始，默认 1 片，最大 16,777,216，与 Worker 数量、地址及批次号无关。
 
 | 数据布局 | 业务入口 | 适用条件 |
 | --- | --- | --- |

@@ -1,4 +1,4 @@
 org.springframework.boot.EnvironmentPostProcessor=\
-io.github.lbkones.seata.Easy4jSeataEnvironment
+io.github.lbkones.scseata.Easy4jSeataEnvironment
 org.springframework.boot.autoconfigure.AutoConfigurationImportFilter=\
-io.github.lbkones.seata.ImportFilter
+io.github.lbkones.scseata.ImportFilter

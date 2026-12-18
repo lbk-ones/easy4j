@@ -32,7 +32,7 @@
 
 - **本地认证**使用 `enabled=true` 和 `server=true`。单体应用也属于服务端，设 `register-to-nacos=false` 关闭传统内部 HTTP 接口和服务注册。
 - **远程客户端**使用 `enabled=true` 和 `server=false`。只配置 `enabled=true` 会默认选择 Nacos 客户端。客户端不建认证表，也不提供业务登录路由。
-- **密钥**使用独立的强随机值 `SAUTH_JWT_SECRET`，同一认证集群的实例保持一致。JWT 密钥、会话时长和续期窗口均放在 `easy4j.sauth` 下，旧顶层键已失效。通过 `Easy4j.getEjSysProperties().getSauth()` 读取 [SauthProperties](../ej-base/src/main/java/easy4j/infra/base/properties/SauthProperties.java)。
+- **密钥**使用独立的强随机值 `SAUTH_JWT_SECRET`，同一认证集群的实例保持一致。JWT 密钥、会话时长和续期窗口均放在 `easy4j.sauth` 下，旧顶层键已失效。通过 `Easy4j.getEjSysProperties().getSauth()` 读取 [SauthProperties](../ej-base/src/main/java/io/github/lbkones/base/properties/SauthProperties.java)。
 
 ## 固定账号登录
 
@@ -81,7 +81,7 @@ easy4j.sauth.rbac-enabled=false
 easy4j.sauth.cache-authority=false
 ```
 
-在配置类注册 [LoadAuthorityByDb](src/main/java/easy4j/module/sauth/core/loadauthority/LoadAuthorityByDb.java)。下例仅用于联调，实际应用按用户名查询业务权限表。将 `lin` 换成已有登录名，用该账号登录后检查 `/sauth/me` 的 `roles` 和 `permissions`。
+在配置类注册 [LoadAuthorityByDb](src/main/java/io/github/lbkones/sauth/core/loadauthority/LoadAuthorityByDb.java)。下例仅用于联调，实际应用按用户名查询业务权限表。将 `lin` 换成已有登录名，用该账号登录后检查 `/sauth/me` 的 `roles` 和 `permissions`。
 
 ```java
 /**
@@ -104,7 +104,7 @@ LoadAuthorityByDb orderAuthorities() {
 }
 ```
 
-导入 `org.springframework.context.annotation.Bean`、`java.util.Set`、`easy4j.module.sauth.core.loadauthority.LoadAuthorityByDb` 和 `easy4j.module.sauth.domain.SecurityAuthority`。未启用的授权项会被过滤。只有启用 Redis 且 `cache-authority=true` 时才使用外部权限缓存，按用户名缓存不适合区分租户。
+导入 `org.springframework.context.annotation.Bean`、`java.util.Set`、`io.github.lbkones.sauth.core.loadauthority.LoadAuthorityByDb` 和 `io.github.lbkones.sauth.domain.SecurityAuthority`。未启用的授权项会被过滤。只有启用 Redis 且 `cache-authority=true` 时才使用外部权限缓存，按用户名缓存不适合区分租户。
 
 ## 复用应用已有用户和权限
 
@@ -123,8 +123,8 @@ easy4j.sauth.cache-authority=false
 
 | Spring Bean | 实现要求 |
 | --- | --- |
-| [LoadUserByDb](src/main/java/easy4j/module/sauth/core/loaduser/LoadUserByDb.java) | 在 `loadUserByUserName(req)` 中按 `req.getUsername()` 查询，未找到返回 `null`。每次返回独立的 `SecurityUser`，填写稳定的 `userId`、`username`、`password` 摘要和 `pwdSalt` |
-| [IPwdEncryptionService](src/main/java/easy4j/module/sauth/encryption/IPwdEncryptionService.java) | 仅在业务摘要算法不同于[默认实现](src/main/java/easy4j/module/sauth/encryption/PwdEncryptionService.java)时替换。登录时将 `encrypt(输入密码, 已加载用户)` 的结果与数据库中的密码摘要比对 |
+| [LoadUserByDb](src/main/java/io/github/lbkones/sauth/core/loaduser/LoadUserByDb.java) | 在 `loadUserByUserName(req)` 中按 `req.getUsername()` 查询，未找到返回 `null`。每次返回独立的 `SecurityUser`，填写稳定的 `userId`、`username`、`password` 摘要和 `pwdSalt` |
+| [IPwdEncryptionService](src/main/java/io/github/lbkones/sauth/encryption/IPwdEncryptionService.java) | 仅在业务摘要算法不同于[默认实现](src/main/java/io/github/lbkones/sauth/encryption/PwdEncryptionService.java)时替换。登录时将 `encrypt(输入密码, 已加载用户)` 的结果与数据库中的密码摘要比对 |
 | `LoadAuthorityByDb` | 沿用[业务权限示例](#内置账号与业务权限)，按业务规则检查成员关系，返回当前用户的有效授权 |
 
 按实际账号状态映射 `enabled`、`accountNonLocked`、`accountNonExpired` 和 `credentialsNonExpired`。正常账号四项均为 `true`。验证正常登录、停用账号被拒绝及无权限账号无法访问受限接口。多标识、密码锁定和验证码等内置登录策略依赖用户池，外部账号由业务认证器实现相应校验。
@@ -189,7 +189,7 @@ easy4j.storage.url=local:${user.dir}/.easy4j-storage
 
 [双租户演示](../../ej-texample/ej-console-example/README.md#用-powershell-对比两个租户)预置了账号 `lin`。用同一账号分别登录，`order:read` 在租户 `1001` 返回 `true`，在 `1002` 返回 `false`。
 
-在业务控制器上标注权限。下例对应上面的 `operator` 角色和 `order:read` 资源，注解位于 `easy4j.module.sauth.annotations`。
+在业务控制器上标注权限。下例对应上面的 `operator` 角色和 `order:read` 资源，注解位于 `io.github.lbkones.sauth.annotations`。
 
 ```java
 /**
@@ -235,7 +235,7 @@ easy4j.sauth.login.challenge-seconds=120
 
 ### 邮箱验证码登录
 
-先在用户池登记已核实的邮箱，提供 [LoginMailSender](src/main/java/easy4j/module/sauth/login/LoginMailSender.java) Bean，或引入 `spring-boot-starter-mail` 并[配置 Spring 邮件服务](LOGIN.md#邮箱验证码)。缺少发送器时启用此功能会导致启动失败。
+先在用户池登记已核实的邮箱，提供 [LoginMailSender](src/main/java/io/github/lbkones/sauth/login/LoginMailSender.java) Bean，或引入 `spring-boot-starter-mail` 并[配置 Spring 邮件服务](LOGIN.md#邮箱验证码)。缺少发送器时启用此功能会导致启动失败。
 
 ```properties
 easy4j.sauth.login.email-code=true
@@ -340,7 +340,7 @@ easy4j.sauth.oauth2.required-scope=profile
 ```
 
 - 内置客户端使用 HTTPS、Basic 凭据和表单。连接超时 3 秒，读取超时 5 秒，禁止重定向。要求 `active=true`、`sub` 非空、`aud` 匹配，按返回值检查 `exp` 和 `nbf`。可省略 `required-scope`，配置时填写单个完整作用域。外部签发方的 `audience` 按其约定填写。
-- 将 `sub` 唯一映射到本地可用账号的 `map_code`。内置授权端的 `sub` 为 `租户编号:用户编号`。一个账号需要映射多个主体、使用外部用户表或多个签发方时，注册 [OAuth2IdentityProvider](src/main/java/easy4j/module/sauth/authentication/OAuth2IdentityProvider.java)，在 `authenticate(token)` 中完成校验，返回请求专用的 `SecurityUser`，无效时返回 `null`。
+- 将 `sub` 唯一映射到本地可用账号的 `map_code`。内置授权端的 `sub` 为 `租户编号:用户编号`。一个账号需要映射多个主体、使用外部用户表或多个签发方时，注册 [OAuth2IdentityProvider](src/main/java/io/github/lbkones/sauth/authentication/OAuth2IdentityProvider.java)，在 `authenticate(token)` 中完成校验，返回请求专用的 `SecurityUser`，无效时返回 `null`。
 - 在「接入调试 → API 文档 → 令牌内省」选择已签发密钥且配置回调的有效客户端，核对主体与受众。再用 Bearer 令牌请求资源端 `GET /sauth/me`。令牌绑定的 `tenant_id` 不允许改写，未绑定且账号属于多个租户时携带 `X-Tenant-Id: 1001`。权限取自资源端，本次请求不创建本地会话，撤销令牌由签发方负责。
 
 ## 通过 ej-rpc 远程鉴权
@@ -349,7 +349,7 @@ easy4j.sauth.oauth2.required-scope=profile
 
 ### 认证端
 
-在 RPC 扫描包内继承 `SauthRpcProvider`，注入 `SecurityService`、`SessionStrategy`，用 `@RpcService(serviceName = "easy4j-ns-server")` 导出。可直接参考 [ExampleSauthProvider](../../ej-texample/ej-console-example/src/main/java/example/identity/ExampleSauthProvider.java)。准备好租户与账号，管理控制台按需加在这一端。
+在 RPC 扫描包内继承 `SauthRpcProvider`，注入 `SecurityService`、`SessionStrategy`，用 `@RpcService(serviceName = "easy4j-ns-server")` 导出。可直接参考 [ExampleSauthProvider](../../ej-texample/ej-console-example/src/main/java/io/github/lbkones/consoleexample/identity/ExampleSauthProvider.java)。准备好租户与账号，管理控制台按需加在这一端。
 
 ```properties
 easy4j.sauth.enabled=true
@@ -377,7 +377,7 @@ easy4j.rpc.reference.easy4j-ns-server.url=easy4j://127.0.0.1:19091?retryMaxCount
 ```
 
 - 在认证端登录，携带 `X-Access-Token` 请求业务端带权限注解的接口。业务端可用 `Easy4jAuth.getOnlineUser()`、`refreshToken(...)` 和 `logout()`，远端调用失败不会改走 Nacos。
-- 业务端默认不开放 `/sauth/login`。[双进程示例](../../ej-texample/ej-console-example/README.md#双进程验证-ej-rpc-鉴权)在[客户端配置类](../../ej-texample/ej-console-example/src/main/java/example/console/SauthRpcConfig.java)显式注册了控制器。普通密码可调用 `Easy4jAuth.login(username, password, tenantId)`，需要图形、滑块或邮箱验证码时走认证端 HTTP 接口。
+- 业务端默认不开放 `/sauth/login`。[双进程示例](../../ej-texample/ej-console-example/README.md#双进程验证-ej-rpc-鉴权)在[客户端配置类](../../ej-texample/ej-console-example/src/main/java/io/github/lbkones/consoleexample/app/SauthRpcConfig.java)显式注册了控制器。普通密码可调用 `Easy4jAuth.login(username, password, tenantId)`，需要图形、滑块或邮箱验证码时走认证端 HTTP 接口。
 - 仅在可信网络开放 RPC。使用注册中心时移除直连 URL 和回环监听限制，两端改为相同的 RPC 注册中心配置。导出名、`rpc-service-name`、引用配置中的服务名须一致。`sauth.register-to-nacos` 和 `rpc.register-type` 分别控制内部 HTTP 注册和 RPC 注册。
 
 示例中使用 `lin` 分别登录两个租户，调用业务端 `GET /example/sauth/orders`。租户 `1001` 返回 `["1001","lin"]`，租户 `1002` 返回权限不足 `A00051`。注销后用原令牌重试，均返回会话失效 `A00035`。
@@ -426,7 +426,7 @@ easy4j.sauth.client-transport=nacos
 ## 开放接口和认证扩展
 
 - `@OpenApi` 默认读 `Authorization`，使用自有 Bearer 解析器时指定 `bearerImpl`。普通业务接口接收 OAuth2 令牌时按[资源端内省](#oauth2-访问令牌)配置。
-- 已有固定口令集成可设置 `easy4j.sauth.access-tokens[0].token=${SAUTH_API_TOKEN}`，环境变量按 `口令.账号.显示名` 填写。仅配置列表不会自动校验任意入站请求，接入前核对 [OpenApi](src/main/java/easy4j/module/sauth/annotations/OpenApi.java) 的认证类型和业务入口。
+- 已有固定口令集成可设置 `easy4j.sauth.access-tokens[0].token=${SAUTH_API_TOKEN}`，环境变量按 `口令.账号.显示名` 填写。仅配置列表不会自动校验任意入站请求，接入前核对 [OpenApi](src/main/java/io/github/lbkones/sauth/annotations/OpenApi.java) 的认证类型和业务入口。
 - 自定义认证注册 `AuthenticationCore` Bean，用唯一的 `getName()` 配合 `Easy4jAuth.authentication(user, type, callback)`。Spring Bean 优先于同名内置及 SPI 实现，请求状态放在 `AuthenticationContext` 中。会话、授权和上下文可分别扩展 `SessionStrategy`、`SecurityAuthorization`、`SecurityContext`。
 - 启用增强登录后，Basic 和密码直接申请 JWT 的入口会被拒绝。常规登录走 `POST /sauth/login`，应用自定义认证入口须自行执行相应校验。
 

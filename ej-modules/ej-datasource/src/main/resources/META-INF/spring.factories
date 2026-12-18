@@ -1,2 +1,2 @@
 org.springframework.boot.EnvironmentPostProcessor=\
-easy4j.module.datasource.DataSourceEnvironment
+io.github.lbkones.datasource.DataSourceEnvironment

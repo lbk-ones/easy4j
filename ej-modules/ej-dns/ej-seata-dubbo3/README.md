@@ -69,7 +69,7 @@ easy4j.seata-tc-url=${SEATA_TC:127.0.0.1:8091}
 
 - 入口使用 `org.apache.seata.spring.annotation.GlobalTransactional`。从其他 Spring Bean 调用被代理的方法。需要回滚时向外抛出符合回滚规则的异常。仅返回失败对象不会自动触发全局回滚。
 - AT 模式在所有需要加入分支的数据库服务设置 `seata.enable-auto-data-source-proxy=true` 和 `seata.data-source-proxy-mode=AT`。本模块默认关闭自动代理。先在各业务库准备与 Seata 版本匹配的 `undo_log` 表，已有代理时避免重复代理。
-- TCC 示例见 [SeataTransactionTest](src/test/java/easy4j/module/seatadubbo3/SeataTransactionTest.java)。其中 `Client.run` 发起事务，`Provider.read` 调用本地 `Reservation.prepare`，确认与撤销由 TC 触发。示例以原子引用记录终态，生产实现需处理幂等、空回滚和防悬挂。
+- TCC 示例见 [SeataTransactionTest](src/test/java/io/github/lbkones/seatadubbo3/SeataTransactionTest.java)。其中 `Client.run` 发起事务，`Provider.read` 调用本地 `Reservation.prepare`，确认与撤销由 TC 触发。示例以原子引用记录终态，生产实现需处理幂等、空回滚和防悬挂。
 - 使用 `useTCCFence=true` 时预建 `sys_tcc_fence_log`，表名可由 `seata.tcc.fence.log-table-name` 修改。可参考仓库已有的[各数据库 Fence 脚本](../../ej-spring-cloud/ej-spring-cloud-seata/src/main/resources/fence)。本模块不自动建表，启用 `easy4j.disabled.db.autoddl` 不影响主动发起的分支事务。
 
 ## 复现验证

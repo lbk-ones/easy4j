@@ -1,2 +1,2 @@
-easy4j.module.redis.Config
-easy4j.module.redis.RedisMonitorConfiguration
+io.github.lbkones.redis.Config
+io.github.lbkones.redis.RedisMonitorConfiguration

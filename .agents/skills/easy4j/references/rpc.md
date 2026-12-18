@@ -42,7 +42,7 @@ public interface OrderRpc {
 ```
 
 ```java
-import easy4j.infra.rpc.integrated.spring.annotations.RpcService;
+import io.github.lbkones.rpc.integrated.spring.annotations.RpcService;
 
 /**
  * 演示导出共享订单契约，固定返回值仅用于验证连通性。
@@ -63,7 +63,7 @@ public class OrderRpcProvider implements OrderRpc {
 ```
 
 ```java
-import easy4j.infra.rpc.integrated.spring.annotations.RpcProxy;
+import io.github.lbkones.rpc.integrated.spring.annotations.RpcProxy;
 import org.springframework.stereotype.Component;
 
 /**
@@ -90,19 +90,19 @@ class OrderStatusClient {
 
 ## 通过上下文使用客户端
 
-模块仅依赖 `ej-context` 时，宿主启用 `@EnableEasy4jRpc`，`ej-rpc` 通过 `AutoRegisterContext` 注册 `easy4j.infra.context.api.rpc.Easy4jRpcClient`。**容器刷新后**用 `context.get(Easy4jRpcClient.class).reference("orders", OrderRpc.class)` 获取单播代理，支持发现或 `easy4j.rpc.reference.orders.url` 直连。避免在 Bean 构造中读取。
+模块仅依赖 `ej-context` 时，宿主启用 `@EnableEasy4jRpc`，`ej-rpc` 通过 `AutoRegisterContext` 注册 `io.github.lbkones.context.api.rpc.Easy4jRpcClient`。**容器刷新后**用 `context.get(Easy4jRpcClient.class).reference("orders", OrderRpc.class)` 获取单播代理，支持发现或 `easy4j.rpc.reference.orders.url` 直连。避免在 Bean 构造中读取。
 
-嵌套 JAR 用 Java SPI `easy4j.infra.context.api.rpc.RpcPayloadTypes` 声明双方共享的具体 Kryo 传输类型。`easy4j.rpc.server.bind-address` 限制监听地址，缺省沿用原行为。见[认证调用示例](../../../../ej-texample/ej-console-example/README.md#双进程验证-ej-rpc-鉴权)。
+嵌套 JAR 用 Java SPI `io.github.lbkones.context.api.rpc.RpcPayloadTypes` 声明双方共享的具体 Kryo 传输类型。`easy4j.rpc.server.bind-address` 限制监听地址，缺省沿用原行为。见[认证调用示例](../../../../ej-texample/ej-console-example/README.md#双进程验证-ej-rpc-鉴权)。
 
 ## 跨模块节点发现
 
 3.0.0 依赖链为 `ej-schedule → ej-rpc → ej-registry`。[ej-registry](../../../../ej-modules/ej-registry/README.md) 提供路径订阅、JDBC、Nacos Naming 和治理。路径和业务名共用 `Registry` 生命周期。
 
-- 独立应用用 `easy4j.infra.registry.RegistryConfig` 和 `RegistryFactory` 创建客户端，调用 `start()` 后使用，退出时释放工厂。RPC 宿主复用并管理 `IntegratedFactory.getRegistry()` 和 `IntegratedFactory.getServiceControl()`。
+- 独立应用用 `io.github.lbkones.registry.RegistryConfig` 和 `RegistryFactory` 创建客户端，调用 `start()` 后使用，退出时释放工厂。RPC 宿主复用并管理 `IntegratedFactory.getRegistry()` 和 `IntegratedFactory.getServiceControl()`。
 - 仅按业务名发现时，用 `ej-registry` 的 `RegistryFactory.createNodeRegistry(config, dataSource, namespace, ttlMillis)` 创建客户端，通过 `RegistryNode` 发布，启动后定期续租，关闭时注销本会话。
 - 默认 JDBC 经 `ej-db-access` ORM 访问 `sys_e4j_jdbc_reg_data`，缺表时 `DynamicDDL` 按 `SysE4jJdbcRegData` 创建，无需脚本。路径 `get(key)` 返回 `null` 表示不存在，空字符串原样返回。
 - Nacos 需引入可选 SDK `com.alibaba.nacos:nacos-client`。设 `RegisterType.NACOS` 并指定 Naming 连接后可省略数据源。
-- 独立直连监听用 `RpcServer.isolated(config)`，从 `easy4j.infra.registry` 导入 `RegisterType` 并设 `RegisterType.NONE`，不替换主端口。调度分发和回调已封装，见 [Job Skill](../../job/SKILL.md)。
+- 独立直连监听用 `RpcServer.isolated(config)`，从 `io.github.lbkones.registry` 导入 `RegisterType` 并设 `RegisterType.NONE`，不替换主端口。调度分发和回调已封装，见 [Job Skill](../../job/SKILL.md)。
 
 ## RPC 监控
 

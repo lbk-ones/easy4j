@@ -1,6 +1,5 @@
 package io.github.lbkones.pure.jdbc;
 
-import easy4j.infra.common.enums.DbType;
 import org.junit.Test;
 
 import java.net.URL;
@@ -160,19 +159,14 @@ public class SqlTypeTest {
     }
 
     /**
-     * 旧包继续暴露六个历史标识和 Oracle 旧版类名。修改日志过滤集合不得污染后续查询。
+     * 验证 Oracle 使用标准驱动类名，修改日志过滤集合不会污染其他查询。
      */
     @Test
-    public void preservesLegacyApiAndIndependentQuerySets() {
-        assertArrayEquals(new String[]{"mysql", "oracle", "sqlserver", "h2", "postgresql", "db2"},
-                new String[]{easy4j.infra.common.utils.SqlType.datatype1, easy4j.infra.common.utils.SqlType.datatype2,
-                        easy4j.infra.common.utils.SqlType.datatype3, easy4j.infra.common.utils.SqlType.datatype4,
-                        easy4j.infra.common.utils.SqlType.datatype5, easy4j.infra.common.utils.SqlType.datatype6});
-        assertEquals("oracle.jdbc.driver.OracleDriver", easy4j.infra.common.utils.SqlType.getDriverClassName("oracle"));
-        assertEquals("oracle.jdbc.driver.OracleDriver",
-                easy4j.infra.common.utils.SqlType.getDriverClassNameByUrl("jdbc:oracle:thin:@db:1521:test"));
+    public void resolvesOracleDriverAndIsolatesQuerySets() {
+        assertEquals("oracle.jdbc.OracleDriver", SqlType.getDriverClassName("oracle"));
+        assertEquals("oracle.jdbc.OracleDriver", SqlType.getDriverClassNameByUrl("jdbc:oracle:thin:@db:1521:test"));
         Set<String> first = SqlType.getIgnoreStateMent();
-        Set<String> second = easy4j.infra.common.utils.SqlType.getIgnoreStateMent();
+        Set<String> second = SqlType.getIgnoreStateMent();
         assertEquals(first, second);
         first.clear();
         assertTrue(second.contains("select 1"));

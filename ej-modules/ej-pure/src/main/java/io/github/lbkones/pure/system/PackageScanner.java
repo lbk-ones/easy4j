@@ -33,7 +33,7 @@ import java.util.jar.JarFile;
 public class PackageScanner {
 
     /**
-     * 创建扫描工具，保留旧包兼容类的公开构造方式。
+     * 创建扫描工具，可直接调用静态方法。
      */
     public PackageScanner() {
     }
@@ -181,13 +181,13 @@ public class PackageScanner {
     }
 
     /**
-     * 演示如何扫描旧工具包中的类型及类名。
+     * 演示如何扫描当前工具包中的类型及类名。
      *
      * @param args 命令行参数，演示不使用该参数
      * @throws Exception 无法扫描或加载类时抛出
      */
     public static void main(String[] args) throws Exception {
-        String packageName = "easy4j.infra.common.utils";
+        String packageName = PackageScanner.class.getPackageName();
         System.out.println("===== 扫描到的类（Class对象） =====");
         for (Class<?> type : scanPackage(packageName, false)) {
             System.out.println(type.getSimpleName());

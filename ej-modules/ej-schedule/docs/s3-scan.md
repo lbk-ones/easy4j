@@ -1,6 +1,6 @@
 # S3 全桶分片扫描与断点续扫
 
-[示例](../src/test/java/example/s3scan/)用 LIST 并行统计当前对象数和总字节，不下载内容。有四位十六进制目录可用[前缀模式](#保留的前缀模式)。
+[示例](../src/test/java/io/github/lbkones/schedule/example/s3scan/)用 LIST 并行统计当前对象数和总字节，不下载内容。有四位十六进制目录可用[前缀模式](#保留的前缀模式)。
 
 **通用桶在扫描与中断恢复期间须保持不变。** 所有区间完成后每个键只计一次。重试、接管或越界分页可能重复读取元数据。
 
@@ -14,14 +14,14 @@ S3 通用桶按 [UTF-8 字节序](https://docs.aws.amazon.com/AmazonS3/latest/us
 | 1 | `a` | `a` < 键 ≤ `m` | `a/1.jpg`、`m` |
 | 2 | `m` | 键 > `m` | `z.txt`、`图片/春天.png` |
 
-首尾无界，内部边界归左片，切分键可不存在。每页最多 1,000 条，下一页从已提交末键之后开始。服务端无上界参数，[读取器](../src/test/java/example/s3scan/S3Pages.java)仅累计本片，达到或越过上界即停。保留大小写、空格、斜线、加号、百分号和 Unicode。
+首尾无界，内部边界归左片，切分键可不存在。每页最多 1,000 条，下一页从已提交末键之后开始。服务端无上界参数，[读取器](../src/test/java/io/github/lbkones/schedule/example/s3scan/S3Pages.java)仅累计本片，达到或越过上界即停。保留大小写、空格、斜线、加号、百分号和 Unicode。
 
 目录桶不支持。兼容服务先验证排序、编码和 `StartAfter`。重复、乱序或截断后无法推进时，报错并保留上次断点。
 
 ## 接入和运行
 
 1. 参照[节点部署](../README.md#节点部署)启用中心和 Worker，连接同一注册中心和共享业务库。示例基于 Java 17、Easy4j 3.0.0、Quartz 2.5.2，使用 `ej-db-access` 建表和读写。
-2. 将 [S3RangePlan](../src/test/java/example/s3scan/S3RangePlan.java)、[S3KeyOrder](../src/test/java/example/s3scan/S3KeyOrder.java)、[RangeProgress](../src/test/java/example/s3scan/RangeProgress.java)、[S3RangeScanHandler](../src/test/java/example/s3scan/S3RangeScanHandler.java) 和 [S3Pages](../src/test/java/example/s3scan/S3Pages.java) 放入应用共享源码。仅 Worker 的组件扫描和调度扫描覆盖该包，中心只创建计划并注册任务。
+2. 将 [S3RangePlan](../src/test/java/io/github/lbkones/schedule/example/s3scan/S3RangePlan.java)、[S3KeyOrder](../src/test/java/io/github/lbkones/schedule/example/s3scan/S3KeyOrder.java)、[RangeProgress](../src/test/java/io/github/lbkones/schedule/example/s3scan/RangeProgress.java)、[S3RangeScanHandler](../src/test/java/io/github/lbkones/schedule/example/s3scan/S3RangeScanHandler.java) 和 [S3Pages](../src/test/java/io/github/lbkones/schedule/example/s3scan/S3Pages.java) 放入应用共享源码。仅 Worker 的组件扫描和调度扫描覆盖该包，中心只创建计划并注册任务。
 3. Worker 引入 [ej-storage](../../ej-storage/README.md)，示例使用 MinIO 8.6.0 的受保护单页入口。模块提供 OkHttp 的 JVM 实现，调度中心无需存储客户端。
 4. Worker 从环境读取 `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` 和可选的 `AWS_SESSION_TOKEN`，只需目标桶的列举权限。不要把凭据或对象键写入调度参数。断点表内的十六进制键可还原为明文，应限制访问权限。
 
@@ -93,8 +93,8 @@ select shard_count, count(*) as planned,
 mvn -pl :ej-schedule -am test "-Dtest=S3Scan*Test" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
-[回环集成测试](../src/test/java/example/s3scan/S3ScanIntegrationTest.java)从控制台触发两个完整批次，第二次跳过已完成的区间。[恢复测试](../src/test/java/example/s3scan/S3ScanRecoveryTest.java)覆盖换节点、租约接管和计划回滚。测试使用真实 MinIO 签名与 XML 解析、模拟 S3 响应及 H2，无需访问云服务。
+[回环集成测试](../src/test/java/io/github/lbkones/schedule/example/s3scan/S3ScanIntegrationTest.java)从控制台触发两个完整批次，第二次跳过已完成的区间。[恢复测试](../src/test/java/io/github/lbkones/schedule/example/s3scan/S3ScanRecoveryTest.java)覆盖换节点、租约接管和计划回滚。测试使用真实 MinIO 签名与 XML 解析、模拟 S3 响应及 H2，无需访问云服务。
 
 ## 保留的前缀模式
 
-如果所有键都符合 `data/0000/...` 到 `data/ffff/...` 的布局，额外引入 [S3ScanHandler](../src/test/java/example/s3scan/S3ScanHandler.java) 和 [ScanProgress](../src/test/java/example/s3scan/ScanProgress.java)。Worker 设置 `inventory.root=data/`，部署时调用 `S3ScanHandler.initializeSchema(dataSource)`，中心注册 `scheduler.scheduleJob(S3ScanHandler.job("prefix-001", "0 0 2 * * ?"))`。原任务 `inventory.s3` 仍使用 65,536 个目录和服务端续扫令牌，进度表为 `demo_s3_scan_progress`。此模式会忽略布局以外的键。
+如果所有键都符合 `data/0000/...` 到 `data/ffff/...` 的布局，额外引入 [S3ScanHandler](../src/test/java/io/github/lbkones/schedule/example/s3scan/S3ScanHandler.java) 和 [ScanProgress](../src/test/java/io/github/lbkones/schedule/example/s3scan/ScanProgress.java)。Worker 设置 `inventory.root=data/`，部署时调用 `S3ScanHandler.initializeSchema(dataSource)`，中心注册 `scheduler.scheduleJob(S3ScanHandler.job("prefix-001", "0 0 2 * * ?"))`。原任务 `inventory.s3` 仍使用 65,536 个目录和服务端续扫令牌，进度表为 `demo_s3_scan_progress`。此模式会忽略布局以外的键。

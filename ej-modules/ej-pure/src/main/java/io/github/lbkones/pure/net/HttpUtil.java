@@ -16,7 +16,7 @@ package io.github.lbkones.pure.net;
 
 import io.github.lbkones.pure.collection.ListTs;
 
-import easy4j.infra.common.utils.servletmvc.MimeType;
+import io.github.lbkones.pure.io.MimeType;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;

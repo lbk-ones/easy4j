@@ -30,7 +30,7 @@ public class ConfigFormatDetector {
     private static final Pattern PROPERTIES_KEY_VALUE = Pattern.compile("^\\s*[^:=\\s]+\\s*=\\s*.*$");
 
     /**
-     * 创建格式识别工具，保留旧包兼容类的公开构造方式。
+     * 创建格式识别工具，可直接调用静态方法。
      */
     public ConfigFormatDetector() {
     }

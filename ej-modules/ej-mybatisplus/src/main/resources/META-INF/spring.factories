@@ -1,2 +1,2 @@
 org.springframework.boot.EnvironmentPostProcessor=\
-easy4j.module.mybatisplus.MybatisPlusEnvironmentProperties
+io.github.lbkones.mybatisplus.MybatisPlusEnvironmentProperties

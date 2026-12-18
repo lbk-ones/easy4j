@@ -41,7 +41,7 @@ java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.
 
 启动上面的 `sauth-demo`。访问[统一登录页](http://127.0.0.1:9091/oauth2/login)，使用 `lin` / `Easy4j-demo-2026`、租户 `1001`，点击工作台中的订单应用。再次打开[订单直达链接](http://127.0.0.1:9091/oauth2/login?app=orders&tenant_id=1001)，再切换到[报表中心](http://127.0.0.1:9091/oauth2/login?app=reports&tenant_id=1001)，同租户无需重复输入密码。订单按部门授权，报表只对管理员和分析师开放。退出工作台后重试，应重新要求登录。
 
-[订单与报表应用](src/main/java/example/console/SsoClientDemo.java) 在回环地址演示 PKCE、令牌兑换、内省与撤销，凭据每次启动随机生成。请统一使用 `127.0.0.1`。图标存入 `${java.io.tmpdir}/easy4j-console-icons`，H2 重启会清空文件元信息。正式环境使用持久主库和独立存储，见 [OAuth2 接入](../../ej-modules/ej-sauth/OAUTH2.md)。
+[订单与报表应用](src/main/java/io/github/lbkones/consoleexample/app/SsoClientDemo.java) 在回环地址演示 PKCE、令牌兑换、内省与撤销，凭据每次启动随机生成。请统一使用 `127.0.0.1`。图标存入 `${java.io.tmpdir}/easy4j-console-icons`，H2 重启会清空文件元信息。正式环境使用持久主库和独立存储，见 [OAuth2 接入](../../ej-modules/ej-sauth/OAUTH2.md)。
 
 ### 调整菜单与查看会话
 
@@ -94,7 +94,7 @@ foreach ($tenant in 1001, 1002) {
 
 ### 从请求追到操作人
 
-`sauth-demo` 默认关闭请求和操作日志。停止原进程后按下方命令重启。[/example/order](src/main/java/example/console/ExampleController.java) 模拟下单约 3 秒，可观察幂等记录，不写入真实订单。
+`sauth-demo` 默认关闭请求和操作日志。停止原进程后按下方命令重启。[/example/order](src/main/java/io/github/lbkones/consoleexample/app/ExampleController.java) 模拟下单约 3 秒，可观察幂等记录，不写入真实订单。
 
 <details>
 <summary>启用日志并用 PowerShell 模拟下单</summary>
@@ -164,7 +164,7 @@ easy4j.console.username=example
 easy4j.console.password=example-password
 ```
 
-数据由 [SauthDemo](src/main/java/example/console/SauthDemo.java) 创建。正式接入见[认证模块](../../ej-modules/ej-sauth/README.md)和[管理界面](../../ej-modules/ej-sauth-admin/README.md)。
+数据由 [SauthDemo](src/main/java/io/github/lbkones/consoleexample/app/SauthDemo.java) 创建。正式接入见[认证模块](../../ej-modules/ej-sauth/README.md)和[管理界面](../../ej-modules/ej-sauth-admin/README.md)。
 
 ## 快速查看 Redis 监控
 
@@ -234,7 +234,7 @@ docker --context kiri exec easy4j-console-mysql mysql -uconsole -pconsole-passwo
 java -jar ej-texample/ej-console-example/target/ej-console-example.jar
 ```
 
-也可运行 `example.console.ConsoleExampleApplication`。默认启用 `rpc`，可显式传入 `--spring.profiles.active=rpc`。访问[完整控制台](http://localhost:9088/e4j/console/)。
+也可运行 `io.github.lbkones.consoleexample.app.ConsoleExampleApplication`。默认启用 `rpc`，可显式传入 `--spring.profiles.active=rpc`。访问[完整控制台](http://localhost:9088/e4j/console/)。
 
 ### 如何区分演示超时与管理页异常
 

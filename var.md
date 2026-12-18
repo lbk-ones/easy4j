@@ -1,6 +1,6 @@
 # Easy4j 常用配置
 
-[中间件连接简写与迁移规则](docs/connections.md) · [完整配置定义](ej-modules/ej-base/src/main/java/easy4j/infra/base/properties/EjSysProperties.java) · [认证配置](ej-modules/ej-base/src/main/java/easy4j/infra/base/properties/SauthProperties.java)
+[中间件连接简写与迁移规则](docs/connections.md) · [完整配置定义](ej-modules/ej-base/src/main/java/io/github/lbkones/base/properties/EjSysProperties.java) · [认证配置](ej-modules/ej-base/src/main/java/io/github/lbkones/base/properties/SauthProperties.java)
 
 按功能查找完整键名。默认值受所选 Starter 和启动参数影响。连接凭据用环境变量或密钥配置源提供。
 

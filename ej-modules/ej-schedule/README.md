@@ -11,14 +11,14 @@
 
 本仓使用 Easy4j 3.0.0、Java 17、Quartz 2.5.2。确认有 `io.github.lbk-ones:ej-schedule` 和 `org.quartz-scheduler:quartz`，缺哪个补哪个。可用[初始化器](../ej-initializr/README.md#在控制台验证任务分片)生成示例。
 
-配置类加 `easy4j.infra.schedule.EnableEasy4jSchedule` 注解，组件放同包或子包。默认 `CENTER`，无主库地址用内存调度。下例 5 秒后首次触发，之后每分钟一批。
+配置类加 `io.github.lbkones.schedule.EnableEasy4jSchedule` 注解，组件放同包或子包。默认 `CENTER`，无主库地址用内存调度。下例 5 秒后首次触发，之后每分钟一批。
 
 ```java
-import easy4j.infra.schedule.Easy4jSchedule;
-import easy4j.infra.schedule.Easy4jTaskHandler;
-import easy4j.infra.schedule.ShardInfo;
-import easy4j.infra.schedule.handler.TaskContext;
-import easy4j.infra.schedule.history.JobLog;
+import io.github.lbkones.schedule.Easy4jSchedule;
+import io.github.lbkones.schedule.Easy4jTaskHandler;
+import io.github.lbkones.schedule.ShardInfo;
+import io.github.lbkones.schedule.handler.TaskContext;
+import io.github.lbkones.schedule.history.JobLog;
 import org.quartz.JobExecutionContext;
 import org.springframework.stereotype.Component;
 

@@ -12,7 +12,7 @@
 package com.example.orders.config;
 
 import com.example.orders.mapper.PurchaseOrderMapper;
-import easy4j.infra.dbaccess.orm.mapper.OrmMapperScan;
+import io.github.lbkones.dbaccess.orm.mapper.OrmMapperScan;
 import org.springframework.context.annotation.Configuration;
 
 /**
@@ -47,8 +47,8 @@ CREATE TABLE purchase_order (
 ```java
 package com.example.orders.domains;
 
-import easy4j.infra.dbaccess.annotations.JdbcColumn;
-import easy4j.infra.dbaccess.annotations.JdbcTable;
+import io.github.lbkones.dbaccess.annotations.JdbcColumn;
+import io.github.lbkones.dbaccess.annotations.JdbcTable;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Getter;
 import lombok.Setter;
@@ -90,14 +90,14 @@ public class PurchaseOrder {
 package com.example.orders.mapper;
 
 import com.example.orders.domains.PurchaseOrder;
-import easy4j.infra.common.utils.EasyMap;
-import easy4j.infra.dbaccess.Page;
-import easy4j.infra.dbaccess.domain.PageRes;
-import easy4j.infra.dbaccess.orm.IDBAccessBase;
-import easy4j.infra.dbaccess.orm.SqlItem;
-import easy4j.infra.dbaccess.orm.SqlWrapper;
-import easy4j.infra.dbaccess.orm.conditions.FWhereBuild;
-import easy4j.infra.dbaccess.orm.conditions.WhereBuild;
+import io.github.lbkones.common.utils.EasyMap;
+import io.github.lbkones.dbaccess.Page;
+import io.github.lbkones.dbaccess.domain.PageRes;
+import io.github.lbkones.dbaccess.orm.IDBAccessBase;
+import io.github.lbkones.dbaccess.orm.SqlItem;
+import io.github.lbkones.dbaccess.orm.SqlWrapper;
+import io.github.lbkones.dbaccess.orm.conditions.FWhereBuild;
+import io.github.lbkones.dbaccess.orm.conditions.WhereBuild;
 import java.util.List;
 
 /**
@@ -179,7 +179,7 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 
 ## 通用业务服务
 
-本仓 3.0.0 源码在 `easy4j.infra.dbaccess.orm.base` 下提供 `IService<T>` 与 `ServiceImpl<M extends IDBAccessBase<T>, T>`。先核对目标 JAR 是否含这两个类。业务接口继承 `IService<PurchaseOrder>`，实现继承 `ServiceImpl<PurchaseOrderMapper, PurchaseOrder>` 并实现业务接口，构造器调用 `super(mapper)`。通过 Spring 注入业务接口。完整示例见[订单业务服务](application.md#业务接口与实现)。
+本仓 3.0.0 源码在 `io.github.lbkones.dbaccess.orm.base` 下提供 `IService<T>` 与 `ServiceImpl<M extends IDBAccessBase<T>, T>`。先核对目标 JAR 是否含这两个类。业务接口继承 `IService<PurchaseOrder>`，实现继承 `ServiceImpl<PurchaseOrderMapper, PurchaseOrder>` 并实现业务接口，构造器调用 `super(mapper)`。通过 Spring 注入业务接口。完整示例见[订单业务服务](application.md#业务接口与实现)。
 
 | 用途 | 服务入口 | 行为 |
 | --- | --- | --- |
@@ -200,8 +200,8 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 
 - 实际构件缺少 Mapper 扫描能力，或需要映射为与绑定实体不同的投影类时，可在持久层集中注入 `IDBAccess`。联表仍使用 `queryJoin(sql, Row.class)`、`queryPageJoin(sql, page, Row.class)` 或 `queryMapJoin(sql, toCamel)`。前两者在类型化 Mapper 上不传 `Class`。若目标版本缺少所需能力，说明缺口与升级选项。
 - 固定的单表原生查询可用 `@OrmQuery` 或持久层的 `query(String, Class<T>, Object...)`，按顺序绑定 `?`。复杂联表统一走上面的三种 Join 入口。自定义抽象方法可由 `OrmMethodResolver` Bean 解析。
-- 目标构件含 `easy4j.infra.dbaccess.jdbc.BoundSql` 时，`query`、`queryOne`、`queryMapListBySql`、条件的 `sql` 和 `setSql` 还可用 `:name` 配合单个 Map。非空集合或数组用于 `in (:ids)`，同一片段不要混用问号。名称必须对应 Map 中的键，显式 null 可绑定。列名和排序表达式仍由服务端白名单确定。
-- 新版 `@OrmQuery` 支持单 Map、`easy4j.infra.dbaccess.orm.mapper.OrmParam` 或编译保留的参数名。允许返回实体、首列标量（如 `Long` 和 `String`）、对应的 `List` 或 `Optional`。未确认构件支持时沿用问号和实体返回。原生单表 SQL 可用 `easy4j.infra.dbaccess.jdbc.SQL` 构造，离线分页使用 `PageDialect.of(DbType.POSTGRE_SQL)`，详见[构造与绑定](../../../../ej-modules/ej-db-access/readme.md#sql-构造与命名参数)。
+- 目标构件含 `io.github.lbkones.dbaccess.jdbc.BoundSql` 时，`query`、`queryOne`、`queryMapListBySql`、条件的 `sql` 和 `setSql` 还可用 `:name` 配合单个 Map。非空集合或数组用于 `in (:ids)`，同一片段不要混用问号。名称必须对应 Map 中的键，显式 null 可绑定。列名和排序表达式仍由服务端白名单确定。
+- 新版 `@OrmQuery` 支持单 Map、`io.github.lbkones.dbaccess.orm.mapper.OrmParam` 或编译保留的参数名。允许返回实体、首列标量（如 `Long` 和 `String`）、对应的 `List` 或 `Optional`。未确认构件支持时沿用问号和实体返回。原生单表 SQL 可用 `io.github.lbkones.dbaccess.jdbc.SQL` 构造，离线分页使用 `PageDialect.of(DbType.POSTGRE_SQL)`，详见[构造与绑定](../../../../ej-modules/ej-db-access/readme.md#sql-构造与命名参数)。
 - 需要语句计数、行数和耗时时，先确认构件中有 `orm.plugin.impl.OrmMetricsPlugin`，将其实例注册为 Spring Bean 并在现有 `easy4j.orm.plugins` 列表中追加 `ormMetricsPlugin`。指标按操作类型聚合，分页统计和取数分开计数。
 - 自动配置的 ORM 默认参与当前 Spring 事务，核对 `easy4j.orm.in-transaction` 和数据源归属。原生查询需自行添加租户、逻辑删除等过滤条件。
 - `easy4j.orm.plugins` 可按需启用 `blockAttackPlugin,pageLimitPlugin,queryTimeoutPlugin`。分页上限 `easy4j.orm.max-page-size` 默认 1000，超时 `easy4j.orm.query-timeout-seconds` 默认 30 秒，仅在相应插件启用时生效。租户表另需 `tenantIdPlugin`、`IObtainTenantId` 和租户字段映射。
@@ -211,12 +211,12 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 
 - JPA Starter 下 Hibernate 7、Easy4j ORM 和 MyBatis-Plus 共用数据源和 Spring 事务管理器时共享事务连接。经 Spring 代理调用，数据库校验或业务异常须抛出事务边界，受检异常按需配置 `rollbackFor`。
 - `BaseEntity` 和 `BaseEntityNoId` 的 `createTime`、`lastUpdateTime`、`delTime` 使用 `LocalDateTime`，对应不含时区的时间戳。`ConfigJpaGen.Builder` 默认把日期和审计时间生成为字符串，使用 `setGenDtoDateToString(false)` 保留字段类型。`DtoHelper` 的新增与修改入口接收 `BaseDto`，通过 `ReflectUtil` 处理继承字段和时间转换。
-- 使用 `easy4j.module.datasource.dynamic.DataSource` 标注目标库。嵌套代理调用正常返回或异常退出时会恢复外层路由。已绑定的事务连接不会因切换标识而更换。跨库独立提交使用 `REQUIRES_NEW`，各事务独立回滚，不能保证跨库原子性。未配置的标识仍回退到主库。
+- 使用 `io.github.lbkones.datasource.dynamic.DataSource` 标注目标库。嵌套代理调用正常返回或异常退出时会恢复外层路由。已绑定的事务连接不会因切换标识而更换。跨库独立提交使用 `REQUIRES_NEW`，各事务独立回滚，不能保证跨库原子性。未配置的标识仍回退到主库。
 - 内部日志与锁使用非事务 ORM。应用重启或多个上下文并存时，以所属应用当前连接池为准，避免复用已关闭的连接池。多应用线程应绑定所属的 Easy4j 上下文。
 
 ### 字段类型映射
 
-当目标构件包含 `easy4j.infra.dbaccess.dll.FieldType` 时，用产品枚举的 `getFromDataType(String)` 或 `getByClass(Class<?>)` 选取类型，先处理未命中时的 `null`。跨产品读取 SQL 名称、模板、只读 Java 类型列表和首选类型，分别使用 `getFieldType()`、`sqlTemplate()`、`javaTypes()` 和 `preferredJavaType()`。各枚举原有 `getJavaTypes()` 的返回值有数组和列表两种形式。涉及列宽的 JDBC 元数据交给对应方言处理，详见[字段类型映射](../../../../ej-modules/ej-db-access/readme.md#字段类型映射)。
+当目标构件包含 `io.github.lbkones.dbaccess.dll.FieldType` 时，用产品枚举的 `getFromDataType(String)` 或 `getByClass(Class<?>)` 选取类型，先处理未命中时的 `null`。跨产品读取 SQL 名称、模板、只读 Java 类型列表和首选类型，分别使用 `getFieldType()`、`sqlTemplate()`、`javaTypes()` 和 `preferredJavaType()`。各枚举原有 `getJavaTypes()` 的返回值有数组和列表两种形式。涉及列宽的 JDBC 元数据交给对应方言处理，详见[字段类型映射](../../../../ej-modules/ej-db-access/readme.md#字段类型映射)。
 
 当目标构件包含 `FieldTypeDefaults` 时，按 `getParameters()` 判断类型参数。常规长度默认 255，定点数默认精度为 6、小数位为 4。字段上的 `dataTypeAttr` 优先于 `dataLength` 和 `dataDecimal`。需要显式指定零小数位时使用 `@DDLField(dataType = "DECIMAL", dataTypeAttr = {"12", "0"})`。
 
@@ -230,7 +230,7 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 
 ### 共用协议的数据库产品
 
-使用包含 `easy4j.infra.dbaccess.dialect.DatabaseVariant` 的构件时，DDL 和 ORM 可从 MySQL 连接识别 Doris、StarRocks，从 PostgreSQL 连接识别 openGauss。用 `DialectFactory.get(connection).getDbType()` 核对实际连接，分别返回 `doris`、`starrocks`、`opengauss`。驱动没有提供产品特征且服务端版本查询受限时沿用基础方言，先检查 `DynamicDDL.preview()` 再执行。
+使用包含 `io.github.lbkones.dbaccess.dialect.DatabaseVariant` 的构件时，DDL 和 ORM 可从 MySQL 连接识别 Doris、StarRocks，从 PostgreSQL 连接识别 openGauss。用 `DialectFactory.get(connection).getDbType()` 核对实际连接，分别返回 `doris`、`starrocks`、`opengauss`。驱动没有提供产品特征且服务端版本查询受限时沿用基础方言，先检查 `DynamicDDL.preview()` 再执行。
 
 - Doris 和 StarRocks 有主键时分别生成 `UNIQUE KEY`、`PRIMARY KEY`，无主键时生成允许重复数据的 `DUPLICATE KEY`。自动建表会前置键列并按键哈希分桶。单列普通索引分别使用倒排和位图索引。独立唯一约束、检查约束、复合二级索引需要单独迁移。Doris 可生成 `AUTO_INCREMENT(起点)`，StarRocks 使用默认起点。分布式自增键不回填，需要立即使用 ID 时由应用赋值。
 - openGauss 的整数自增主键使用序列类型。清表后序列继续递增。启动脚本缺少 `opengauss.sql` 时可复用 `postgresql.sql`，两种分析库只查找各自的初始化脚本。
@@ -240,7 +240,7 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 
 ## 框架表初始化和 DDL
 
-模块需要在 Easy4j 主库 Flyway 迁移前建表时，通过 `META-INF/services/easy4j.infra.dbaccess.SqlFileSpi` 注册实现。`collect()` 按当前应用配置返回 `SqlFileEnums`，业务模块的实体组用 `models(item)` 提供，避免数据库模块依赖业务实现。迁移前不要实例化依赖这些表的业务 Bean。数据源就绪后需要提前建表的子服务可调用 `OrmInternal.initDb(SqlFileEnums.DB_AUTH_USER)`，指定数据源批量处理时用 `OrmInternal.initDb(source, List.of(SqlFileEnums.DB_AUTH_USER, SqlFileEnums.DB_AUTH_RBAC))`。这两个例子要求引入 `ej-sauth`。全局 `easy4j.disabled.db.autoddl=true` 时跳过，按数据源记录成功项，建表异常会中止当前迁移。
+模块需要在 Easy4j 主库 Flyway 迁移前建表时，通过 `META-INF/services/io.github.lbkones.dbaccess.SqlFileSpi` 注册实现。`collect()` 按当前应用配置返回 `SqlFileEnums`，业务模块的实体组用 `models(item)` 提供，避免数据库模块依赖业务实现。迁移前不要实例化依赖这些表的业务 Bean。数据源就绪后需要提前建表的子服务可调用 `OrmInternal.initDb(SqlFileEnums.DB_AUTH_USER)`，指定数据源批量处理时用 `OrmInternal.initDb(source, List.of(SqlFileEnums.DB_AUTH_USER, SqlFileEnums.DB_AUTH_RBAC))`。这两个例子要求引入 `ej-sauth`。全局 `easy4j.disabled.db.autoddl=true` 时跳过，按数据源记录成功项，建表异常会中止当前迁移。
 
 全局禁用也覆盖 `OrmInternal.autoDDL` 和相关后台轮询，范围及雪花节点号配置见[配置说明](configuration.md#关闭自动建表和后台轮询)。业务代码直接调用 `DynamicDDL` 执行脚本时仍由调用方控制。
 

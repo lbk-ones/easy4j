@@ -4,7 +4,7 @@ import {{package}}.controller.req.NoteControllerReq;
 import {{package}}.controller.req.NoteUpdateControllerReq;
 import {{package}}.domains.Note;
 import {{package}}.dto.NoteDto;
-import easy4j.module.mapstruct.TransferMapper;
+import io.github.lbkones.mapstruct.TransferMapper;
 import org.mapstruct.BeanMapping;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;

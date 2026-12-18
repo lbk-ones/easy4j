@@ -3,8 +3,8 @@ package {{package}}.domains;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Getter;
 import lombok.Setter;
-import easy4j.infra.dbaccess.annotations.JdbcColumn;
-import easy4j.infra.dbaccess.annotations.JdbcTable;
+import io.github.lbkones.dbaccess.annotations.JdbcColumn;
+import io.github.lbkones.dbaccess.annotations.JdbcTable;
 
 /**
  * 示例笔记表实体。

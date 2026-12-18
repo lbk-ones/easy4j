@@ -4,8 +4,8 @@ Easy4j 3.0.0 · Java 17。添加 `io.github.lbk-ones:ej-storage:3.0.0`，或在�
 
 | 需求 | 入口 | 前提 |
 | --- | --- | --- |
-| 自定对象键、范围读取、分页、跨存储复制、签名直传 | [StorageManager](src/main/java/easy4j/module/storage/StorageManager.java) → [StorageBackend](src/main/java/easy4j/module/storage/StorageBackend.java) | 至少一个实例 |
-| 生成文件 ID、保存元信息、提供固定地址 | [FileStorage](../ej-context/src/main/java/easy4j/infra/context/api/storage/FileStorage.java) | 另需 Spring JDBC 和主库，HTTP 入口需 Servlet |
+| 自定对象键、范围读取、分页、跨存储复制、签名直传 | [StorageManager](src/main/java/io/github/lbkones/storage/StorageManager.java) → [StorageBackend](src/main/java/io/github/lbkones/storage/StorageBackend.java) | 至少一个实例 |
+| 生成文件 ID、保存元信息、提供固定地址 | [FileStorage](../ej-context/src/main/java/io/github/lbkones/context/api/storage/FileStorage.java) | 另需 Spring JDBC 和主库，HTTP 入口需 Servlet |
 
 ## 最小配置
 
@@ -63,7 +63,7 @@ easy4j:
 
 ## 对象操作
 
-注入 `easy4j.module.storage.StorageManager`，由 Spring 随应用关闭。手动构造的管理器由创建方关闭。`store(null)` 选默认实例，未知名称报错。以下片段在可抛出 `IOException` 的方法内使用，`manager` 为注入的管理器。
+注入 `io.github.lbkones.storage.StorageManager`，由 Spring 随应用关闭。手动构造的管理器由创建方关闭。`store(null)` 选默认实例，未知名称报错。以下片段在可抛出 `IOException` 的方法内使用，`manager` 为注入的管理器。
 
 ```java
 var disk = manager.store("disk");
@@ -94,7 +94,7 @@ var signed = manager.store("archive").downloadUrl("notes/a.txt", 120);
 
 ## 托管文件和固定地址
 
-服务实现注册到当前 `Easy4jContext`，业务模块只需依赖 `ej-context` 的 `easy4j.infra.context.api.storage.FileStorage`。可直接注入接口，或从已注入的 `Easy4jContext context` 取用。
+服务实现注册到当前 `Easy4jContext`，业务模块只需依赖 `ej-context` 的 `io.github.lbkones.context.api.storage.FileStorage`。可直接注入接口，或从已注入的 `Easy4jContext context` 取用。
 
 ```java
 var files = context.get(FileStorage.class);
@@ -113,7 +113,7 @@ try (var input = new ByteArrayInputStream(bytes)) {
 - `upload` 分配新 ID。原名不含路径且最多 255 字符，媒体类型填 `type/subtype`，省略则用 `application/octet-stream`。传入精确非负长度，短流或超长均失败。`StoredFile` 提供 `id/store/name/contentType/size/sha256/createdAt/url`，时间为毫秒。
 - `find(id)` 只返回可用记录，`open(id)` 返回需关闭的流。`delete(id)` 同时清理对象和记录，不存在时返回 false。内部接口由调用方负责鉴权，`PRIVATE` 的 `url()` 为 null。
 - `PUBLIC` 返回 `/e4j/files/{32位小写十六进制ID}`，部署到子路径时在前面补应用上下文。GET / HEAD 返回 302。云端每次生成临时 GET 地址，默认 300 秒。目录跳转到同前缀的 `/{id}/content`，图片可内联，其余文件按附件下载。私有、未知或已删除的 ID 均返回 404。已发出的云端签名由存储端执行到期策略。
-- 主库启用后经 `ej-db-access` 的 DynamicDDL 创建 [sys_storage_file](src/main/java/easy4j/module/storage/StorageFileRecord.java)，记录存储名、对象键、文件属性、公开标记和状态。更换同名实例的根目录或桶前先迁移对象。`easy4j.disabled.db.autoddl=true` 时需预建表，`easy4j.storage.metadata-enabled=false` 或无主库时只提供对象操作。
+- 主库启用后经 `ej-db-access` 的 DynamicDDL 创建 [sys_storage_file](src/main/java/io/github/lbkones/storage/StorageFileRecord.java)，记录存储名、对象键、文件属性、公开标记和状态。更换同名实例的根目录或桶前先迁移对象。`easy4j.disabled.db.autoddl=true` 时需预建表，`easy4j.storage.metadata-enabled=false` 或无主库时只提供对象操作。
 - 上传先登记 `UPLOADING`，校验成功才发布 `READY`。删除先标为 `DELETING`，失败可按 ID 重试。元数据独立提交，业务回滚时应补偿删除新文件，替换时在提交后清理旧文件。进程中断后先核对陈旧的上传记录与实际对象，确认没有进行中的任务再清理。
 
 ## 控制台管理
@@ -141,7 +141,7 @@ easy4j.minio-secret-key=${MINIO_SECRET_KEY}
 
 Servlet 应用在端点和两项凭据齐全时装配 `EasyMinio`。也可使用 `端点@访问键:密钥` 简写。容器退出时关闭客户端，手动创建的实例由调用方关闭。
 
-`easy4j.infra.common.utils.minio.EasyMinio` 的 `bucketName` 指存储桶，`objectName` 指桶内对象名。
+`io.github.lbkones.storage.minio.EasyMinio` 的 `bucketName` 指存储桶，`objectName` 指桶内对象名。
 
 **权限提醒**　`createBucket` 新建桶时会尝试设置公开读。上传前确认桶和策略。`setBucketPublicReadPolicy` 允许匿名读取桶内全部对象，不授予写入和删除权限。
 

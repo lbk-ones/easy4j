@@ -16,7 +16,7 @@
 直接注入此处的类型需要应用启用 `ej-redis` 并提供 `redisEasy4jCache` Bean，接口类型来自 `ej-context`。
 
 ```java
-import easy4j.infra.context.api.cache.RedisEasy4jCache;
+import io.github.lbkones.context.api.cache.RedisEasy4jCache;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
@@ -84,7 +84,7 @@ class OrderStatusCache {
 
 ### 依赖和装配
 
-- 核对 `io.github.lbk-ones:ej-redis` 中 `easy4j.module.redis.RedisCacheWithFallback<K>` 的构造器和行为。应用按命名空间创建并复用实例。`K` 为回源参数，`get(K)` 返回 `Object`，由应用封装业务类型。
+- 核对 `io.github.lbk-ones:ej-redis` 中 `io.github.lbkones.redis.RedisCacheWithFallback<K>` 的构造器和行为。应用按命名空间创建并复用实例。`K` 为回源参数，`get(K)` 返回 `Object`，由应用封装业务类型。
 - 在已绑定 Easy4j 环境中明确配置 `easy4j.redis-enable`。启用时沿用应用现有 Redis 连接配置和序列化设置，Easy4j 的模板 Bean 名为 `redisTemplate`。显式关闭时查询直接回源。如果应用关闭 Redis 时也要正常启动，使用带限定名的 `ObjectProvider` 获取可选模板。
 - 四参数构造器默认使用普通键并设置 5 分钟 TTL，五参数构造器可指定至少 1 毫秒的 `Duration`。第六参数传 `true` 才启用 Hash。普通键的命名空间可以带尾冒号，组件仍会拼接业务键。应用若使用旧版，先验证尾冒号前缀是否影响键隔离。
 
@@ -93,7 +93,7 @@ class OrderStatusCache {
 下面的 `OrderStatusReader` 由应用的数据访问组件实现。回源函数按同一个订单 ID 查询数据库，返回状态或 `null`。传入的键生成器只返回业务键，`orders:status:v1` 和 ID `42` 最终生成 `easy4j:orders:status:v1:42`。多租户或查询参数会影响结果时，回源入参和键都应覆盖这些维度。普通键的业务标识可能包含保留后缀 `__empty__` 时，先编码业务键以避免与空结果键冲突。
 
 ```java
-import easy4j.module.redis.RedisCacheWithFallback;
+import io.github.lbkones.redis.RedisCacheWithFallback;
 import io.github.lbkones.pure.system.SysConstant;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;

@@ -43,7 +43,7 @@ src/main/java/<应用根包>/
 
 ## 接口返回
 
-HTTP 边界只包装一层 `easy4j.infra.common.header.EasyResult<T>`。单条、列表、分页分别返回 `EasyResult<PurchaseOrderDto>`、`EasyResult<List<PurchaseOrderDto>>`、`EasyResult<PageRes>`。无数据用 `EasyResult<Void>` 和 `EasyResult.ok(null)`。
+HTTP 边界只包装一层 `io.github.lbkones.common.header.EasyResult<T>`。单条、列表、分页分别返回 `EasyResult<PurchaseOrderDto>`、`EasyResult<List<PurchaseOrderDto>>`、`EasyResult<PageRes>`。无数据用 `EasyResult<Void>` 和 `EasyResult.ok(null)`。
 
 业务校验失败沿用应用异常和统一异常处理。直接返回业务失败时按[中英文国际化](#中英文国际化)解析消息。不要手拼响应 Map、复制框架的 `EasyResult` 源码或硬编码消息字段名。文件流及已有外部协议遵守原始响应契约。
 
@@ -141,10 +141,10 @@ import com.example.orders.controller.req.PurchaseOrderPageControllerReq;
 import com.example.orders.controller.req.PurchaseOrderUpdateControllerReq;
 import com.example.orders.dto.PurchaseOrderDto;
 import com.example.orders.service.IPurchaseOrderService;
-import easy4j.infra.common.header.EasyResult;
-import easy4j.infra.dbaccess.domain.PageRes;
-import easy4j.infra.log.RequestLog;
-import easy4j.module.idempotent.WebIdempotent;
+import io.github.lbkones.common.header.EasyResult;
+import io.github.lbkones.dbaccess.domain.PageRes;
+import io.github.lbkones.log.RequestLog;
+import io.github.lbkones.idempotent.WebIdempotent;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -292,7 +292,7 @@ package com.example.orders.mapstruct;
 import com.example.orders.controller.req.PurchaseOrderControllerReq;
 import com.example.orders.domains.PurchaseOrder;
 import com.example.orders.dto.PurchaseOrderDto;
-import easy4j.module.mapstruct.TransferMapper;
+import io.github.lbkones.mapstruct.TransferMapper;
 import org.mapstruct.BeanMapping;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -350,8 +350,8 @@ import com.example.orders.controller.req.PurchaseOrderPageControllerReq;
 import com.example.orders.controller.req.PurchaseOrderUpdateControllerReq;
 import com.example.orders.domains.PurchaseOrder;
 import com.example.orders.dto.PurchaseOrderDto;
-import easy4j.infra.dbaccess.domain.PageRes;
-import easy4j.infra.dbaccess.orm.base.IService;
+import io.github.lbkones.dbaccess.domain.PageRes;
+import io.github.lbkones.dbaccess.orm.base.IService;
 
 /**
  * 提供订单业务操作，通用持久化方法仅供内部复用。
@@ -369,7 +369,7 @@ public interface IPurchaseOrderService extends IService<PurchaseOrder> {
      * 删除已授权的订单。
      *
      * @param id 订单主键
-     * @throws easy4j.infra.common.exception.EasyException 找不到订单
+     * @throws io.github.lbkones.common.exception.EasyException 找不到订单
      */
     void deleteOrder(long id);
 
@@ -378,7 +378,7 @@ public interface IPurchaseOrderService extends IService<PurchaseOrder> {
      *
      * @param id 订单主键
      * @param request 已校验的目标状态
-     * @throws easy4j.infra.common.exception.EasyException 订单不存在或状态已变化
+     * @throws io.github.lbkones.common.exception.EasyException 订单不存在或状态已变化
      */
     void changeStatus(long id, PurchaseOrderUpdateControllerReq request);
 
@@ -387,7 +387,7 @@ public interface IPurchaseOrderService extends IService<PurchaseOrder> {
      *
      * @param id 订单主键
      * @return 订单的可公开字段
-     * @throws easy4j.infra.common.exception.EasyException 找不到订单
+     * @throws io.github.lbkones.common.exception.EasyException 找不到订单
      */
     PurchaseOrderDto detail(long id);
 
@@ -412,10 +412,10 @@ import com.example.orders.dto.PurchaseOrderDto;
 import com.example.orders.mapper.PurchaseOrderMapper;
 import com.example.orders.mapstruct.MapperStruct;
 import com.example.orders.service.IPurchaseOrderService;
-import easy4j.infra.common.header.CheckUtils;
-import easy4j.infra.dbaccess.Page;
-import easy4j.infra.dbaccess.domain.PageRes;
-import easy4j.infra.dbaccess.orm.base.ServiceImpl;
+import io.github.lbkones.common.header.CheckUtils;
+import io.github.lbkones.dbaccess.Page;
+import io.github.lbkones.dbaccess.domain.PageRes;
+import io.github.lbkones.dbaccess.orm.base.ServiceImpl;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -454,7 +454,7 @@ public class PurchaseOrderServiceImpl
      * 检查实际删除条数，避免将不存在的订单报告为成功。
      *
      * @param id 已授权的订单主键
-     * @throws easy4j.infra.common.exception.EasyException 找不到订单
+     * @throws io.github.lbkones.common.exception.EasyException 找不到订单
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -467,7 +467,7 @@ public class PurchaseOrderServiceImpl
      *
      * @param id 已授权的订单主键
      * @param request 通过校验的目标状态
-     * @throws easy4j.infra.common.exception.EasyException 订单不存在或原状态已变化
+     * @throws io.github.lbkones.common.exception.EasyException 订单不存在或原状态已变化
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -484,7 +484,7 @@ public class PurchaseOrderServiceImpl
      *
      * @param id 已授权的订单主键
      * @return 订单编号和状态
-     * @throws easy4j.infra.common.exception.EasyException 找不到订单
+     * @throws io.github.lbkones.common.exception.EasyException 找不到订单
      */
     @Override
     public PurchaseOrderDto detail(long id) {
@@ -533,7 +533,7 @@ ORDER_QUANTITY_INVALID=Order quantity must be positive. Received {0}.
 ```
 
 - 复用已有业务错误码，保持两份资源的键和占位参数一致。参见[订单数量校验](utilities.md#订单分组和索引)，`CheckUtils.checkTrue` 传入消息键和参数，由全局异常处理器调用 `EasyResult.toI18n`。需要直接返回失败时可用 `EasyResult.parseFromI18n("ORDER_QUANTITY_INVALID", String.valueOf(requested))`。
-- `EasyResult.ok(data)` 使用框架的成功文案。自定义提示通过 `easy4j.infra.common.i18n.I18nUtils.getMessage(key, args)` 解析。校验注解使用可本地化的默认消息或由目标应用校验器加载的资源键。错误码、字段名和状态码保持稳定。
+- `EasyResult.ok(data)` 使用框架的成功文案。自定义提示通过 `io.github.lbkones.common.i18n.I18nUtils.getMessage(key, args)` 解析。校验注解使用可本地化的默认消息或由目标应用校验器加载的资源键。错误码、字段名和状态码保持稳定。
 
 ## 验证
 
@@ -549,7 +549,7 @@ ORDER_QUANTITY_INVALID=Order quantity must be positive. Received {0}.
 
 在加载 Web 拦截器的环境中，验证同一幂等键的并发提交、请求完成后的释放和三类写接口的请求日志。关闭自动建表后，验证数据库幂等和日志跳过，Redis 仍能拒绝重复请求。使用 Sentinel 时逐项核对五个接口的资源名，在测试环境验证限流只作用于指定资源。
 
-本仓 `EasyResult.ok` 通过 `I18nUtils` 读取成功消息。优先使用应用已有的 Web 测试上下文。单独组装 MockMvc 时，确认 Servlet 上下文已加载 `easy4j.infra.common.i18n.Config` 提供的 `I18nBean` 和 `I18nUtils`，并为 MockMvc 配置应用使用的语言解析器和异常处理器。测试环境同时支持 XML 和 JSON 时，请求加上 `Accept: application/json`，确保异常响应也按 JSON 解析。
+本仓 `EasyResult.ok` 通过 `I18nUtils` 读取成功消息。优先使用应用已有的 Web 测试上下文。单独组装 MockMvc 时，确认 Servlet 上下文已加载 `io.github.lbkones.common.i18n.Config` 提供的 `I18nBean` 和 `I18nUtils`，并为 MockMvc 配置应用使用的语言解析器和异常处理器。测试环境同时支持 XML 和 JSON 时，请求加上 `Accept: application/json`，确保异常响应也按 JSON 解析。
 
 用目标模块实际构建命令确认 Lombok 生成访问器、MapStruct 生成并填充目标属性、Spring 能注入业务 Mapper。核对 OpenAPI 模型和字段说明。准备一个有多条订单的启用客户和一个有订单的停用客户。验证第二页记录和总数、停用客户空页、非法页码和错误响应。检查序列化结果只有一层 `EasyResult`，记录包含 `id` 和 `status`，未暴露 `customerId` 或实体原始字段 `orderStatus`。
 
