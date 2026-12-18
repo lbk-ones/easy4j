@@ -32,7 +32,7 @@ java -jar target/app.jar --server.address=127.0.0.1 --server.port=0
 
 - **数据库**　精简工程和仅依赖公共模块的工程须显式声明驱动。切库时将模板的 `com.h2database:h2` 换成 `com.mysql:mysql-connector-j`、`com.oracle.database.jdbc:ojdbc8`、`com.microsoft.sqlserver:mssql-jdbc` 或 `com.ibm.db2:jcc`，版本由 Boot 父 POM 管理。ORM 直接引用 PGobject，保留 `org.postgresql:postgresql`。无精简 BOM 时，带主库的 Starter 仍由 `ej-datasource` 提供原驱动。
 - **Excel**　精简 BOM 排除 EasyExcel 和 POI。使用 `EasyExcelUtils` 时移除该 BOM，或依次声明 `org.apache.poi:poi-ooxml:5.4.0` 和 `com.alibaba:easyexcel:4.0.3`，确认依赖树中 POI 版本一致。
-- **MinIO**　显式引入 `io.github.lbk-ones:ej-minio:3.0.0`。Servlet 应用配置 `easy4j.minio-url`、`easy4j.minio-access-key`、`easy4j.minio-secret-key` 后注入 `EasyMinio`，容器负责关闭客户端。两项凭据也可写入端点简写。
+- **文件存储**　显式引入 `io.github.lbk-ones:ej-storage:3.0.0`，多实例与固定地址见[文件存储](configuration.md#文件存储)。Servlet 应用配置 `easy4j.minio-url`、`easy4j.minio-access-key`、`easy4j.minio-secret-key` 后注入 `EasyMinio`，容器负责关闭客户端。两项凭据也可写入端点简写。
 - **接口文档**　公共模块保留 Swagger 注解，MVC 自动文档另需 `ej-knife4j`。聚合界面有独立依赖。WebFlux 网关默认不加载 MVC 文档组件。
 - **通信**　Easy4j RPC 使用 Netty HTTP、基础编解码和 Linux epoll，其他平台回退 NIO。Dubbo Starter 不再通过 DNS 引入 HTTP/3 和 QUIC。直接使用时须声明 Netty 模块和平台原生库。网关保留 Reactor Netty 协议依赖。
 - **Jaeger**　`ej-jaeger` 使用 Boot 的 `AutoConfiguration.imports`。`opentracing.jaeger.enabled=true` 启用追踪，默认开启 Servlet 过滤器。仅在需要时设 `opentracing.jaeger.enable-datasource-filter=true` 包装主库。

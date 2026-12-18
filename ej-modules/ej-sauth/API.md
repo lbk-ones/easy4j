@@ -1,6 +1,6 @@
 # 业务系统接入 Sauth
 
-启动[控制台示例](../../ej-texample/ej-console-example/README.md)的 `sauth-demo`，在[接入调试](http://127.0.0.1:9091/e4j/console/tools/sauth/index.html#api)登录业务账号，或导入 [OpenAPI 3.0](../ej-sauth-admin/frontend/public/sauth-openapi.json) 并指定服务根地址。业务端无需控制台。
+启动[控制台示例](../../ej-texample/ej-console-example/README.md)的 `sauth-demo`，在[接入调试](http://127.0.0.1:9091/e4j/console/tools/sauth/index.html#api)登录业务账号，或导入 [OpenAPI 3.0](../ej-sauth-admin/frontend/public/sauth-openapi.json) 并指定服务根地址。业务端无需控制台。浏览器单点登录、授权码、令牌内省和撤销见 [OAuth2](OAUTH2.md)。创建应用、用户查询、创建组织、授权与图标上传见[管理接口](../ej-sauth-admin/README.md#接入调试与管理接口)。
 
 ## 先跑通一次登录
 
@@ -45,7 +45,7 @@ try {
 | `GET /sauth/me` | 无 | `userId`、`username`、`name`、`tenantId`、`roles`、`permissions`、`staffNo`、`jobTitle`、`organizations`、`departments` 和 `applications` |
 | `POST /sauth/logout` | 无 | 本地会话是否已撤销 |
 
-登录可带 `X-Device-Id`，仅展示，最多 128 个字符。`/sauth/me` 不回传令牌。机构最多一项，部门从直属到上级，应用范围同 `/sauth/applications`。未接入内置目录时三项均为空列表。
+登录可带 `X-Device-Id`，仅展示，最多 128 个字符。`/sauth/me` 不回传令牌。机构最多一项，部门从直属到上级，应用范围同 `/sauth/applications`。每项包含 `code`、`name`、`entryUrl`、`description`、`iconUrl`、`clientId` 和 `permissions`，无客户端密钥。未接入内置目录时三项均为空列表。
 
 检查 HTTP 状态和 `EasyResult.code`，成功为 `"0"`，权限结果 `false` 表示无权。失败读 `message`，如 `A00029` 缺凭据、`A00051` 访问未发布配置。
 

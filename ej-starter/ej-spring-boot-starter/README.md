@@ -168,7 +168,7 @@ Mapper XML 放在 `classpath:mappers/{数据库名}/**/*.xml`，`namespace` 使�
 | XXL-Job | `xxl-job-enable=false`，`xxl-job-admin-url` 可追加 `@令牌`。替换 `xxl-job-access-token` 的默认值 `default_token` |
 | [Quartz](../../ej-modules/ej-schedule/README.md) | `schedule.print-log` 和 `schedule.restart-check-delete` 默认开启，后者控制重启时清理已删除任务的触发器 |
 | 文档与监控 | `knife4j-nacos-aggregation=false`，聚合路由用 `knife4j-nacos-routers`。配置 `admin-server-url` 启用 Admin 客户端，`metrics-enable` 控制指标采集 |
-| 存储与开发 | `elasticsearch-url` 可追加 `@用户名:密码`。显式引入 `io.github.lbk-ones:ej-minio:3.0.0` 后，`minio-url` 可追加 `@访问键:密钥` 或单设 `minio-access-key`、`minio-secret-key`。生成器用 `code-gen` |
+| 存储与开发 | `elasticsearch-url` 可追加 `@用户名:密码`。引入 [ej-storage](../../ej-modules/ej-storage/README.md) 后用 `storage.url` 或 `storage.locations` 配置目录和 S3 兼容存储，原 `EasyMinio` 继续使用 `minio-url`。生成器用 `code-gen` |
 
 ### 请求日志配置
 

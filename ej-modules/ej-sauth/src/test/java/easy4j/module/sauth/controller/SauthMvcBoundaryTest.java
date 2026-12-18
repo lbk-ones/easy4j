@@ -94,7 +94,7 @@ class SauthMvcBoundaryTest {
     private MockMvc mvc;
 
     /**
-     * 仅替换外部凭据验证，保留实际授权策略、路由元数据和请求生命周期。
+     * 模拟未绑定租户和限定租户的外部令牌，保留实际授权策略、路由元数据和请求生命周期。
      */
     @BeforeEach
     void setUp() {
@@ -107,8 +107,16 @@ class SauthMvcBoundaryTest {
         application.registerBean(SpringUtil.class);
         application.registerBean(Easy4jContext.class, () -> context);
         application.registerBean(DefaultAuthorizationStrategy.class);
-        application.registerBean(OAuth2IdentityProvider.class, () -> token ->
-                "valid".equals(token) ? SecurityUser.of(7L, "lin", "林") : null);
+        application.registerBean(OAuth2IdentityProvider.class, () -> token -> {
+            var user = SecurityUser.of(7L, "lin", "林");
+            switch (token) {
+                case "tenant-one" -> user.setTenantId(1L);
+                case "tenant-two" -> user.setTenantId(2L);
+                case "valid" -> { return user; }
+                default -> { return null; }
+            }
+            return user;
+        });
         application.refresh();
         scope = Easy4j.useApplicationContext(application);
         mvc = MockMvcBuilders.standaloneSetup(new Orders())
@@ -325,7 +333,7 @@ class SauthMvcBoundaryTest {
 
     /**
      * 同一账号在两个租户均有同名角色，只有首个租户拥有读取权限。
-     * 直接撤销该授权后，下一次携带原令牌的请求也必须被拒绝。
+     * 绑定租户的令牌不可用请求头切换到有权租户。撤销授权后，原令牌也应被拒绝。
      *
      * @throws Exception 数据库建表或请求分发失败时抛出
      */
@@ -375,6 +383,12 @@ class SauthMvcBoundaryTest {
              * 缺少租户、非法编号、非成员、同名角色权限不足，分别在不同步骤被拒绝。
              * 成功请求必须在控制器内取得已验证的租户，返回后解除线程绑定。
              */
+            mvc.perform(get("/orders").header("Authorization", "Bearer tenant-one"))
+                    .andExpect(content().string("1"));
+            assertEquals(BusCode.A00034, denied(get("/orders").header("Authorization", "Bearer tenant-two")
+                    .header("X-Tenant-Id", "1")));
+            assertEquals(BusCode.A00034, denied(get("/orders").header("Authorization", "Bearer tenant-one")
+                    .header("X-Tenant-Id", "1", "2")));
             denied(get("/orders").header("Authorization", "Bearer valid"));
             assertEquals(BusCode.A00034, denied(orders("invalid")));
             denied(orders("3"));

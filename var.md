@@ -54,6 +54,7 @@
 | 配置键 | 用途与默认值 |
 | --- | --- |
 | `easy4j.sauth.enabled`、`easy4j.sauth.server` | 启用认证、作为认证服务端，默认均关闭 |
+| `easy4j.sauth.oauth2.server-enabled`、`code-ttl-seconds`、`access-token-ttl-seconds` | [单点登录与令牌内省](ej-modules/ej-sauth/OAUTH2.md) 默认关闭，授权码 90 秒，访问令牌 3600 秒 |
 | `easy4j.sauth.jwt-secret` | JWT 签名密钥 |
 | `easy4j.sauth.session-expire-time-seconds`、`easy4j.sauth.session-refresh-time-remaining` | 有效期 10800 秒，续期窗口 600 秒 |
 | `easy4j.sauth.session-storage-type` | 默认 `db`，使用 `redis` 还须启用 Redis |
@@ -76,7 +77,9 @@
 | `easy4j.redis-connection-type` | `Single`（默认）、`Sentinel` 或 `Cluster` |
 | `easy4j.redis-min-ide-size`、`easy4j.redis-connection-pool-size` | 最小空闲连接数 30，连接池上限 500 |
 | `easy4j.elasticsearch-url` | Elasticsearch HTTP 节点，可追加 `@用户名:密码` |
-| `easy4j.minio-url`、`easy4j.minio-access-key`、`easy4j.minio-secret-key` | 需引入 `io.github.lbk-ones:ej-minio:3.0.0`。端点及密钥支持 `端点@访问键:密钥` |
+| `easy4j.storage.url`、`locations`、`stores`、`default-store` | [文件存储](ej-modules/ej-storage/README.md) 的单实例、多实例简写、分项参数与默认实例名，默认无实例 |
+| `easy4j.storage.metadata-enabled`、`redirect-seconds` | 有主库和 Spring JDBC 时默认登记元信息，云端签名默认 300 秒 |
+| `easy4j.minio-url`、`easy4j.minio-access-key`、`easy4j.minio-secret-key` | 需引入 `io.github.lbk-ones:ej-storage:3.0.0`。端点及密钥支持 `端点@访问键:密钥` |
 
 ## Seata、网关与 Sentinel
 

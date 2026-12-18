@@ -22,6 +22,10 @@
     <dependencies>
         <dependency>
             <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-db-access</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-sauth</artifactId>
             <version>${revision}</version>
         </dependency>

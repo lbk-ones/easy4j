@@ -2,7 +2,7 @@
 
 在仓库根目录使用 Windows 上的 PowerShell 7.4+、JDK 17、Maven 3.9 和本地 Docker。准备 `mysql:8.4`、空闲端口及[独立 Seata 2.5.0 协调器](https://seata.apache.org/docs/ops/deploy-by-docker/)（TC）。**测试会提交和回滚全局事务，禁止使用共享业务 TC。**
 
-先按[迁移记录](../../../SPRING_BOOT_4_MIGRATION.md)加 `-Install` 将当前构件装入 `target/phase2-repo`。示例使用 SCA Starter、Cloud 事务和 OpenFeign，关闭 Nacos 和业务表自动创建。
+先按[示例构建说明](../../../ej-texample/README.md#构建并验证)将当前框架安装到 `target/phase2-repo`。示例使用 SCA Starter、Cloud 事务和 OpenFeign，关闭 Nacos 和业务表自动创建。
 
 ```powershell
 $repo = "$PWD/target/phase2-repo"

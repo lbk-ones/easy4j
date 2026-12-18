@@ -30,4 +30,4 @@
 
 [并发明细与阶梯测试](concurrency.html) · [依赖精简报告](dependencies.html)（下载 HTML 后用浏览器打开）
 
-[项目首页](../../../README.md) · [Boot 4 迁移记录](../../../SPRING_BOOT_4_MIGRATION.md)
+[项目首页](../../../README.md)

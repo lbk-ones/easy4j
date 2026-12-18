@@ -148,7 +148,7 @@ final class ProjectGenerator {
 
     /**
      * 合并 Starter、模板和可选功能。依赖管理先应用精简规则，再按需导入 Cloud 版本。
-     * 预览与下载均调用此方法，目录条目用末尾斜线标记。
+     * 预览与下载均调用此方法，目录条目用末尾斜线标记。启用身份服务时为示例请求附带会话认证。
      *
      * @param request 一个项目的完整选项
      * @return 以项目根目录为基准的相对路径及 UTF-8 文本
@@ -280,6 +280,25 @@ final class ProjectGenerator {
         values.put("{{dependencies}}", pom.toString().stripTrailing());
         if (request.features().contains("crud")) {
             bindCrud(values, starter, dependencies, config, request.packageName());
+            /*
+             * 身份服务会保护生成的笔记接口。示例从私有 HTTP 环境读取凭据，只在本次客户端会话使用令牌。
+             * 保留未启用认证时的请求格式，不在业务控制器上添加匿名访问例外。
+             */
+            boolean login = request.features().contains("sauthAdmin");
+            values.put("{{loginStep}}", login ? """
+                    ### 先在控制台创建租户和用户，将 tenantId、username、password 配置到 HTTP 客户端的私有环境中
+                    POST http://localhost:%d/sauth/login
+                    Content-Type: application/json
+
+                    {"tenantId":{{tenantId}},"username":"{{username}}","password":"{{password}}"}
+
+                    > {%%
+                        client.assert(response.body.code === "0", "登录失败，请核对租户与账号");
+                        client.global.set("noteToken", response.body.data.token);
+                    %%}
+
+                    """.formatted(request.port()) : "");
+            values.put("{{noteAuthHeader}}", login ? "\nX-Access-Token: {{noteToken}}" : "");
         }
 
         Map<String, String> result = MapUtil.newLinkedHashMap();

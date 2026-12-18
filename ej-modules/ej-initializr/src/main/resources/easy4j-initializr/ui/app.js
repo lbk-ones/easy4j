@@ -94,6 +94,9 @@ function update() {
         ...features.map(id => catalog.features[id].config));
     const vars = new Set(Object.values(config).flatMap(v => [...v.matchAll(/\$\{([A-Z_]+)\}/g)].map(m => m[1])));
     byId('hint').textContent = vars.size ? '启动前设置环境变量 ' + [...vars].join('、') : '';
+    if (features.includes('noDdl') && (features.includes('sauthAdmin') || extra.has('ej-storage'))) {
+        byId('hint').textContent += ' 已关闭内部建表，首次使用身份管理或固定地址请预建表或取消该选项。';
+    }
     byId('error').textContent = '';
 }
 
@@ -158,6 +161,10 @@ async function generate(action) {
 form.onchange = ({target}) => {
     if (target.name === 'starter') return changeStarter();
     if (target.name === 'template') return changeTemplate();
+    if (target.name === 'features' && target.value === 'sauthAdmin' && target.checked) {
+        // 首次接入需要系统表，已有表的部署可重新勾选关闭内部建表。
+        byId('features').querySelector('input[value="noDdl"]').checked = false;
+    }
     if (target.name === 'modules') {
         if (target.checked) extra.add(target.value);
         else extra.delete(target.value);

@@ -17,7 +17,9 @@ package example.console;
 import easy4j.module.sauth.admin.AccessManagement;
 import easy4j.module.sauth.admin.AccessManagement.Command;
 import easy4j.module.sauth.annotations.HasPermission;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -27,24 +29,28 @@ import java.util.Set;
 
 /**
  * 只在权限演示配置下向独立内存库写入示例数据，使用和控制台相同的事务入口。
+ * 启用单点登录时，订单、报表客户端的凭据仅交给同进程内的演示后端。
  */
 @RestController
 @Profile("sauth-demo & !sauth-client")
-@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "easy4j.sauth.rbac-enabled", havingValue = "true")
+@ConditionalOnProperty(name = "easy4j.sauth.rbac-enabled", havingValue = "true")
 public class SauthDemo implements CommandLineRunner {
     private final AccessManagement admin;
+    private final ObjectProvider<SsoClientDemo> clients;
 
     /**
      * 注入当前应用的管理服务。
      *
      * @param admin 内置授权管理入口
+     * @param clients 按开关装配的应用回调后端
      */
-    public SauthDemo(AccessManagement admin) {
+    public SauthDemo(AccessManagement admin, ObjectProvider<SsoClientDemo> clients) {
         this.admin = admin;
+        this.clients = clients;
     }
 
     /**
-     * 初始化两个租户，演示同一个账号在两个租户下持有不同角色的情况。
+     * 初始化两个租户，演示同一个账号在不同租户下持有不同角色和应用范围。
      *
      * @param args 启动参数，示例只读取固定的本地数据
      */
@@ -118,11 +124,23 @@ public class SauthDemo implements CommandLineRunner {
             link.setTargetType("permission");
             link.setGrants(Set.of("order:read", "order:edit", "workspace", "member:read"));
             admin.execute(link, "demo");
+            /*
+             * 订单按部门开放，报表只对管理员和分析师可见，验证同一会话跨应用时仍重新授权。
+             */
+            if (clients.getIfAvailable() != null) {
+                link.setCode("reports");
+                link.setTargetType("role");
+                link.setGrants(Set.of("admin", "analyst"));
+                admin.execute(link, "demo");
+                link.setTargetType("permission");
+                link.setGrants(Set.of("report:read", "report:export"));
+                admin.execute(link, "demo");
+            }
         }
     }
 
     /**
-     * 创建同编码但数据相互隔离的两套企业目录。示例信用代码仅用于本地测试。
+     * 创建同编码但数据相互隔离的两套企业目录。两套客户端回调使用容器实际端口，示例信用代码仅用于本地测试。
      *
      * @param tenant 已初始化的演示租户
      */
@@ -150,8 +168,18 @@ public class SauthDemo implements CommandLineRunner {
         app.setCode("orders");
         app.setDisplayName("订单工作台");
         app.setDescription("订单管理与成员协作");
-        app.setEntryUrl("https://orders.example.org");
-        admin.execute(app, "demo");
+        var client = clients.getIfAvailable();
+        if (client == null) {
+            admin.execute(app, "demo");
+        } else {
+            client.register(admin, app);
+            var reports = command(tenant, "saveApplication");
+            reports.setCode("reports");
+            reports.setDisplayName("报表中心");
+            reports.setDescription("销售报表与数据分析");
+            reports.setSortOrder(10);
+            client.register(admin, reports);
+        }
         var dict = command(tenant, "saveDictionary");
         dict.setCode("order.status");
         dict.setDisplayName("订单状态");

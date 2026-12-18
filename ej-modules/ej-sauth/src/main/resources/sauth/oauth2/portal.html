@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>统一登录 · Easy4j</title>
+  <link rel="icon" href="./brand.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./portal.css">
+  <script src="./portal.js" defer></script>
+</head>
+<body data-screen="{{screen}}" data-tenant="{{tenant}}">
+<main id="login">
+  <section class="identity">
+    <img class="brand" src="./brand.svg" alt="Easy4j">
+    <div class="headline">
+      <h1>一个账号，<br>连接你的工作。</h1>
+      <p>登录后即可访问已授权的应用。</p>
+    </div>
+    <svg class="network" viewBox="0 0 480 254" fill="none" aria-hidden="true">
+      <defs>
+        <pattern id="grid" width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1.1" fill="#9384cb" opacity=".47"/>
+        </pattern>
+        <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+          <stop stop-color="#9959ff"/><stop offset="1" stop-color="#5021c6"/>
+        </linearGradient>
+      </defs>
+      <rect width="480" height="254" fill="url(#grid)"/>
+      <g stroke="#a497dc" stroke-width="1.8">
+        <path d="M0 62h99c35 0 30 62 70 62h70M0 205h125c38 0 38-81 77-81h38M240 124h63c48 0 36-74 81-74h96M240 124h27c47 0 43 83 95 83h118"/>
+        <path d="M28 124h418" stroke-dasharray="4 9"/>
+      </g>
+      <g fill="#fff" stroke="#dcd5f6" stroke-width="1.5">
+        <rect x="55" y="32" width="60" height="60" rx="17"/>
+        <rect x="83" y="175" width="60" height="60" rx="17"/>
+        <rect x="353" y="20" width="60" height="60" rx="17"/>
+        <rect x="317" y="177" width="60" height="60" rx="17"/>
+      </g>
+      <g stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+        <g stroke="#6530d1">
+          <rect x="71" y="50" width="28" height="26" rx="5"/><path d="M78 47v6m14-6v6m-21 6h28M78 68h5"/>
+          <path d="M336 220v-12m10 12v-24m11 24v-18"/>
+        </g>
+        <path stroke="#139480" d="M102 215h20a7 7 0 0 0 2-14 11 11 0 0 0-21 1 6.5 6.5 0 0 0-1 13Z"/>
+        <path stroke="#ee895a" d="M368 58v-16l15-7 15 7v16l-15 8zm0-16 15 7 15-7m-15 7v17"/>
+      </g>
+      <circle cx="241" cy="124" r="69" fill="#e5ddff" stroke="#d5c8ff"/>
+      <circle cx="241" cy="124" r="59" fill="#f8f6ff"/>
+      <rect x="195" y="78" width="92" height="92" rx="28" fill="url(#tile)"/>
+      <g stroke="#fff" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M241 97c8 6 15 8 23 10v15c0 15-11 24-23 30-12-6-23-15-23-30v-15c8-2 15-4 23-10Z"/>
+        <path d="m230 123 8 8 15-16" stroke="#86ffe6"/>
+      </g>
+      <circle cx="147" cy="105" r="4" fill="#8855f3"/>
+      <circle cx="333" cy="100" r="4" fill="#24c3a1"/>
+    </svg>
+  </section>
+  <section class="login-form">
+    <img class="brand small" src="./brand.svg" alt="Easy4j">
+    <form id="sign-in" method="post" action="./login">
+      <h2>统一登录</h2>
+      <p class="hint">使用你的组织账号继续</p>
+      <label for="username">账号</label>
+      <input id="username" name="username" required autocomplete="username" maxlength="128" placeholder="请输入登录账号">
+      <label for="password">密码</label>
+      <div class="secret">
+        <input id="password" name="password" type="password" required autocomplete="current-password" maxlength="256" placeholder="请输入密码">
+        <button type="button" id="reveal" aria-label="显示密码" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+      <label for="tenant">租户编号 <span id="optional">单租户账号可不填</span></label>
+      <input id="tenant" name="tenant_id" inputmode="numeric" pattern="[1-9][0-9]*" maxlength="19" placeholder="请输入租户编号">
+      <div id="login-error" class="error" role="alert"></div>
+      <button type="submit" class="primary">登录</button>
+    </form>
+    <noscript>请启用 JavaScript 完成登录。</noscript>
+  </section>
+</main>
+<div id="office">
+  <header><div class="bar">
+    <img class="brand" src="./brand.svg" alt="Easy4j">
+    <div class="account"><span id="avatar" aria-hidden="true"></span><span id="name"></span>
+      <button type="button" id="logout">退出登录</button>
+    </div>
+  </div></header>
+  <main class="workspace">
+    <div class="intro">
+      <div><p id="tenant-label"></p><h1>应用工作台</h1></div>
+      <label class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input type="search" id="search" placeholder="搜索应用名称或编码" aria-label="搜索应用">
+      </label>
+    </div>
+    <div class="list-heading"><h2>我的应用</h2><span id="count" aria-live="polite"></span></div>
+    <div id="cards"></div>
+    <p id="status" role="status">正在加载应用…</p>
+  </main>
+</div>
+</body>
+</html>

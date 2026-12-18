@@ -1,0 +1,99 @@
+:root {
+  color-scheme: light;
+  --violet: #6630ce;
+  --muted: #696579;
+  --line: #e4e3ec;
+  font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  color: #22183e;
+  background: #f6f6fb;
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box }
+body, h1, h2, h3, p { margin: 0 }
+body[data-screen=login] { display: grid; place-items: center; min-height: 100svh; padding: 36px 22px; background: radial-gradient(ellipse at 12% 5%, #e8e2fa, transparent 56%), #f5f6fb }
+body[data-screen=login] #office, body[data-screen=workbench] #login, .brand.small { display: none }
+.brand { width: 126px; display: block }
+#login { width: min(990px, 100%); display: grid; grid-template-columns: 1fr 1fr; min-height: 570px; background: white; border-radius: 26px; overflow: hidden; box-shadow: 0 24px 72px #2b175518, 0 4px 12px #39256905 }
+.identity { display: flex; flex-direction: column; align-items: flex-start; padding: 46px 0 34px; background: linear-gradient(134deg, #f3efff, #e8e2ff 60%, #e2e8ff); overflow: hidden }
+.identity .brand, .headline { margin-left: 12% }
+.headline { margin-top: 58px }
+.headline h1 { font-size: clamp(34px, 3vw, 41px); line-height: 1.31; letter-spacing: -.025em; font-weight: 740 }
+.headline p { color: #625779; margin-top: 19px; letter-spacing: .02em }
+.network { margin: auto 0 0; width: 100%; min-height: 205px; padding-top: 20px }
+.login-form { display: grid; align-content: center; justify-items: center; padding: 52px 12% }
+form { width: 100%; max-width: 346px }
+h2 { font-size: 28px; line-height: 1.28; letter-spacing: -.02em }
+.hint { margin: 11px 0 31px; color: var(--muted) }
+label { display: flex; justify-content: space-between; align-items: baseline; margin: 20px 0 9px; font-weight: 550; font-size: 14px }
+#optional { font-size: 12px; color: var(--muted); font-weight: 400 }
+button, input { font: inherit; color: inherit; border-radius: 9px; border: 1px solid var(--line); background: white; transition: border-color .16s, box-shadow .16s, background .16s }
+input { width: 100%; height: 46px; padding: 0 14px; border-color: #dcd9e6 }
+input::placeholder { color: #908ba0; font-size: 14px }
+input:read-only { background: #f7f7fb; color: var(--muted) }
+input:focus, button:focus-visible, a:focus-visible { outline: none; border-color: #8b5cde; box-shadow: 0 0 0 3px #7738d41c }
+button { cursor: pointer; font-size: 14px; padding: 8px 14px }
+button:hover { color: var(--violet); border-color: #c1a1fc }
+button:disabled { opacity: .74; cursor: progress }
+button svg, .search svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; display: block }
+.secret, .search { position: relative }
+.secret input { padding-right: 48px }
+#reveal { position: absolute; top: 5px; right: 5px; color: var(--muted); border: none; padding: 8px }
+#reveal[aria-pressed=true] { color: var(--violet); background: #f0e8ff }
+.error { color: #b82641; font-size: 13px; min-height: 38px; padding-top: 9px }
+.primary { width: 100%; font-size: 16px; color: white; background: var(--violet); border: 0; font-weight: 600; height: 47px; box-shadow: 0 4px 10px #652ace20 }
+.primary:hover { background: #5422b3; color: white }
+header { background: white; border-bottom: 1px solid var(--line) }
+.bar, .workspace { width: min(1116px, 90vw); margin: auto }
+.bar, .account, .intro, .title, .card-foot, .list-heading { display: flex; align-items: center; gap: 14px }
+.bar, .intro, .card-foot { justify-content: space-between }
+.bar { height: 76px }
+.account { font-size: 14px; gap: 10px }
+#avatar, .mark, #count { display: grid; place-items: center; flex-shrink: 0; background: #efe8fc; color: var(--violet); font-weight: 600 }
+#avatar { width: 34px; height: 34px; border-radius: 50% }
+#logout { margin-left: 12px; padding: 7px 12px; font-size: 13px }
+.workspace { padding: 52px 0 64px }
+.intro { align-items: flex-end; flex-wrap: wrap }
+.intro h1 { margin-top: 9px; font-size: 32px }
+#tenant-label { color: var(--muted); font-size: 14px }
+.search { width: 300px; margin: 0; max-width: 100% }
+.search svg { position: absolute; top: 12px; left: 14px; color: var(--muted) }
+.search input { padding-left: 43px; height: 44px; font-weight: 400 }
+.list-heading { margin: 42px 0 16px; gap: 9px }
+.list-heading h2 { font-size: 18px }
+#count { border-radius: 8px; padding: 2px 8px; font-size: 13px }
+#cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(316px, 100%), 1fr)); gap: 18px }
+.card { display: flex; flex-direction: column; background: white; color: inherit; border: 1px solid var(--line); border-radius: 16px; padding: 24px 24px 18px; text-decoration: none; box-shadow: 0 4px 10px #45385f03; transition: box-shadow .2s, border-color .2s }
+a.card:hover { border-color: #be9af8; box-shadow: 0 7px 20px #573b9612 }
+.mark { height: 46px; width: 46px; border-radius: 13px; font-size: 21px; overflow: hidden }
+.mark img { width: 100%; height: 100%; object-fit: contain; background: white }
+.color-1 { background: #dcf6ee; color: #157762 }
+.color-2 { background: #e3ecff; color: #365eb6 }
+.color-3 { background: #fff0de; color: #aa5616 }
+.title h3 { font-size: 18px; overflow-wrap: anywhere }
+.card p, #status { color: var(--muted); font-size: 14px; line-height: 1.7 }
+.card p { margin: 17px 0 20px; overflow-wrap: anywhere; flex: 1 }
+.card-foot { font-size: 13px; color: var(--muted); border-top: 1px solid #efedf4; padding-top: 15px }
+.card-foot span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.card-foot strong { flex-shrink: 0; font-weight: 500 }
+a.card strong { color: var(--violet); font-weight: 600 }
+#status:not(:empty) { text-align: center; background: white; border-radius: 12px; border: 1px dashed #d6d1e4; padding: 56px 18px; margin-top: 10px }
+@media (max-width: 800px) {
+  #login { display: block; min-height: 0; max-width: 460px; border-radius: 18px }
+  .identity { display: none }
+  .login-form { padding: 38px 9% 46px }
+  .brand.small { display: block; width: 114px; margin-bottom: 32px; justify-self: start }
+  .workspace { padding-top: 34px }
+  .intro h1 { font-size: 27px }
+  .search { width: 100%; margin-top: 12px }
+  .list-heading { margin-top: 30px }
+  .bar { height: 64px }
+  .bar .brand { width: 102px }
+  .account { gap: 6px }
+  #name { max-width: 22vw; text-overflow: ellipsis; overflow: hidden; white-space: nowrap }
+  #logout { margin-left: 2px; padding: 6px 8px }
+}
+@media (max-width: 400px) {
+  body[data-screen=login] { padding: 16px 12px }
+  #avatar { display: none }
+}

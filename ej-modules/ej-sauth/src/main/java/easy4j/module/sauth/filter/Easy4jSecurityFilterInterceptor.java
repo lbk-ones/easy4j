@@ -15,6 +15,7 @@
 package easy4j.module.sauth.filter;
 
 import io.github.lbkones.pure.system.ServiceLoaderUtil;
+import io.github.lbkones.pure.bean.Convert;
 import io.github.lbkones.pure.bean.ReflectUtil;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.spring.SpringUtil;
@@ -286,7 +287,7 @@ public class Easy4jSecurityFilterInterceptor extends AbstractEasy4JWebMvcHandler
     /**
      * 校验第三方访问令牌并按本地有效成员关系授权，身份只在当前请求内生效。
      *
-     * @param request 携带可选租户选择头的请求
+     * @param request 可用单个租户头选择未绑定的身份，不能覆盖令牌绑定的租户
      * @param handler 目标控制器方法
      * @param token 去除方案前缀的原始令牌
      * @throws EasyException 未启用令牌认证、账号不可用或缺少权限
@@ -302,9 +303,24 @@ public class Easy4jSecurityFilterInterceptor extends AbstractEasy4JWebMvcHandler
         }
         var rbac = application.getBeanProvider(RbacService.class).getIfAvailable();
         if (rbac != null) {
-            String tenant = request.getHeader("X-Tenant-Id");
-            if (tenant != null && !tenant.matches("[1-9][0-9]{0,17}")) throw new EasyException(BusCode.A00034);
-            user.setTenantId(rbac.resolveTenant(user.getUserId(), tenant == null ? user.getTenantId() : Long.valueOf(tenant)));
+            /*
+             * 已绑定的身份只能进入签发租户。无租户声明的外部身份仍按原有成员关系选择。
+             * 拒绝重复头，防止代理和业务控制器分别取到不同的租户。
+             */
+            Long requested = user.getTenantId();
+            var headers = request.getHeaders("X-Tenant-Id");
+            if (headers.hasMoreElements()) {
+                String header = headers.nextElement();
+                if (headers.hasMoreElements() || !header.matches("[1-9][0-9]{0,18}")) {
+                    throw new EasyException(BusCode.A00034);
+                }
+                Long tenant = Convert.toLong(header, null);
+                if (tenant == null || !tenant.toString().equals(header) || requested != null && !requested.equals(tenant)) {
+                    throw new EasyException(BusCode.A00034);
+                }
+                requested = tenant;
+            }
+            user.setTenantId(rbac.resolveTenant(user.getUserId(), requested));
         }
         var online = new OnlineUserInfo(user);
         online.handlerAuthorityList(user.getUsername());

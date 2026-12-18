@@ -41,7 +41,8 @@ easy4j:
 | Nacos 配置、注册 | `easy4j.nacos-config-url`、`easy4j.nacos-discovery-url` | `config:8848@reader:${NACOS_PASSWORD}` |
 | Seata 的 Nacos 注册中心，含[可选 Dubbo 3 模块](../ej-modules/ej-dns/ej-seata-dubbo3/README.md) | `easy4j.seata-nacos-url` | `tc:8848@seata:${TC_PASSWORD}` |
 | Spring Boot Admin | `easy4j.admin-server-url` | `https://admin:8443/ui@client:${ADMIN_PASSWORD}` |
-| MinIO | `easy4j.minio-url` | `https://store:9000@${MINIO_ACCESS_KEY}:${MINIO_SECRET_KEY}` |
+| [文件存储](../ej-modules/ej-storage/README.md) | `easy4j.storage.url` 或 `easy4j.storage.locations.<实例名>` | `local:/srv/files`、`nfs:/mnt/files` 或 `s3:https://store.example.org/archive?region=us-east-1@${AK}:${SK}` |
+| 原 MinIO 工具 | `easy4j.minio-url` | `https://store:9000@${MINIO_ACCESS_KEY}:${MINIO_SECRET_KEY}` |
 | Elasticsearch | `easy4j.elasticsearch-url` | `https://es1:9200,https://es2:9200@reader:${ES_PASSWORD}` |
 | XXL-JOB | `easy4j.xxl-job-admin-url` | `https://jobs/xxl-job-admin@:${XXL_JOB_TOKEN}` |
 | RPC 注册库 | `easy4j.rpc.registry-jdbc-url` | `jdbc:mysql://db:3306/registry@rpc:${RPC_PASSWORD}` |
@@ -88,7 +89,8 @@ spring:
 - **[Redis](../ej-modules/ej-redis/README.md)** 设 `easy4j.redis-enable=true`。`easy4j.redis-connection-type` 可选 `Single`（默认）、`Cluster`、`Sentinel`。前两者支持 ACL。哨兵模式下 `mymaster` 是主节点组名，密码用于数据节点，哨兵密码另设 `easy4j.redis-sentinel-password`。
 - **[Nacos](../ej-modules/ej-spring-cloud/readme.md)** 配置和注册各按本组简写 → 本组分项 → 公共连接补齐。Data ID、分组、命名空间另配。`seata.registry.type=nacos` 时先取独立连接，再取公共连接。仅 `ej-spring-cloud-pure-nacos` 直接解析表中两个 Spring Cloud 原生键。
 - **[RPC](../ej-modules/ej-rpc/readme.md)** 注册库、Nacos、监控读写库均优先使用简写凭据。缺省地址沿用原选库规则。复用整条连接写 `url: "${easy4j.rpc.registry-jdbc-url}"`，不要依赖自动生成的账号密码占位符。
-- **其他** 使用 MinIO 时显式引入 `io.github.lbk-ones:ej-minio:3.0.0`，保留 `easy4j.minio-access-key`、`easy4j.minio-secret-key`，每个 `EasyMinio` 实例独立复用客户端。XXL-JOB 保留 `easy4j.xxl-job-access-token`，Jaeger 保留 HTTP 账号和令牌分项。`ej-elasticsearch` 映射至 `spring.elasticsearch` 下的 `uris`、`username`、`password`。
+- **文件存储** 显式引入 `io.github.lbk-ones:ej-storage:3.0.0`。`storage.default-store` 选择默认实例。`storage.stores.<实例名>` 可分项配置端点、桶、区域和凭据。云端简写支持 `minio/oss/cos/qiniu/unicom/ks3`。旧工具 `EasyMinio` 仍识别 `easy4j.minio-access-key` 和 `easy4j.minio-secret-key`。
+- **其他** XXL-JOB 保留 `easy4j.xxl-job-access-token`，Jaeger 保留 HTTP 账号和令牌分项。`ej-elasticsearch` 映射至 `spring.elasticsearch` 下的 `uris`、`username`、`password`。
 
 ## Java 中直接使用
 

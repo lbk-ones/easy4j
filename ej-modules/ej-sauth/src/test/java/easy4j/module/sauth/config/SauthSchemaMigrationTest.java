@@ -43,7 +43,7 @@ import static org.mockito.Mockito.*;
 class SauthSchemaMigrationTest {
 
     /**
-     * 在不启动 Web 服务的条件下模拟两个独立应用。第一个库提前创建用户表，
+     * 在不启动 Web 服务的条件下模拟两个独立应用。第一个库提前创建用户表，第二个库开启 OAuth2，
      * 两个库的第一份迁移脚本都必须能访问所有认证实体，重复迁移不能丢失已有数据。
      */
     @Test
@@ -54,7 +54,8 @@ class SauthSchemaMigrationTest {
                 application.setEnvironment(new MockEnvironment()
                         .withProperty("easy4j.sauth.enabled", "true")
                         .withProperty("easy4j.sauth.server", "true")
-                        .withProperty("easy4j.sauth.rbac-enabled", "true"));
+                        .withProperty("easy4j.sauth.rbac-enabled", "true")
+                        .withProperty("easy4j.sauth.oauth2.server-enabled", Boolean.toString(index == 1)));
                 application.getBeanFactory().registerSingleton("dataSource", db);
                 application.refresh();
                 try (var ignored = Easy4j.useApplicationContext(application)) {
@@ -68,7 +69,7 @@ class SauthSchemaMigrationTest {
                     var strategy = new Easy4jFlywayMigrationStrategy();
                     strategy.migrate(flyway);
                     strategy.migrate(flyway);
-                    assertEquals(16, tableCount(db));
+                    assertEquals(index == 1 ? 17 : 16, tableCount(db));
                     assertEquals(1, OrmFactory.getInternal(db, config -> config.setInTransaction(false))
                             .queryMapListBySql("select * from sys_sec_tenant where tenant_id = 9901", false).size());
                 }

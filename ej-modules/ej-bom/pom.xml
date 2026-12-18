@@ -284,7 +284,7 @@
             </dependency>
             <dependency>
                 <groupId>io.github.lbk-ones</groupId>
-                <artifactId>ej-minio</artifactId>
+                <artifactId>ej-storage</artifactId>
                 <version>${revision}</version>
             </dependency>
             <!--ej-db-access-->

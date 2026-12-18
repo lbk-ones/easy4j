@@ -42,7 +42,8 @@ description: 按项目实际依赖的 Easy4j 版本编写或维护 Java 应用�
 | 接入 ej-webmvc 全局异常处理、定位业务码丢失、处理参数校验或排查语言回退 | [全局异常处理与校验](references/webmvc.md) |
 | 编写 ORM Mapper、单表读写、复杂联表或数据库事务 | [数据库访问](references/database.md) |
 | 选集合、字符串、时间、校验等工具，或处理运行期动态属性拷贝 | [工具速查](references/tool-index.md) · [用法](references/utilities.md) |
-| 接入登录、OAuth2 资源服务器、租户 RBAC 或权限管理界面 | [身份认证与授权](references/sauth.md) |
+| 多存储、托管文件、固定地址或 MinIO | [文件存储](references/configuration.md#文件存储) |
+| 接入登录、OAuth2 单点登录与内省、租户 RBAC 或权限管理界面 | [身份认证与授权](references/sauth.md) |
 | 在业务事务中发布本地消息 | [本地消息表](references/local-message.md) |
 | 读写或失效应用缓存，配置 `RedisCacheWithFallback` 降级查询 | [Redis 缓存](references/cache.md) |
 | 导出接口或调用远端服务 | [RPC](references/rpc.md) |

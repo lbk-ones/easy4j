@@ -1,7 +1,7 @@
 @base = http://localhost:{{port}}/api/notes
 
-### 新建
-POST {{base}}
+{{loginStep}}### 新建
+POST {{base}}{{noteAuthHeader}}
 Content-Type: application/json
 
 {"content":"Hello Easy4j"}
@@ -11,19 +11,19 @@ Content-Type: application/json
 %}
 
 ### 修改
-PUT {{base}}/{{noteId}}
+PUT {{base}}/{{noteId}}{{noteAuthHeader}}
 Content-Type: application/json
 
 {"content":"Updated"}
 
 ### 详情
-GET {{base}}/{{noteId}}
+GET {{base}}/{{noteId}}{{noteAuthHeader}}
 
 ### 分页
-POST {{base}}/page
+POST {{base}}/page{{noteAuthHeader}}
 Content-Type: application/json
 
 {"pageNo":1,"pageSize":10}
 
 ### 删除
-DELETE {{base}}/{{noteId}}
+DELETE {{base}}/{{noteId}}{{noteAuthHeader}}

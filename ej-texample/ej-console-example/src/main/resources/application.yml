@@ -22,11 +22,16 @@ easy4j:
   redis-connection-type: Single
   boot:
     debug: true
+  # 本地示例目录可替换为任意已配置的存储实例。
+  storage:
+    url: "local:${java.io.tmpdir}/easy4j-console-icons"
   sauth:
     enabled: true
     server: true
     register-to-nacos: false
     rbac-enabled: true
+    oauth2:
+      server-enabled: true
 spring:
   profiles:
     default: rpc

@@ -17,6 +17,7 @@ package easy4j.module.sauth.authentication;
 import easy4j.infra.base.properties.SauthProperties;
 import easy4j.infra.dbaccess.orm.IDBAccess;
 import easy4j.module.sauth.domain.SecurityUser;
+import io.github.lbkones.pure.bean.Convert;
 import io.github.lbkones.pure.core.Assert;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.time.SystemClock;
@@ -83,6 +84,7 @@ public final class IntrospectionIdentityProvider implements OAuth2IdentityProvid
 
     /**
      * 发送客户端认证和表单令牌。远端异常、无效令牌和不唯一的映射均拒绝访问。
+     * 发行方提供 tenant_id 时，仅接受正整数租户并绑定到本次返回的身份。
      *
      * @param token 请求中的访问令牌
      * @return 唯一匹配的本地账号，无法验证时返回空值
@@ -109,8 +111,22 @@ public final class IntrospectionIdentityProvider implements OAuth2IdentityProvid
         if (!accepts(claims, settings, SystemClock.now() / 1000L)) return null;
         String subject = claims.path("sub").stringValue();
         var users = orm.query("select * from sys_sec_user where map_code = ?", SecurityUser.class, subject);
-        return users.size() == 1 && subject.equals(users.get(0).getMapCode())
-                && !Integer.valueOf(1).equals(users.get(0).getIsDeleted()) ? users.get(0) : null;
+        if (users.size() != 1 || !subject.equals(users.get(0).getMapCode())
+                || Integer.valueOf(1).equals(users.get(0).getIsDeleted())) return null;
+        var user = users.get(0);
+        /*
+         * 兼容没有租户声明的外部令牌。声明存在时禁止忽略格式错误或溢出的标识，
+         * 否则调用方可能用请求头把受限身份降级成可任选租户的身份。
+         */
+        if (claims.has("tenant_id")) {
+            var tenant = claims.path("tenant_id");
+            String value = tenant.isIntegralNumber() ? tenant.toString() : tenant.stringValue("");
+            if (!value.matches("[1-9][0-9]{0,18}")) return null;
+            Long id = Convert.toLong(value, null);
+            if (id == null || !id.toString().equals(value)) return null;
+            user.setTenantId(id);
+        }
+        return user;
     }
 
     /**

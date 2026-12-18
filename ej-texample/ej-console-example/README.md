@@ -32,6 +32,12 @@ java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.
 | [撤销林晓雨的订单权限](#不重新登录验证角色变更) | 原令牌下一次请求即被拒绝 |
 | 在在线会话中下线该用户 | 对应令牌失效，另一租户的会话仍然可用 |
 
+### 体验单点登录
+
+启动上面的 `sauth-demo`。访问[统一登录页](http://127.0.0.1:9091/oauth2/login)，使用 `lin` / `Easy4j-demo-2026`、租户 `1001`，点击工作台中的订单应用。再次打开[订单直达链接](http://127.0.0.1:9091/oauth2/login?app=orders&tenant_id=1001)，再切换到[报表中心](http://127.0.0.1:9091/oauth2/login?app=reports&tenant_id=1001)，同租户无需重复输入密码。订单按部门授权，报表只对管理员和分析师开放。退出工作台后重试，应重新要求登录。
+
+[订单与报表应用](src/main/java/example/console/SsoClientDemo.java) 在回环地址演示 PKCE、令牌兑换、内省与撤销，凭据每次启动随机生成。请统一使用 `127.0.0.1`。图标存入 `${java.io.tmpdir}/easy4j-console-icons`，H2 重启会清空文件元信息。正式环境使用持久主库和独立存储，见 [OAuth2 接入](../../ej-modules/ej-sauth/OAUTH2.md)。
+
 ### 调整菜单与查看会话
 
 在[资源权限](http://127.0.0.1:9091/e4j/console/tools/sauth/index.html#permissions)打开「菜单排序」。将「成员目录」拖到「报表中心」上方换序，拖入则变成子菜单。移动自动保存，也可编辑上级。

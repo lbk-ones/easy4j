@@ -21,6 +21,7 @@ import easy4j.infra.dbaccess.orm.IDBAccess;
 import easy4j.infra.dbaccess.orm.conditions.WhereBuild;
 import easy4j.module.sauth.domain.OnlineUserInfo;
 import easy4j.module.sauth.domain.SecurityAuthority;
+import easy4j.module.sauth.domain.SecurityUser;
 import easy4j.module.sauth.rbac.RbacService;
 import easy4j.module.sauth.rbac.RbacTables.*;
 import io.github.lbkones.pure.text.StrUtil;
@@ -39,6 +40,28 @@ import java.util.stream.Collectors;
 public class RbacIdentity {
     private final IDBAccess orm;
     private final RbacService rbac;
+
+    /**
+     * 按登录时的状态要求重新检查内置账号。会话和授权令牌不能绕过停用、锁定和过期限制。
+     *
+     * @param account 当前数据库记录，已移除时可为空
+     * @return 是否允许继续以该身份使用服务
+     */
+    public static boolean enabled(SecurityUser account) {
+        return account != null && !Integer.valueOf(1).equals(account.getIsDeleted()) && account.isEnabled()
+                && account.isAccountNonExpired() && account.isAccountNonLocked() && account.isCredentialsNonExpired();
+    }
+
+    /**
+     * 按当前成员归属、角色和资源范围计算工作台应用，与身份接口使用同一套可见性规则。
+     *
+     * @param online 已按当前租户重新加载权限的用户
+     * @return 已启用且向该用户开放的应用
+     * @throws EasyException 成员或组织无效
+     */
+    public List<AppView> applications(OnlineUserInfo online) {
+        return visibleApps(identity(online));
+    }
 
     /**
      * 将已校验的任职信息转换成对外字段。
@@ -85,7 +108,7 @@ public class RbacIdentity {
     }
 
     /**
-     * 先按租户筛出应用关系，再区分入口可见性与应用资源范围。关联应用不会产生新的业务权限。
+     * 只向成员返回应用公开信息。先按租户筛出应用关系，再区分入口可见性与应用资源范围。关联应用不会产生新的业务权限。
      *
      * @param ctx 当前请求身份
      * @return 有效的应用入口
@@ -114,7 +137,7 @@ public class RbacIdentity {
                 .filter(app -> visible.contains(app.getAppCode()))
                 .map(app -> new AppView(app.getAppCode(), app.getDisplayName(), app.getEntryUrl(),
                         grants.stream().filter(code -> resources.getOrDefault(app.getAppCode(), Set.of()).contains(code))
-                                .toList())).toList();
+                                .toList(), app.getIconUrl(), app.getClientId(), app.getDescription())).toList();
     }
 
     /**

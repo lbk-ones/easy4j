@@ -169,19 +169,21 @@ public boolean exportOrders() {
 
 ## OAuth2 访问令牌
 
-资源服务器按 [RFC 7662](https://datatracker.ietf.org/doc/html/rfc7662) 内省令牌。授权跳转、签发、续签与撤销由身份提供商负责。内置用户表配置如下。
+**作为授权服务端**，在本地账号和租户 RBAC 基础上设置 `easy4j.sauth.oauth2.server-enabled=true`，通过 `/oauth2/login` 登录，或 `/oauth2/login?tenant_id=1001&app=orders` 直达已授权应用。应用登记、工作台、授权码与 PKCE、令牌内省及撤销见[单点登录接入指南](OAUTH2.md)。
+
+**作为资源端**，按 [RFC 7662](https://www.rfc-editor.org/rfc/rfc7662.html) 内省令牌。可连接本模块的授权服务或兼容的外部身份提供商。下例使用内置服务签发的受众和范围。
 
 ```properties
 easy4j.sauth.oauth2.introspection-uri=https://id.example.org/oauth2/introspect
 easy4j.sauth.oauth2.client-id=${SAUTH_CLIENT_ID}
 easy4j.sauth.oauth2.client-secret=${SAUTH_CLIENT_SECRET}
-easy4j.sauth.oauth2.audience=orders
-easy4j.sauth.oauth2.required-scope=orders.read
+easy4j.sauth.oauth2.audience=${SAUTH_CLIENT_ID}
+easy4j.sauth.oauth2.required-scope=profile
 ```
 
 内省地址必须为 HTTPS，客户端使用 Basic 凭据提交表单。仅接受 `active=true`、具有非空 `sub` 且 `aud` 匹配的响应。若存在 `exp`、`nbf` 则检查时间窗口。`required-scope` 为可选的单个完整作用域。连接超时 3 秒，读取超时 5 秒，禁止重定向。校验失败或服务不可用时拒绝访问。
 
-默认内省实现按外部 `sub` 匹配本地账号的 `map_code`，请通过账号同步流程维护映射，或提供自己的 `OAuth2IdentityProvider`。管理端不再接受或显示此字段。主体必须唯一对应可用用户。请求携带 `Authorization: Bearer <access_token>`，多租户成员另带 `X-Tenant-Id: 1001`。本地权限仍由当前授权来源决定。此方式不创建本地会话，管理页不会列出外部令牌。
+默认内省实现按外部 `sub` 匹配本地账号的 `map_code`，请通过账号同步流程维护映射，或提供自己的 `OAuth2IdentityProvider`。主体必须唯一对应可用用户。请求携带 `Authorization: Bearer <access_token>`。令牌含 `tenant_id` 时必须为正整数，不能由请求头改写。未绑定租户的多租户身份另带 `X-Tenant-Id: 1001`。本地权限仍由当前授权来源决定。此方式不创建本地会话，管理页不会列出外部令牌。
 
 自有身份源可注册 `OAuth2IdentityProvider` Bean，实现 `authenticate(String token)`。请在实现内完成令牌验证，返回当前请求专用的 `SecurityUser`，无效令牌返回 `null`。多发行方应按发行方与主体联合映射。使用外部用户表时也应替换内省后的本地账号映射。
 
@@ -204,6 +206,7 @@ easy4j.sauth.oauth2.required-scope=orders.read
 | `DB_AUTH_USER` | 默认用户实现 | `sys_sec_user` |
 | `DB_AUTH_USER_SESSION` | 数据库会话，含 Redis 组件未启用时的回退 | `sys_sec_session` |
 | `DB_AUTH_RBAC` | `easy4j.sauth.rbac-enabled=true` | 下面的十四张租户授权表 |
+| `DB_AUTH_OAUTH` | 显式启用本地 OAuth2 服务 | `sys_sec_oauth_grant` |
 
 客户端及未启用认证的服务不自动建表。自定义数据库会话 Bean 应声明具体返回类型，便于迁移前识别 `DbSessionStrategy` 子类。需要提前用表时，在数据源就绪后执行以下调用。
 
@@ -211,6 +214,7 @@ easy4j.sauth.oauth2.required-scope=orders.read
 OrmInternal.initDb(SqlFileEnums.DB_AUTH_USER);
 OrmInternal.initDb(SqlFileEnums.DB_AUTH_USER_SESSION);
 OrmInternal.initDb(SqlFileEnums.DB_AUTH_RBAC);
+OrmInternal.initDb(SqlFileEnums.DB_AUTH_OAUTH);
 ```
 
 按传入项执行，同一数据源跳过已完成项。`easy4j.disabled.db.autoddl=true` 同时关闭自动与显式初始化，须预建表。运行期使用 `ej-db-access` ORM 与参数绑定。
@@ -223,14 +227,17 @@ OrmInternal.initDb(SqlFileEnums.DB_AUTH_RBAC);
 | `sys_sec_role` / `sys_sec_permission` | 租户内唯一的角色与菜单、按钮、接口资源 |
 | `sys_sec_user_role` / `sys_sec_role_perm` | 成员角色与角色资源关联，按租户约束唯一性 |
 | `sys_sec_org` / `sys_sec_dept` | 机构及机构内的多级部门，成员按租户记录机构、部门、工号和职务 |
-| `sys_sec_app` / `sys_sec_app_link` | 应用入口及与成员、机构、部门、角色、资源的双向关联 |
+| `sys_sec_app` / `sys_sec_app_link` | 应用入口、图标、客户端配置及成员、机构、部门、角色、资源的双向关联 |
+| `sys_sec_oauth_grant` | 一次性授权码和访问令牌摘要、会话密文、范围、租户、用户和过期时间 |
 | `sys_sec_dict` / `sys_sec_dict_item` | 业务字典与可排序、启停的字典项 |
 | `sys_sec_setting` | 分租户的业务配置，默认仅管理员可见 |
 | `sys_sec_audit` | 已提交的管理操作、对象、操作者和时间 |
 
+应用表增加 `icon_url`、`client_id`、`client_secret_hash`、`secret_issued_at`、`redirect_uri` 和 `allowed_scopes`。旧记录可通过管理页签发密钥，明文仅显示一次。图标引用 [ej-storage](../ej-storage/README.md) 返回的固定相对地址，按需独立启用。
+
 ### 主键与唯一性
 
-完整部署的十六张表均使用单列主键。用户、会话及下列十二张表使用自增编号。租户编号由管理端指定，审计事件编号由应用生成。用户登录名和会话访问摘要分别受唯一索引保护。
+数据库会话与 RBAC 共十六张表，开启 OAuth2 后新增第十七张，使用 `grant_hash` 作主键。用户、会话及下列十二张表使用自增编号。租户编号由管理端指定，审计事件编号由应用生成。用户登录名和会话访问摘要分别受唯一索引保护。
 
 | 表 | 自增主键 | 联合唯一索引列 |
 | --- | --- | --- |
@@ -241,7 +248,7 @@ OrmInternal.initDb(SqlFileEnums.DB_AUTH_RBAC);
 | `sys_sec_role_perm` | `role_perm_id` | `tenant_id, role_code, permission_code` |
 | `sys_sec_org` | `org_id` | `tenant_id, org_code` |
 | `sys_sec_dept` | `dept_id` | `tenant_id, dept_code` |
-| `sys_sec_app` | `app_id` | `tenant_id, app_code` |
+| `sys_sec_app` | `app_id` | `tenant_id, app_code`，`client_id` 另有全局唯一索引 |
 | `sys_sec_app_link` | `app_link_id` | `tenant_id, app_code, target_type, target_code` |
 | `sys_sec_dict` | `dict_id` | `tenant_id, dict_code` |
 | `sys_sec_dict_item` | `item_id` | `tenant_id, dict_code, item_code` |

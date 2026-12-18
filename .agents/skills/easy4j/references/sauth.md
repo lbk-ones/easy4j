@@ -33,7 +33,13 @@
 
 内置 RBAC 另提供 `GET /sauth/profile`、`/sauth/applications`、`/sauth/menus`、`/sauth/check`、`/sauth/dictionaries` 和 `/sauth/settings`。租户取自认证上下文，菜单和权限检查可用 `appCode` 缩小范围。菜单 `parent_code` 仅引用同租户菜单，导航按父项优先返回，用 `parentCode` 和 `sortOrder` 组树，层级不自动授权。管理端「接入调试」可实测并下载 OpenAPI，参数、响应和 PowerShell 示例见[业务接入 API](../../../../ej-modules/ej-sauth/API.md)。
 
-OAuth2 用 `Authorization: Bearer`，多租户带 `X-Tenant-Id`。在 `easy4j.sauth.oauth2` 下配置 HTTPS `introspection-uri`、`client-id`、`client-secret`、`audience` 和可选 `required-scope`。其他身份源可注册 `OAuth2IdentityProvider`。Boot 4.2 内省客户端用 Jackson 3，要求如下。
+## OAuth2 与管理接入
+
+- 服务端需本地用户、RBAC、`easy4j.sauth.oauth2.server-enabled=true`。新增 `DB_AUTH_OAUTH` 初始化 `sys_sec_oauth_grant`。H2 建表遇到 Druid 标识列语法拦截时用 `easy4j.druid-enable=false`。
+- 在 `sys_sec_app` 对应的应用管理中设置安全入口、精确回调和 `profile permissions`，保存只展示一次的客户端密钥。图标通过 [FileStorage](configuration.md#文件存储) 上传。应用按成员、组织、部门或角色授权。`/oauth2/login?app=orders&tenant_id=1001` 或 `?client_id=...` 可直达已授权应用，工作台 `/oauth2/workbench`。
+- 保密客户端后端校验一次性 state，使用授权码和 PKCE S256。`/oauth2/token`、`/oauth2/introspect`、`/oauth2/revoke` 使用 HTTP Basic 与表单。内置签发的 `aud` 为客户端标识，`sub` 为 `租户编号:用户编号`。详见[单点登录](../../../../ej-modules/ej-sauth/OAUTH2.md)。
+- 管理端 POST `/e4j/console/api/sauth/{applications,organizations,grants,users,users/detail}` 需控制台认证、`X-Sauth-Admin: 1` 和 JSON。带 `tenantId`，`grants` 按维度完整替换，空数组撤销。用户详情按用户编号、账号、工号或映射码任选一个精确查询。
+- 资源端用 `Authorization: Bearer`，未绑定租户的多租户账号带 `X-Tenant-Id`，不得覆盖令牌的 `tenant_id`。在 `easy4j.sauth.oauth2` 下配置 HTTPS `introspection-uri`、`client-id`、`client-secret`、`audience` 和可选 `required-scope`。其他身份源可注册 `OAuth2IdentityProvider`。Boot 4.2 内省客户端用 Jackson 3，要求如下。
 
 - `active` 为布尔真，`sub` 为非空字符串，由账号同步流程唯一映射到本地 `map_code`。
 - `aud` 等于配置字符串或为包含它的字符串数组。指定的 scope 须整词匹配。

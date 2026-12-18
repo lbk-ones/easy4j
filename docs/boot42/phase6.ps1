@@ -4,7 +4,7 @@ param(
     [string] $Repository,
     [string] $Settings,
     [switch] $Offline,
-    [switch] $WithMinio,
+    [Alias('WithMinio')][switch] $WithStorage,
     [ValidateSet('yaml','properties','both')][string] $Format = 'both'
 )
 $ErrorActionPreference = 'Stop'
@@ -45,14 +45,14 @@ try {
     $applications = foreach ($id in $ids) {
         $templates = $catalog.starters.$id.templates
         # 每种支持对象存储的 Starter 只加一个样本，保留全套默认工程供对照。
-        $storagePending = $WithMinio -and 'ej-minio' -in $catalog.starters.$id.modules
+        $storagePending = $WithStorage -and 'ej-storage' -in $catalog.starters.$id.modules
         foreach ($template in $templates.psobject.Properties.Name) {
             foreach ($kind in @('yaml','properties')) {
                 if ($Format -ne 'both' -and $kind -ne $Format) { continue }
                 $name = $id.Replace('-spring-boot-starter','').Replace('-starter','') + "-$template-$kind"
                 [pscustomobject]@{Name=$name; Starter=$id; Template=$template; Format=$kind}
                 if ($storagePending) {
-                    [pscustomobject]@{Name="$name-minio"; Starter=$id; Template=$template; Format=$kind}
+                    [pscustomobject]@{Name="$name-storage"; Starter=$id; Template=$template; Format=$kind}
                     $storagePending = $false
                 }
             }
@@ -62,7 +62,12 @@ try {
         $selected = $catalog.starters.($app.Starter).templates.($app.Template).selected
         $request = @{starter=$app.Starter; template=$app.Template; artifact=$app.Name; group='org.example'; version='1.0'
             packageName='org.example.demo'; format=$app.Format; port=8080; modules=@(); features=$selected}
-        if ($app.Name -like '*-minio') { $request.modules = @('ej-minio') }
+        if ($app.Name -like '*-storage') {
+            $request.modules = @('ej-storage')
+            if ('sauthAdmin' -in $catalog.starters.($app.Starter).features) {
+                $request.features = @($selected | Where-Object { $_ -ne 'noDdl' }) + @('sauthAdmin')
+            }
+        }
         $zip = "$work/$($app.Name).zip"
         Invoke-WebRequest "$base/generate" -Method Post -Body ($request | ConvertTo-Json -Compress) `
             -ContentType 'application/json' -OutFile $zip -TimeoutSec 30
@@ -119,13 +124,13 @@ function Test-Archive([string]$Path, [string]$Name, [string]$Starter) {
         if (!($names -match '^jackson-databind-3\.') -or !($names -match '^jackson-dataformat-xml-3\.')) {
             throw "$Name 缺少 Jackson 3 JSON 或 XML 依赖"
         }
-        $storage = $Name -like '*-minio'
+        $storage = $Name -like '*-storage'
         if ($storage) {
             # Dubbo BOM 曾将 Snappy 标为可选，SCA 能启动却不能创建 MinIO 客户端。
-            foreach ($library in 'ej-minio','minio','snappy-java','okhttp') {
+            foreach ($library in 'ej-storage','minio','snappy-java','okhttp') {
                 if (!($names -like "$library-*.jar")) { throw "$Name 缺少存储依赖 $library" }
             }
-        } elseif ($names -match '^(ej-minio|minio)-\d') {
+        } elseif ($names -match '^(ej-storage|minio)-\d') {
             throw "$Name 意外引入对象存储"
         }
         if (($names -match '^jackson-databind-2\.') -and !$storage -and !($names -match '^nacos-client-')) {
@@ -142,6 +147,7 @@ function Test-Archive([string]$Path, [string]$Name, [string]$Starter) {
         $mysql = $Name -like 'ej-rpc-monitor-mysql-*'
         if ($mysql -ne [bool]($names -like 'mysql-connector-j-*')) { throw "$Name 的 MySQL 驱动与模板不符" }
         $jdbc = $Starter -in 'ej-spring-boot-starter','jpa-spring-boot-starter','dubbo3-spring-boot-starter','sca-spring-boot-starter'
+        if (($jdbc -and $storage) -ne [bool]($names -like 'ej-sauth-admin-*')) { throw "$Name 身份管理模块选择与模板不符" }
         if ($jdbc -ne [bool]($names -like 'h2-*')) { throw "$Name 的 H2 驱动与模板不符" }
         if ($Starter -eq 'sca-gateway-spring-boot-starter') {
             if ($names -match '^(spring-webmvc-|springdoc-openapi-starter-webmvc-|knife4j-openapi3-ui-)') {

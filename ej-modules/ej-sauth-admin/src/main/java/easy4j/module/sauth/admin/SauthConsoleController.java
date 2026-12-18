@@ -14,11 +14,14 @@
  */
 package easy4j.module.sauth.admin;
 
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import easy4j.infra.context.api.storage.FileStorage;
 import io.github.lbkones.pure.system.SysConstant;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.exception.EasyException;
+import easy4j.infra.common.header.CheckUtils;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.common.utils.servletmvc.MethodType;
 import easy4j.infra.common.utils.servletmvc.UMapping;
@@ -27,14 +30,27 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.dao.DuplicateKeyException;
 
 import java.io.IOException;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 仅由控制台 Servlet 注册，使用同一控制台管理员认证。控制器无状态，每次请求解析所属应用的服务。
  */
 public class SauthConsoleController {
     /**
-     * 获取当前租户的管理数据，避免在浏览器缓存成员和会话信息。
+     * 仅为控制台补充可选功能状态，展开原快照字段，保持已有 JSON 结构。
+     *
+     * @param data 本次查询的租户快照
+     * @param oauth2Enabled 当前认证端是否开启单点登录
+     * @param iconsEnabled 当前上下文是否存在托管文件服务
+     */
+    private record ConsoleSnapshot(@JsonUnwrapped AccessManagement.Snapshot data,
+                                   boolean oauth2Enabled, boolean iconsEnabled) {
+    }
+
+    /**
+     * 获取当前租户的管理数据和实际启用的接入能力，避免在浏览器缓存成员和会话信息。
      *
      * @param request 允许传入 tenantId，view 为 joinable 时仅返回该租户可加入的账号
      * @param response 当前响应
@@ -54,7 +70,12 @@ public class SauthConsoleController {
             if ("joinable".equals(request.getParameter("view"))) {
                 return service.joinableAccounts(tenantId);
             }
-            return service.snapshot(tenantId);
+            /*
+             * 存储模块可单独启用对象操作。只有已注册的文件接口才支持图标上传。
+             */
+            return new ConsoleSnapshot(service.snapshot(tenantId),
+                    Easy4j.getEjSysProperties().getSauth().getOauth2().isServerEnabled(),
+                    !Easy4j.getContext().getMapOfType(FileStorage.class).isEmpty());
         } catch (EasyException | NumberFormatException failure) {
             response.setStatus(400);
             return Map.of("message", "请检查用户存储配置或租户编号");
@@ -62,34 +83,146 @@ public class SauthConsoleController {
     }
 
     /**
-     * 只允许带管理标记的同源 JSON 变更。操作账号取自已完成认证的控制台配置。
+     * 固定管理路由限定允许的操作，禁止由请求正文切换处理器。
+     */
+    private enum Operation {
+        COMMAND, CREATE_APPLICATION, CREATE_ORGANIZATION, GRANTS, USERS, DETAIL, ICON
+    }
+
+    /**
+     * 提交完整的控制台管理指令。
      *
-     * @param request 包含管理命令的请求，正文最多 64 KB
-     * @param response 用于设置失败状态
-     * @return 操作结果，隐藏数据库和密码细节
+     * @param request 带控制台管理标记的同源请求
+     * @param response 用于禁止缓存和报告状态
+     * @return 受保护的操作结果或错误说明
      */
     @UMapping(url = "/api/sauth", method = MethodType.POST)
     public Object change(HttpServletRequest request, HttpServletResponse response) {
+        return handle(request, response, Operation.COMMAND);
+    }
+
+    /**
+     * 创建租户应用，编码已存在时拒绝覆盖，密钥只随本次响应返回。
+     *
+     * @param request 带控制台管理标记的同源请求
+     * @param response 用于禁止缓存和报告状态
+     * @return 受保护的操作结果或错误说明
+     */
+    @UMapping(url = "/api/sauth/applications", method = MethodType.POST)
+    public Object createApplication(HttpServletRequest request, HttpServletResponse response) {
+        return handle(request, response, Operation.CREATE_APPLICATION);
+    }
+
+    /**
+     * 创建机构，拒绝以重复编码隐式修改已有资料。
+     *
+     * @param request 带控制台管理标记的同源请求
+     * @param response 用于禁止缓存和报告状态
+     * @return 受保护的操作结果或错误说明
+     */
+    @UMapping(url = "/api/sauth/organizations", method = MethodType.POST)
+    public Object createOrganization(HttpServletRequest request, HttpServletResponse response) {
+        return handle(request, response, Operation.CREATE_ORGANIZATION);
+    }
+
+    /**
+     * 按用户、角色或应用替换选定关系的完整授权集合。
+     *
+     * @param request 带控制台管理标记的同源请求
+     * @param response 用于禁止缓存和报告状态
+     * @return 受保护的操作结果或错误说明
+     */
+    @UMapping(url = "/api/sauth/grants", method = MethodType.POST)
+    public Object grants(HttpServletRequest request, HttpServletResponse response) {
+        return handle(request, response, Operation.GRANTS);
+    }
+
+    /**
+     * 在请求体中接收组合查询条件，避免在 URL 暴露联系方式。
+     *
+     * @param request 带控制台管理标记的同源请求
+     * @param response 用于禁止缓存和报告状态
+     * @return 受保护的操作结果或错误说明
+     */
+    @UMapping(url = "/api/sauth/users", method = MethodType.POST)
+    public Object users(HttpServletRequest request, HttpServletResponse response) {
+        return handle(request, response, Operation.USERS);
+    }
+
+    /**
+     * 在当前租户按一个用户标识精确查询，返回角色和实时访问范围。
+     *
+     * @param request 带控制台管理标记的同源请求
+     * @param response 用于禁止缓存和报告状态
+     * @return 受保护的操作结果或错误说明
+     */
+    @UMapping(url = "/api/sauth/users/detail", method = MethodType.POST)
+    public Object detail(HttpServletRequest request, HttpServletResponse response) {
+        return handle(request, response, Operation.DETAIL);
+    }
+
+    /**
+     * 上传租户应用图标，接收受限的 PNG 或 JPEG 二进制内容。
+     *
+     * @param request 带控制台管理标记的同源请求
+     * @param response 用于禁止缓存和报告状态
+     * @return 图标的固定地址或错误说明
+     */
+    @UMapping(url = "/api/sauth/applications/icon", method = MethodType.POST)
+    public Object icon(HttpServletRequest request, HttpServletResponse response) {
+        return handle(request, response, Operation.ICON);
+    }
+
+    /**
+     * 统一校验来源、媒体类型和请求上限。操作人取自已完成认证的控制台，不接受外部传入。
+     *
+     * @param request 控制台 Servlet 已鉴权的请求
+     * @param response 失败时设置相应状态
+     * @param operation 路由固定的业务操作
+     * @return 操作回执或错误说明
+     */
+    private Object handle(HttpServletRequest request, HttpServletResponse response, Operation operation) {
         response.setHeader(SysConstant.CACHE_CONTROL, SysConstant.CACHE_NO_STORE);
         var service = Easy4j.currentApplicationContext().getBeanProvider(AccessManagement.class).getIfAvailable();
         String site = request.getHeader(SysConstant.SEC_FETCH_SITE);
+        String media = request.getContentType() == null ? ""
+                : request.getContentType().split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
+        boolean icon = operation == Operation.ICON;
+        boolean accepted = icon ? Set.of("image/png", "image/jpeg").contains(media) : "application/json".equals(media);
         if (service == null || !"1".equals(request.getHeader("X-Sauth-Admin"))
-                || (site != null && !"same-origin".equals(site))
-                || request.getContentType() == null
-                || !"application/json".equalsIgnoreCase(request.getContentType().split(";", 2)[0].trim())) {
+                || (site != null && !"same-origin".equals(site)) || !accepted) {
             response.setStatus(403);
-            return Map.of("message", "请通过当前应用的管理页面提交");
+            return Map.of("message", "请通过当前应用的管理页面提交并检查内容类型");
         }
         try {
-            byte[] bytes = request.getInputStream().readNBytes(65537);
-            if (bytes.length > 65536) {
+            int limit = icon ? ApplicationIcons.MAX_BYTES : 65536;
+            byte[] bytes = request.getInputStream().readNBytes(limit + 1);
+            if (bytes.length > limit) {
                 response.setStatus(413);
-                return Map.of("message", "请求超过 64 KB");
+                return Map.of("message", icon ? "图标超过 512 KiB" : "请求超过 64 KiB");
             }
-            var command = JacksonUtil.getMapper().readerFor(AccessManagement.Command.class)
-                    .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).<AccessManagement.Command>readValue(bytes);
-            service.execute(command, Easy4j.getEjSysProperties().getConsole().getUsername());
-            return Map.of("message", "操作成功");
+            String operator = Easy4j.getEjSysProperties().getConsole().getUsername();
+            if (icon) {
+                return service.uploadIcon(Long.valueOf(request.getParameter("tenantId")),
+                        request.getParameter("code"), bytes, operator);
+            }
+            var reader = JacksonUtil.getMapper().reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+            if (operation == Operation.USERS || operation == Operation.DETAIL) {
+                AdminUsers.Filter filter = reader.forType(AdminUsers.Filter.class)
+                        .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).readValue(bytes);
+                return operation == Operation.USERS ? service.users().list(filter) : service.users().detail(filter);
+            }
+            AccessManagement.Command command = reader.forType(AccessManagement.Command.class).readValue(bytes);
+            CheckUtils.notNull(command, "command");
+            if (operation == Operation.CREATE_APPLICATION || operation == Operation.CREATE_ORGANIZATION) {
+                command.setCreateOnly(true);
+                command.setAction(operation == Operation.CREATE_APPLICATION ? "saveApplication" : "saveOrganization");
+            } else if (operation == Operation.GRANTS) {
+                CheckUtils.checkTrue(command.getAction() == null
+                        || !Set.of("assignRoles", "assignPermissions", "linkApps", "linkTargets").contains(command.getAction()),
+                        "授权接口只接受角色、权限或应用授权");
+            }
+            return service.executeWithResult(command, operator);
         } catch (DuplicateKeyException duplicate) {
             response.setStatus(409);
             return Map.of("message", "账号、编码、统一社会信用代码或关联关系已经存在");

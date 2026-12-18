@@ -76,7 +76,13 @@ Boot 4.2.0 上 SCA 服务发现与别名使用 `easy4j.nacos-discovery-group`，
 
 Redis 要配置 `easy4j.redis-enable=true`。Nacos 配置中心和注册中心的独立连接优先于公共连接。动态库保留非空分项优先的旧规则。配置迁移时核对[中间件连接简写指南](../../../../docs/connections.md)中的模块、配置键和优先级，原生客户端只接收该客户端支持的地址格式。
 
-对象存储按需引入 `ej-minio`。在部署环境中提供 `easy4j.minio-url` 与两项凭据，地址简写和生命周期见 [Boot 4 接入说明](boot4.md#精简-spring-boot-4-应用的运行依赖)。
+## 文件存储
+
+Easy4j 3.0.0 按需引入 `io.github.lbk-ones:ej-storage`。旧工具 `EasyMinio` 继续使用 `easy4j.minio-url` 和原凭据。新配置由 `EjSysProperties.storage` 绑定。
+
+- 单存储 `easy4j.storage.url=local:/srv/files`，多实例用 `easy4j.storage.locations.archive=s3:https://objects.example.org/archive?region=us-east-1@${AK}:${SK}`。目录用 `local` 或已挂载的 `nfs`。S3 兼容端点还支持 `minio/oss/cos/qiniu/unicom/ks3`，可在凭据前配置 `&style=virtual&list=v1`。结构化选项在 `easy4j.storage.stores.<名称>`。多实例需有 `default` 或配置 `easy4j.storage.default-store`。
+- 注入 `easy4j.module.storage.StorageManager`，`manager.store(null)` 取默认实例。对象操作用 `put(key, input, size, contentType)`、`open(key)`、`stat(key)`、`list(prefix, after, limit)`、`delete(key)`，跨实例用 `manager.transfer(from, key, to, target, move)`。输入和返回流由调用方关闭，容器负责关闭管理器。
+- 有主库、Spring JDBC 且未关闭 `easy4j.storage.metadata-enabled` 时，`Easy4j.getContext().get(FileStorage.class)` 获取 `easy4j.infra.context.api.storage.FileStorage`。`files.upload(null, name, mime, input, size, FileStorage.Visibility.PUBLIC)` 需要精确长度，`url()` 返回 `/e4j/files/{id}`，前端加上下文路径。私有文件用 `PRIVATE`，业务鉴权后 `open(id)`。关闭自动建表须预建 `sys_storage_file`，业务回滚自行 `delete(id)`。详见[存储模块](../../../../ej-modules/ej-storage/README.md)。
 
 ## 关闭 Druid 并使用 HikariCP
 

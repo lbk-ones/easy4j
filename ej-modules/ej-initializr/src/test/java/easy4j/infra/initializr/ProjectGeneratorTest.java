@@ -55,30 +55,83 @@ class ProjectGeneratorTest {
     }
 
     /**
-     * 默认项目不带存储 SDK。用户选择 MinIO 时只引入 Easy4j 模块，凭据由部署环境提供。
+     * 默认项目不带存储 SDK。显式选择后提供本地目录和旧 MinIO 参数说明，凭据由部署环境提供。
      *
      * @throws Exception 读取目录和模板失败
      */
     @Test
-    void addsMinioOnlyWhenSelected() throws Exception {
+    void addsStorageOnlyWhenSelected() throws Exception {
         var generator = new ProjectGenerator(mapper);
         var enabled = List.of("ej-spring-boot-starter", "ej-spring-nd-boot-starter", "jpa-spring-boot-starter",
                 "dubbo3-spring-boot-starter", "sca-spring-boot-starter");
         for (var entry : generator.catalog.starters.entrySet()) {
             var starter = entry.getValue();
-            assertEquals(enabled.contains(entry.getKey()), starter.modules.contains("ej-minio"), entry.getKey());
-            if (!starter.modules.contains("ej-minio")) {
+            assertEquals(enabled.contains(entry.getKey()), starter.modules.contains("ej-storage"), entry.getKey());
+            if (!starter.modules.contains("ej-storage")) {
                 continue;
             }
             String template = starter.templates.keySet().iterator().next();
             var request = new ProjectRequest(entry.getKey(), template, "org.demo", "store",
-                    "1.0", "org.demo", 8080, "yaml", List.of("ej-minio"), List.of());
+                    "1.0", "org.demo", 8080, "yaml", List.of("ej-storage"), List.of());
             var files = generator.render(request);
             String pom = files.get("pom.xml");
-            assertTrue(pom.contains("<artifactId>ej-minio</artifactId>"), entry.getKey());
+            assertTrue(pom.contains("<artifactId>ej-storage</artifactId>"), entry.getKey());
             assertFalse(pom.contains("<groupId>io.minio</groupId>"));
-            assertFalse(files.get("src/main/resources/application.yaml").contains("minio-secret-key"));
+            String config = files.get("src/main/resources/application.yaml");
+            assertFalse(config.contains("minio-secret-key"));
+            assertTrue(config.contains("local:${user.dir}/.easy4j-storage"));
+            assertFalse(pom.contains("<artifactId>ej-sauth-admin</artifactId>"));
+            assertTrue(files.get("README.md").contains("文件存储 · easy4j.storage.url"));
             assertTrue(files.get("README.md").contains("easy4j.minio-url"));
+        }
+    }
+
+    /**
+     * 带主库的应用可单独选择身份管理，图标存储仍需显式选择。两种配置均不内置管理员口令和签名密钥。
+     *
+     * @throws Exception 读取模板或解析配置失败
+     */
+    @Test
+    void generatesIdentityServerForDatabaseStarters() throws Exception {
+        var generator = new ProjectGenerator(mapper);
+        var enabled = List.of("ej-spring-boot-starter", "jpa-spring-boot-starter",
+                "dubbo3-spring-boot-starter", "sca-spring-boot-starter");
+        for (var entry : generator.catalog.starters.entrySet()) {
+            String id = entry.getKey();
+            var starter = entry.getValue();
+            assertEquals(enabled.contains(id), starter.features.contains("sauthAdmin"), id);
+            if (!enabled.contains(id)) {
+                continue;
+            }
+            /*
+             * 用 Spring 的配置加载器还原两类文件，避免只匹配子串而漏掉错误层级。
+             */
+            for (String format : List.of("yaml", "properties")) {
+                var files = generator.render(new ProjectRequest(id, starter.templates.keySet().iterator().next(),
+                        "org.demo", "portal", "1.0", "org.demo", 8080, format,
+                        List.of(), List.of("sauthAdmin", "crud")));
+                String pom = files.get("pom.xml");
+                assertTrue(pom.contains("<artifactId>ej-sauth-admin</artifactId>"));
+                assertFalse(pom.contains("<artifactId>ej-storage</artifactId>"));
+                var source = new ByteArrayResource(files.get("src/main/resources/application." + format)
+                        .getBytes(StandardCharsets.UTF_8));
+                var settings = "yaml".equals(format)
+                        ? new YamlPropertySourceLoader().load("test", source).get(0)
+                        : new PropertiesPropertySourceLoader().load("test", source).get(0);
+                /*
+                 * H2 标准标识列语法不被 Druid Wall 识别，选装认证表的示例使用 HikariCP。
+                 */
+                assertEquals("false", String.valueOf(settings.getProperty("easy4j.druid-enable")));
+                assertEquals("true", String.valueOf(settings.getProperty("easy4j.sauth.oauth2.server-enabled")));
+                assertEquals("true", String.valueOf(settings.getProperty("easy4j.sauth.rbac-enabled")));
+                assertEquals("${CONSOLE_PASSWORD}", settings.getProperty("easy4j.console.password"));
+                assertEquals("${SAUTH_JWT_SECRET}", settings.getProperty("easy4j.sauth.jwt-secret"));
+                assertTrue(files.get("README.md").contains("/oauth2/login"));
+                String requests = files.get("requests.http");
+                assertTrue(requests.contains("POST http://localhost:8080/sauth/login"));
+                assertTrue(requests.contains("client.global.set(\"noteToken\", response.body.data.token)"));
+                assertEquals(6, requests.split("X-Access-Token: ").length);
+            }
         }
     }
 
@@ -139,7 +192,8 @@ class ProjectGeneratorTest {
                     assertEquals(1, catalog.starters.keySet().stream()
                             .filter(id -> pom.contains("<artifactId>" + id + "</artifactId>")).count());
                     assertFalse(pom.contains("ej-initializr"));
-                    assertFalse(pom.contains("<artifactId>ej-minio</artifactId>"));
+            assertFalse(pom.contains("<artifactId>ej-sauth-admin</artifactId>"));
+                    assertFalse(pom.contains("<artifactId>ej-storage</artifactId>"));
                     assertFalse(pom.contains("<artifactId>ej-spring-cloud-seata</artifactId>"));
                     assertFalse(pom.contains("<artifactId>quartz</artifactId>"));
                     assertFalse(files.get("src/main/java/com/example/demo/AppApplication.java")
@@ -171,6 +225,7 @@ class ProjectGeneratorTest {
                     assertTrue(files.containsKey("src/main/java/com/example/demo/AppApplication.java"));
                     assertTrue(files.containsKey("src/main/java/com/example/demo/mapper/"));
                     assertEquals(request.features().contains("crud"), files.containsKey("requests.http"));
+            assertFalse(files.getOrDefault("requests.http", "").contains("noteToken"));
                     assertTrue(files.get("AGENTS.md").contains(".agents/skills/easy4j/SKILL.md"));
                     /*
                      * 下载包离开框架仓库后仍需能打开迁移说明，避免仅在主仓库中保留相对链接。

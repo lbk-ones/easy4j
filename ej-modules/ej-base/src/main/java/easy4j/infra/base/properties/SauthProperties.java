@@ -175,16 +175,35 @@ public class SauthProperties {
     private boolean rbacEnabled;
 
     /**
-     * OAuth2 资源服务器配置，默认关闭。
+     * OAuth2 授权服务器与资源服务器分别启用，默认关闭。
      */
     private OAuth2 oauth2 = new OAuth2();
 
     /**
-     * 访问令牌内省使用独立的保密客户端，受众限定为当前应用。
+     * 本地授权服务器仅用于内置租户目录，生命周期受登录会话限制。
+     * 外部令牌内省使用独立的保密客户端，受众限定为当前应用。
      */
     @Getter
     @Setter
     public static class OAuth2 {
+        /**
+         * 启用授权码、令牌内省、登录页和工作台，默认关闭。
+         */
+        @SpringVs(desc = "启用内置 OAuth2 授权服务器，需要本地账号、认证服务端和租户授权。")
+        private boolean serverEnabled;
+
+        /**
+         * 单次授权码有效秒数，范围为 1 至 600。
+         */
+        @SpringVs(desc = "OAuth2 一次性授权码有效秒数，默认 90。")
+        private int codeTtlSeconds = 90;
+
+        /**
+         * 访问令牌有效秒数，范围为 1 至 86400，最长不超过登录会话。
+         */
+        @SpringVs(desc = "OAuth2 访问令牌有效秒数，默认 3600，最长不超过登录会话。")
+        private int accessTokenTtlSeconds = 3600;
+
         /**
          * 授权服务器的 HTTPS 令牌内省接口。
          */

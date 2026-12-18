@@ -49,7 +49,7 @@ $tests = @(
     'ScheduleJobConcurrencyTest,ScheduleShardAlgorithmTest,ScheduleShardingTest,JobHistoryTest'
     'ShardHistoryTest,ShardBatchTest,ReportScheduleExampleTest,EncryptionMvcTest'
     'DecryptionFilterTest,RsaEncryptionProviderTest,MaskingUtilTest,EncryptionPayloadTest'
-    'PureCryptoTest,ToolRemovalMigrationTest,DatabaseLockTest,JacksonFormatsTest,JwtUtilsTest,MinioAutoConfigurationTest,JaegerAutoConfigurationTest'
+    'PureCryptoTest,ToolRemovalMigrationTest,DatabaseLockTest,JacksonFormatsTest,JwtUtilsTest,MinioAutoConfigurationTest,StorageTest,SauthOAuthServerTest,SauthAdminApiTest,JaegerAutoConfigurationTest'
 ) -join ','
 if ($cloud) {
     $tests = @(

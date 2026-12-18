@@ -15,6 +15,7 @@
 package easy4j.module.sauth.admin;
 
 import easy4j.infra.base.starter.env.Easy4j;
+import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.dbaccess.orm.OrmFactory;
 import easy4j.module.sauth.config.Config;
 import easy4j.module.sauth.encryption.IPwdEncryptionService;
@@ -43,16 +44,17 @@ public class AdminConfiguration {
      * @param source 本地授权数据源
      * @param passwords 应用选择的密码算法
      * @param sessions 当前会话策略
+     * @param context 当前应用上下文，图标上传时按需查找存储实现
      * @return 管理服务
      */
     @Bean
     @ConditionalOnProperty(name = "easy4j.sauth.user-impl-type", havingValue = "default", matchIfMissing = true)
     public AccessManagement accessManagement(DataSource source, IPwdEncryptionService passwords,
-                                             SessionStrategy sessions) {
+                                             SessionStrategy sessions, Easy4jContext context) {
         var orm = OrmFactory.getInternal(source, config -> config.setInTransaction(true).setPrintSqlIs(false));
         var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
         var settings = Easy4j.getEjSysProperties();
         return new AccessManagement(orm, tx, passwords, sessions instanceof DbSessionStrategy,
-                "default".equals(settings.getSauth().getUserImplType()));
+                "default".equals(settings.getSauth().getUserImplType()), context);
     }
 }

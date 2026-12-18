@@ -33,7 +33,7 @@
         <module>ej-lock</module>
         <module>ej-context</module>
         <module>ej-common</module>
-        <module>ej-minio</module>
+        <module>ej-storage</module>
         <module>ej-log</module>
         <module>ej-console</module>
         <module>ej-initializr</module>

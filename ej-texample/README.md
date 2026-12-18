@@ -17,7 +17,7 @@ if ($LASTEXITCODE) { throw '示例构建失败' }
 ./ej-texample/verify.ps1
 ```
 
-已按[迁移指南](../SPRING_BOOT_4_MIGRATION.md)安装同批框架可跳过安装。切分支时换仓库并重新打包。[SCA 父 POM](ej-example-sca/template-service/pom.xml) 的 Boot 和 `easy4j.version` 与根 POM 保持一致。
+如果本地仓库已有同一版本的框架构件，可跳过安装。切分支时换仓库并重新打包。[SCA 父 POM](ej-example-sca/template-service/pom.xml) 的 Boot 和 `easy4j.version` 与根 POM 保持一致。
 
 [验证脚本](verify.ps1)核对版本与打包形式，使用回环地址、临时端口和内存库逐个启动。失败时关闭当前进程并中止，日志见 `ej-texample/target/verification-*/`。
 
@@ -27,7 +27,7 @@ if ($LASTEXITCODE) { throw '示例构建失败' }
 | template-account、template-order、template-storage | 在 H2 中运行迁移并查询列表，检查账户和库存初始数据 |
 | template-gateway | 从 [gateway-common.yaml](ej-example-sca/template-service/config/config/gateway-common.yaml) 加载 WebFlux 路由，订单请求匹配路由后返回无上游实例的错误 |
 | template-monitor | Spring Boot Admin 登录页可访问，匿名查询实例跳转登录 |
-| [控制台](ej-console-example/README.md) | `sauth-demo` 使用 H2，匿名访问返回 401，认证后返回 200 |
+| [控制台](ej-console-example/README.md) | `sauth-demo` 用 H2 演示租户权限、应用图标、单点登录和订单回调 |
 | [RPC 监控](ej-rpc-example/README.md) | 验证控制台权限，读取首次落库的成功调用统计 |
 | [本地消息表](ej-ltl-example/README.md) | 应用自行检查事务提交、回滚和重复消费，成功后正常退出 |
 

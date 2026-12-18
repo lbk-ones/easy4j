@@ -29,6 +29,10 @@ import easy4j.infra.context.event.NacosServicesRegisterEvent;
 import easy4j.infra.dbaccess.OrmInternal;
 import easy4j.infra.dbaccess.orm.IDBAccess;
 import easy4j.module.sauth.rbac.RbacService;
+import easy4j.module.sauth.oauth.OAuthServer;
+import easy4j.module.sauth.oauth.OAuthServlet;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.web.servlet.ServletRegistrationBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.annotation.Order;
@@ -183,6 +187,29 @@ public class Config extends StandAbstractEasy4jResolve implements CommandLineRun
                                                  ObjectProvider<IDBAccess> orm) {
         var access = rbac.getIfAvailable();
         return new IdentityController(service, access == null ? null : new RbacIdentity(orm.getObject(), access));
+    }
+
+    /**
+     * 在本地租户授权服务中显式启用 OAuth2 端点。独立 Servlet 不占用业务控制器的登录拦截规则。
+     *
+     * @param source 本地授权主库
+     * @param service 当前账号认证服务
+     * @param sessions 当前应用的会话策略
+     * @return 由容器托管的单点登录、授权和令牌端点
+     * @throws IllegalStateException 已选择外部账号服务
+     */
+    @Bean
+    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+    @ConditionalOnProperty(name = {"easy4j.sauth.enabled", "easy4j.sauth.server", "easy4j.sauth.rbac-enabled",
+            "easy4j.sauth.oauth2.server-enabled"}, havingValue = "true")
+    public ServletRegistrationBean<OAuthServlet> oauth2Servlet(DataSource source, SecurityService service,
+                                                               SessionStrategy sessions) {
+        var settings = Easy4j.getEjSysProperties().getSauth();
+        if (!"default".equals(settings.getUserImplType())) {
+            throw new IllegalStateException("内置 OAuth2 授权服务器需要使用默认账号表");
+        }
+        var server = new OAuthServer(source, service, sessions, settings.getOauth2());
+        return new ServletRegistrationBean<>(new OAuthServlet(server), "/oauth2/*");
     }
 
     /**

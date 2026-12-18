@@ -78,7 +78,7 @@ class SauthOAuth2Test {
     }
 
     /**
-     * 本地拦截内省 HTTP 请求，验证表单编码、客户端认证、主体映射和服务异常时的拒绝行为。
+     * 本地拦截内省 HTTP 请求，验证表单编码、客户端认证、主体与租户映射、异常声明及服务异常时的拒绝行为。
      */
     @Test
     void exchangesFormAndResolvesOnlyOneLocalSubject() {
@@ -106,6 +106,10 @@ class SauthOAuth2Test {
                     .andExpect(header("Authorization", "Basic ZXhhbXBsZTp0ZXN0"))
                     .andExpect(content().string("token=a%2Bb&token_type_hint=access_token"))
                     .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
+            for (String tenant : new String[]{"1001", "\"1001\"", "1001.5", "null", "9999999999999999999"}) {
+                server.expect(requestTo(settings.getIntrospectionUri())).andRespond(withSuccess(
+                        response.replace("}", ",\"tenant_id\":" + tenant + "}"), MediaType.APPLICATION_JSON));
+            }
             server.expect(requestTo(settings.getIntrospectionUri()))
                     .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
             server.expect(requestTo(settings.getIntrospectionUri()))
@@ -113,6 +117,11 @@ class SauthOAuth2Test {
             server.expect(requestTo(settings.getIntrospectionUri())).andRespond(withServerError());
 
             assertEquals("worker", provider.authenticate("a+b").getUsername());
+            assertEquals(1001L, provider.authenticate("tenant").getTenantId());
+            assertEquals(1001L, provider.authenticate("text").getTenantId());
+            assertNull(provider.authenticate("decimal"));
+            assertNull(provider.authenticate("null-tenant"));
+            assertNull(provider.authenticate("overflow"));
             var duplicate = SecurityUser.of(null, "second", "重复主体");
             duplicate.setMapCode("external-1");
             orm.save(duplicate, SecurityUser.class);

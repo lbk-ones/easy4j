@@ -22,6 +22,7 @@ import easy4j.infra.base.starter.env.Easy4j;
 import io.github.lbkones.pure.text.SP;
 import io.github.lbkones.pure.system.SysConstant;
 import lombok.Data;
+import lombok.ToString;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.NestedConfigurationProperty;
 
@@ -625,6 +626,13 @@ public class EjSysProperties {
     private LogbackProperties logback = new LogbackProperties();
 
     /**
+     * 文件存储按实例名隔离。连接简写可能含凭据，禁止输出到配置对象日志。
+     */
+    @NestedConfigurationProperty
+    @ToString.Exclude
+    private StorageProperties storage = new StorageProperties();
+
+    /**
      * MinIO 端点，可追加 @访问键:密钥
      */
     @SpringVs(desc = "MinIO 端点，可追加 @访问键:密钥")
@@ -706,14 +714,14 @@ public class EjSysProperties {
      * RPC 运行参数和监控采集配置。
      */
     @NestedConfigurationProperty
-    @lombok.ToString.Exclude
+    @ToString.Exclude
     private RpcProperties rpc = new RpcProperties();
 
     /**
      * 内嵌 RPC 监控查询配置，可随控制台独立启用。
      */
     @NestedConfigurationProperty
-    @lombok.ToString.Exclude
+    @ToString.Exclude
     private RpcMonitorProperties rpcMonitor = new RpcMonitorProperties();
 
     /**
@@ -744,7 +752,7 @@ public class EjSysProperties {
      * 接口加解密配置。
      */
     @NestedConfigurationProperty
-    @lombok.ToString.Exclude
+    @ToString.Exclude
     private ApiEncryptionProperties encryption = new ApiEncryptionProperties();
 
     /**

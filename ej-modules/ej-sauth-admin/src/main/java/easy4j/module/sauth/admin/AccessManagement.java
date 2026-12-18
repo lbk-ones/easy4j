@@ -15,6 +15,7 @@
 package easy4j.module.sauth.admin;
 
 import easy4j.infra.common.header.CheckUtils;
+import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.dbaccess.Page;
 import easy4j.infra.dbaccess.orm.IDBAccess;
 import easy4j.infra.dbaccess.orm.SqlItem;
@@ -33,6 +34,7 @@ import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.io.IOException;
 import java.util.Date;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -54,6 +56,32 @@ public class AccessManagement {
     private final IPwdEncryptionService passwords;
     private final boolean databaseSessions;
     private final boolean localUsers;
+    private final Easy4jContext context;
+
+    /**
+     * 为已通过控制台认证的管理员创建只读的租户成员查询入口。
+     *
+     * @return 仅使用本地授权库的查询服务
+     * @throws EasyException 未使用内置用户表
+     */
+    public AdminUsers users() {
+        CheckUtils.checkTrue(!localUsers, "成员查询需要内置用户表");
+        return new AdminUsers(orm);
+    }
+
+    /**
+     * 在没有文件服务的独立管理场景中保持原有构造方式，上传图标时需要带上下文的构造器。
+     *
+     * @param orm 事务内的授权数据访问器
+     * @param transactions 与数据访问器使用同一主库的事务模板
+     * @param passwords 账号密码处理器
+     * @param databaseSessions 是否使用数据库会话
+     * @param localUsers 是否使用内置账号
+     */
+    public AccessManagement(IDBAccess orm, TransactionTemplate transactions, IPwdEncryptionService passwords,
+                            boolean databaseSessions, boolean localUsers) {
+        this(orm, transactions, passwords, databaseSessions, localUsers, null);
+    }
 
     /**
      * 管理指令，只接受固定业务操作和字段。账号密码仅在新建和重置操作中读取。
@@ -84,6 +112,8 @@ public class AccessManagement {
         private String email;
         private String address;
         private String entryUrl;
+        private String redirectUri;
+        private String allowedScopes;
         private String description;
         private Long ownerId;
         private String targetType;
@@ -232,51 +262,111 @@ public class AccessManagement {
     }
 
     /**
-     * 执行一项管理操作。先锁定租户记录，使并发的全量授权替换按提交顺序串行执行。
+     * 执行一项管理操作并丢弃回执。需要获取新应用密钥时使用 executeWithResult。
      *
      * @param input 已绑定的管理指令
      * @param operator 经过控制台验证的操作人
      */
     public void execute(Command input, String operator) {
+        executeWithResult(input, operator);
+    }
+
+    /**
+     * 执行管理指令并在提交后返回结果。签发的客户端密钥只出现在本次返回值中。
+     *
+     * @param input 已绑定的管理指令，不能通过 JSON 设置文件地址
+     * @param operator 经过控制台验证的操作人
+     * @return 操作回执，创建应用或轮换密钥时包含 clientSecret
+     * @throws EasyException 租户、授权对象或应用配置不合法
+     */
+    public Map<String, Object> executeWithResult(Command input, String operator) {
+        return change(input, operator, new ApplicationIcons(context));
+    }
+
+    /**
+     * 上传并替换当前租户内指定应用的图标。上传期间不占用租户写锁，落库前核对应用主键。
+     *
+     * @param tenantId 租户编号
+     * @param code 应用编码
+     * @param image 客户端上传的 PNG 或 JPEG 原始字节，最多 512 KiB
+     * @param operator 经过控制台验证的操作人
+     * @return 含固定相对地址 iconUrl 的回执
+     * @throws IOException 图片解析或文件写入失败
+     * @throws EasyException 文件、租户、应用无效，或未配置托管文件服务
+     */
+    public Map<String, Object> uploadIcon(Long tenantId, String code, byte[] image, String operator) throws IOException {
+        CheckUtils.checkTrue(!localUsers || tenantId == null || tenantId < 1 || tenantId > 9007199254740991L
+                || StrUtil.isBlank(code)
+                || code.length() > 128, "请指定租户和应用");
+        var app = orm.queryOne(WhereBuild.get().eq("tenant_id", tenantId).eq("app_code", code), Application.class);
+        CheckUtils.checkTrue(app == null || !code.equals(app.getAppCode()), "应用不存在");
+        var command = new Command();
+        command.setAction("uploadIcon");
+        command.setTenantId(tenantId);
+        command.setCode(code);
+        var icons = new ApplicationIcons(context);
+        icons.upload(app, image);
+        return change(command, operator, icons);
+    }
+
+    /**
+     * 锁定租户，使并发的全量授权和图标替换按提交顺序执行。审计只取业务标识。
+     *
+     * @param input 已绑定的管理指令
+     * @param operator 经过控制台验证的操作人
+     * @param icons 仅当前操作可见的图标变更
+     * @return 管理回执
+     * @throws EasyException 指令、租户或目标不合法
+     */
+    private Map<String, Object> change(Command input, String operator, ApplicationIcons icons) {
         CheckUtils.notNull(input, "command");
         CheckUtils.notNull(input.getAction(), "action");
         Long tenant = input.getTenantId();
         CheckUtils.checkTrue(!localUsers || tenant == null || tenant < 1 || tenant > 9007199254740991L, "请检查租户编号与用户模式");
-        transactions.executeWithoutResult(status -> {
-            if (!"createTenant".equals(input.action)) {
-                int locked = orm.update(new UpdateBuild().setSql(true, "active = active")
-                        .eq("tenant_id", tenant), Tenant.class);
-                CheckUtils.checkTrue(locked != 1, "找不到该租户");
-            }
-            input.extraJson = DirectoryAdmin.json(input.extraJson);
-            String target = switch (input.action) {
-                case "createTenant", "editTenant" -> saveTenant(input);
-                case "createUser", "join", "editMember", "resetPassword", "memberState", "sortMember", "removeMember", "assignRoles" ->
-                        changeMember(input);
-                case "saveRole", "savePermission", "deleteRole", "deletePermission", "assignPermissions", "moveMenu" ->
-                        changeResource(input);
-                case "revoke" -> {
-                    CheckUtils.notNull(input.sessionId, "sessionId");
-                    CheckUtils.checkTrue(!databaseSessions, "当前未启用数据库会话");
-                    int deleted = orm.delete(WhereBuild.get().eq("tenant_id", tenant)
-                            .eq("session_id", input.sessionId), SecuritySession.class);
-                    CheckUtils.checkTrue(deleted != 1, "该会话已失效");
-                    yield input.sessionId.toString();
+        var result = new HashMap<String, Object>();
+        result.put("message", "操作成功");
+        try {
+            transactions.executeWithoutResult(status -> {
+                if (!"createTenant".equals(input.action)) {
+                    int locked = orm.update(new UpdateBuild().setSql(true, "active = active")
+                            .eq("tenant_id", tenant), Tenant.class);
+                    CheckUtils.checkTrue(locked != 1, "找不到该租户");
                 }
-                default -> new DirectoryAdmin(orm, tenant).execute(input);
-            };
-            var log = new Audit();
-            log.setEventId(UUID.randomUUID().toString());
-            log.setTenantId(tenant);
-            log.setOperatorName(operator);
-            log.setActionName(input.action);
-            log.setTargetName(target);
-            log.setExtraJson("{\"source\":\"console\",\"count\":"
-                    + (input.organizations != null ? input.organizations.size()
-                    : input.grants == null ? 1 : input.grants.size()) + "}");
-            log.setCreatedAt(SystemClock.now());
-            orm.save(log, Audit.class);
-        });
+                input.extraJson = DirectoryAdmin.json(input.extraJson);
+                String target = switch (input.action) {
+                    case "createTenant", "editTenant" -> saveTenant(input);
+                    case "createUser", "join", "editMember", "resetPassword", "memberState", "sortMember", "removeMember", "assignRoles" ->
+                            changeMember(input);
+                    case "saveRole", "savePermission", "deleteRole", "deletePermission", "assignPermissions", "moveMenu" ->
+                            changeResource(input);
+                    case "revoke" -> {
+                        CheckUtils.notNull(input.sessionId, "sessionId");
+                        CheckUtils.checkTrue(!databaseSessions, "当前未启用数据库会话");
+                        int deleted = orm.delete(WhereBuild.get().eq("tenant_id", tenant)
+                                .eq("session_id", input.sessionId), SecuritySession.class);
+                        CheckUtils.checkTrue(deleted != 1, "该会话已失效");
+                        yield input.sessionId.toString();
+                    }
+                    default -> new DirectoryAdmin(orm, tenant).execute(input, result, icons);
+                };
+                var log = new Audit();
+                log.setEventId(UUID.randomUUID().toString());
+                log.setTenantId(tenant);
+                log.setOperatorName(operator);
+                log.setActionName(input.action);
+                log.setTargetName(target);
+                log.setExtraJson("{\"source\":\"console\",\"count\":"
+                        + (input.organizations != null ? input.organizations.size()
+                        : input.grants == null ? 1 : input.grants.size()) + "}");
+                log.setCreatedAt(SystemClock.now());
+                orm.save(log, Audit.class);
+            });
+        } catch (RuntimeException | Error failure) {
+            icons.complete(false);
+            throw failure;
+        }
+        icons.complete(true);
+        return result;
     }
 
     /**

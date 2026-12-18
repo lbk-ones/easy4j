@@ -3,7 +3,7 @@
   "info": {
     "title": "Easy4j 身份与访问管理",
     "version": "3.0.0",
-    "description": "登录成功后使用 data.token 作为 X-Access-Token。除登录、当前身份、退出外的接口需要内置 RBAC。服务地址填写实际应用根路径。"
+    "description": "业务登录使用 X-Access-Token。租户管理仅接受控制台管理员与 X-Sauth-Admin 标记。OAuth2 端点需单独启用。服务地址为应用上下文根路径。"
   },
   "servers": [
     {
@@ -27,6 +27,611 @@
         "type": "http",
         "scheme": "bearer",
         "description": "仅启用令牌内省时可用。多租户请求还应传 X-Tenant-Id。"
+      },
+      "admin": {
+        "type": "http",
+        "scheme": "basic",
+        "description": "控制台管理员"
+      },
+      "client": {
+        "type": "http",
+        "scheme": "basic",
+        "description": "应用后端的客户端标识与密钥"
+      },
+      "access": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "OAuth2 不透明访问令牌"
+      },
+      "sso": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "EJ_SSO"
+      }
+    },
+    "schemas": {
+      "Application": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "entryUrl": {
+            "type": "string"
+          },
+          "iconUrl": {
+            "type": "string"
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Member": {
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "$ref": "#/components/schemas/DecimalId"
+          },
+          "userId": {
+            "$ref": "#/components/schemas/DecimalId"
+          },
+          "username": {
+            "type": "string"
+          },
+          "staffNo": {
+            "type": "string"
+          },
+          "mapCode": {
+            "type": "string"
+          },
+          "orgCode": {
+            "type": "string"
+          },
+          "deptCode": {
+            "type": "string"
+          },
+          "jobTitle": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "active": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ]
+          },
+          "usernameCn": {
+            "type": "string"
+          },
+          "isEnabled": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "AppInput": {
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "$ref": "#/components/schemas/DecimalId"
+          },
+          "code": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "active": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ]
+          },
+          "sortOrder": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "extraJson": {
+            "type": "string"
+          },
+          "entryUrl": {
+            "type": "string"
+          },
+          "redirectUri": {
+            "type": "string"
+          },
+          "allowedScopes": {
+            "type": "string",
+            "default": "profile"
+          },
+          "ownerId": {
+            "$ref": "#/components/schemas/DecimalId"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenantId",
+          "code",
+          "displayName"
+        ]
+      },
+      "Organization": {
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "$ref": "#/components/schemas/DecimalId"
+          },
+          "code": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "active": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ]
+          },
+          "sortOrder": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "extraJson": {
+            "type": "string"
+          },
+          "creditCode": {
+            "type": "string",
+            "minLength": 18,
+            "maxLength": 18
+          },
+          "shortName": {
+            "type": "string"
+          },
+          "orgType": {
+            "type": "string"
+          },
+          "legalPerson": {
+            "type": "string"
+          },
+          "contactName": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenantId",
+          "code",
+          "displayName",
+          "creditCode"
+        ]
+      },
+      "Grants": {
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "$ref": "#/components/schemas/DecimalId"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "assignRoles",
+              "assignPermissions",
+              "linkTargets",
+              "linkApps"
+            ]
+          },
+          "userId": {
+            "$ref": "#/components/schemas/DecimalId"
+          },
+          "code": {
+            "type": "string"
+          },
+          "targetType": {
+            "type": "string",
+            "enum": [
+              "member",
+              "department",
+              "organization",
+              "role",
+              "permission"
+            ]
+          },
+          "grants": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "完整替换集合，空数组表示全部撤销"
+          }
+        },
+        "required": [
+          "tenantId",
+          "action",
+          "grants"
+        ],
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "assignRoles"
+                ]
+              }
+            },
+            "required": [
+              "userId"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "assignPermissions"
+                ]
+              }
+            },
+            "required": [
+              "code"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "linkTargets"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "targetType"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "linkApps"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "targetType"
+            ]
+          }
+        ]
+      },
+      "UserFilter": {
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "$ref": "#/components/schemas/DecimalId"
+          },
+          "userId": {
+            "$ref": "#/components/schemas/DecimalId"
+          },
+          "username": {
+            "type": "string"
+          },
+          "staffNo": {
+            "type": "string"
+          },
+          "mapCode": {
+            "type": "string"
+          },
+          "orgCode": {
+            "type": "string"
+          },
+          "deptCode": {
+            "type": "string"
+          },
+          "jobTitle": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "active": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ]
+          },
+          "roleCode": {
+            "type": "string"
+          },
+          "keyword": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "pageNo": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000,
+            "default": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 20
+          }
+        },
+        "required": [
+          "tenantId"
+        ]
+      },
+      "UserKey": {
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "$ref": "#/components/schemas/DecimalId"
+          },
+          "userId": {
+            "$ref": "#/components/schemas/DecimalId"
+          },
+          "username": {
+            "type": "string"
+          },
+          "staffNo": {
+            "type": "string"
+          },
+          "mapCode": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenantId"
+        ],
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "userId"
+            ]
+          },
+          {
+            "type": "object",
+            "required": [
+              "username"
+            ]
+          },
+          {
+            "type": "object",
+            "required": [
+              "staffNo"
+            ]
+          },
+          {
+            "type": "object",
+            "required": [
+              "mapCode"
+            ]
+          }
+        ]
+      },
+      "UserDetail": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "applications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Application"
+            }
+          }
+        }
+      },
+      "UserPage": {
+        "type": "object",
+        "properties": {
+          "pageNo": {
+            "$ref": "#/components/schemas/DecimalId"
+          },
+          "pageSize": {
+            "$ref": "#/components/schemas/DecimalId"
+          },
+          "total": {
+            "$ref": "#/components/schemas/DecimalId"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            }
+          }
+        }
+      },
+      "Operation": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Credential": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "clientSecret": {
+            "type": "string",
+            "readOnly": true,
+            "description": "只在签发时返回一次"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "Profile": {
+        "type": "object",
+        "properties": {
+          "sub": {
+            "type": "string"
+          },
+          "tenant_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "user_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "username": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Introspection": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "sub": {
+            "type": "string"
+          },
+          "tenant_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "user_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "username": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "client_id": {
+            "type": "string"
+          },
+          "aud": {
+            "type": "string"
+          },
+          "token_type": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "iat": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "exp": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "active"
+        ]
+      },
+      "DecimalId": {
+        "description": "控制台长整型默认输出十进制字符串。自定义序列化时也可为整数。客户端请保留原始精度。",
+        "oneOf": [
+          {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          {
+            "type": "integer",
+            "format": "int64"
+          }
+        ]
       }
     }
   },
@@ -144,7 +749,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "仅多租户 Bearer 认证需要。普通会话固定在登录时选择的租户。"
+            "description": "仅供未绑定租户的 Bearer 身份选择租户。该值不能覆盖令牌中的 tenant_id。"
           }
         ],
         "responses": {
@@ -225,24 +830,7 @@
                         "applications": {
                           "type": "array",
                           "items": {
-                            "type": "object",
-                            "properties": {
-                              "code": {
-                                "type": "string"
-                              },
-                              "name": {
-                                "type": "string"
-                              },
-                              "entryUrl": {
-                                "type": "string"
-                              },
-                              "permissions": {
-                                "type": "array",
-                                "items": {
-                                  "type": "string"
-                                }
-                              }
-                            }
+                            "$ref": "#/components/schemas/Application"
                           }
                         }
                       }
@@ -275,7 +863,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "仅多租户 Bearer 认证需要。普通会话固定在登录时选择的租户。"
+            "description": "仅供未绑定租户的 Bearer 身份选择租户。该值不能覆盖令牌中的 tenant_id。"
           }
         ],
         "responses": {
@@ -365,7 +953,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "仅多租户 Bearer 认证需要。普通会话固定在登录时选择的租户。"
+            "description": "仅供未绑定租户的 Bearer 身份选择租户。该值不能覆盖令牌中的 tenant_id。"
           }
         ],
         "responses": {
@@ -385,24 +973,7 @@
                     "data": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "properties": {
-                          "code": {
-                            "type": "string"
-                          },
-                          "name": {
-                            "type": "string"
-                          },
-                          "entryUrl": {
-                            "type": "string"
-                          },
-                          "permissions": {
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            }
-                          }
-                        }
+                        "$ref": "#/components/schemas/Application"
                       }
                     }
                   }
@@ -442,7 +1013,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "仅多租户 Bearer 认证需要。普通会话固定在登录时选择的租户。"
+            "description": "仅供未绑定租户的 Bearer 身份选择租户。该值不能覆盖令牌中的 tenant_id。"
           }
         ],
         "responses": {
@@ -534,7 +1105,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "仅多租户 Bearer 认证需要。普通会话固定在登录时选择的租户。"
+            "description": "仅供未绑定租户的 Bearer 身份选择租户。该值不能覆盖令牌中的 tenant_id。"
           }
         ],
         "responses": {
@@ -591,7 +1162,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "仅多租户 Bearer 认证需要。普通会话固定在登录时选择的租户。"
+            "description": "仅供未绑定租户的 Bearer 身份选择租户。该值不能覆盖令牌中的 tenant_id。"
           }
         ],
         "responses": {
@@ -662,7 +1233,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "仅多租户 Bearer 认证需要。普通会话固定在登录时选择的租户。"
+            "description": "仅供未绑定租户的 Bearer 身份选择租户。该值不能覆盖令牌中的 tenant_id。"
           }
         ],
         "responses": {
@@ -732,6 +1303,1037 @@
                       "type": "boolean"
                     }
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/e4j/console/api/sauth/applications": {
+      "post": {
+        "summary": "创建应用并签发密钥",
+        "operationId": "createApplication",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Sauth-Admin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Credential"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数无效或目标不存在"
+          },
+          "401": {
+            "description": "未登录控制台"
+          },
+          "403": {
+            "description": "请求标记、类型或来源无效"
+          },
+          "409": {
+            "description": "重复登记"
+          },
+          "413": {
+            "description": "请求过大"
+          }
+        }
+      }
+    },
+    "/e4j/console/api/sauth/users": {
+      "post": {
+        "summary": "多条件分页查询租户成员",
+        "operationId": "listUsers",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Sauth-Admin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserFilter"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数无效或目标不存在"
+          },
+          "401": {
+            "description": "未登录控制台"
+          },
+          "403": {
+            "description": "请求标记、类型或来源无效"
+          },
+          "409": {
+            "description": "重复登记"
+          },
+          "413": {
+            "description": "请求过大"
+          }
+        }
+      }
+    },
+    "/e4j/console/api/sauth/users/detail": {
+      "post": {
+        "summary": "按一种精确标识获取用户详情",
+        "operationId": "getUser",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Sauth-Admin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserKey"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数无效或目标不存在"
+          },
+          "401": {
+            "description": "未登录控制台"
+          },
+          "403": {
+            "description": "请求标记、类型或来源无效"
+          },
+          "409": {
+            "description": "重复登记"
+          },
+          "413": {
+            "description": "请求过大"
+          }
+        }
+      }
+    },
+    "/e4j/console/api/sauth/organizations": {
+      "post": {
+        "summary": "创建机构",
+        "operationId": "createOrganization",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Sauth-Admin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Organization"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数无效或目标不存在"
+          },
+          "401": {
+            "description": "未登录控制台"
+          },
+          "403": {
+            "description": "请求标记、类型或来源无效"
+          },
+          "409": {
+            "description": "重复登记"
+          },
+          "413": {
+            "description": "请求过大"
+          }
+        }
+      }
+    },
+    "/e4j/console/api/sauth/grants": {
+      "post": {
+        "summary": "替换角色、权限或应用授权",
+        "operationId": "replaceGrants",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Sauth-Admin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Grants"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数无效或目标不存在"
+          },
+          "401": {
+            "description": "未登录控制台"
+          },
+          "403": {
+            "description": "请求标记、类型或来源无效"
+          },
+          "409": {
+            "description": "重复登记"
+          },
+          "413": {
+            "description": "请求过大"
+          }
+        }
+      }
+    },
+    "/e4j/console/api/sauth/applications/icon": {
+      "post": {
+        "summary": "上传或替换应用图标",
+        "operationId": "uploadIcon",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Sauth-Admin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "in": "query",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "iconUrl": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数无效或目标不存在"
+          },
+          "401": {
+            "description": "未登录控制台"
+          },
+          "403": {
+            "description": "请求标记、类型或来源无效"
+          },
+          "409": {
+            "description": "重复登记"
+          },
+          "413": {
+            "description": "请求过大"
+          }
+        }
+      }
+    },
+    "/oauth2/login": {
+      "get": {
+        "operationId": "ssoLogin",
+        "summary": "登录后进入工作台或指定应用",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tenant_id",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "in": "query",
+            "name": "app",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "client_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "sso": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "登录页或工作台"
+          },
+          "302": {
+            "description": "登记入口或回调地址"
+          },
+          "400": {
+            "description": "请求参数无效"
+          },
+          "403": {
+            "description": "应用未授权"
+          }
+        }
+      },
+      "post": {
+        "operationId": "startSsoSession",
+        "summary": "建立浏览器会话",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-Easy4j-SSO",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string",
+                    "format": "password"
+                  },
+                  "tenant_id": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "username",
+                  "password"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "已设置 HttpOnly Cookie"
+          },
+          "401": {
+            "description": "凭据无效"
+          },
+          "403": {
+            "description": "请求标记或来源无效"
+          }
+        }
+      }
+    },
+    "/oauth2/workbench": {
+      "get": {
+        "operationId": "workbench",
+        "summary": "已授权的应用工作台",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tenant_id",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "in": "query",
+            "name": "app",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "client_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "sso": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "登录页或工作台"
+          },
+          "302": {
+            "description": "登记入口或回调地址"
+          },
+          "400": {
+            "description": "请求参数无效"
+          },
+          "403": {
+            "description": "应用未授权"
+          }
+        }
+      }
+    },
+    "/oauth2/launch": {
+      "get": {
+        "operationId": "launchApp",
+        "summary": "进入指定应用的后端登录入口",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tenant_id",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "in": "query",
+            "name": "app",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "client_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "sso": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "登录页或工作台"
+          },
+          "302": {
+            "description": "登记入口或回调地址"
+          },
+          "400": {
+            "description": "请求参数无效"
+          },
+          "403": {
+            "description": "应用未授权"
+          }
+        }
+      }
+    },
+    "/oauth2/authorize": {
+      "get": {
+        "operationId": "authorize",
+        "summary": "授权码模式，要求 S256",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "response_type",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "code"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "client_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "redirect_uri",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "code_challenge",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "code_challenge_method",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "S256"
+              ]
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "sso": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "登录页或工作台"
+          },
+          "302": {
+            "description": "登记入口或回调地址"
+          },
+          "400": {
+            "description": "请求参数无效"
+          },
+          "403": {
+            "description": "应用未授权"
+          }
+        }
+      }
+    },
+    "/oauth2/logout": {
+      "post": {
+        "operationId": "endSsoSession",
+        "summary": "结束浏览器会话",
+        "security": [
+          {
+            "sso": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Easy4j-SSO",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "已清除会话"
+          },
+          "401": {
+            "description": "凭据无效"
+          },
+          "403": {
+            "description": "请求标记或来源无效"
+          }
+        }
+      }
+    },
+    "/oauth2/apps": {
+      "get": {
+        "summary": "获取工作台应用",
+        "operationId": "ssoApps",
+        "security": [
+          {
+            "sso": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已授权应用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "username": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "tenantId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "applications": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Application"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录"
+          }
+        }
+      }
+    },
+    "/oauth2/userinfo": {
+      "get": {
+        "summary": "访问令牌持有者信息",
+        "operationId": "userInfo",
+        "security": [
+          {
+            "access": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "按范围返回资料",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "令牌无效"
+          }
+        }
+      }
+    },
+    "/oauth2/token": {
+      "post": {
+        "operationId": "token",
+        "summary": "授权码兑换访问令牌",
+        "security": [
+          {
+            "client": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "grant_type": {
+                    "type": "string",
+                    "enum": [
+                      "authorization_code"
+                    ]
+                  },
+                  "code": {
+                    "type": "string"
+                  },
+                  "redirect_uri": {
+                    "type": "string"
+                  },
+                  "code_verifier": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "grant_type",
+                  "code",
+                  "redirect_uri",
+                  "code_verifier"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "access_token": {
+                      "type": "string"
+                    },
+                    "token_type": {
+                      "type": "string"
+                    },
+                    "expires_in": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "scope": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求或授权无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "客户端认证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/oauth2/introspect": {
+      "post": {
+        "operationId": "introspect",
+        "summary": "令牌内省（内审）",
+        "security": [
+          {
+            "client": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  },
+                  "token_type_hint": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "token"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Introspection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求或授权无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "客户端认证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/oauth2/revoke": {
+      "post": {
+        "operationId": "revoke",
+        "summary": "撤销本应用的访问令牌",
+        "security": [
+          {
+            "client": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  },
+                  "token_type_hint": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "token"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功"
+          },
+          "400": {
+            "description": "请求或授权无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "客户端认证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }

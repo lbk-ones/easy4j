@@ -22,6 +22,7 @@ import easy4j.infra.dbaccess.orm.IDBAccess;
 import easy4j.infra.dbaccess.orm.conditions.IWhereBuild;
 import easy4j.infra.dbaccess.orm.conditions.WhereBuild;
 import easy4j.module.sauth.admin.AccessManagement.Command;
+import easy4j.module.sauth.oauth.OAuthClients;
 import easy4j.module.sauth.rbac.RbacTables.*;
 import easy4j.module.sauth.rbac.RbacTables.Dictionary;
 import io.github.lbkones.pure.text.StrUtil;
@@ -32,6 +33,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import static easy4j.infra.common.header.CheckUtils.checkTrue;
@@ -71,15 +73,17 @@ public final class DirectoryAdmin {
     }
 
     /**
-     * 读取当前租户企业目录，应用关系在浏览器内按同一份数据双向展示。
+     * 读取当前租户企业目录，脱敏后的应用关系在浏览器内按同一份数据双向展示。
      *
      * @return 以排序号及业务编码稳定排序的目录
      */
     Directory snapshot() {
+        var apps = orm.query(scope().asc("sort_order", "app_code"), Application.class);
+        apps.forEach(app -> app.setClientSecretHash(null));
         return new Directory(
                 orm.query(scope().asc("sort_order", "org_code"), Organization.class),
                 orm.query(scope().asc("sort_order", "dept_code"), Department.class),
-                orm.query(scope().asc("sort_order", "app_code"), Application.class),
+                apps,
                 orm.query(scope().asc("app_code", "target_type", "target_code"), AppLink.class),
                 orm.query(scope().asc("sort_order", "dict_code"), Dictionary.class),
                 orm.query(scope().asc("dict_code", "sort_order", "item_code"), DictItem.class),
@@ -112,9 +116,11 @@ public final class DirectoryAdmin {
      * 维护目录定义和关系。批量操作全部在当前事务内执行，任意一行失败都回滚。
      *
      * @param c 管理入口已校验租户的命令
+     * @param result 仅供当前管理员接收的一次性回执
+     * @param icons 本次操作的图标变更
      * @return 可用于审计的业务标识，不包含配置内容和扩展信息
      */
-    String execute(Command c) {
+    String execute(Command c, Map<String, Object> result, ApplicationIcons icons) {
         if ("batchOrganizations".equals(c.getAction())) {
             var rows = c.getOrganizations();
             checkTrue(rows == null || rows.isEmpty() || rows.size() > 100, "每批需要 1 至 100 个机构");
@@ -141,7 +147,7 @@ public final class DirectoryAdmin {
         switch (c.getAction()) {
             case "saveOrganization" -> saveOrganization(c);
             case "saveDepartment" -> saveDepartment(c);
-            case "saveApplication" -> saveApplication(c);
+            case "saveApplication", "rotateAppSecret", "uploadIcon", "removeIcon" -> saveApplication(c, result, icons);
             case "saveDictionary" -> saveDictionary(c);
             case "saveDictItem" -> saveDictItem(c);
             case "saveSetting" -> saveSetting(c);
@@ -158,6 +164,8 @@ public final class DirectoryAdmin {
                 orm.delete(scope().eq("dept_code", c.getCode()), Department.class);
             }
             case "deleteApplication" -> {
+                var app = orm.queryOne(scope().eq("app_code", c.getCode()), Application.class);
+                if (app != null) icons.replace(app, false);
                 orm.delete(scope().eq("app_code", c.getCode()), AppLink.class);
                 orm.delete(scope().eq("app_code", c.getCode()), Application.class);
             }
@@ -301,13 +309,40 @@ public final class DirectoryAdmin {
     /**
      * 按租户内业务编码保存应用，新增模式拒绝覆盖已有记录。
      *
-     * @param c 当前应用的完整表单，省略排序、状态或扩展时保留原值
+     * @param c 登记表单、轮换请求或图标指令，省略回调及范围时保留原值
+     * @param result 密钥或图标的本次回执，不能写入审计
+     * @param icons 本次操作变更的文件
      */
-    private void saveApplication(Command c) {
+    private void saveApplication(Command c, Map<String, Object> result, ApplicationIcons icons) {
         var key = scope().eq("app_code", c.getCode());
         var entity = orm.queryOne(key, Application.class);
         checkTrue(c.isCreateOnly() && entity != null, "应用编码已存在");
-        if (entity == null) entity = new Application();
+        if (!"saveApplication".equals(c.getAction())) {
+            checkTrue(entity == null || !c.getCode().equals(entity.getAppCode()), "应用不存在");
+            if ("rotateAppSecret".equals(c.getAction())) {
+                result.put("clientSecret", OAuthClients.rotate(entity));
+                result.put("clientId", entity.getClientId());
+            } else {
+                entity.setIconUrl(icons.replace(entity, "uploadIcon".equals(c.getAction())));
+                result.put("iconUrl", entity.getIconUrl());
+            }
+            checkTrue(orm.update(entity, false, key, Application.class) != 1, "应用更新失败");
+            return;
+        }
+        if (entity == null) {
+            entity = new Application();
+            result.put("clientSecret", OAuthClients.rotate(entity));
+        }
+        result.put("clientId", entity.getClientId());
+        if (c.getRedirectUri() != null) {
+            String redirect = c.getRedirectUri();
+            checkTrue(StrUtil.isNotBlank(redirect) && !OAuthClients.validRedirect(redirect),
+                    "回调地址需使用精确的 HTTPS 地址，本机回环调试可用 HTTP");
+            entity.setRedirectUri(StrUtil.isBlank(redirect) ? null : redirect);
+        }
+        if (c.getAllowedScopes() != null || entity.getAllowedScopes() == null) {
+            entity.setAllowedScopes(OAuthClients.scopes(StrUtil.blankToDefault(c.getAllowedScopes(), OAuthClients.PROFILE)));
+        }
         if (c.getOwnerId() != null) target("member", c.getOwnerId().toString());
         if (StrUtil.isNotBlank(c.getEntryUrl())) {
             var uri = URI.create(c.getEntryUrl());
@@ -325,8 +360,11 @@ public final class DirectoryAdmin {
         if (c.getActive() != null) entity.setActive(c.getActive());
         if (c.getSortOrder() != null) entity.setSortOrder(c.getSortOrder());
         if (c.getExtraJson() != null) entity.setExtraJson(c.getExtraJson());
-        if (entity.getAppId() == null) orm.save(entity, Application.class);
-        else orm.update(entity, false, key, Application.class);
+        if (entity.getAppId() == null) {
+            checkTrue(orm.save(entity, Application.class) == null, "应用创建失败");
+        } else {
+            checkTrue(orm.update(entity, false, key, Application.class) != 1, "应用更新失败");
+        }
     }
 
     /**

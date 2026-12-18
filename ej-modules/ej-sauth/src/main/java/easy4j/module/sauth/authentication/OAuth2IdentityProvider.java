@@ -24,6 +24,7 @@ import easy4j.module.sauth.domain.ISecurityEasy4jUser;
 public interface OAuth2IdentityProvider {
     /**
      * 校验令牌的发行方、有效性、受众和所需作用域，解析对应的本地身份。
+     * 返回身份带有租户编号时，内置 RBAC 只允许访问该租户。
      *
      * @param token 已去除 Bearer 前缀的非空访问令牌
      * @return 可信的本地身份，校验失败时可返回空值

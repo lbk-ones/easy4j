@@ -25,14 +25,17 @@ easy4j.sauth.user-impl-type=default
 easy4j.sauth.rbac-enabled=true
 easy4j.sauth.session-storage-type=db
 easy4j.sauth.token-use-cookie=false
+easy4j.sauth.jwt-secret=${SAUTH_JWT_SECRET}
 easy4j.console.enabled=true
 easy4j.console.username=${CONSOLE_USERNAME}
 easy4j.console.password=${CONSOLE_PASSWORD}
 ```
 
+可选 `easy4j.sauth.oauth2.server-enabled=true` 启用[统一登录和应用工作台](../ej-sauth/OAUTH2.md)。应用图标另引入 [ej-storage](../ej-storage/README.md) 并配置 `easy4j.storage.url=local:${user.dir}/.easy4j-storage`，需要主库与文件元数据表。
+
 使用内置用户表和 RBAC 时，从 `/e4j/console/index.html` 点「身份与访问管理」打开 `/e4j/console/tools/sauth/index.html`。外部账号或授权由对应系统维护。
 
-**控制台账号拥有跨租户管理权。** 将入口限制在受信任的运维网络，配置独立凭据、HTTPS 并关闭敏感请求体与认证头的日志记录。业务用户的租户角色不会授予控制台登录权。管理接口由控制台认证保护，修改请求还需要同源 JSON 和 `X-Sauth-Admin: 1`。
+**控制台账号拥有跨租户管理权。** 将入口限制在受信任的运维网络，配置独立凭据、HTTPS 并关闭敏感请求体与认证头的日志记录。业务用户的租户角色不会授予控制台登录权。管理接口由控制台认证保护，写操作和用户查询还需要同源请求和 `X-Sauth-Admin: 1`。
 
 ## 首次使用
 
@@ -68,9 +71,27 @@ RBAC 列表接受单个 JSON 对象，例如 `{"region":"华东"}`，压缩后�
 
 在「应用与权限 → 授权关系」按来源、目标和关系类型联动筛选，可从资源反查角色和应用。重置、切换租户或离开页面会清空筛选。可单独编辑关系扩展，重新分配时保留未变关系的扩展。
 
-### 业务接口调试
+### 接入调试与管理接口
 
-在「接入调试 → API 文档」登录业务账号，可试调[九个接口](../ej-sauth/API.md)或下载 OpenAPI 3.0。令牌自动填入，凭据只存页面内存。切换租户须重新登录。登录、退出会真实创建、撤销会话，清空凭据不撤销会话。
+「接入调试 → API 文档」可试调[业务会话](../ej-sauth/API.md)、以下五个管理操作和 [OAuth2 内省](../ej-sauth/OAUTH2.md)，也可下载 [OpenAPI 3.0](frontend/public/sauth-openapi.json)。业务令牌、管理员凭据和客户端密钥独立使用。切换租户需重新登录。调试会执行真实写入，清空输入框不会撤销会话。
+
+![在接入调试中按租户和关键字查询成员](docs/users.png)
+
+管理请求使用控制台 HTTP Basic 和 `X-Sauth-Admin: 1`，路径以 `/e4j/console/api/sauth` 为前缀，部署在子路径时补应用上下文。下表均为 POST，提交 UTF-8 JSON（最多 64 KiB），成功直接返回 JSON，失败读取 HTTP 状态与 `message`。每次指定 `tenantId`，长整型编号按十进制字符串无损传递。
+
+| 路径 | 示例请求体 | 结果 |
+| --- | --- | --- |
+| `/applications` | `{"tenantId":1001,"code":"billing","displayName":"结算","entryUrl":"https://app.example.org/start","redirectUri":"https://app.example.org/callback","allowedScopes":"profile permissions"}` | 只新增，返回 `clientId`、一次性 `clientSecret` |
+| `/organizations` | `{"tenantId":1001,"code":"east","displayName":"华东公司","creditCode":"91310000123456789C"}` | 只新增，重复编码或信用代码拒绝写入 |
+| `/users` | `{"tenantId":1001,"keyword":"林","orgCode":"hq","deptCode":"ops","roleCode":"admin","active":1,"pageNo":1,"pageSize":20}` | `pageNo/pageSize/total/records` |
+| `/users/detail` | `{"tenantId":1001,"username":"lin"}` | `user/roles/permissions/applications`，不含密码和密钥 |
+| `/grants` | `{"tenantId":1001,"action":"linkTargets","code":"billing","targetType":"role","grants":["admin"]}` | 替换指定维度授权并记审计 |
+
+- 用户列表将所有给定条件取交集。`keyword` 搜索账号、姓名、工号、电话或邮箱。`displayName`、`jobTitle` 模糊匹配。`userId/username/staffNo/mapCode/phone/email/orgCode/deptCode/roleCode/active` 精确匹配，`active` 为成员状态 0 或 1。默认第 1 页、每页 20 条，上限 100 条。详情标识在 `userId/username/staffNo/mapCode` 中四选一，同租户内无匹配或匹配多个均报错。
+- 授权的 `grants` 必须是完整集合，`[]` 清空。`assignRoles` 以 `userId` 为源传角色编码，`assignPermissions` 以 `code` 指定角色传资源编码。`linkTargets` 以 `code` 指定应用传目标编号或编码，`linkApps` 以 `code` 指定目标传应用编码。后两者需 `targetType`，取 `member/organization/department/role/permission`，成员用用户编号字符串。
+- 应用编码限 1～128 个字母、数字、下划线、点、冒号或连字符。`displayName` 最多 256 字符。`entryUrl` 是用户登录入口，`redirectUri` 是精确回调。登记后再按成员、组织、部门或角色开放可见性。
+- 图标另发 `POST /applications/icon?tenantId=1001&code=billing`，请求体为原始 PNG 或 JPEG，Content-Type 与图片一致，最大 512 KiB，宽高各不超过 1024 像素。服务端重编码为 PNG 后通过 `ej-context` 的 `FileStorage` 上传，返回 `iconUrl=/e4j/files/{id}`。图标公开可读。上传失败保留旧图标，替换或删除应用在事务提交后清理旧文件。
+- 已有应用可向前缀本身 POST `{"tenantId":1001,"action":"rotateAppSecret","code":"billing"}` 重新签发密钥，`clientId` 保持不变。`removeIcon` 移除图标。对外回执只在新建或签发时提供一次密钥，遗失后重新签发并同步后端配置。
 
 ### 菜单排序与会话详情
 
@@ -82,7 +103,7 @@ RBAC 列表接受单个 JSON 对象，例如 `{"region":"华东"}`，压缩后�
 
 账号为全局对象。停用成员、移出成员只影响当前租户，停用租户会清理其数据库会话。重置密码影响该账号的所有租户并撤销其全部数据库会话。删除角色或资源会清除相应授权关联。Redis、自定义会话以及外部 OAuth2 令牌由各自存储或签发方处理。
 
-列表在浏览器内搜索和分页，管理接口按租户返回成员、角色、资源、关联及在线会话。大规模接入前应按实际租户规模评估快照体积。审计记录管理操作，不包含密码和访问令牌。
+管理快照在浏览器内搜索和分页，接入调试的用户列表在服务端分页。管理接口按租户返回成员、角色、资源、关联及在线会话。大规模接入前应按实际租户规模评估快照体积。审计记录管理操作，不包含密码和访问令牌。
 
 ## 前端开发
 

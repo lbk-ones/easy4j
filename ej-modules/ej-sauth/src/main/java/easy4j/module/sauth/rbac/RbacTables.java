@@ -14,12 +14,14 @@
  */
 package easy4j.module.sauth.rbac;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import easy4j.infra.dbaccess.annotations.JdbcColumn;
 import easy4j.infra.dbaccess.dll.DDLField;
 import easy4j.infra.dbaccess.dll.DDLTable;
 import easy4j.infra.dbaccess.dll.idx.DDLIndex;
 import easy4j.infra.dbaccess.dll.idx.IndexType;
 import lombok.Data;
+import lombok.ToString;
 
 /**
  * 内置授权表的 ORM 和自动建表映射。每张表使用一个主键，租户内的业务唯一性由联合唯一索引保证。
@@ -310,12 +312,14 @@ public final class RbacTables {
     }
 
     /**
-     * 租户应用目录，负责人仅用于联系，不自动授予访问权限。
+     * 租户应用目录，负责人仅用于联系，不自动授予访问权限。图标只存托管文件的稳定地址。
+     * 客户端密钥仅保存高熵随机值的摘要，旧应用首次轮换时补全标识。
      */
     @Data
     @DDLTable(tableName = "sys_sec_app", comment = "租户应用", indexes = {
             @DDLIndex(name = "ux_sec_app", type = IndexType.UNIQUE,
-                    keys = {"tenant_id", "app_code"})
+                    keys = {"tenant_id", "app_code"}),
+            @DDLIndex(name = "ux_sec_client", type = IndexType.UNIQUE, keys = "client_id")
     })
     public static class Application {
         @DDLField(name = "app_id", isPrimary = true, isAutoIncrement = true, comment = "应用记录主键")
@@ -326,6 +330,20 @@ public final class RbacTables {
         private String appCode;
         @DDLField(name = "entry_url", dataLength = 1024, comment = "应用入口地址")
         private String entryUrl;
+        @DDLField(name = "icon_url", dataLength = 256, comment = "图标固定相对地址")
+        private String iconUrl;
+        @DDLField(name = "client_id", dataLength = 64, comment = "全局唯一的 OAuth2 客户端标识")
+        private String clientId;
+        @JsonIgnore
+        @ToString.Exclude
+        @DDLField(name = "client_secret_hash", dataLength = 64, comment = "客户端密钥的 SHA-256 摘要")
+        private String clientSecretHash;
+        @DDLField(name = "secret_issued_at", comment = "密钥最近签发时间，毫秒")
+        private Long secretIssuedAt;
+        @DDLField(name = "redirect_uri", dataLength = 1024, comment = "精确回调地址，空表示禁用授权码")
+        private String redirectUri;
+        @DDLField(name = "allowed_scopes", dataLength = 512, comment = "可申请范围，以空格分隔")
+        private String allowedScopes;
         @DDLField(name = "description", dataLength = 512, comment = "应用简介")
         private String description;
         @DDLField(name = "owner_id", comment = "应用负责人账号编号")

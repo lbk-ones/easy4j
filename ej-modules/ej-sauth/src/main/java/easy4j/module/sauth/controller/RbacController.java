@@ -95,8 +95,23 @@ public class RbacController {
      * @param name 应用名称
      * @param entryUrl 入口地址，可为空
      * @param permissions 应用资源与角色授权的交集
+     * @param iconUrl 托管图标的固定相对地址，可为空
+     * @param clientId 全局客户端标识，历史应用可为空
+     * @param description 应用说明，可为空
      */
-    public record AppView(String code, String name, String entryUrl, List<String> permissions) {
+    public record AppView(String code, String name, String entryUrl, List<String> permissions,
+                          String iconUrl, String clientId, String description) {
+        /**
+         * 保留原有构造方式，新字段为空。
+         *
+         * @param code 应用编码
+         * @param name 应用名称
+         * @param entryUrl 入口地址
+         * @param permissions 有效权限列表
+         */
+        public AppView(String code, String name, String entryUrl, List<String> permissions) {
+            this(code, name, entryUrl, permissions, null, null, null);
+        }
     }
 
     /**

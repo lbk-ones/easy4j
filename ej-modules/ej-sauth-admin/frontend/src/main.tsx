@@ -17,6 +17,7 @@ import { AppBindings, BatchOrganizations, EnterpriseFields, ExtraField, options,
   relationshipTypes, targetByPage, valueTypes } from './Enterprise';
 import type { Target } from './Enterprise';
 import { ApiWorkbench } from './ApiWorkbench';
+import { AppMark, CredentialReceipt, uploadIcon } from './ApplicationAccess';
 import { MenuOrder, parentMenus } from './MenuOrder';
 import './style.css';
 
@@ -48,6 +49,7 @@ export type Row = {
   children?: Row[];
   code: string; orgCode: string; deptCode: string; staffNo: string; jobTitle: string; parentCode: string;
   leaderId: number; ownerId: number; extraJson?: string; creditCode: string; shortName: string;
+  entryUrl?: string; iconUrl?: string; clientId?: string; secretIssuedAt?: number; redirectUri?: string; allowedScopes?: string;
   appCode: string; targetType: Target; targetCode: string; dictCode: string; itemCode: string;
   settingCode: string; published: number; valueType: string; configValue: string; itemId: number;
   linkKey: string; linkType: string; sourceKind: Target | 'application'; destinationKind: Target;
@@ -60,10 +62,12 @@ export type Row = {
 export type Snapshot = Record<Page, Row[]> & {
   appLinks: Row[];
   tenantId: number; userRoles: Row[]; rolePermissions: Row[]; databaseSessions: boolean;
+  oauth2Enabled: boolean; iconsEnabled: boolean;
 };
 const actions: Record<string, string> = {
   saveOrganization: '保存机构', deleteOrganization: '删除机构', batchOrganizations: '批量维护机构',
   saveDepartment: '保存部门', deleteDepartment: '删除部门', editMember: '编辑成员',
+  rotateAppSecret:'重新签发密钥', uploadIcon:'更新应用图标', removeIcon:'移除应用图标',
   saveApplication: '保存应用', deleteApplication: '删除应用', linkTargets: '关联对象', linkApps: '关联应用',
   saveDictionary: '保存字典', deleteDictionary: '删除字典', saveDictItem: '保存字典项', deleteDictItem: '删除字典项',
   saveSetting: '保存配置', deleteSetting: '删除配置', linkExtra: '编辑关系扩展',
@@ -333,13 +337,32 @@ function Workspace() {
         });
       }
       if ('extraJson' in values && !String(values.extraJson ?? '').trim()) values.extraJson = '{}';
+      const {iconFile, ...fields} = values;
       const input = {
         tenantId: record?.tenantId ?? tenant, action: name, userId: record?.userId, sessionId: record?.sessionId,
         code: objectCode(record), createOnly: !record && name.startsWith('save'), dictCode: record?.dictCode,
-        targetType: name === 'linkExtra' ? record?.targetType : target, targetCode: record?.targetCode, ...values,
+        targetType: name === 'linkExtra' ? record?.targetType : target, targetCode: record?.targetCode, ...fields,
       };
-      await api(endpoint, input);
-      message.success('操作成功');
+      const receipt = await api(endpoint, input);
+      if (receipt.clientSecret) {
+        modal.info({title:'应用凭据',width:540,centered:true,mask:{closable:false},keyboard:false,
+          content:<CredentialReceipt credentials={receipt} />,okText:'已保存，关闭'});
+      }
+      /*
+       * 上传与应用登记是两个独立操作。登记成功后即使文件服务失败也必须展示一次性凭据。
+       */
+      try {
+        if (name === 'saveApplication' && input.tenantId) {
+          const code = String(values.code ?? record?.appCode);
+          if (iconFile instanceof File) await uploadIcon(endpoint, input.tenantId, code, iconFile);
+          if (iconFile === null && record?.iconUrl) {
+            await api(endpoint, {action:'removeIcon',tenantId:input.tenantId,code});
+          }
+        }
+        message.success('操作成功');
+      } catch (uploadError) {
+        modal.warning({title:'应用已保存，图标未更新',content:(uploadError as Error).message});
+      }
       setAction('');
       await load(name === 'createTenant' ? Number(input.tenantId) : tenant);
     } catch (problem) {
@@ -352,7 +375,8 @@ function Workspace() {
     const toggle = name === 'memberState';
     const title = toggle ? (Number(record.active) ? '停用成员' : '启用成员') : actions[name];
     modal.confirm({ centered: true, title: title + ' · ' + (record.usernameCn || record.displayName || record.username),
-      content: name.startsWith('delete') ? '相关授权关系将一并移除。' : '确认对当前租户执行此操作？',
+      content: name === 'rotateAppSecret' ? '原密钥和原有 OAuth2 凭据将失效。请同步更新业务应用的后端配置。'
+        : name.startsWith('delete') ? '相关授权关系将一并移除。' : '确认对当前租户执行此操作？',
       okText: '确认', cancelText: '取消', okButtonProps: { danger: !toggle || !!Number(record.active) },
       onOk: () => save(name, record, toggle ? { active: Number(record.active) ? 0 : 1 } : {}),
     });
@@ -442,10 +466,23 @@ function Workspace() {
       sortColumn, status, operations('Department',true),
     ],
     applications: [
-      {title:'应用名称',dataIndex:'displayName'}, {title:'应用编码',dataIndex:'appCode'},
+      {title:'应用名称',width:210,render:(_,r)=><div className="person"><AppMark item={r}/>
+        <div><strong>{r.displayName}</strong><small>{r.appCode}</small></div></div>},
       {title:'入口地址',dataIndex:'entryUrl',ellipsis:true},
+      {title:'OAuth2',width:145,render:(_,r)=><div>{r.redirectUri && r.clientId ? '已配置回调' : '未配置'}
+        <small className="block">{r.allowedScopes || '—'}</small></div>},
       {title:'负责人',render:(_,r) => find('member',r.ownerId)}, {title:'说明',dataIndex:'description',ellipsis:true},
-      sortColumn, status, operations('Application',true),
+      sortColumn, status, {title:'操作',width:226,render:(_,r)=><Space>
+        {appButton(r)}{link('saveApplication',r,'编辑')}
+        <Dropdown trigger={['click']} menu={{items:[
+          data?.oauth2Enabled ? {key:'visit',label:<a href={'../../../../oauth2/login?' + new URLSearchParams(
+            r.clientId ? {client_id:r.clientId} : {app:r.appCode,tenant_id:String(tenant)}).toString()}
+            target="_blank" rel="noreferrer">登录应用</a>,disabled:!Number(r.active) || !r.entryUrl} : null,
+          {key:'rotate',label:r.clientId ? '重新签发密钥' : '签发密钥',onClick:()=>confirm('rotateAppSecret',r)},
+          {key:'delete',label:'删除应用',danger:true,onClick:()=>confirm('deleteApplication',r)}
+        ]}}><Button type="link" icon={<EllipsisOutlined/>} aria-label={'管理 '+r.displayName}/></Dropdown>
+      </Space>},
+
     ],
     dictionaries: [
       {title:'字典名称',dataIndex:'displayName'}, {title:'字典编码',dataIndex:'dictCode'},
@@ -547,7 +584,7 @@ function Workspace() {
     ? l.appCode === row?.appCode && l.targetType === 'member'
     : l.targetType === target && l.targetCode === objectCode(row));
   const initial = {
-    sortOrder: 0, active: 1, resourceType: 'api', valueType:'text', published:0,
+    sortOrder: 0, active: 1, allowedScopes:'profile', resourceType: 'api', valueType:'text', published:0,
     dictCode: page === 'dictItems' ? scope : undefined, targetType:'member', organizations:[{active:1}],
     ...row, extraJson: row?.extraJson ? pretty(row.extraJson) : undefined, code: objectCode(row),
     grants: action === 'linkTargets' ? related.map(l => l.targetCode)
@@ -612,7 +649,7 @@ function Workspace() {
             <strong>{key === 'sessions' && !data?.databaseSessions ? '—' : data?.[key].length ?? '—'}</strong>
           </div>
         </a>)}</div>}
-      {page === 'api' ? <ApiWorkbench key={tenant} data={data} /> :
+      {page === 'api' ? <ApiWorkbench key={tenant} data={data} reload={()=>load(tenant)} /> :
       <section className="panel" aria-label={title}>
         <div className={page === 'links' ? 'filters relation-filters' : 'filters'}>
           {page === 'links' ? relations?.fields.map(({key, label, options}) =>
@@ -642,6 +679,8 @@ function Workspace() {
             {page === 'permissions' && tenant && <Button icon={<BranchesOutlined />} disabled={loading}
               onClick={() => setMenuOrder(true)}>菜单排序</Button>}
             {page === 'organizations' && tenant && <Button disabled={loading} onClick={() => open('batchOrganizations')}>批量维护</Button>}
+            {page === 'applications' && tenant && data?.oauth2Enabled && <Button href={'../../../../oauth2/workbench?tenant_id='+tenant}
+              target="_blank" rel="noreferrer" icon={<AppstoreOutlined />}>应用工作台</Button>}
             {page === 'audit' && <span className="muted">最近 100 条变更</span>}
             {page === 'members' && tenant && <Button disabled={loading} icon={<UsergroupAddOutlined />} onClick={() => open('join')}>加入已有账号</Button>}
             {add && (tenant || page === 'tenants') && <Button disabled={loading || !!error} type="primary"
@@ -652,7 +691,7 @@ function Workspace() {
         <Table<Row> key={[page, tenant, state, role, category, group, person, scope, keyword, JSON.stringify(linkFilters), page === 'departments' && rows.length].join('/')} loading={loading}
           rowKey={ids[page]} dataSource={page === 'departments' && !keyword && state === undefined ? departmentRows() : rows}
           expandable={page === 'departments' ? {defaultExpandAllRows:true, indentSize:18} : undefined}
-          scroll={{ x: page === 'permissions' ? 1460 : ['members','organizations','departments','sessions'].includes(page) ? 1300 : 1050 }}
+          scroll={{ x: page === 'permissions' ? 1460 : ['members','organizations','departments','sessions','applications'].includes(page) ? 1300 : 1050 }}
           columns={columns[page].map(column => ({
             ...column, ...(column.title === '操作' ? { fixed: 'right' as const, width: column.width ?? 160 } : {}),
             onCell: () => ({ className: 'field', 'data-title': String(column.title) }),

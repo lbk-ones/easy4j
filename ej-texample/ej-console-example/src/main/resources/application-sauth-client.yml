@@ -5,6 +5,8 @@ easy4j:
   sauth:
     server: false
     rbac-enabled: false
+    oauth2:
+      server-enabled: false
     client-transport: ej-rpc
   rpc:
     register-type: none

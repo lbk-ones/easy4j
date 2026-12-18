@@ -45,6 +45,8 @@ java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.
 | [运维工作台](http://127.0.0.1:9091/e4j/console/index.html) | `example` | `example-password` | 浏览器弹出的 HTTP Basic 登录框 |
 | [身份与访问管理 → 接入调试](http://127.0.0.1:9091/e4j/console/tools/sauth/index.html#api) | `lin`（林晓雨） | `Easy4j-demo-2026` | 在页面内登录业务账号，验证当前租户的权限 |
 
+用 `lin` 登录[应用工作台](http://127.0.0.1:9091/oauth2/login?tenant_id=1001)，在订单和报表之间切换，或[直达订单](http://127.0.0.1:9091/oauth2/login?tenant_id=1001&app=orders)。
+
 用 `lin` 在「接入调试」查询订单。租户 `1001` 可查到两条，切换到 `1002` 重新登录后返回 `A00051`（无权限）。
 
 [控制台示例](ej-texample/ej-console-example/README.md) · [业务 API](ej-modules/ej-sauth/API.md) · [双进程 RPC 鉴权](ej-texample/ej-console-example/README.md#双进程验证-ej-rpc-鉴权) · [订单提交与回滚](ej-texample/ej-ltl-example/README.md)
@@ -57,7 +59,7 @@ java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.
 
 ## 接入自己的应用
 
-Easy4j 3.0.0 是破坏性升级，使用 Jackson 3 和 RestClient。请重新编译调用方。[弃用项与迁移清单](SPRING_BOOT_4_MIGRATION.md) · [项目初始化器](ej-modules/ej-initializr/README.md)
+Easy4j 3.0.0 是破坏性升级，使用 Jackson 3 和 RestClient。请重新编译调用方。[项目初始化器](ej-modules/ej-initializr/README.md)
 
 ### 引入 Starter
 
@@ -199,10 +201,10 @@ easy4j:
 | --- | --- |
 | 启动、配置与工具 | [基础环境](ej-modules/ej-base/readme.md) · [通用工具 ej-pure](ej-modules/ej-pure/readme.md) · [Nacos 配置中心](ej-modules/ej-config/README.md) |
 | 表结构、查询与迁移 | [JDBC ORM](ej-modules/ej-db-access/readme.md) · [动态 DDL](ej-modules/ej-db-access/src/main/java/easy4j/infra/dbaccess/dll/readme.md) · [Druid 与动态数据源](ej-modules/ej-datasource) · [MyBatis-Plus](ej-modules/ej-mybatisplus) · [JPA](ej-modules/ej-jpa/README.md) · [Flyway](ej-modules/ej-flyway) |
-| 登录、授权与数据保护 | [Sauth 与租户 RBAC](ej-modules/ej-sauth/README.md) · [管理界面](ej-modules/ej-sauth-admin/README.md) · [Spring Security](ej-modules/ej-security/README.md) · [加解密与脱敏](ej-modules/ej-encryption/README.md) |
+| 登录、授权与数据保护 | [Sauth 与租户 RBAC](ej-modules/ej-sauth/README.md) · [单点登录](ej-modules/ej-sauth/OAUTH2.md) · [管理界面](ej-modules/ej-sauth-admin/README.md) · [Spring Security](ej-modules/ej-security/README.md) · [加解密与脱敏](ej-modules/ej-encryption/README.md) |
 | 服务调用与治理 | [Easy4j RPC](ej-modules/ej-rpc/readme.md) · [服务发现](ej-modules/ej-rpc/service-discovery.md) · [DNS（Dubbo 3、Nacos、Sentinel）](ej-modules/ej-dns/README.md) · [Dubbo Starter](ej-starter/dubbo3-spring-boot-starter/README.md) · [Spring Cloud、OpenFeign、Gateway、Sentinel 与 Seata](ej-modules/ej-spring-cloud/readme.md) |
 | 一致性与并发 | [本地消息表](ej-modules/ej-ltl-transactional/README.md) · [幂等](ej-modules/ej-idempotent/readme.md) · [分布式锁](ej-modules/ej-lock/readme.md) · [分布式 ID](ej-modules/ej-seed) |
-| 缓存、存储与检索 | [Redis 与降级缓存](ej-modules/ej-redis/README.md) · [MinIO](ej-modules/ej-minio/README.md) · [Elasticsearch](ej-modules/ej-elasticsearch) |
+| 缓存、存储与检索 | [Redis 与降级缓存](ej-modules/ej-redis/README.md) · [文件存储与固定地址](ej-modules/ej-storage/README.md) · [Elasticsearch](ej-modules/ej-elasticsearch) |
 | 任务与可观测性 | [任务调度与分发](ej-modules/ej-schedule/README.md) · [共享注册中心](ej-modules/ej-registry/README.md) · [XXL-JOB](ej-modules/ej-xxl-job) · [运维工作台](ej-modules/ej-console/README.md) · [RPC 监控](ej-modules/ej-rpc-monitor/README.md) · [Logback 采集、请求和操作日志](ej-modules/ej-log/README.md) · [Jaeger](ej-modules/ej-jaeger) |
 
 ## 开发与贡献

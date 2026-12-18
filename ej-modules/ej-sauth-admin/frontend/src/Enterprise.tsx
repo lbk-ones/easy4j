@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ClientFields } from './ApplicationAccess';
 import { Alert, Button, Empty, Form, Input, InputNumber, Radio, Select, Space, TreeSelect } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import type { Row, Snapshot } from './main';
@@ -135,7 +136,7 @@ export function EnterpriseFields({ action, data, row }: {action: string; data: S
       <Form.Item name="address" label="注册地址"><Input maxLength={512} /></Form.Item>
     </>}
     {action === 'saveApplication' && <>
-      <Form.Item name="entryUrl" label="应用入口"><Input maxLength={1024} placeholder="https://app.example.org" /></Form.Item>
+      <ClientFields row={row} iconsEnabled={data.iconsEnabled} oauth2Enabled={data.oauth2Enabled} />
       <Form.Item name="ownerId" label="应用负责人"><Select allowClear showSearch={search} options={people} /></Form.Item>
     </>}
     {action === 'saveDictItem' && <div className="form-row">

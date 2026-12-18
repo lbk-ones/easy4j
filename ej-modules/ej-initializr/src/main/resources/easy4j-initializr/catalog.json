@@ -28,8 +28,8 @@
           "selected": ["console", "docs", "codegen"]
         }
       },
-      "features": ["crud", "noDdl", "schedule", "console", "docs", "mask", "codegen", "redis", "flyway", "actuator", "standaloneNacos", "cloudConfig", "cloudDiscovery", "cloudTc"],
-      "modules": ["ej-minio", "ej-spring-cloud-config-nacos", "ej-spring-cloud-registry-nacos", "ej-spring-cloud-openfeign", "ej-spring-cloud-sentinel", "ej-spring-cloud-seata", "ej-spring-cloud-gateway", "ej-spring-cloud-pure-nacos", "ej-initializr", "ej-xxl-job", "ej-jpa", "ej-elasticsearch", "ej-nacos-client-3.X"],
+      "features": ["crud", "noDdl", "schedule", "console", "sauthAdmin", "docs", "mask", "codegen", "redis", "flyway", "actuator", "standaloneNacos", "cloudConfig", "cloudDiscovery", "cloudTc"],
+      "modules": ["ej-storage", "ej-spring-cloud-config-nacos", "ej-spring-cloud-registry-nacos", "ej-spring-cloud-openfeign", "ej-spring-cloud-sentinel", "ej-spring-cloud-seata", "ej-spring-cloud-gateway", "ej-spring-cloud-pure-nacos", "ej-initializr", "ej-xxl-job", "ej-jpa", "ej-elasticsearch", "ej-nacos-client-3.X"],
       "variant": "jdbc"
     },
     "ej-spring-nd-boot-starter": {
@@ -48,7 +48,7 @@
         }
       },
       "features": ["crud", "console", "docs", "mask", "redis", "actuator", "standaloneNacos"],
-      "modules": ["ej-minio", "ej-initializr", "ej-xxl-job", "ej-nacos-client-3.X"],
+      "modules": ["ej-storage", "ej-initializr", "ej-xxl-job", "ej-nacos-client-3.X"],
       "applicationAnnotation": "easy4j.infra.base.starter.Easy4JStarterNd"
     },
     "jpa-spring-boot-starter": {
@@ -76,8 +76,8 @@
           }
         }
       },
-      "features": ["crud", "noDdl", "schedule", "console", "docs", "mask", "codegen", "redis", "flyway", "actuator", "standaloneNacos"],
-      "modules": ["ej-minio", "ej-initializr", "ej-xxl-job", "ej-elasticsearch", "ej-nacos-client-3.X"],
+      "features": ["crud", "noDdl", "schedule", "console", "sauthAdmin", "docs", "mask", "codegen", "redis", "flyway", "actuator", "standaloneNacos"],
+      "modules": ["ej-storage", "ej-initializr", "ej-xxl-job", "ej-elasticsearch", "ej-nacos-client-3.X"],
       "variant": "jdbc"
     },
     "dubbo3-spring-boot-starter": {
@@ -118,8 +118,8 @@
         }
       },
       "annotation": "org.apache.dubbo.config.spring.context.annotation.EnableDubbo",
-      "features": ["crud", "noDdl", "schedule", "console", "docs", "mask", "codegen", "redis", "flyway", "tc", "actuator", "dnsConfig"],
-      "modules": ["ej-minio", "ej-initializr", "ej-xxl-job", "ej-jpa", "ej-elasticsearch", "ej-seata-dubbo3"],
+      "features": ["crud", "noDdl", "schedule", "console", "sauthAdmin", "docs", "mask", "codegen", "redis", "flyway", "tc", "actuator", "dnsConfig"],
+      "modules": ["ej-storage", "ej-initializr", "ej-xxl-job", "ej-jpa", "ej-elasticsearch", "ej-seata-dubbo3"],
       "variant": "jdbc"
     },
     "sca-spring-boot-starter": {
@@ -156,8 +156,8 @@
           }
         }
       },
-      "features": ["crud", "noDdl", "schedule", "console", "docs", "mask", "codegen", "redis", "flyway", "nacos", "actuator", "cloudTc"],
-      "modules": ["ej-minio", "ej-initializr", "ej-jpa"],
+      "features": ["crud", "noDdl", "schedule", "console", "sauthAdmin", "docs", "mask", "codegen", "redis", "flyway", "nacos", "actuator", "cloudTc"],
+      "modules": ["ej-storage", "ej-initializr", "ej-jpa"],
       "variant": "jdbc"
     },
     "sca-gateway-spring-boot-starter": {
@@ -311,6 +311,23 @@
       },
       "files": {
         "{{java}}/job/HeartbeatJob.java": "HeartbeatJob.java"
+      }
+    },
+    "sauthAdmin": {
+      "label": "身份管理与单点登录",
+      "note": "包含控制台，H2 示例用 HikariCP 建表。设置 CONSOLE_PASSWORD 和 SAUTH_JWT_SECRET，在控制台创建用户和应用后访问 /oauth2/login。应用图标另选文件存储。",
+      "dependencies": ["ej-sauth-admin"],
+      "config": {
+        "easy4j.console.enabled": "true",
+        "easy4j.console.username": "${CONSOLE_USER:admin}",
+        "easy4j.console.password": "${CONSOLE_PASSWORD}",
+        "easy4j.druid-enable": "false",
+        "easy4j.sauth.enabled": "true",
+        "easy4j.sauth.server": "true",
+        "easy4j.sauth.register-to-nacos": "false",
+        "easy4j.sauth.rbac-enabled": "true",
+        "easy4j.sauth.jwt-secret": "${SAUTH_JWT_SECRET}",
+        "easy4j.sauth.oauth2.server-enabled": "true"
       }
     },
     "console": {
@@ -475,6 +492,10 @@
       "name": "缓存",
       "group": "应用"
     },
+    "ej-sauth-admin": {
+      "name": "身份与访问管理",
+      "group": "应用"
+    },
     "ej-sauth": {
       "name": "认证服务",
       "group": "应用"
@@ -531,10 +552,14 @@
       "name": "本地消息表",
       "group": "数据与任务"
     },
-    "ej-minio": {
-      "name": "MinIO 对象存储",
+    "ej-storage": {
+      "name": "文件存储（本地、NFS、S3、MinIO 等）",
+      "label": "文件存储",
       "group": "数据与任务",
-      "note": "使用 MinIO 时配置 easy4j.minio-url、easy4j.minio-access-key 和 easy4j.minio-secret-key。通过环境提供凭据。"
+      "note": "easy4j.storage.url 默认写入工作目录的 .easy4j-storage。多存储用 easy4j.storage.locations，旧工具保留 easy4j.minio-url。固定地址需主库和元数据表。",
+      "config": {
+        "easy4j.storage.url": "local:${user.dir}/.easy4j-storage"
+      }
     },
     "ej-elasticsearch": {
       "name": "Elasticsearch",

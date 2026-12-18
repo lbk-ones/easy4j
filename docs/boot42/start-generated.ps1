@@ -23,6 +23,7 @@ $settings = @{
     NACOS_GROUP='DEFAULT_GROUP'
     CONSOLE_USER='probe'
     CONSOLE_PASSWORD=[guid]::NewGuid().ToString('N')
+    SAUTH_JWT_SECRET=[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
 }
 
 function Start-Sample([string]$Name, [string[]]$Options = @()) {
@@ -63,8 +64,26 @@ function Wait-Sample([string]$Name) {
     throw "启动失败 $Name，见 $logs/$Name.log"
 }
 
-function Test-Notes([string]$Base) {
-    $response = Invoke-RestMethod "$Base/api/notes/page" -Method Post -ContentType 'application/json' `
+function New-SampleLogin([string] $Base) {
+    $password=[guid]::NewGuid().ToString('N')
+    $basic=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("probe:$($settings.CONSOLE_PASSWORD)"))
+    $admin=@{Authorization="Basic $basic"; 'X-Sauth-Admin'='1'}
+    foreach ($body in @(
+        @{action='createTenant';tenantId=1001;displayName='本地验证'}
+        @{action='createUser';tenantId=1001;username='tester';displayName='示例成员';password=$password}
+    )) {
+        $null=Invoke-RestMethod "$Base/e4j/console/api/sauth" -Method Post -Headers $admin -ContentType 'application/json' `
+            -Body ($body | ConvertTo-Json -Compress) -TimeoutSec 15
+    }
+    $account=@{tenantId=1001;username='tester';password=$password}
+    $login=Invoke-RestMethod "$Base/sauth/login" -Method Post -ContentType 'application/json' `
+        -Body ($account | ConvertTo-Json -Compress) -TimeoutSec 15
+    if (!$login.data.token) { throw "生成工程租户登录失败 $Base" }
+    return @{'X-Access-Token'=$login.data.token}
+}
+
+function Test-Notes([string]$Base, [hashtable]$Auth = @{}) {
+    $response = Invoke-RestMethod "$Base/api/notes/page" -Method Post -Headers $Auth -ContentType 'application/json' `
         -Body '{"pageNo":1,"pageSize":10}' -TimeoutSec 20
     if ($null -eq $response.data -or $response.code -ne 0) { throw "笔记分页失败 $Base" }
 }
@@ -182,8 +201,17 @@ try {
                 $name=$sample.Name
                 if ($sample.Starter -eq 'dubbo3-spring-boot-starter') { Start-Sample $name }
                 $base=Wait-Sample $name
+                $auth=@{}
+                if ($name -like '*-storage') {
+                    if (!(Test-Path "$work/$name/.easy4j-storage" -PathType Container)) { throw "未创建存储目录 $name" }
+                    if ($sample.Starter -ne 'ej-spring-nd-boot-starter') {
+                        $login=Invoke-WebRequest "$base/oauth2/login" -TimeoutSec 10
+                        if ($login.Content -notmatch '<form') { throw "登录页不可用 $name" }
+                        $auth=New-SampleLogin $base
+                    }
+                }
                 if (Test-Path "$work/$name/requests.http") {
-                    Test-Notes $base
+                    Test-Notes $base $auth
                     Confirm-Sample $name 'notes'
                 } else {
                     Test-Docs "$base/v3/api-docs"

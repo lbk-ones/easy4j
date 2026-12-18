@@ -4,7 +4,8 @@
 
 构建和生成工程使用同一批 Boot 4 构件，Maven 仓库与旧版隔离。[升级与回退](../../.agents/skills/easy4j/references/boot4.md)
 
-标准、轻量、JPA、Dubbo 3 和 SCA 工程可选 [MinIO 对象存储](../ej-minio/README.md)，仅在选中时添加 `ej-minio`，凭据由应用环境提供。
+- 标准、轻量、JPA、Dubbo 3 和 SCA 工程可选[文件存储](../ej-storage/README.md)。`modules` 选择 `ej-storage` 后默认使用工作目录的 `.easy4j-storage`。轻量工程无主库，支持对象操作。
+- 上述带主库的四种工程还可选「身份管理与单点登录」（`features` 的 `sauthAdmin`），包含控制台和[登录页](../ej-sauth/OAUTH2.md)。启动前设置 `CONSOLE_PASSWORD`、`SAUTH_JWT_SECRET`。H2 使用 HikariCP 建表，已有表可重新选择 `noDdl`。应用图标需另选文件存储。
 
 ## 嵌入已有应用
 
@@ -158,5 +159,5 @@ mvn -pl :ej-initializr-spring-boot-starter,:ej-console -am package "-Dtest=Proje
 以上测试不启动生成工程。模板或版本变更后，解压、构建并启动受影响的项目。全量验证步骤如下。
 
 1. 在 PowerShell 7.4+ 中将 `JAVA_HOME` 指向 JDK 17，把全仓构件安装到 `target/phase2-repo`。
-2. 用 [phase6.ps1](../../docs/boot42/phase6.ps1) 下载并检查 34 个工程。其他构件仓库通过 `-Repository` 指定。
+2. 用 [phase6.ps1](../../docs/boot42/phase6.ps1) 下载并检查 34 个默认工程。传 `-WithStorage` 再生成 5 个选装文件存储的工程，其中 4 个同时启用身份管理。其他构件仓库通过 `-Repository` 指定。
 3. 本地准备 `nacos/nacos-server:v3.2.2`、`postgres:16` 和 `mysql:8.4` 镜像，再给 [start-generated.ps1](../../docs/boot42/start-generated.ps1) 和 [monitor.ps1](../../docs/boot42/monitor.ps1) 传入生成目录 `-Work`。
