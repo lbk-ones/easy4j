@@ -15,7 +15,7 @@
   <a href="#接入自己的应用">接入应用</a> ·
   <a href="#连接配置">连接配置</a> ·
   <a href="docs/boot42/performance/README.md">压测报告</a> ·
-  <a href=".agents/skills/easy4j/references/boot4.md">Boot 4 升级与回退</a> ·
+  <a href=".agents/skills/easy4j/references/boot4.md">Boot 4 迁移指南</a> ·
   <a href="#模块导航">模块导航</a>
 </p>
 
@@ -57,7 +57,7 @@ java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.
 
 ## 接入自己的应用
 
-使用本分支构建的 Easy4j 3.0.0，仓库与 Boot 3 构件隔离。[迁移记录](SPRING_BOOT_4_MIGRATION.md) · [项目初始化器](ej-modules/ej-initializr/README.md)
+Easy4j 3.0.0 是破坏性升级，使用 Jackson 3 和 RestClient。请重新编译调用方。[弃用项与迁移清单](SPRING_BOOT_4_MIGRATION.md) · [项目初始化器](ej-modules/ej-initializr/README.md)
 
 ### 引入 Starter
 
@@ -198,11 +198,11 @@ easy4j:
 | 需求 | 模块与指南 |
 | --- | --- |
 | 启动、配置与工具 | [基础环境](ej-modules/ej-base/readme.md) · [通用工具 ej-pure](ej-modules/ej-pure/readme.md) · [Nacos 配置中心](ej-modules/ej-config/README.md) |
-| 表结构、查询与迁移 | [JDBC ORM](ej-modules/ej-db-access/readme.md) · [动态 DDL](ej-modules/ej-db-access/src/main/java/easy4j/infra/dbaccess/dll/readme.md) · [Druid 与动态数据源](ej-modules/ej-datasource) · [MyBatis-Plus](ej-modules/ej-mybatisplus) · [JPA](ej-modules/ej-jpa/READNE.md) · [Flyway](ej-modules/ej-flyway) |
+| 表结构、查询与迁移 | [JDBC ORM](ej-modules/ej-db-access/readme.md) · [动态 DDL](ej-modules/ej-db-access/src/main/java/easy4j/infra/dbaccess/dll/readme.md) · [Druid 与动态数据源](ej-modules/ej-datasource) · [MyBatis-Plus](ej-modules/ej-mybatisplus) · [JPA](ej-modules/ej-jpa/README.md) · [Flyway](ej-modules/ej-flyway) |
 | 登录、授权与数据保护 | [Sauth 与租户 RBAC](ej-modules/ej-sauth/README.md) · [管理界面](ej-modules/ej-sauth-admin/README.md) · [Spring Security](ej-modules/ej-security/README.md) · [加解密与脱敏](ej-modules/ej-encryption/README.md) |
 | 服务调用与治理 | [Easy4j RPC](ej-modules/ej-rpc/readme.md) · [服务发现](ej-modules/ej-rpc/service-discovery.md) · [DNS（Dubbo 3、Nacos、Sentinel）](ej-modules/ej-dns/README.md) · [Dubbo Starter](ej-starter/dubbo3-spring-boot-starter/README.md) · [Spring Cloud、OpenFeign、Gateway、Sentinel 与 Seata](ej-modules/ej-spring-cloud/readme.md) |
 | 一致性与并发 | [本地消息表](ej-modules/ej-ltl-transactional/README.md) · [幂等](ej-modules/ej-idempotent/readme.md) · [分布式锁](ej-modules/ej-lock/readme.md) · [分布式 ID](ej-modules/ej-seed) |
-| 缓存、存储与检索 | [Redis 与降级缓存](ej-modules/ej-redis/README.md) · [MinIO](ej-modules/ej-common/src/main/java/easy4j/infra/common/utils/minio/EasyMinio.md) · [Elasticsearch](ej-modules/ej-elasticsearch) |
+| 缓存、存储与检索 | [Redis 与降级缓存](ej-modules/ej-redis/README.md) · [MinIO](ej-modules/ej-minio/README.md) · [Elasticsearch](ej-modules/ej-elasticsearch) |
 | 任务与可观测性 | [任务调度与分发](ej-modules/ej-schedule/README.md) · [共享注册中心](ej-modules/ej-registry/README.md) · [XXL-JOB](ej-modules/ej-xxl-job) · [运维工作台](ej-modules/ej-console/README.md) · [RPC 监控](ej-modules/ej-rpc-monitor/README.md) · [Logback 采集、请求和操作日志](ej-modules/ej-log/README.md) · [Jaeger](ej-modules/ej-jaeger) |
 
 ## 开发与贡献

@@ -207,8 +207,15 @@ class EncryptionRequestLogIntegrationTest {
         return "{\"data\":\"" + Base64.getEncoder().encodeToString(output.toByteArray()) + "\"}";
     }
 
+    /**
+     * 按独立客户端的约定解开服务端密文。
+     *
+     * @param json 含 data 字段的加密响应
+     * @return 解密后的 JSON 文本
+     * @throws Exception 响应解析或解密失败
+     */
     private String decryptResponse(String json) throws Exception {
-        String data = JacksonUtil.getMapper().readTree(json).get("data").asText();
+        String data = JacksonUtil.getMapper().readTree(json).get("data").asString();
         byte[] ciphertext = Base64.getDecoder().decode(data);
         Cipher cipher = Cipher.getInstance("RSA/ECB/PKCS1Padding");
         cipher.init(Cipher.DECRYPT_MODE, keyPair.getPublic());
@@ -220,6 +227,11 @@ class EncryptionRequestLogIntegrationTest {
         return output.toString(StandardCharsets.UTF_8);
     }
 
+    /**
+     * 控制器读取明文，日志隐藏凭据，对外响应只暴露密文数据。
+     *
+     * @throws Exception 请求加密、MVC 处理或响应解密失败
+     */
     @Test
     void decryptedBodyReachesControllerAndLogAndResponseIsEncrypted() throws Exception {
         MvcResult result = mvc.perform(post("/sync").contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
@@ -230,7 +242,8 @@ class EncryptionRequestLogIntegrationTest {
         assertFalse(record.getParams().contains("secret"));
         assertTrue(result.getResponse().getContentAsString().contains("data"));
         assertFalse(JacksonUtil.getMapper().readTree(result.getResponse().getContentAsString()).has("result"));
-        assertEquals("ok", JacksonUtil.getMapper().readTree(decryptResponse(result.getResponse().getContentAsString())).get("result").asText());
+        String decrypted = decryptResponse(result.getResponse().getContentAsString());
+        assertEquals("ok", JacksonUtil.getMapper().readTree(decrypted).get("result").asString());
     }
 
     /**
@@ -250,9 +263,9 @@ class EncryptionRequestLogIntegrationTest {
                 .andExpect(status().isOk());
         assertEquals(name, controller.received.get("name"));
         var body = JacksonUtil.getMapper().readTree(record.getParams()).path("body");
-        assertEquals(name, body.path("name").asText());
-        assertEquals("***", body.at("/users/0/PassWord").asText());
-        assertEquals("***", body.at("/users/0/token").asText());
+        assertEquals(name, body.path("name").asString());
+        assertEquals("***", body.at("/users/0/PassWord").asString());
+        assertEquals("***", body.at("/users/0/token").asString());
         assertFalse(record.getParams().contains("private-"));
     }
 
@@ -268,7 +281,7 @@ class EncryptionRequestLogIntegrationTest {
                         .content(encryptedRequest("{\"name\":\"订单\"}")))
                 .andExpect(status().isOk());
         var logged = JacksonUtil.getMapper().readTree(record.getParams()).at("/body/name");
-        assertEquals("订单", logged.asText());
+        assertEquals("订单", logged.asString());
         assertEquals("订单", controller.received.get("name"));
     }
 
@@ -312,6 +325,12 @@ class EncryptionRequestLogIntegrationTest {
         verifyOperationLog(true);
     }
 
+    /**
+     * 通过操作日志切面核对加密接口的正常及异常记录。
+     *
+     * @param fail 是否触发业务异常
+     * @throws Exception 模拟请求、执行切面或读取记录失败
+     */
     private void verifyOperationLog(boolean fail) throws Exception {
         Easy4j.environment = new MockEnvironment().withProperty("easy4j.operate-log-enable", "true");
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
@@ -351,7 +370,7 @@ class EncryptionRequestLogIntegrationTest {
                                 .content(encryptedRequest("{\"name\":\"alice\"}")))
                         .andExpect(status().isOk()).andReturn();
                 assertEquals("created", JacksonUtil.getMapper().readTree(
-                        decryptResponse(result.getResponse().getContentAsString())).get("result").asText());
+                        decryptResponse(result.getResponse().getContentAsString())).get("result").asString());
             }
             assertEquals("alice", controller.received.get("name"));
             assertTrue(record.getParams().contains("alice"));

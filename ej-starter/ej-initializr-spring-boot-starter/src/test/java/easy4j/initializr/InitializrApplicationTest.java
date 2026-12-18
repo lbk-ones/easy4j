@@ -1,10 +1,10 @@
 package easy4j.initializr;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -12,6 +12,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.List;
+import java.util.stream.StreamSupport;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -58,12 +60,12 @@ class InitializrApplicationTest {
                         .header("Authorization", auth).build();
                 var response = client.send(tools, HttpResponse.BodyHandlers.ofString());
                 assertEquals(200, response.statusCode());
-                var tree = new ObjectMapper().readTree(response.body()).findValue("tools");
+                var tree = JsonMapper.shared().readTree(response.body()).findValue("tools");
                 assertNotNull(tree);
-                var tool = java.util.stream.StreamSupport.stream(tree.spliterator(), false)
-                        .filter(item -> "initializr".equals(item.path("id").asText()))
+                var tool = StreamSupport.stream(tree.spliterator(), false)
+                        .filter(item -> "initializr".equals(item.path("id").asString()))
                         .findFirst().orElseThrow();
-                assertEquals("/app/e4j/initializr/index.html", tool.path("url").asText());
+                assertEquals("/app/e4j/initializr/index.html", tool.path("url").asString());
                 assertTrue(tool.path("available").asBoolean());
                 assertEquals(404, client.send(HttpRequest.newBuilder(root.resolve("catalog")).build(),
                         HttpResponse.BodyHandlers.discarding()).statusCode());
@@ -94,9 +96,16 @@ class InitializrApplicationTest {
                     assertEquals('P', result.body()[0]);
                     assertEquals('K', result.body()[1]);
                 }
-                String invalid = PROJECT.replace("\"starter\":", "\"starter\":\"other\",\"starter\":");
-                post.POST(HttpRequest.BodyPublishers.ofString(invalid));
-                assertEquals(400, client.send(post.build(), HttpResponse.BodyHandlers.discarding()).statusCode());
+                /*
+                 * 两个入口必须按同一规则校验完整请求。禁止悄悄忽略拼错的选项或截断小数端口。
+                 */
+                for (String invalid : List.of(
+                        PROJECT.replace("\"starter\":", "\"starter\":\"other\",\"starter\":"),
+                        PROJECT.replace("\"port\":", "\"unexpected\":1,\"port\":"),
+                        PROJECT.replace("8080", "8080.5"), PROJECT + "{}")) {
+                    post.POST(HttpRequest.BodyPublishers.ofString(invalid));
+                    assertEquals(400, client.send(post.build(), HttpResponse.BodyHandlers.discarding()).statusCode());
+                }
             }
         }
     }

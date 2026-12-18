@@ -120,8 +120,8 @@ class ScheduleConsoleControllerTest {
                 assertEquals(200, response.getStatus());
                 assertEquals("no-store", response.getHeader("Cache-Control"));
                 var json = JacksonUtil.getMapper().readTree(response.getContentAsString());
-                assertEquals("日志内容", json.get("executionLog").asText());
-                assertEquals("测试参数", json.get("parameters").asText());
+                assertEquals("日志内容", json.get("executionLog").asString());
+                assertEquals("测试参数", json.get("parameters").asString());
 
                 var list = new MockHttpServletRequest("GET", "/api/schedule/history");
                 list.addHeader("Authorization", auth);
@@ -138,7 +138,7 @@ class ScheduleConsoleControllerTest {
                 json = JacksonUtil.getMapper().readTree(content);
                 assertEquals(7, json.get("retentionDays").asInt());
                 assertEquals(1, json.get("page").get("total").asInt());
-                assertEquals("old", json.get("page").get("records").get(0).get("executionId").asText());
+                assertEquals("old", json.get("page").get("records").get(0).get("executionId").asString());
                 list.setParameter("page", "0");
                 response = new MockHttpServletResponse();
                 servlet.service(list, response);
@@ -152,7 +152,7 @@ class ScheduleConsoleControllerTest {
                 assertEquals(2, json.get("total").asInt());
                 assertEquals(1, json.get("success").asInt());
                 assertEquals(1, json.get("running").asInt());
-                assertEquals("sync", json.get("handlers").get(0).get("handler").asText());
+                assertEquals("sync", json.get("handlers").get(0).get("handler").asString());
 
                 var cleanup = json(Map.of("retentionDays", 1));
                 cleanup.setRequestURI("/api/schedule/history-cleanup");

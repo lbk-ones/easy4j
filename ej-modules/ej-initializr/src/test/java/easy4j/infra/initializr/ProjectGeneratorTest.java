@@ -1,6 +1,6 @@
 package easy4j.infra.initializr;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import io.github.lbkones.pure.text.SP;
 import io.github.lbkones.pure.text.StrUtil;
 import org.junit.jupiter.api.Test;
@@ -23,7 +23,35 @@ import static org.junit.jupiter.api.Assertions.*;
  * 校验只使用构建产物和内存中的归档，不依赖源码目录。
  */
 class ProjectGeneratorTest {
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final JsonMapper mapper = JsonMapper.shared();
+
+    /**
+     * 默认项目不带存储 SDK。用户选择 MinIO 时只引入 Easy4j 模块，凭据由部署环境提供。
+     *
+     * @throws Exception 读取目录和模板失败
+     */
+    @Test
+    void addsMinioOnlyWhenSelected() throws Exception {
+        var generator = new ProjectGenerator(mapper);
+        var enabled = List.of("ej-spring-boot-starter", "ej-spring-nd-boot-starter", "jpa-spring-boot-starter",
+                "dubbo3-spring-boot-starter", "sca-spring-boot-starter");
+        for (var entry : generator.catalog.starters.entrySet()) {
+            var starter = entry.getValue();
+            assertEquals(enabled.contains(entry.getKey()), starter.modules.contains("ej-minio"), entry.getKey());
+            if (!starter.modules.contains("ej-minio")) {
+                continue;
+            }
+            String template = starter.templates.keySet().iterator().next();
+            var request = new ProjectRequest(entry.getKey(), template, "org.demo", "store",
+                    "1.0", "org.demo", 8080, "yaml", List.of("ej-minio"), List.of());
+            var files = generator.render(request);
+            String pom = files.get("pom.xml");
+            assertTrue(pom.contains("<artifactId>ej-minio</artifactId>"), entry.getKey());
+            assertFalse(pom.contains("<groupId>io.minio</groupId>"));
+            assertFalse(files.get("src/main/resources/application.yaml").contains("minio-secret-key"));
+            assertTrue(files.get("README.md").contains("easy4j.minio-url"));
+        }
+    }
 
     /**
      * 标准应用同时开启迁移、配置订阅和注册发现时，两种格式都只需要 Easy4j 参数。
@@ -82,6 +110,7 @@ class ProjectGeneratorTest {
                     assertEquals(1, catalog.starters.keySet().stream()
                             .filter(id -> pom.contains("<artifactId>" + id + "</artifactId>")).count());
                     assertFalse(pom.contains("ej-initializr"));
+                    assertFalse(pom.contains("<artifactId>ej-minio</artifactId>"));
                     assertFalse(pom.contains("<artifactId>ej-spring-cloud-seata</artifactId>"));
                     assertFalse(pom.contains("<artifactId>quartz</artifactId>"));
                     assertFalse(files.get("src/main/java/com/example/demo/AppApplication.java")

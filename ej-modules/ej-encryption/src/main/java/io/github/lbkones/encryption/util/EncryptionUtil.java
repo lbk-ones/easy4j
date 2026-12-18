@@ -14,9 +14,10 @@
  */
 package io.github.lbkones.encryption.util;
 
+import easy4j.infra.common.utils.json.JacksonUtil;
 import io.github.lbkones.pure.text.SP;
 import io.github.lbkones.pure.text.StrUtil;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.github.lbkones.encryption.annotation.NoEncrypt;
 import io.github.lbkones.encryption.config.EncryptionProperties;
 import io.github.lbkones.encryption.model.EncryptedRequest;
@@ -35,7 +36,7 @@ import java.util.Objects;
  */
 public class EncryptionUtil {
 
-    private static final ObjectMapper objectMapper = EncryptionJson.getMapper();
+    private static final ObjectMapper objectMapper = JacksonUtil.getMapperWithNulls();
 
     /**
      * 加密对象

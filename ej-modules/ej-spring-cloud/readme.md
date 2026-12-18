@@ -82,7 +82,9 @@ spring.cloud.openfeign.client.config.inventory-service.read-timeout=8000
 
 - 超时单位为毫秒。`default` 对所有客户端生效，同名客户端可覆盖。显式设置 `contextId` 时用该 ID 匹配客户端配置。
 - 按服务名调用时，接入注册中心，并省略配置项和 `@FeignClient` 注解中的固定 URL。Feign 使用服务名查询实例并负载均衡。 [Spring Cloud OpenFeign 使用说明](https://docs.spring.io/spring-cloud-openfeign/reference/spring-cloud-openfeign.html)
-- Easy4j 默认提供请求拦截器，将当前上下文中已有的追踪 ID、访问令牌和租户等信息带给下游。模块也提供共用 HC5 的 `RestTemplate`。跨版本交换 JSON 时请显式设置 `Content-Type: application/json`。默认转换器沿用 Easy4j 的大整数和日期格式。需要业务降级时，在 `@FeignClient` 上声明 `fallback` 或 `fallbackFactory`，并启用相应的熔断集成。
+- Easy4j 默认提供请求拦截器，将当前上下文中已有的追踪 ID、访问令牌和租户等信息带给下游。同步请求注入 `@Qualifier("easy4jRestClient") RestClient client`，与 Feign 复用 HC5。发送 JSON 使用 `client.post().uri(url).contentType(MediaType.APPLICATION_JSON).body(order).retrieve().body(Order.class)`，Jackson 3 按 Easy4j 格式处理大整数和日期。`NamingServerInvoker` 通过构造器接收 `RestClient`，通用调用用 `exe(request)`。需要业务降级时，在 `@FeignClient` 上声明 `fallback` 或 `fallbackFactory`，并启用相应的熔断集成。
+
+- 缓存刷新等小响应广播使用 `@FeignClient(name = "orders", configuration = BroadcastFeign.class)`。每个实例请求一次，等所有调用结束后返回首个成功读取的 2xx 结果。无实例或全部失败时返回 500。复用 HC5，响应在工作线程内释放，广播线程池随 Feign 子容器关闭。
 
 ## Alibaba Sentinel 流控和降级
 

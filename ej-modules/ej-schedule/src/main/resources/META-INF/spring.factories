@@ -1,4 +1,2 @@
 org.springframework.boot.EnvironmentPostProcessor=\
 easy4j.infra.schedule.Environment
-org.springframework.boot.autoconfigure.EnableAutoConfiguration=\
-easy4j.infra.schedule.Config

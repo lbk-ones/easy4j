@@ -14,56 +14,17 @@
  */
 package easy4j.infra.base.properties;
 
-
-import io.github.lbkones.pure.net.ConnectionString;
-import io.github.lbkones.pure.text.StrUtil;
-import easy4j.infra.base.starter.env.Easy4j;
-import io.github.lbkones.pure.system.SysConstant;
-import easy4j.infra.common.utils.minio.EasyMinio;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.InitializingBean;
-import org.springframework.boot.autoconfigure.AutoConfigureBefore;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.admin.SpringApplicationAdminJmxAutoConfiguration;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.context.annotation.Bean;
-import org.springframework.core.env.Environment;
-
 
 /**
- * Config
+ * 在应用启动时注册 Easy4j 的配置对象。各模块按需消费绑定后的配置，基础模块不创建第三方客户端。
  *
  * @author bokun.li
  * @date 2025-05
  */
-@EnableConfigurationProperties({EjSysProperties.class})
-@Slf4j
-@AutoConfigureBefore({SpringApplicationAdminJmxAutoConfiguration.class})
-public class Config implements InitializingBean {
-
-
-    @Override
-    public void afterPropertiesSet() throws Exception {
-
-    }
-
-    /**
-     * 根据所属应用环境读取 MinIO 配置，并在地址和凭据齐备时创建客户端。
-     *
-     * @param environment 本次操作所属的 Spring 环境
-     * @return MinIO 客户端；配置不完整时返回 {@code null}
-     */
-    @Bean
-    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-    public EasyMinio easyMinio(Environment environment) {
-        String value = Easy4j.getEnvProperty(SysConstant.EASY4J_MINIO_URL, String.class, environment);
-        ConnectionString connection = ConnectionString.parse(value).withDefaults(
-                Easy4j.getEnvProperty(SysConstant.EASY4J_MINIO_ACCESS_KEY, String.class, environment),
-                Easy4j.getEnvProperty(SysConstant.EASY4J_MINIO_SECRET_KEY, String.class, environment));
-        if (StrUtil.isNotBlank(connection.url()) && StrUtil.isNotBlank(connection.username())
-                && StrUtil.isNotBlank(connection.password())) {
-            return new EasyMinio(connection.url(), connection.username(), connection.password());
-        }
-        return null;
-    }
+@AutoConfiguration(before = SpringApplicationAdminJmxAutoConfiguration.class)
+@EnableConfigurationProperties(EjSysProperties.class)
+public class Config {
 }

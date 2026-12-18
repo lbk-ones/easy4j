@@ -17,8 +17,8 @@ package easy4j.infra.log.logback;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.spi.LoggingEvent;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.logging.logback.StructuredLogEncoder;
@@ -52,8 +52,8 @@ public class Easy4jJsonFormatterTest {
                 "easy4j.seata-enable", true),
                 Map.of("traceId", "[]", "trace_id", "trace", "span_id", "span",
                         "X-TX-XID", "xid", "X-TX-BRANCH-ID", "99", "password", "secret"));
-        assertEquals("trace", event.path("traceId").asText());
-        assertEquals("span", event.path("spanId").asText());
+        assertEquals("trace", event.path("traceId").asString());
+        assertEquals("span", event.path("spanId").asString());
         assertFalse(event.has("mdc"));
         assertFalse(event.has("seataXid"));
         assertFalse(event.has("seataBranchId"));
@@ -76,8 +76,8 @@ public class Easy4jJsonFormatterTest {
                 Map.of("traceId", "abc", "tenant", "t1"));
         assertFalse(event.has("traceId"));
         assertFalse(event.has("mdc"));
-        assertEquals("WARN", event.path("severity").asText());
-        String stack = event.path("stack_trace").asText();
+        assertEquals("WARN", event.path("severity").asString());
+        String stack = event.path("stack_trace").asString();
         assertTrue(stack.contains("IllegalStateException"));
         assertTrue(stack.length() <= 160);
     }
@@ -91,15 +91,15 @@ public class Easy4jJsonFormatterTest {
     public void producesNativeEvents() throws IOException {
         var ecs = encode(Map.of("easy4j.logback.console-format", "ecs",
                 "easy4j.server-name", "orders"), Map.of());
-        assertEquals("orders", ecs.at("/service/name").asText());
-        assertEquals("WARN", ecs.at("/log/level").asText());
+        assertEquals("orders", ecs.at("/service/name").asString());
+        assertEquals("WARN", ecs.at("/log/level").asString());
         var gelf = encode(Map.of("easy4j.logback.console-format", "gelf"), Map.of());
-        assertEquals("easy4j-service", gelf.path("host").asText());
-        assertEquals("1.1", gelf.path("version").asText());
+        assertEquals("easy4j-service", gelf.path("host").asString());
+        assertEquals("1.1", gelf.path("version").asString());
         assertTrue(gelf.has("short_message"));
         var logstash = encode(Map.of("easy4j.logback.console-format", "logstash"), Map.of());
-        assertEquals("orders", logstash.path("logger_name").asText());
-        assertEquals("1", logstash.path("@version").asText());
+        assertEquals("orders", logstash.path("logger_name").asString());
+        assertEquals("1", logstash.path("@version").asString());
         assertTrue(logstash.has("stack_trace"));
     }
 
@@ -132,7 +132,7 @@ public class Easy4jJsonFormatterTest {
             String line = new String(encoder.encode(event), StandardCharsets.UTF_8);
             assertTrue(line.endsWith("\n"));
             assertEquals(1, line.lines().count());
-            return new ObjectMapper().readTree(line);
+            return JsonMapper.shared().readTree(line);
         } finally {
             encoder.stop();
             context.stop();

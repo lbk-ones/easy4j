@@ -25,7 +25,7 @@ import io.github.lbkones.pure.text.SP;
 import io.github.lbkones.config.api.AbstractCcSpi;
 import io.github.lbkones.config.api.ConfigChange;
 import lombok.extern.slf4j.Slf4j;
-import org.checkerframework.checker.nullness.qual.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.io.ByteArrayResource;

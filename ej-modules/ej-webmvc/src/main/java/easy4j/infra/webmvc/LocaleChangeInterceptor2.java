@@ -18,7 +18,7 @@ package easy4j.infra.webmvc;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.lang.Nullable;
+import org.jspecify.annotations.Nullable;
 import io.github.lbkones.pure.core.ObjectUtil;
 import org.springframework.util.StringUtils;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -55,8 +55,7 @@ public class LocaleChangeInterceptor2 implements HandlerInterceptor {
 
     private String paramName = DEFAULT_PARAM_NAME;
 
-    @Nullable
-    private String[] httpMethods;
+    private String @Nullable [] httpMethods;
 
     private boolean ignoreInvalidLocale = false;
 
@@ -78,22 +77,22 @@ public class LocaleChangeInterceptor2 implements HandlerInterceptor {
     }
 
     /**
-     * Configure the HTTP method(s) over which the locale can be changed.
+     * 限定可切换区域设置的请求方法。
      *
-     * @param httpMethods the methods
+     * @param httpMethods 允许的方法列表，数组为空或未设置时不限制
      * @since 4.2
      */
-    public void setHttpMethods(@Nullable String... httpMethods) {
+    public void setHttpMethods(String @Nullable ... httpMethods) {
         this.httpMethods = httpMethods;
     }
 
     /**
-     * Return the configured HTTP methods.
+     * 获取已配置的请求方法。
      *
+     * @return 方法数组，未设置时返回 null
      * @since 4.2
      */
-    @Nullable
-    public String[] getHttpMethods() {
+    public String @Nullable [] getHttpMethods() {
         return this.httpMethods;
     }
 

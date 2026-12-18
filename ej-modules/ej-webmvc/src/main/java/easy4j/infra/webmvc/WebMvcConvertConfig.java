@@ -17,9 +17,8 @@ package easy4j.infra.webmvc;
 
 import easy4j.infra.common.utils.json.JacksonUtil;
 import org.springframework.http.converter.HttpMessageConverters;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.http.converter.xml.JacksonXmlHttpMessageConverter;
-import org.springframework.http.converter.xml.MappingJackson2XmlHttpMessageConverter;
 import org.springframework.util.ClassUtils;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -47,15 +46,14 @@ public class WebMvcConvertConfig implements WebMvcConfigurer {
          * 使二进制、纯文本、表单和 Springdoc YAML 仍由对应的原生转换器处理。
          */
         builder.configureMessageConvertersList(converters -> {
-            converters.removeIf(converter -> converter instanceof MappingJackson2XmlHttpMessageConverter
-                    || converter instanceof JacksonXmlHttpMessageConverter);
+            converters.removeIf(JacksonXmlHttpMessageConverter.class::isInstance);
             if (!adminServer) {
                 /*
                  * 保持 JSON 优先于通用字符串转换器，避免根字符串丢失引号。
                  * 复用公共映射器，保留大整数、日期、文本字节数组和空值的原有约定。
                  */
-                converters.removeIf(MappingJackson2HttpMessageConverter.class::isInstance);
-                converters.add(0, new MappingJackson2HttpMessageConverter(JacksonUtil.getMapper2()));
+                converters.removeIf(JacksonJsonHttpMessageConverter.class::isInstance);
+                converters.add(0, new JacksonJsonHttpMessageConverter(JacksonUtil.getMapperWithNulls()));
             }
         });
     }

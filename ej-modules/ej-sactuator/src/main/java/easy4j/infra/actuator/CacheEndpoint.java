@@ -14,10 +14,9 @@
  */
 package easy4j.infra.actuator;
 
-import io.github.lbkones.pure.collection.MapUtil;
-import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.context.api.cache.Easy4jCache;
+import io.github.lbkones.pure.collection.MapUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.actuate.endpoint.annotation.Endpoint;
 import org.springframework.boot.actuate.endpoint.annotation.ReadOperation;
@@ -26,30 +25,29 @@ import org.springframework.stereotype.Component;
 import java.util.Map;
 
 /**
- * CacheEndpoint
+ * 提供只读的缓存统计端点。每次请求构建独立快照，由 Actuator 的 Jackson 3 转换器写出。
+ * 端点仅聚合已注册的缓存，不读取缓存键值或改变缓存生命周期。
  *
  * @author bokun.li
- * @date 2025/6/12
  */
-@Endpoint(id = "easy4j-cache")
+@Endpoint(id = "easy4jcache")
 @Component
 public class CacheEndpoint {
 
     @Autowired
     Easy4jContext easy4jContext;
 
-
+    /**
+     * 读取当前应用各缓存的统计，重名时保留第一个结果。
+     *
+     * @return 以缓存名为键的统计映射，无缓存时返回空映射
+     */
     @ReadOperation
-    public String getCacheInfo() {
-        Map<String, Object> map = MapUtil.newHashMap();
-        Map<String, Easy4jCache> mapOfType = easy4jContext.getMapOfType(Easy4jCache.class);
-        for (String s : mapOfType.keySet()) {
-            Easy4jCache easy4jCache = mapOfType.get(s);
-            String name = easy4jCache.getName();
-            Easy4jCache.CacheStats stats = easy4jCache.getStats();
-            map.putIfAbsent(name, stats);
+    public Map<String, Easy4jCache.CacheStats> getCacheInfo() {
+        Map<String, Easy4jCache.CacheStats> result = MapUtil.newHashMap();
+        for (Easy4jCache cache : easy4jContext.getMapOfType(Easy4jCache.class).values()) {
+            result.putIfAbsent(cache.getName(), cache.getStats());
         }
-        return JacksonUtil.toJson(map);
+        return result;
     }
-
 }

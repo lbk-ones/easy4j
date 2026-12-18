@@ -14,8 +14,9 @@
  */
 package easy4j.module.sauth.admin;
 
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.dbaccess.orm.IDBAccess;
 import easy4j.infra.dbaccess.orm.conditions.IWhereBuild;
@@ -26,7 +27,6 @@ import easy4j.module.sauth.rbac.RbacTables.Dictionary;
 import io.github.lbkones.pure.text.StrUtil;
 import lombok.RequiredArgsConstructor;
 
-import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
@@ -103,7 +103,7 @@ public final class DirectoryAdmin {
             String result = node.toString();
             checkTrue(result.getBytes(StandardCharsets.UTF_8).length > 4096, "扩展信息不能超过 4096 字节");
             return result;
-        } catch (IOException malformed) {
+        } catch (JacksonException malformed) {
             throw new IllegalArgumentException("扩展信息格式有误", malformed);
         }
     }

@@ -14,7 +14,6 @@
  */
 package easy4j.infra.base.resolve;
 
-import easy4j.infra.base.properties.Config;
 import easy4j.infra.base.properties.DataSourceProperties;
 import easy4j.infra.base.properties.NacosPropetiesParse;
 import easy4j.infra.base.starter.env.Easy4j;
@@ -119,14 +118,13 @@ public class ConnectionResolveTest {
      * 验证 Nacos 配置中心、注册中心分别继承公共字段，不把内联密钥传给服务地址。
      */
     @Test
-    public void mergesNacosScopesAndReadsMinioAndAdminEndpoints() {
+    public void mergesNacosScopesAndReadsAdminEndpoint() {
         StandardEnvironment env = new StandardEnvironment();
         env.getPropertySources().addFirst(new MapPropertySource("test", Map.of(
                 "easy4j.nacos-url", "one:8848,two:8848@common:shared",
                 "easy4j.nacos-config-url", "config:8848@reader:p@ss:word",
                 "easy4j.nacos-config-password", "old",
                 "easy4j.nacos-discovery-username", "discovery",
-                "easy4j.minio-url", "https://store:9000@key:secret",
                 "easy4j.data-ids", "orders.yaml")));
         var nacos = NacosPropetiesParse.build(env, true);
         assertEquals("config:8848", nacos.getNacosConfigUrl());
@@ -135,7 +133,6 @@ public class ConnectionResolveTest {
         assertEquals("one:8848,two:8848", nacos.getNacosDiscoveryUrl());
         assertEquals("discovery", nacos.getNacosDiscoveryUsername());
         assertEquals("shared", nacos.getNacosDiscoveryPassword());
-        assertEquals("https://store:9000", new Config().easyMinio(env).getBaseUrl());
 
         Properties settings = new Properties();
         BootAdminPropertiesResolve.get().handler(settings, "https://admin:8443/ui@admin:p@ss:");

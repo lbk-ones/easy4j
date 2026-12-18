@@ -24,6 +24,7 @@ import org.springframework.cache.CacheManager;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.serializer.GenericJacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.SerializationException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -44,7 +45,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 用完整应用验证模板、回源缓存与登录会话的数据格式。只连接显式指定的独立测试库。
- * 默认在本次启动内读回。跨版本模式由三个独立的应用进程通过同一随机编号交接测试数据。
+ * 使用独立随机键，测试结束后清除数据并关闭当前上下文。
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @EnabledIfSystemProperty(named = "easy4j.test.redis.address", matches = ".+")
@@ -90,34 +91,19 @@ class RedisCompatibilityTest {
     }
 
     /**
-     * 旧进程写入，升级进程先读后覆盖，最后由旧进程确认回退可读。标记不同以区分两代数据。
-     * 只在交接成功时保留有过期时间的样本，重跑使用新的随机编号。
+     * 通过实际模板验证普通键、Hash 与会话都使用 Jackson 3 读写。
+     * 检查序列化器类型和 Redis 原文，防止仅验证同一套编码器的自洽性。
      */
     @Test
     void exchangeCacheAndSession() {
-        String step = System.getProperty("easy4j.test.redis.step", "local");
-        String run = System.getProperty("easy4j.test.redis.run");
-        String id = "compat-" + (step.equals("local") ? UUID.randomUUID() : UUID.fromString(run));
-        boolean handoff = false;
+        assertInstanceOf(GenericJacksonJsonRedisSerializer.class, template.getValueSerializer());
+        assertSame(template.getValueSerializer(), template.getHashValueSerializer());
+        String id = "jackson3-" + UUID.randomUUID();
         try {
-            switch (step) {
-                case "seed" -> write(id, "旧");
-                case "upgrade" -> {
-                    read(id, "旧");
-                    write(id, "新");
-                }
-                case "rollback" -> read(id, "新");
-                case "local" -> {
-                    write(id, "本地");
-                    read(id, "本地");
-                }
-                default -> fail("未知交接阶段 " + step);
-            }
-            handoff = step.equals("seed") || step.equals("upgrade");
+            write(id, "本地");
+            read(id, "本地");
         } finally {
-            if (!handoff) {
-                template.delete(List.of(id, "easy4j:" + id, "easy4j:" + id + ":hash", "easy4j:session:" + id));
-            }
+            template.delete(List.of(id, "easy4j:" + id, "easy4j:" + id + ":hash", "easy4j:session:" + id));
         }
     }
 
@@ -146,7 +132,7 @@ class RedisCompatibilityTest {
         sessions.saveSession(session);
         /*
          * 写入后立即验证各区域的默认值与配置覆盖，允许多次网络往返花费少量时间。
-         * 读取阶段再检查交接期间 TTL 没有被意外清除。
+         * 读取阶段再检查读写期间 TTL 没有被意外清除。
          */
         Map.of(id, 1800, "easy4j:" + id + ":hash", 86400, "easy4j:" + id, 1200,
                 "easy4j:session:" + id, 900).forEach((key, seconds) -> {
@@ -158,7 +144,7 @@ class RedisCompatibilityTest {
     /**
      * 读取服务端原文并验证业务接口得到的类型。保留原有无类型标记 JSON 和区域过期策略。
      *
-     * @param id 上一轮写入的随机键
+     * @param id 本轮写入的随机键
      * @param owner 预期的写入进程标记
      */
     private void read(String id, String owner) {
@@ -187,7 +173,7 @@ class RedisCompatibilityTest {
     }
 
     /**
-     * 查询 Redis 服务端的剩余毫秒数。跨进程构建需要耗时，允许在配置期限内自然递减。
+     * 查询 Redis 服务端的剩余毫秒数。多次请求之间允许在配置期限内自然递减。
      *
      * @param key 已写入的物理键
      * @param seconds 该缓存区域配置的有效期，单位秒
@@ -258,8 +244,8 @@ class RedisCompatibilityTest {
         var connection = ConnectionString.parse(System.getProperty("easy4j.test.redis.address"));
         var config = new Config();
         config.setThreads(2).setNettyThreads(2);
+        config.setUsername(connection.username()).setPassword(connection.password());
         config.useSingleServer().setAddress(connection.url())
-                .setUsername(connection.username()).setPassword(connection.password())
                 .setConnectionMinimumIdleSize(1).setConnectionPoolSize(4);
         var peer = Redisson.create(config);
         try {

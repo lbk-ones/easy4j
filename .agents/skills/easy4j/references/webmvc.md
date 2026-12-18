@@ -11,7 +11,7 @@
 
 ## JSON 与接口文档
 
-- 用 Spring 7 `HttpMessageConverters.ServerBuilder` 注册转换器。旧版列表回调提前添加可能导致默认转换器缺失。Easy4j JSON 使用 Jackson 2 `JacksonUtil.getMapper2()`，保留空字段，与 Boot Jackson 3 独立配置。
+- 用 Spring 7 `HttpMessageConverters.ServerBuilder` 注册转换器。Easy4j 的 `JacksonJsonHttpMessageConverter` 使用 Jackson 3 的 `JacksonUtil.getMapperWithNulls()`，保留空字段。普通工具调用 `getMapper()` 忽略空字段。二进制和纯文本交给 Spring 的原生转换器，XML 按需用 `JacksonXmlUtil`。
 - `long`、`Long`、`BigInteger` 输出字符串，`BigDecimal` 用十进制数字。日期时间默认 `yyyy-MM-dd`、`HH:mm:ss`、`yyyy-MM-dd HH:mm:ss`。JSON `byte[]` 按 UTF-8 文本处理，二进制文件用 `application/octet-stream`。
 - `ej-knife4j` 仅对内置路径和 `knife4j.basic.include` 正则匹配项执行文档 Basic 认证。普通请求须按需创建会话，勿依赖插件下发 `JSESSIONID`。已有会话及自定义过滤器不受影响。
 - Springdoc 默认和分组文档均支持 JSON、YAML。按配置认证后检查 `/v3/api-docs`、`/v3/api-docs.yaml` 的响应类型、解析结果和 `paths`。HTTP 200 也可能是业务错误。

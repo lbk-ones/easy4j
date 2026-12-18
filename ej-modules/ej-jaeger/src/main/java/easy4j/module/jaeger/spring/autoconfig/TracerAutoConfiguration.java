@@ -14,95 +14,72 @@
 package easy4j.module.jaeger.spring.autoconfig;
 
 import com.alibaba.druid.spring.boot4.autoconfigure.DruidDataSourceAutoConfigure;
-import io.github.lbkones.pure.collection.ListTs;
-import io.github.lbkones.pure.jdbc.SqlType;
 import easy4j.module.jaeger.opentracing.jdbc.TracingDataSource;
 import easy4j.module.jaeger.opentracing.web.ServletFilterSpanDecorator;
 import easy4j.module.jaeger.opentracing.web.TracingFilter;
 import easy4j.module.jaeger.opentracing.web.decorator.NotStandardSpanDecorator;
+import easy4j.module.jaeger.spring.starter.JaegerAutoConfiguration;
+import io.github.lbkones.pure.jdbc.SqlType;
 import io.opentracing.Tracer;
-import io.opentracing.contrib.tracerresolver.TracerResolver;
-import io.opentracing.noop.NoopTracerFactory;
-import io.opentracing.util.GlobalTracer;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.autoconfigure.AutoConfigureAfter;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnSingleCandidate;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 
 import javax.sql.DataSource;
-
 import java.util.List;
-import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * 在 Druid 完成数据源自动配置后装配链路追踪，保留应用提供的追踪器。
- *
- * @author Pavol Loffay
+ * 在应用显式启用 Jaeger 后为已有追踪器装配请求和 JDBC 拦截器。
+ * 应用可提供自己的追踪器。连接池的创建与释放仍由原数据源负责。
  */
-@Configuration
-@Slf4j
-@AutoConfigureAfter({DruidDataSourceAutoConfigure.class})
+@AutoConfiguration(after = {JaegerAutoConfiguration.class, DataSourceAutoConfiguration.class,
+        DruidDataSourceAutoConfigure.class})
+@ConditionalOnBooleanProperty("opentracing.jaeger.enabled")
+@ConditionalOnBean(Tracer.class)
 public class TracerAutoConfiguration {
 
     /**
-     * This method provides tracer if user did not specify any tracer bean.
-     * <p>
-     * The order of getting the tracer is:
-     * <ol>
-     *     <li>Tracer registered in {@link GlobalTracer#registerIfAbsent(Tracer)}</li>
-     *     <li>Tracer resolved from {@link TracerResolver#resolveTracer()}</li>
-     *     <li>Default tracer, which is {@link io.opentracing.noop.NoopTracer}</li>
-     * </ol>
-     *
-     * @return tracer
+     * 独立加载 Servlet 相关类型，非 Web 应用无需引入 Servlet API。
      */
-    @Bean
-    @ConditionalOnMissingBean(Tracer.class)
-    public Tracer getTracer() {
-        Tracer tracer;
-        if (GlobalTracer.isRegistered()) {
-            log.warn("GlobalTracer is already registered. For consistency it is best practice to provide " +
-                    "a Tracer bean instead of manually registering it with the GlobalTracer");
-            tracer = GlobalTracer.get();
-        } else {
-            tracer = TracerResolver.resolveTracer();
-            if (tracer == null) {
-                // WARNING: Don't return GlobalTracer.get() as this will result in a
-                // stack overflow if the returned tracer is subsequently wrapped by a
-                // BeanPostProcessor. The post processed tracer would then be registered
-                // with the {@link GlobalTracer) (via the {@link TracerRegisterAutoConfiguration})
-                // resulting in the wrapper both wrapping the GlobalTracer, as well as being
-                // the tracer used by the GlobalTracer.
-                tracer = NoopTracerFactory.create();
-            }
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+    static class ServletTracingConfiguration {
+
+        /**
+         * 为入站请求添加标准标签和业务标签，沿用管理端点的跳过规则。
+         *
+         * @param tracer 当前应用已注册的追踪器
+         * @return 仅属于当前 Servlet 应用的过滤器
+         */
+        @Bean
+        @ConditionalOnBooleanProperty(name = "opentracing.jaeger.enable-web-filter", matchIfMissing = true)
+        TracingFilter jaegerWebFilter(Tracer tracer) {
+            return new TracingFilter(tracer, List.of(ServletFilterSpanDecorator.STANDARD_TAGS,
+                    NotStandardSpanDecorator.NOT_STANDARD_TAGS), Pattern.compile("/actuator"));
         }
-        log.warn("Tracer bean is not configured! Switching to " + tracer);
-        return tracer;
     }
 
-    // web filter
-    @Bean
-    @ConditionalOnProperty(value = "opentracing.jaeger.enableWebFilter", havingValue = "true", matchIfMissing = true)
-    public TracingFilter jaegerWebFilter(Tracer trace) {
-        List<ServletFilterSpanDecorator> list = ListTs.asList(ServletFilterSpanDecorator.STANDARD_TAGS, NotStandardSpanDecorator.NOT_STANDARD_TAGS);
-        Pattern compile = Pattern.compile("/actuator");
-        return new TracingFilter(trace, list, compile);
-    }
-
-
-    // datasource filter
-    @Bean
+    /**
+     * 显式开启 JDBC 追踪且能确定主库时才包装数据源。无主库应用不触发连接池初始化。
+     *
+     * @param dataSource 业务应用提供的数据源
+     * @param tracer 当前应用的追踪器
+     * @return 使用原连接池的追踪数据源
+     */
+    @Bean(destroyMethod = "")
     @Primary
     @Qualifier("dataSource")
-    @ConditionalOnProperty(value = "opentracing.jaeger.enableDatasourceFilter", havingValue = "true", matchIfMissing = true)
+    @ConditionalOnSingleCandidate(DataSource.class)
+    @ConditionalOnBooleanProperty("opentracing.jaeger.enable-datasource-filter")
     public DataSource dataSourceWrapper(DataSource dataSource, Tracer tracer) {
-        log.info("begin replace dataSource");
-        Set<String> ignoreStateMent = SqlType.getIgnoreStateMent();
-        return new TracingDataSource(tracer, dataSource, null, true, ignoreStateMent);
+        return new TracingDataSource(tracer, dataSource, null, true, SqlType.getIgnoreStateMent());
     }
 }

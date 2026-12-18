@@ -73,7 +73,7 @@ public class Consumer {
 
 ## 协议配置
 
-`easy4j.rpc.server.protocols` 和 `easy4j.rpc.client.protocol` 默认 `easy4j`，序列化默认 `easy4j.rpc.serializable-type=KRYO`，可按引用覆盖。HTTP 固定 Jackson JSON。下例在同一端口启用双协议，`hello` 通过 HTTP 直连。
+`easy4j.rpc.server.protocols` 和 `easy4j.rpc.client.protocol` 默认 `easy4j`，序列化默认 `easy4j.rpc.serializable-type=KRYO`，可按引用覆盖。HTTP 固定 Jackson JSON。3.0.0 的 HTTP 和 Jackson 二进制协议使用 Jackson 3，`byte[]` 按 Base64 往返，提供者与消费者需一起升级。下例在同一端口启用双协议，`hello` 通过 HTTP 直连。
 
 ```yaml
 spring:

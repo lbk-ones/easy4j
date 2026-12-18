@@ -19,7 +19,7 @@ import io.github.lbkones.pure.time.SystemClock;
 import io.github.lbkones.pure.crypto.DigestUtil;
 import io.github.lbkones.pure.text.StrUtil;
 import lombok.Getter;
-import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.NonNull;
 import io.github.lbkones.pure.spring.SpringUtil;
 import io.github.lbkones.config.api.ConfigCenterFactory;
 import easy4j.infra.base.starter.env.Easy4j;
@@ -240,7 +240,7 @@ public class ScheduleJobProcessor implements ImportBeanDefinitionRegistrar, Envi
      * @param annotation 提供名称后缀的注解
      * @return 用于构造 JobKey 的任务名称
      */
-    @NotNull
+    @NonNull
     public static String getMethodJobName(Method method, Class<?> clazz, Easy4jSchedule annotation) {
         return clazz.getSimpleName() + SP.UNDERSCORE + method.getName() + annotation.name();
     }

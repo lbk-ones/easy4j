@@ -35,7 +35,7 @@ $tests = @(
     'IdempotentSchedulingTest,ScheduleRegistrationTest,SpringCloudContextRefresherTest,NacosRefreshTest'
     'NacosEnvironmentTest,SeataEnvironmentTest,Easy4jSeataEnvironmentTest,NoDataSourceStarterTest'
     'DisabledDatabaseTest,RpcMonitorWebAutoConfigurationTest,WebMvcSerializationTest,GatewayResponseTest'
-    'RoutingTransactionTest,SharedTransactionTest,DatabaseMigrationTest,DynamicDDLDialectTest'
+    'RoutingTransactionTest,SharedTransactionTest,JpaAuditTimeTest,DatabaseMigrationTest,DynamicDDLDialectTest'
     'DynamicDDLFieldAnnotationTest,DynamicDDLTest,OrmInternalTest,OpDdlCreateTableTest'
     'DdlSqlTest,CommonOpDdlIndexImplTest,AccessUtilsTest,OrmExecutorTest'
     'OrmNamedSqlTest,OrmMapperDialectTest,OrmPluginTest,OrmServiceTest'
@@ -49,7 +49,7 @@ $tests = @(
     'ScheduleJobConcurrencyTest,ScheduleShardAlgorithmTest,ScheduleShardingTest,JobHistoryTest'
     'ShardHistoryTest,ShardBatchTest,ReportScheduleExampleTest,EncryptionMvcTest'
     'DecryptionFilterTest,RsaEncryptionProviderTest,MaskingUtilTest,EncryptionPayloadTest'
-    'PureCryptoTest,ToolRemovalMigrationTest,DatabaseLockTest'
+    'PureCryptoTest,ToolRemovalMigrationTest,DatabaseLockTest,JacksonFormatsTest,JwtUtilsTest,MinioAutoConfigurationTest,JaegerAutoConfigurationTest'
 ) -join ','
 if ($cloud) {
     $tests = @(
@@ -59,7 +59,7 @@ if ($cloud) {
         'RpcMonitorQueryTest,ConsoleServletTest,SeataTransactionTest,SeataDisabledTest'
         'ScaNacosLifecycleTest,NacosGatewayTest,NacosNodeRegistryTest,NacosRecoveryTest,NacosRegistryTest'
         'GatewayRoutingTest,FeignSentinelTest,NacosRpcIntegrationTest,DnsIntegrationTest'
-        'AlibabaSentinelEnvironmentTest,NacosSentinelTest'
+        'AlibabaSentinelEnvironmentTest,NacosSentinelTest,JacksonRpcTest,NamingServerInvokerTest'
     ) -join ','
     if ($AuthNacosAddress) {
         if ($AuthNacosAddress -eq $NacosAddress -or [string]::IsNullOrWhiteSpace($env:NACOS_PASSWORD)) {
@@ -74,12 +74,16 @@ $files = git -C $root -c core.quotepath=false ls-files --cached --others --exclu
 if ($LASTEXITCODE) { throw '无法获取工作区文件清单' }
 Write-Host "源码和 Surefire 报告位于 $work"
 foreach ($file in $files) {
+    # git ls-files 还会列出工作区已删除、尚未提交的文件。
+    $source = Join-Path $root $file
+    if (!(Test-Path -LiteralPath $source -PathType Leaf)) { continue }
     $destination = Join-Path $work $file
     [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destination))
-    [IO.File]::Copy((Join-Path $root $file), $destination)
+    [IO.File]::Copy($source, $destination)
 }
 # 只向项目内的隔离仓库安装制品，日常仓库作为已有依赖的只读来源。
 $options = @('-B', '-ntp', '-f', "$work/pom.xml", '-fae', '-T', '3',
+    '-Dmaven.compiler.showDeprecation=true', '-Dmaven.compiler.showWarnings=true',
     "-Dmaven.repo.local=$repo", "-Dmaven.repo.local.tail=$HOME/.m2/repository",
     "-Dtest=$tests", '-Dsurefire.failIfNoSpecifiedTests=false', "-Deasy4j.test.redis.address=$RedisAddress")
 if ($Offline) { $options += '-o' }
@@ -105,6 +109,10 @@ try {
 }
 Get-Content "$work.log" -Tail 8
 if ($LASTEXITCODE) { throw "构建失败，详见 $work.log" }
+
+# 拦截本轮已迁移的外部 API 弃用诊断，保留框架自身历史入口的回归测试。
+$deprecated = Select-String -LiteralPath "$work.log" -Pattern '^\[WARNING\].*\.java.*(org\.springframework\.|tools\.jackson\.|com\.fasterxml\.jackson\.|jakarta\.persistence\.|io\.netty\.|feign\.).*(过时|弃用|deprecated|marked for removal)'
+if ($deprecated) { throw "存在 Spring、Jackson、JPA、Netty 或 Feign 弃用调用，见 $work.log 第 $($deprecated[0].LineNumber) 行" }
 
 # 某个模块缺少目标测试时 Surefire 会放行，需在整个构建结束后核对清单和 Java 版本。
 $reports = Get-ChildItem $work -Filter 'TEST-*.xml' -Recurse |

@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
+import org.redisson.api.options.KeysScanOptions;
 import org.redisson.spring.data.connection.RedissonConnectionFactory;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
@@ -69,10 +70,9 @@ class RedisCacheWithFallbackIntegrationTest {
         var config = new org.redisson.config.Config();
         config.setThreads(2).setNettyThreads(2);
         ConnectionString connection = ConnectionString.parse(System.getProperty("easy4j.test.redis.address"));
+        config.setUsername(connection.username()).setPassword(connection.password());
         config.useSingleServer()
                 .setAddress(connection.url())
-                .setUsername(connection.username())
-                .setPassword(connection.password())
                 .setConnectionMinimumIdleSize(1)
                 .setConnectionPoolSize(4)
                 .setRetryAttempts(0);
@@ -106,7 +106,8 @@ class RedisCacheWithFallbackIntegrationTest {
     @AfterEach
     void cleanUp() {
         try {
-            for (String key : client.getKeys().getKeysByPattern(namespace + "*")) {
+            var options = KeysScanOptions.defaults().pattern(namespace + "*");
+            for (String key : client.getKeys().getKeys(options)) {
                 template.delete(key);
             }
         } finally {

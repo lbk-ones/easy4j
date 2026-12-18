@@ -63,7 +63,7 @@ class ToolRemovalMigrationTest {
     void verifiesJwtBeforeExposingClaims() {
         byte[] key = "test-key-for-hs256-test-only".getBytes(StandardCharsets.UTF_8);
         byte[] payload = "{\"un\":\"sample\"}".getBytes(StandardCharsets.UTF_8);
-        Function<String, String> algorithm = header -> JacksonUtil.parseObject(header).path("alg").asText();
+        Function<String, String> algorithm = header -> JacksonUtil.parseObject(header).path("alg").asString();
         String signed = JwtUtil.signHs256(payload, key);
         assertThat(JwtUtil.verifyHs256(signed, key, algorithm)).containsExactly(payload);
         assertThat(JwtUtil.verifyHs256(signed, "another-key".getBytes(StandardCharsets.UTF_8), algorithm)).isNull();
@@ -84,10 +84,10 @@ class ToolRemovalMigrationTest {
                 + "eyJ1biI6ImZpeHR1cmUiLCJleHAiOjE3MDAwMDAwMDAwMDB9."
                 + "ta0ivtWYx9eNme5C5fzlOWnkbdmJBMYQ6h4M_QYHKAA";
         byte[] key = "easy4j-test-key".getBytes(StandardCharsets.UTF_8);
-        byte[] payload = JwtUtil.verifyHs256(token, key, header -> JacksonUtil.parseObject(header).path("alg").asText());
+        byte[] payload = JwtUtil.verifyHs256(token, key, header -> JacksonUtil.parseObject(header).path("alg").asString());
         assertThat(payload).isNotNull();
         var claims = JacksonUtil.parseObject(new String(payload, StandardCharsets.UTF_8));
-        assertThat(claims.path("un").asText()).isEqualTo("fixture");
+        assertThat(claims.path("un").asString()).isEqualTo("fixture");
         assertThat(claims.path("exp").asLong()).isEqualTo(1_700_000_000_000L);
     }
 

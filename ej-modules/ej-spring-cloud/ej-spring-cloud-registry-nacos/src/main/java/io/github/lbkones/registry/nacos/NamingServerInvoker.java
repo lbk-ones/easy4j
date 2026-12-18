@@ -15,8 +15,6 @@
 package io.github.lbkones.registry.nacos;
 
 import io.github.lbkones.pure.net.ConnectionString;
-import io.github.lbkones.pure.core.LogUtil;
-import io.github.lbkones.pure.bean.Convert;
 import io.github.lbkones.pure.text.StrUtil;
 import com.alibaba.nacos.api.exception.NacosException;
 import com.alibaba.nacos.api.naming.NamingFactory;
@@ -25,11 +23,9 @@ import com.alibaba.nacos.api.naming.pojo.Instance;
 import easy4j.infra.base.properties.NacosPropetiesParse;
 import easy4j.infra.base.resolve.StandAbstractEasy4jResolve;
 import easy4j.infra.base.starter.env.Easy4j;
-import easy4j.infra.common.exception.EasyException;
-import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.text.SP;
 import io.github.lbkones.pure.system.SysConstant;
-import easy4j.infra.common.utils.json.JacksonUtil;
+import easy4j.infra.common.header.CheckUtils;
 import easy4j.infra.context.AutoRegisterContext;
 import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.context.api.sca.Easy4jNacosInvokerApi;
@@ -41,19 +37,21 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
 import lombok.EqualsAndHashCode;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.DisposableBean;
-import org.springframework.http.*;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.util.*;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Properties;
 
 /**
  * 在所属应用的注册分组中发现可用实例，通过应用提供的 HTTP 客户端调用服务。
@@ -64,8 +62,8 @@ import java.util.*;
  */
 @EqualsAndHashCode(callSuper = true)
 @Data
-@Slf4j
-public class NamingServerInvoker extends StandAbstractEasy4jResolve implements AutoRegisterContext, Easy4jNacosInvokerApi, DisposableBean {
+public class NamingServerInvoker extends StandAbstractEasy4jResolve
+        implements AutoRegisterContext, Easy4jNacosInvokerApi, DisposableBean {
 
     // 命名空间
     private String nameSpace = "public";
@@ -85,7 +83,7 @@ public class NamingServerInvoker extends StandAbstractEasy4jResolve implements A
 
     private String serverAddr = "localhost:8848";
 
-    private final RestTemplate restTemplate;
+    private final RestClient restClient;
 
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
@@ -106,30 +104,30 @@ public class NamingServerInvoker extends StandAbstractEasy4jResolve implements A
      * @param serverAddr 服务地址或连接简写
      * @param username 备用用户名
      * @param password 备用密码
-     * @param restTemplate 调用方提供并管理的 HTTP 客户端
+     * @param restClient 调用方提供并管理的 HTTP 客户端
      */
     public NamingServerInvoker(String nameSpace2, String serverAddr, String username,
-                               String password, RestTemplate restTemplate) {
+                               String password, RestClient restClient) {
         ConnectionString connection = ConnectionString.parse(serverAddr).withDefaults(username, password);
         this.nameSpace = nameSpace2;
         this.serverAddr = connection.url();
         this.username = connection.username();
         this.password = connection.password();
-        this.restTemplate = restTemplate;
+        this.restClient = restClient;
     }
 
     /**
      * 使用默认命名空间和认证信息，连接简写可覆盖默认凭据。
      *
      * @param serverAddr 服务地址或连接简写
-     * @param restTemplate 调用方持有的 HTTP 客户端
+     * @param restClient 调用方持有的 HTTP 客户端
      */
-    public NamingServerInvoker(String serverAddr, RestTemplate restTemplate) {
+    public NamingServerInvoker(String serverAddr, RestClient restClient) {
         ConnectionString connection = ConnectionString.parse(serverAddr).withDefaults(username, password);
         this.serverAddr = connection.url();
         this.username = connection.username();
         this.password = connection.password();
-        this.restTemplate = restTemplate;
+        this.restClient = restClient;
     }
 
     /**
@@ -168,502 +166,358 @@ public class NamingServerInvoker extends StandAbstractEasy4jResolve implements A
     @Override
     public synchronized void destroy() throws NacosException {
         closed = true;
-        synchronized (NamingServerInvoker.class) {
-            if (HOLDER == this) {
-                HOLDER = null;
-            }
-        }
         if (namingService != null) {
             namingService.shutDown();
             namingService = null;
         }
     }
 
-    public String getToken(String accessToken) {
-
-        if (StrUtil.isBlank(accessToken)) {
-            Easy4jContext context = Easy4j.getContext();
-            Optional<Object> threadHashValue = context.getThreadHashValue(SysConstant.X_ACCESS_TOKEN, SysConstant.X_ACCESS_TOKEN);
-            return threadHashValue.map(Convert::toStr).orElse(null);
-        }
-        return accessToken;
-
-    }
-
     /**
-     * 调用远程服务（GET 请求）
+     * 按当前环境配置创建调用器。每个 Spring 容器负责销毁自己的实例。
      *
-     * @param serviceName nacos注册服务名
-     * @param group       nacos组
-     * @param path        请求路径
-     * @param params      请求参数
-     * @param accesstoken 访问token
-     * @return 响应结果
+     * @param restClient 当前应用共享的 HTTP 客户端
+     * @return 尚未创建 Nacos 连接的调用器
      */
-    public String get(
-            String serviceName,
-            String group,
-            String path,
-            Map<String, Object> params,
-            String accesstoken
-    ) {
-        try {
-            Instance instance = selectInstance(serviceName, group);
-            String url = buildUrl(instance, path, params);
-            HttpHeaders httpHeaders = new HttpHeaders();
-            initHeader(httpHeaders, accesstoken);
-            HttpEntity<Object> objectHttpEntity = new HttpEntity<>(httpHeaders);
-            ResponseEntity<String> exchange = restTemplate.exchange(
-                    url,
-                    HttpMethod.GET,
-                    objectHttpEntity,
-                    String.class
-            );
-            return exchange.getBody();
-        } catch (Exception e) {
-            throw new RuntimeException("调用服务失败", e);
-        }
-    }
-
-
-    /**
-     * 统一返回字符串
-     * 增加直接指定origin这种情况
-     * @param invokeDto
-     * @return
-     */
-    public String exeMethod(NacosInvokeDto invokeDto) {
-        try {
-            String serverName = invokeDto.getServerName();
-            String path = invokeDto.getPath();
-            HttpMethod method = invokeDto.getMethod();
-            if (method == null) {
-                throw new EasyException("method is not null");
-            }
-            if (StrUtil.isBlank(path)) {
-                throw new EasyException("path is not null");
-            }
-            if (StrUtil.isBlank(serverName)) {
-                throw new EasyException("serverName is not null");
-            }
-            path = StrUtil.addPrefixIfNot(path, SP.SLASH);
-            Object body = invokeDto.getBody();
-            String accessToken = invokeDto.getAccessToken();
-            boolean resetHeader = invokeDto.isResetHeader();
-            HttpHeaders httpHeaders = invokeDto.getHttpHeaders();
-            Map<String, Object> paramMap = invokeDto.getParamMap();
-            String origin = StrUtil.removeSuffix(StrUtil.trimToNull(invokeDto.getOrigin()), SP.SLASH);
-            String url = null;
-            if (StrUtil.isBlank(origin)) {
-                Instance instance = selectInstance(serverName, invokeDto.getGroup());
-                url = buildUrl(instance, path, paramMap);
-            } else {
-                url = origin + path;
-            }
-            if (httpHeaders == null) {
-                httpHeaders = new HttpHeaders();
-            }
-            if (!resetHeader) {
-                initHeader(httpHeaders, accessToken);
-            }
-            MediaType contentType = httpHeaders.getContentType();
-            if (contentType == null) {
-                if (body instanceof MultipartFile) {
-                    httpHeaders.setContentType(MediaType.MULTIPART_FORM_DATA);
-                } else {
-                    // body自动序列化为json
-                    if (invokeDto.isJson() && body != null) {
-                        httpHeaders.setContentType(MediaType.APPLICATION_JSON);
-                    } else {
-                        // 默认 application/x-www-form-urlencoded
-                        httpHeaders.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
-                    }
-                }
-            }
-            HttpEntity<Object> objectHttpEntity = null;
-            if (body != null) {
-                objectHttpEntity = new HttpEntity<>(body, httpHeaders);
-            } else {
-                objectHttpEntity = new HttpEntity<>(httpHeaders);
-            }
-            ResponseEntity<byte[]> exchange = restTemplate.exchange(
-                    url,
-                    method,
-                    objectHttpEntity,
-                    byte[].class
-            );
-            HttpHeaders headers = exchange.getHeaders();
-            MediaType contentType1 = headers.getContentType();
-            if (log.isDebugEnabled()) {
-                log.debug(LogUtil.compact("res content type ->" + contentType1));
-            }
-            if (contentType1 != MediaType.APPLICATION_OCTET_STREAM) {
-                byte[] body1 = exchange.getBody();
-
-                if (body1 != null) {
-                    String s = new String(body1, StandardCharsets.UTF_8);
-                    if (log.isDebugEnabled()) {
-                        log.debug(LogUtil.compact("res str is ->" + s));
-                    }
-                    return s;
-                }
-            } else {
-                invokeDto.setResData(exchange.getBody());
-            }
-            return null;
-        } catch (Exception e) {
-            throw new RuntimeException("调用服务失败", e);
-        }
+    public static NamingServerInvoker createByEnv(RestClient restClient) {
+        NacosPropetiesParse config = NacosPropetiesParse.build(null, false);
+        var invoker = new NamingServerInvoker(config.getNacosDiscoveryNameSpace(),
+                config.getNacosDiscoveryUrl(), config.getNacosDiscoveryUsername(),
+                config.getNacosDiscoveryPassword(), restClient);
+        invoker.setGroup(StrUtil.blankToDefault(config.getNacosDiscoveryGroup(), invoker.getGroup()));
+        return invoker;
     }
 
     /**
-     * 简单get请求
+     * 发送带查询参数的 GET 请求。
      *
-     * @param serviceName
-     * @param group
-     * @param path
-     * @return
+     * @param serviceName 注册服务名
+     * @param group 注册分组，空白时使用应用默认分组
+     * @param path 服务路径
+     * @param params 查询参数，允许为空
+     * @param accessToken 调用令牌，空白时沿用当前线程的令牌
+     * @return 响应原文，没有正文时返回 null
+     * @throws RestClientException HTTP 调用失败
      */
-    public String get(
-            String serviceName,
-            String group,
-            String path
-    ) {
-        try {
-            Instance instance = selectInstance(serviceName, group);
-            String url = buildUrl(instance, path, null);
-            HttpHeaders httpHeaders = new HttpHeaders();
-            initHeader(httpHeaders, null);
-            HttpEntity<Object> objectHttpEntity = new HttpEntity<>(httpHeaders);
-            ResponseEntity<Object> exchange = restTemplate.exchange(
-                    url,
-                    HttpMethod.GET,
-                    objectHttpEntity,
-                    Object.class
-            );
-            return JacksonUtil.toJson(exchange.getBody());
-        } catch (Exception e) {
-            throw new RuntimeException("调用服务失败", e);
-        }
+    public String get(String serviceName, String group, String path, Map<String, Object> params, String accessToken) {
+        return get(NacosInvokeDto.builder().serverName(serviceName).group(group).path(path)
+                .paramMap(params).accessToken(accessToken).build());
     }
 
     /**
-     * 简单get请求
+     * 使用当前线程的公共请求头读取服务响应。
      *
-     * @param serviceName
-     * @param group
-     * @param path
-     * @return
+     * @param serviceName 注册服务名
+     * @param group 注册分组，空白时使用应用默认分组
+     * @param path 服务路径
+     * @return 响应原文，没有正文时返回 null
+     * @throws RestClientException HTTP 调用失败
      */
-    public String putJson(
-            Object body,
-            String serviceName,
-            String group,
-            String path
-    ) {
-        try {
-            Instance instance = selectInstance(serviceName, group);
-            String url = buildUrl(instance, path, null);
-            HttpHeaders httpHeaders = new HttpHeaders();
-            initHeader(httpHeaders, null);
-            HttpEntity<Object> objectHttpEntity = new HttpEntity<>(body, httpHeaders);
-            ResponseEntity<String> exchange = restTemplate.exchange(
-                    url,
-                    HttpMethod.PUT,
-                    objectHttpEntity,
-                    String.class
-            );
-            return exchange.getBody();
-        } catch (Exception e) {
-            throw new RuntimeException("调用服务失败", e);
-        }
+    public String get(String serviceName, String group, String path) {
+        return get(serviceName, group, path, null, null);
     }
 
     /**
-     * 简单get请求
+     * 使用当前线程的公共请求头提交 JSON 更新。
      *
-     * @param serviceName
-     * @param group
-     * @param path
-     * @return
+     * @param body 请求对象，允许为空
+     * @param serviceName 注册服务名
+     * @param group 注册分组，空白时使用应用默认分组
+     * @param path 服务路径
+     * @return 响应原文，没有正文时返回 null
+     * @throws RestClientException HTTP 调用失败
      */
-    public String delete(
-            String serviceName,
-            String group,
-            String path
-    ) {
+    public String putJson(Object body, String serviceName, String group, String path) {
+        return put(NacosInvokeDto.builder().serverName(serviceName).group(group).path(path)
+                .body(body).isJson(true).build());
+    }
+
+    /**
+     * 使用当前线程的令牌发送删除请求。
+     *
+     * @param serviceName 注册服务名
+     * @param group 注册分组，空白时使用应用默认分组
+     * @param path 服务路径
+     * @return 响应原文，没有正文时返回 null
+     * @throws RestClientException HTTP 调用失败
+     */
+    public String delete(String serviceName, String group, String path) {
         return delete(serviceName, group, path, null);
     }
 
-    public String delete(
-            String serviceName,
-            String group,
-            String path,
-            String accessToken
-    ) {
-        try {
-            Instance instance = selectInstance(serviceName, group);
-            String url = buildUrl(instance, path, null);
-            //Map<String, Object> objectObjectHashMap = Maps.newHashMap();
-            //objectObjectHashMap.put(SysConstant.X_ACCESS_TOKEN, getToken(accessToken));
-            //MultiValueMap<String, String> multiValueMap = toMultiValueMap(objectObjectHashMap);
-            HttpHeaders httpHeaders = new HttpHeaders();
-            initHeader(httpHeaders, accessToken);
-            HttpEntity<Object> objectHttpEntity = new HttpEntity<>(httpHeaders);
-            ResponseEntity<String> exchange = restTemplate.exchange(
-                    url,
-                    HttpMethod.DELETE,
-                    objectHttpEntity,
-                    String.class
-            );
-            return exchange.getBody();
-        } catch (Exception e) {
-            throw new RuntimeException("调用服务失败", e);
-        }
+    /**
+     * 按指定令牌发送删除请求。
+     *
+     * @param serviceName 注册服务名
+     * @param group 注册分组，空白时使用应用默认分组
+     * @param path 服务路径
+     * @param accessToken 调用令牌，空白时沿用当前线程的令牌
+     * @return 响应原文，没有正文时返回 null
+     * @throws RestClientException HTTP 调用失败
+     */
+    public String delete(String serviceName, String group, String path, String accessToken) {
+        return delete(NacosInvokeDto.builder().serverName(serviceName).group(group).path(path)
+                .accessToken(accessToken).build());
     }
 
+    /**
+     * 将非空参数作为表单字段提交。
+     *
+     * @param serviceName 注册服务名
+     * @param group 注册分组，空白时使用应用默认分组
+     * @param path 服务路径
+     * @param params 表单字段，允许为空
+     * @param accessToken 调用令牌，空白时沿用当前线程的令牌
+     * @return 响应原文，没有正文时返回 null
+     * @throws RestClientException HTTP 调用失败
+     */
+    public String postForm(String serviceName, String group, String path,
+                           Map<String, Object> params, String accessToken) {
+        return post(NacosInvokeDto.builder().serverName(serviceName).group(group).path(path)
+                .paramMap(params).accessToken(accessToken).build());
+    }
 
     /**
-     * 调用远程服务（POST 请求 - 表单参数）
+     * 通过注册中心选择可用实例，以 JSON 请求体调用服务。
      *
-     * @param serviceName 服务名
-     * @param group       组
-     * @param path        请求路径
-     * @param params      请求参数
-     * @return 响应结果
+     * @param serviceName 注册服务名
+     * @param group 注册分组，空白时使用应用默认分组
+     * @param path 服务路径
+     * @param body 请求体，允许为空
+     * @param accessToken 调用令牌，空白时沿用当前线程的令牌
+     * @return 响应原文，没有正文时返回 null
+     * @throws RestClientException HTTP 调用失败
      */
-    public String postForm(
-            String serviceName,
-            String group,
-            String path,
-            Map<String, Object> params,
-            String accessToken
-    ) {
-        try {
-            Instance instance = selectInstance(serviceName, group);
-            String url = buildUrl(instance, path, null);
+    public String postJson(String serviceName, String group, String path, Object body, String accessToken) {
+        return post(NacosInvokeDto.builder().serverName(serviceName).group(group).path(path)
+                .body(body).isJson(true).accessToken(accessToken).build());
+    }
 
-            // 设置表单头
-            HttpHeaders headers = new HttpHeaders();
-            initHeader(headers, accessToken);
-            headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
+    /**
+     * 发送 GET 请求，是否携带令牌不影响查询参数。
+     *
+     * @param request 服务地址、请求头和查询参数
+     * @return 响应文本，空响应或二进制响应返回 null
+     * @throws RestClientException HTTP 调用失败
+     */
+    @Override
+    public String get(NacosInvokeDto request) {
+        return exchange(request, HttpMethod.GET, null, request.getParamMap());
+    }
 
-            // 转换参数
-            MultiValueMap<String, String> formParams = new LinkedMultiValueMap<>();
-            if (params != null) {
-                params.forEach((key, value) -> formParams.add(key, value.toString()));
+    /**
+     * 提交 JSON 或表单。未指定正文的表单将参数写入请求体。
+     *
+     * @param request 服务地址、请求头和提交内容
+     * @return 响应文本，空响应或二进制响应返回 null
+     * @throws RestClientException HTTP 调用失败
+     */
+    @Override
+    public String post(NacosInvokeDto request) {
+        if (request.getBody() == null && usesForm(request)) {
+            return exchange(request, HttpMethod.POST, formFields(request.getParamMap()), null);
+        }
+        return exchange(request, HttpMethod.POST, request.getBody(), request.getParamMap());
+    }
+
+    /**
+     * 提交更新，保留指定的令牌和查询条件。
+     *
+     * @param request 服务地址、请求头和更新内容
+     * @return 响应文本，空响应或二进制响应返回 null
+     * @throws RestClientException HTTP 调用失败
+     */
+    @Override
+    public String put(NacosInvokeDto request) {
+        return exchange(request, HttpMethod.PUT, request.getBody(), request.getParamMap());
+    }
+
+    /**
+     * 发送带查询条件的删除请求。
+     *
+     * @param request 服务地址、请求头和查询参数
+     * @return 响应文本，空响应或二进制响应返回 null
+     * @throws RestClientException HTTP 调用失败
+     */
+    @Override
+    public String delete(NacosInvokeDto request) {
+        return exchange(request, HttpMethod.DELETE, request.getBody(), request.getParamMap());
+    }
+
+    /**
+     * 按请求指定的 HTTP 方法调用，允许直连地址和自定义请求头。
+     *
+     * @param request 仅供本次调用使用，二进制响应写入其 resData
+     * @return 响应文本，空响应或二进制响应返回 null
+     * @throws RestClientException HTTP 调用失败
+     */
+    @Override
+    public String exe(NacosInvokeDto request) {
+        CheckUtils.checkParamNotNull(request.getMethod(), "method");
+        return exchange(request, request.getMethod(), request.getBody(), request.getParamMap());
+    }
+
+    /**
+     * 为单次调用构建请求并消费响应。客户端复用连接，请求头和结果仅属于本次调用。
+     *
+     * @param request 调用参数，调用方不可在多线程间共享
+     * @param method 发送方法
+     * @param body 待发送内容，空引用表示无正文
+     * @param query 追加到地址的原始查询值，可为空
+     * @return 按上游字符集解码的文本，二进制写回请求，空响应返回 null
+     * @throws IllegalStateException 调用器已关闭或服务发现失败
+     * @throws RestClientException HTTP 传输失败或上游返回错误状态
+     */
+    private String exchange(NacosInvokeDto request, HttpMethod method, Object body, Map<String, Object> query) {
+        if (closed) {
+            throw new IllegalStateException("Nacos 调用器已关闭");
+        }
+        request.setResData(null);
+        var spec = restClient.method(method).uri(requestUri(request, query));
+        /*
+         * 只修改 RestClient 本次请求的头。显式令牌覆盖上下文令牌；
+         * 外部服务可通过 resetHeader 关闭整组上下文透传。
+         */
+        spec.headers(headers -> {
+            if (request.getHttpHeaders() != null) {
+                headers.putAll(request.getHttpHeaders());
             }
-
-            HttpEntity<MultiValueMap<String, String>> request = new HttpEntity<>(formParams, headers);
-            ResponseEntity<String> response = restTemplate.postForEntity(url, request, String.class);
-
-            return response.getBody();
-        } catch (Exception e) {
-            throw new RuntimeException("调用服务失败", e);
-        }
-    }
-
-    /**
-     * 通过注册中心选择可用实例，以 JSON 请求体调用服务并沿用当前请求头。
-     *
-     * @param serviceName 服务名
-     * @param group       组
-     * @param path        请求路径
-     * @param body        请求体
-     * @param accessToken 调用令牌，空白时从当前线程读取
-     * @return 响应结果
-     * @throws RuntimeException 未发现服务实例或 HTTP 调用失败
-     */
-    public String postJson(
-            String serviceName,
-            String group,
-            String path,
-            Object body,
-            String accessToken
-    ) {
-        try {
-            Instance instance = selectInstance(serviceName, group);
-            String url = buildUrl(instance, path, null);
-
-            HttpHeaders headers = new HttpHeaders();
-            initHeader(headers, accessToken);
-            headers.setContentType(MediaType.APPLICATION_JSON);
-
-            HttpEntity<Object> request = new HttpEntity<>(body, headers);
-            ResponseEntity<String> response = restTemplate.postForEntity(url, request, String.class);
-
-            return response.getBody();
-        } catch (Exception e) {
-            throw new RuntimeException("调用服务失败", e);
-        }
-    }
-
-    /**
-     * 继承调用链请求头，无访问令牌时不写入空请求头。
-     *
-     * @param headers 本次请求的可写请求头
-     * @param accessToken 指定的访问令牌，空白时从当前线程读取
-     */
-    private void initHeader(HttpHeaders headers, String accessToken) {
-        PublicHeaders.initHeader(headers);
-        String token = getToken(accessToken);
-        if (StrUtil.isNotBlank(token)) {
-            headers.set(SysConstant.X_ACCESS_TOKEN, token);
-        }
-    }
-
-    /**
-     * 选择一个服务实例（简单随机策略）
-     */
-    private Instance selectInstance(String serviceName, String groupName) throws NacosException {
-        if (StrUtil.isBlank(groupName)) {
-            groupName = this.group;
-        }
-        List<Instance> instances = ListTs.newArrayList();
-        String dUrl = Easy4j.getProperty("feign." + SP.DOT + serviceName + SP.DOT + groupName + SP.DOT + SP.URL);
-        if (StrUtil.isNotBlank(dUrl)) {
-            try {
-                Instance instance = new Instance();
-                if (!StrUtil.startWith(dUrl, "http://") && !StrUtil.startWith(dUrl, "https://")) {
-                    dUrl = "http://" + dUrl;
+            if (!request.isResetHeader()) {
+                PublicHeaders.initHeader(headers);
+                if (StrUtil.isNotBlank(request.getAccessToken())) {
+                    headers.set(SysConstant.X_ACCESS_TOKEN, request.getAccessToken());
                 }
-                URL uri = new URL(dUrl);
-                String host = uri.getHost();
-                instance.setIp(host);
-                instance.setPort(uri.getPort());
-                instances.add(instance);
-            } catch (Exception e) {
-                log.error("地址解析异常", e);
-                throw new NacosException(NacosException.CLIENT_ERROR, e);
             }
-        } else {
-            NamingService namingService = getNamingService();
-            instances = namingService.selectInstances(serviceName, groupName, true);
+            if (body != null && headers.getContentType() == null) {
+                if (body instanceof MultipartFile) {
+                    headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+                } else if (request.isJson()) {
+                    headers.setContentType(MediaType.APPLICATION_JSON);
+                } else if (body instanceof Map<?, ?>) {
+                    headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
+                }
+            }
+        });
+        if (body instanceof MultipartFile file) {
+            var parts = new LinkedMultiValueMap<String, Object>();
+            parts.add(file.getName(), file.getResource());
+            spec.body(parts);
+        } else if (body instanceof Map<?, ?> map && !(body instanceof MultiValueMap) && usesForm(request)) {
+            spec.body(formFields(map));
+        } else if (body != null) {
+            spec.body(body);
         }
-
-        if (instances == null || instances.isEmpty()) {
-            throw new RuntimeException("找不到可用的服务实例: " + serviceName);
+        /*
+         * 使用原始字节，避免把 JSON 字符串或大数二次序列化。响应类型可以带参数，
+         * 用媒体类型匹配判断二进制，不能依赖对象引用相等。
+         */
+        var response = spec.retrieve().toEntity(byte[].class);
+        byte[] bytes = response.getBody();
+        MediaType type = response.getHeaders().getContentType();
+        if (type != null && MediaType.APPLICATION_OCTET_STREAM.isCompatibleWith(type)) {
+            request.setResData(bytes);
+            return null;
         }
-
-        // 简单随机负载均衡
-        Random random = new Random();
-        return instances.get(random.nextInt(instances.size()));
+        if (bytes == null) {
+            return null;
+        }
+        return new String(bytes, type != null && type.getCharset() != null ? type.getCharset() : StandardCharsets.UTF_8);
     }
 
     /**
-     * 构建请求 URL
+     * 直连地址与注册发现使用相同的路径和查询编码策略。
+     *
+     * @param request 包含服务名或直连地址、路径的调用描述
+     * @param query 原始查询参数，可为空，忽略空值
+     * @return 已完成一次编码的绝对地址
+     * @throws IllegalStateException 服务发现失败
+     * @throws IllegalArgumentException 地址格式无效
      */
-    private String buildUrl(Instance instance, String path, Map<String, Object> params) {
-        String baseUrl = String.format(enableHttps ? "https" : "http" + "://%s:%d", instance.getIp(), instance.getPort());
-        URI uri = UriComponentsBuilder.fromUriString(baseUrl + path)
-                .queryParams(toMultiValueMap(params))
-                .build()
-                .toUri();
-        return uri.toString();
+    private URI requestUri(NacosInvokeDto request, Map<String, Object> query) {
+        CheckUtils.checkParamNotNull(request.getPath(), "path");
+        String origin = StrUtil.trimToNull(request.getOrigin());
+        if (origin == null) {
+            CheckUtils.checkParamNotNull(request.getServerName(), "serverName");
+            origin = serviceOrigin(request.getServerName(), StrUtil.blankToDefault(request.getGroup(), group));
+        }
+        String path = StrUtil.addPrefixIfNot(request.getPath(), SP.SLASH);
+        var uri = UriComponentsBuilder.fromUriString(StrUtil.removeSuffix(origin, SP.SLASH) + path);
+        /*
+         * 将查询值作为变量展开，使加号、分隔符和百分号按数据编码。
+         * 向 RestClient 传 URI 可防止客户端再次编码。
+         */
+        Map<String, Object> variables = new HashMap<>();
+        if (query != null) {
+            query.forEach((key, value) -> {
+                if (value != null) {
+                    String variable = "param" + variables.size();
+                    uri.queryParam(key, "{" + variable + "}");
+                    variables.put(variable, value);
+                }
+            });
+        }
+        return uri.encode().buildAndExpand(variables).toUri();
     }
 
     /**
-     * 将 Map 转换为 MultiValueMap
+     * 优先使用服务分组配置的固定地址，否则由 Nacos 选择健康实例。
+     *
+     * @param serviceName 注册服务名
+     * @param groupName 有效注册分组
+     * @return 含协议及端口的服务地址
+     * @throws IllegalStateException 注册中心连接失败或无可用实例
      */
-    private MultiValueMap<String, String> toMultiValueMap(Map<String, Object> params) {
+    private String serviceOrigin(String serviceName, String groupName) {
+        String url = Easy4j.getProperty("feign." + serviceName + SP.DOT + groupName + SP.DOT + SP.URL);
+        String scheme = enableHttps ? "https" : "http";
+        if (StrUtil.isNotBlank(url)) {
+            return url.contains("://") ? url : scheme + "://" + url;
+        }
+        try {
+            Instance instance = getNamingService().selectOneHealthyInstance(serviceName, groupName);
+            if (instance == null) {
+                throw new IllegalStateException("找不到可用的服务实例 " + serviceName);
+            }
+            return UriComponentsBuilder.newInstance().scheme(scheme)
+                    .host(instance.getIp()).port(instance.getPort()).build().toUriString();
+        } catch (NacosException e) {
+            throw new IllegalStateException("Nacos 服务发现失败 " + serviceName, e);
+        }
+    }
+
+    /**
+     * 确定 Map 的写入方式。显式媒体类型优先，防止 JSON 对象被转为多值表单后字段多包一层数组。
+     *
+     * @param request 本次调用的参数和可选媒体类型
+     * @return 需要表单转换器时返回 true，未指定媒体类型时按调用方的 JSON 标记判断
+     */
+    private boolean usesForm(NacosInvokeDto request) {
+        MediaType type = request.getHttpHeaders() == null ? null : request.getHttpHeaders().getContentType();
+        return type == null ? !request.isJson() : MediaType.APPLICATION_FORM_URLENCODED.includes(type)
+                || MediaType.MULTIPART_FORM_DATA.includes(type);
+    }
+
+    /**
+     * 生成表单转换器所需的文本字段，空值不发送。
+     *
+     * @param params 原始表单字段，可为空
+     * @return 仅供本次请求写入的表单
+     */
+    private MultiValueMap<String, String> formFields(Map<?, ?> params) {
         MultiValueMap<String, String> result = new LinkedMultiValueMap<>();
         if (params != null) {
             params.forEach((key, value) -> {
-                if (value != null) {
-                    result.add(key, value.toString());
+                if (key != null && value != null) {
+                    result.add(key.toString(), value.toString());
                 }
             });
         }
         return result;
     }
 
-    public static volatile NamingServerInvoker HOLDER = null;
-
     /**
-     * 在当前环境内创建服务调用器。保留原有公开引用以兼容单应用，
-     * 不让其他容器复用旧应用的 HTTP 客户端、访问凭据或默认注册分组。
+     * 将当前容器管理的调用器注册到 Easy4j 上下文。
      *
-     * @param restTemplate 当前应用的 HTTP 客户端
-     * @return 对应当前应用与注册配置的调用器
-     */
-    public static synchronized NamingServerInvoker createByEnv(RestTemplate restTemplate) {
-        NacosPropetiesParse config = NacosPropetiesParse.build(null, false);
-        String group = StrUtil.blankToDefault(config.getNacosDiscoveryGroup(), "DEFAULT_GROUP");
-        if (HOLDER == null || HOLDER.closed || HOLDER.restTemplate != restTemplate
-                || !Objects.equals(HOLDER.nameSpace, config.getNacosDiscoveryNameSpace())
-                || !Objects.equals(HOLDER.serverAddr, config.getNacosDiscoveryUrl())
-                || !Objects.equals(HOLDER.username, config.getNacosDiscoveryUsername())
-                || !Objects.equals(HOLDER.password, config.getNacosDiscoveryPassword())
-                || !Objects.equals(HOLDER.group, group)) {
-            var invoker = new NamingServerInvoker(config.getNacosDiscoveryNameSpace(),
-                    config.getNacosDiscoveryUrl(), config.getNacosDiscoveryUsername(),
-                    config.getNacosDiscoveryPassword(), restTemplate);
-            invoker.setGroup(group);
-            HOLDER = invoker;
-        }
-        return HOLDER;
-    }
-
-    @Override
-    public String get(NacosInvokeDto nacosInvokeDto) {
-        String group1 = nacosInvokeDto.getGroup();
-        Map<String, Object> paramMap = nacosInvokeDto.getParamMap();
-        String accessToken = nacosInvokeDto.getAccessToken();
-        String path = nacosInvokeDto.getPath();
-        String serverName = nacosInvokeDto.getServerName();
-
-        if (StrUtil.isNotBlank(accessToken)) {
-            return get(serverName, group1, path, paramMap, accessToken);
-        } else {
-            return get(serverName, group1, path);
-        }
-    }
-
-    @Override
-    public String post(NacosInvokeDto nacosInvokeDto) {
-        String group1 = nacosInvokeDto.getGroup();
-        Map<String, Object> paramMap = nacosInvokeDto.getParamMap();
-        String accessToken = nacosInvokeDto.getAccessToken();
-        Object body = nacosInvokeDto.getBody();
-        String path = nacosInvokeDto.getPath();
-        String serverName = nacosInvokeDto.getServerName();
-        if (nacosInvokeDto.isJson()) {
-            return postJson(serverName, group1, path, body, accessToken);
-        } else {
-            return postForm(serverName, group1, path, paramMap, accessToken);
-        }
-    }
-
-    @Override
-    public String put(NacosInvokeDto nacosInvokeDto) {
-        String group1 = nacosInvokeDto.getGroup();
-        Object body = nacosInvokeDto.getBody();
-        String path = nacosInvokeDto.getPath();
-        String serverName = nacosInvokeDto.getServerName();
-        if (nacosInvokeDto.isJson()) {
-            return putJson(body, serverName, group1, path);
-        }
-        return null;
-    }
-
-    @Override
-    public String delete(NacosInvokeDto nacosInvokeDto) {
-        String group1 = nacosInvokeDto.getGroup();
-        String accessToken = nacosInvokeDto.getAccessToken();
-        String path = nacosInvokeDto.getPath();
-        String serverName = nacosInvokeDto.getServerName();
-        return delete(serverName, group1, path, accessToken);
-    }
-
-    @Override
-    public String exe(NacosInvokeDto nacosInvokeDto) {
-        return exeMethod(nacosInvokeDto);
-    }
-
-    /**
-     * 登记当前容器创建的调用器，避免通过全局引用再次解析到其他应用。
-     *
-     * @param easy4jContext 所属应用的 Easy4j 上下文
+     * @param easy4jContext 当前应用的上下文
      */
     @Override
     public void registerToContext(Easy4jContext easy4jContext) {

@@ -47,7 +47,7 @@ Easy4j 的 `json` 格式按行输出，自动提取 MDC 中的链路标识，额
 
 Boot 4.2.0 上 SCA 服务发现与别名使用 `easy4j.nacos-discovery-group`，缺省继承公共组。开发机只发现服务可设 `spring.cloud.nacos.discovery.register-enabled=false`。匿名环境省略账号和密码。配置热刷新默认通过 `spring.cloud.refresh.never-refreshable` 排除 Hikari 和 Boot 4 的 DruidDataSourceWrapper，应用自行覆盖列表时应保留实际使用的连接池类型，避免重置运行中的连接。
 
-当前 SCA 的 Sentinel MVC 资源使用路径（如 `/orders`），注解资源使用 `@SentinelResource` 指定的名称。开启 Nacos 配置中心后可订阅 `sentinel-flow-rules` 和 `sentinel-degrade-rules`。网关设置 `spring.cloud.sentinel.enabled=false` 时不安装 Easy4j 流控过滤器和默认规则。跨版本的 RestTemplate 请求显式声明 `Content-Type: application/json`，用例见 [Cloud 接入说明](../../../../ej-modules/ej-spring-cloud/readme.md)。
+当前 SCA 的 Sentinel MVC 资源使用路径（如 `/orders`），注解资源使用 `@SentinelResource` 指定的名称。开启 Nacos 配置中心后可订阅 `sentinel-flow-rules` 和 `sentinel-degrade-rules`。网关设置 `spring.cloud.sentinel.enabled=false` 时不安装 Easy4j 流控过滤器和默认规则。同步 HTTP 使用 `easy4jRestClient`，提交 JSON 时显式设置 `Content-Type: application/json`，用例见 [Cloud 接入说明](../../../../ej-modules/ej-spring-cloud/readme.md)。
 
 ## 关闭自动建表和后台轮询
 
@@ -75,6 +75,8 @@ Boot 4.2.0 上 SCA 服务发现与别名使用 `easy4j.nacos-discovery-group`，
 本仓 Easy4j 3.0.0 源码的连接语法由 `ej-pure` 的 `io.github.lbkones.pure.net.ConnectionString` 统一处理。配置优先写 `地址@用户名:密码`。例如 `easy4j.data-source-url=jdbc:h2:mem:demo@sa:` 表示空密码。只需要密码或令牌且值可能包含冒号时，用 `地址@:密码`。多个节点用逗号分隔，凭据只在末尾写一次。Spring 配置通过 `${变量名}` 引用凭据。直接调用 `ConnectionString.parse(value)` 时传入已解析的值，使用 `url()`、`username()`、`password()` 读取各字段。原始连接串含凭据，不要写入日志。
 
 Redis 要配置 `easy4j.redis-enable=true`。Nacos 配置中心和注册中心的独立连接优先于公共连接。动态库保留非空分项优先的旧规则。配置迁移时核对[中间件连接简写指南](../../../../docs/connections.md)中的模块、配置键和优先级，原生客户端只接收该客户端支持的地址格式。
+
+对象存储按需引入 `ej-minio`。在部署环境中提供 `easy4j.minio-url` 与两项凭据，地址简写和生命周期见 [Boot 4 接入说明](boot4.md#精简-spring-boot-4-应用的运行依赖)。
 
 ## 关闭 Druid 并使用 HikariCP
 

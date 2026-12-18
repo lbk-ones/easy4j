@@ -14,6 +14,19 @@
     <url>https://github.com/lbk-ones/easy4j</url>
     <description>easy4j knife4j-nacos-aggregation-starter</description>
 
+    <dependencyManagement>
+        <dependencies>
+            <!-- 统一 Nacos SDK 与 Springdoc 的 Jackson 注解版本。 -->
+            <dependency>
+                <groupId>io.github.lbk-ones</groupId>
+                <artifactId>ej-bom-springboot</artifactId>
+                <version>${revision}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
         <dependency>
             <groupId>io.github.lbk-ones</groupId>

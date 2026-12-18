@@ -5,6 +5,8 @@ import com.alibaba.nacos.api.config.ConfigService;
 import com.alibaba.nacos.api.naming.NamingService;
 import easy4j.infra.base.starter.Easy4JStarter;
 import easy4j.infra.common.header.EasyResult;
+import easy4j.infra.context.ContextPlugins;
+import easy4j.infra.context.api.sca.Easy4jNacosInvokerApi;
 import easy4j.infra.context.event.NacosServicesRegisterEvent;
 import io.github.lbkones.config.api.ConfigCenterFactory;
 import io.github.lbkones.registry.nacos.NamingServerInvoker;
@@ -80,6 +82,11 @@ class ScaNacosLifecycleTest {
                     int port = environment.getRequiredProperty("local.server.port", Integer.class);
                     var discovery = context.getBean(DiscoveryClient.class);
                     var invoker = context.getBean(NamingServerInvoker.class);
+                    /*
+                     * 按类型和仅按名称的查找必须复用同一客户端，不能创建第二个 Spring 容器外的调用器。
+                     */
+                    assertSame(invoker, ContextPlugins.call(null, Easy4jNacosInvokerApi.class));
+                    assertSame(invoker, ContextPlugins.call("easy4jNacosInvokerApi", null));
                     var events = new LinkedBlockingQueue<String>();
                     var center = ConfigCenterFactory.get(environment);
                     assertEquals("first", environment.getProperty(KEY));
@@ -189,6 +196,7 @@ class ScaNacosLifecycleTest {
                 }
             }
             assertThrows(IllegalStateException.class, invoker::getNamingService);
+            assertNull(ContextPlugins.call("easy4jNacosInvokerApi", Easy4jNacosInvokerApi.class));
         } finally {
             observer.shutDown();
         }

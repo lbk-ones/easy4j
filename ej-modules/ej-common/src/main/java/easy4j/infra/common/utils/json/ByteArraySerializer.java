@@ -14,30 +14,29 @@
  */
 package easy4j.infra.common.utils.json;
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.databind.SerializerProvider;
-import com.fasterxml.jackson.databind.ser.std.StdSerializer;
-import java.io.IOException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.databind.SerializationContext;
+import tools.jackson.databind.ValueSerializer;
+
 import java.nio.charset.StandardCharsets;
+
 /**
- * ByteArraySerializer
- *
- * @author bokun.li
- * @date 2025/7/24
+ * 将业务 JSON 中的文本字节写为 UTF-8 字符串。无状态，供公共映射器共享。
+ * 任意二进制数据应使用 RPC 的 Base64 或原生字节流。
  */
-public class ByteArraySerializer extends StdSerializer<byte[]> {
+final class ByteArraySerializer extends ValueSerializer<byte[]> {
 
-    public ByteArraySerializer() {
-        super(byte[].class);
-    }
-
+    /**
+     * 将非空文本写入当前字段。空值由映射器按属性策略处理。
+     *
+     * @param value UTF-8 编码的文本字节
+     * @param generator 映射器持有的输出流生成器
+     * @param context 当前序列化上下文
+     * @throws JacksonException 字段写入失败
+     */
     @Override
-    public void serialize(byte[] value, JsonGenerator gen, SerializerProvider provider) throws IOException {
-        // 这里将字节数组转换为UTF-8字符串，仅适用于文本内容的字节数组
-        if (value != null) {
-            gen.writeString(new String(value, StandardCharsets.UTF_8));
-        } else {
-            gen.writeNull();
-        }
+    public void serialize(byte[] value, JsonGenerator generator, SerializationContext context) {
+        generator.writeString(new String(value, StandardCharsets.UTF_8));
     }
 }

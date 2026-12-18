@@ -14,9 +14,9 @@
  */
 package easy4j.infra.common.utils.xml;
 
-import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlElementWrapper;
-import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlProperty;
-import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlRootElement;
+import tools.jackson.dataformat.xml.annotation.JacksonXmlElementWrapper;
+import tools.jackson.dataformat.xml.annotation.JacksonXmlProperty;
+import com.fasterxml.jackson.annotation.JsonRootName;
 import easy4j.infra.common.annotations.Desc;
 import lombok.Data;
 
@@ -28,7 +28,7 @@ import java.util.List;
  * 测试实体
  */
 @Data
-@JacksonXmlRootElement(localName = "Msg")
+@JsonRootName("Msg")
 public class ExampleEntity {
 
     @JacksonXmlProperty(localName = "ORD_TXT")

@@ -15,7 +15,7 @@
 package easy4j.module.sauth.core.loadauthority;
 
 import io.github.lbkones.pure.collection.ListTs;
-import com.fasterxml.jackson.core.type.TypeReference;
+import tools.jackson.core.type.TypeReference;
 import io.github.lbkones.pure.text.SP;
 import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.context.api.sca.NacosInvokeDto;

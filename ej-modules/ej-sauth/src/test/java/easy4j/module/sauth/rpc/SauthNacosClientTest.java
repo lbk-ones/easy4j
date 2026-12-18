@@ -14,6 +14,7 @@
  */
 package easy4j.module.sauth.rpc;
 
+import tools.jackson.core.type.TypeReference;
 import easy4j.infra.common.i18n.I18nUtils;
 import easy4j.infra.context.api.sca.Easy4jNacosInvokerApi;
 import easy4j.module.sauth.context.SecurityContext;
@@ -72,7 +73,7 @@ class SauthNacosClientTest {
             assertEquals("order:read", grants.loadSecurityAuthoritiesByUsername("other").iterator().next().getAuthorityCode());
             SecuritySession session = NacosInvokerApi.readData("""
                     {"code":"0","data":{"username":"lin","sessionId":11}}
-                    """, new com.fasterxml.jackson.core.type.TypeReference<SecuritySession>() {});
+                    """, new TypeReference<SecuritySession>() {});
             assertEquals(11L, session.getSessionId());
         }
     }

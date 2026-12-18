@@ -14,7 +14,7 @@
  */
 package easy4j.module.sauth.core.loaduser;
 
-import com.fasterxml.jackson.core.type.TypeReference;
+import tools.jackson.core.type.TypeReference;
 import easy4j.infra.base.starter.env.Easy4j;
 import io.github.lbkones.pure.system.SysConstant;
 import easy4j.infra.context.api.sca.NacosInvokeDto;

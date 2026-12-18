@@ -31,7 +31,9 @@ import io.jaegertracing.spi.Sampler;
 import io.jaegertracing.spi.Sender;
 import org.apache.thrift.transport.TTransportException;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.AutoConfigureBefore;
+import io.opentracing.Tracer;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -43,23 +45,32 @@ import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
 
-// auto use jaeger
-@Configuration
+/**
+ * 应用显式开启 Jaeger 后创建本地追踪器和上报组件。未开启时不连接采集端，
+ * 已声明追踪器时由业务应用自行管理，避免重复创建上报线程。
+ */
+@AutoConfiguration(before = TracerAutoConfiguration.class)
 @ConditionalOnClass(JaegerTracer.class)
-@ConditionalOnMissingBean(io.opentracing.Tracer.class)
-@ConditionalOnProperty(value = "opentracing.jaeger.enabled", havingValue = "true", matchIfMissing = true)
-@AutoConfigureBefore(TracerAutoConfiguration.class)
+@ConditionalOnMissingBean(Tracer.class)
+@ConditionalOnBooleanProperty("opentracing.jaeger.enabled")
 @EnableConfigurationProperties(JaegerConfigurationProperties.class)
 public class JaegerAutoConfiguration {
 
     @Autowired(required = false)
     private List<TracerBuilderCustomizer> tracerCustomizers = Collections.emptyList();
 
+    /**
+     * 按当前应用配置创建追踪器。容器销毁该实例时由 Jaeger 释放内部资源。
+     *
+     * @param sampler 采样策略
+     * @param reporter 已启用的上报组件
+     * @param metrics 追踪指标
+     * @param properties 绑定到当前应用的服务名与标签
+     * @return 容器共享的追踪器
+     */
     @Bean
-    public io.opentracing.Tracer tracer(Sampler sampler,
-                                        Reporter reporter,
-                                        Metrics metrics,
-                                        JaegerConfigurationProperties properties) {
+    public Tracer tracer(Sampler sampler, Reporter reporter, Metrics metrics,
+                         JaegerConfigurationProperties properties) {
 
         final JaegerTracer.Builder builder =
                 new JaegerTracer.Builder(properties.getServiceName())

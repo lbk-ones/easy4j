@@ -29,8 +29,8 @@ import easy4j.infra.base.resolve.BootStrapSpecialVsResolve;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
 import io.github.lbkones.pure.collection.ListTs;
 import lombok.Data;
-import org.checkerframework.checker.nullness.qual.Nullable;
-import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.Nullable;
+import org.jspecify.annotations.NonNull;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
@@ -118,7 +118,7 @@ public class DocNacosAggEnvironment extends AbstractEasy4jEnvironment {
      * @return Easy4j 属性、原生路由及当前 UI 使用的同源文档地址
      * @throws IllegalStateException 配置读取失败或指定文档不存在
      */
-    @NotNull
+    @NonNull
     private Map<String, Object> prepare() {
         EjSysProperties envEjSysProperties = getEnvEjSysProperties();
         Map<String, Object> properties = MapUtil.newLinkedHashMap();

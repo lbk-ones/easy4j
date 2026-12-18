@@ -4,7 +4,7 @@ Dubbo 3 共享接口用 `@DubboService`、`@DubboReference`，见 [DNS 模块](.
 
 - Spring 应用引入 `ej-rpc` 并启用 `@EnableEasy4jRpc`。两端核对服务名、接口签名、契约版本、协议和序列化。契约版本独立于 Maven 版本，旧版须核对注解签名和配置。
 - `timeOut` 单位为毫秒。沿用原有超时和重试策略，写请求按幂等契约重试。测试服务导出、代理注入、不可用、超时和错误映射。
-- 本分支已验证 Boot 3.5.16 与 4.2.0 间的 Dubbo、Easy4j RPC 双向调用，覆盖 HTTP 和二进制 Kryo、Jackson。Seata 2.5.0 在 Boot 4.2.0 下验证了 Dubbo TCC 和 Cloud AT，见[启动配置](startup.md)。
+- 3.0.0 的 HTTP 与 Jackson 二进制协议使用 Jackson 3，`byte[]` 按 Base64 编码。两端一起升级，验证任意字节和大整数。Seata TCC、AT 见[启动配置](startup.md)。
 
 ## Dubbo 全局事务
 

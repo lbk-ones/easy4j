@@ -174,9 +174,13 @@ try {
         $remaining=@($apps | Where-Object { $_.Format -eq $kind -and $_.Name -notin $backend,$proxy,$registry,$single,$multiple,$discovery })
         for ($index=0; $index -lt $remaining.Count; $index+=3) {
             $batch=$remaining | Select-Object -Skip $index -First 3
-            foreach ($sample in $batch) { Start-Sample $sample.Name }
+            # Dubbo 的 -1 会先探测 20880。多个 JVM 并发探测时可能选中同一端口，逐个启动并释放这些示例。
+            foreach ($sample in $batch) {
+                if ($sample.Starter -ne 'dubbo3-spring-boot-starter') { Start-Sample $sample.Name }
+            }
             foreach ($sample in $batch) {
                 $name=$sample.Name
+                if ($sample.Starter -eq 'dubbo3-spring-boot-starter') { Start-Sample $name }
                 $base=Wait-Sample $name
                 if (Test-Path "$work/$name/requests.http") {
                     Test-Notes $base

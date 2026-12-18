@@ -14,7 +14,7 @@
  */
 package easy4j.infra.console;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.dbaccess.OrmInternal;
@@ -51,6 +51,9 @@ import java.util.Base64;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+/**
+ * 从控制台 Servlet 入口验证数据库查询、鉴权和 JSON 输出，每个用例使用独立的 H2 数据库。
+ */
 class ConsoleDatabaseTest {
     private final Environment originalEnvironment = Easy4j.environment;
     private final ApplicationContext originalContext = Easy4j.applicationContext;
@@ -107,6 +110,11 @@ class ConsoleDatabaseTest {
         return JacksonUtil.getMapper().readTree(response.getContentAsString());
     }
 
+    /**
+     * 按时间段检索真实请求日志，再用返回的标识核对详情。
+     *
+     * @throws Exception 准备数据、分发请求或解析响应失败
+     */
     @Test
     void requestLogTimeRangeAndDetailUseActualDatabase() throws Exception {
         IDBAccess access = OrmFactory.getInternal(dataSource, config -> {
@@ -122,15 +130,20 @@ class ConsoleDatabaseTest {
             request.setParameter("tag", "order");
             var result = json(request);
             assertEquals(1, result.get("total").asInt());
-            assertEquals("recent", result.get("records").get(0).get("id").asText());
+            assertEquals("recent", result.get("records").get(0).get("id").asString());
             request = request("GET", "/api/logs/request-detail");
             request.setParameter("id", "recent");
-            assertEquals("trace-test", json(request).get("traceId").asText());
+            assertEquals("trace-test", json(request).get("traceId").asString());
             request.setParameter("id", "old");
-            assertEquals("old", json(request).get("id").asText());
+            assertEquals("old", json(request).get("id").asString());
         }
     }
 
+    /**
+     * 权限查询仅输出允许公开的用户和会话字段，凭据不得进入响应。
+     *
+     * @throws Exception 准备数据、分发请求或解析响应失败
+     */
     @Test
     void securityQueriesOnlyPublicUserAndSessionFields() throws Exception {
         try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
@@ -148,19 +161,29 @@ class ConsoleDatabaseTest {
             assertFalse(users.contains("secret-password"));
             request.setParameter("kind", "sessions");
             JsonNode sessions = json(request);
-            assertEquals("数据库会话", sessions.get("scope").asText());
+            assertEquals("数据库会话", sessions.get("scope").asString());
             assertTrue(sessions.toString().contains("alice"));
             assertFalse(sessions.toString().contains("secret-token"));
         }
     }
 
+    /**
+     * 从控制台读取锁状态，验证快照使用当前应用注册的数据源。
+     *
+     * @throws Exception 准备数据、分发请求或解析响应失败
+     */
     @Test
     void lockSnapshotUsesConfiguredDataSource() throws Exception {
         var result = json(request("GET", "/api/locks"));
-        assertEquals("lock-1", result.get("records").get(0).get("key").asText());
-        assertEquals("无到期时间", result.get("records").get(0).get("status").asText());
+        assertEquals("lock-1", result.get("records").get(0).get("key").asString());
+        assertEquals("无到期时间", result.get("records").get(0).get("status").asString());
     }
 
+    /**
+     * 比较操作日志列表和详情，核对同一条记录的业务信息。
+     *
+     * @throws Exception 准备数据、分发请求或解析响应失败
+     */
     @Test
     void operationLogListAndDetailUseActualDatabase() throws Exception {
         IDBAccess access = OrmFactory.getInternal(dataSource, config -> {
@@ -176,15 +199,20 @@ class ConsoleDatabaseTest {
             request.setParameter("operator", "alice");
             var result = json(request);
             assertEquals(1, result.get("total").asInt());
-            assertEquals("order", result.get("records").get(0).get("module").asText());
+            assertEquals("order", result.get("records").get(0).get("module").asString());
             request = request("GET", "/api/logs/operation-detail");
             request.setParameter("id", "1");
-            assertEquals("alice", json(request).get("operatorName").asText());
+            assertEquals("alice", json(request).get("operatorName").asString());
             request.setParameter("id", "2");
-            assertEquals("bob", json(request).get("operatorName").asText());
+            assertEquals("bob", json(request).get("operatorName").asString());
         }
     }
 
+    /**
+     * 携带正确凭据查询日志，验证认证后的请求进入实际数据库查询。
+     *
+     * @throws Exception 准备数据、分发请求或解析响应失败
+     */
     @Test
     void authenticatedServletServesRealRequestLogQuery() throws Exception {
         IDBAccess access = OrmFactory.getInternal(dataSource, config -> {
@@ -209,7 +237,7 @@ class ConsoleDatabaseTest {
             assertEquals(200, response.getStatus());
             var result = JacksonUtil.getMapper().readTree(response.getContentAsString());
             assertEquals(1, result.get("total").asInt());
-            assertEquals("recent", result.get("records").get(0).get("id").asText());
+            assertEquals("recent", result.get("records").get(0).get("id").asString());
         } finally {
             servlet.destroy();
         }
@@ -228,7 +256,7 @@ class ConsoleDatabaseTest {
             var modules = new OverviewController().modules(new MockHttpServletRequest(mock(ServletContext.class)));
             assertTrue(modules.getRecords().stream()
                     .anyMatch(module -> "rpc".equals(module.getId()) && module.isInstalled()));
-            assertEquals("RPC 未启用", json(request("GET", "/api/rpc")).get("message").asText());
+            assertEquals("RPC 未启用", json(request("GET", "/api/rpc")).get("message").asString());
             assertFalse(json(request("GET", "/api/schedule")).get("available").asBoolean());
             assertFalse(json(request("GET", "/api/redis")).get("available").asBoolean());
             assertFalse(json(request("GET", "/api/idempotency")).get("available").asBoolean());
@@ -264,7 +292,7 @@ class ConsoleDatabaseTest {
             JsonNode result = json(request("GET", "/api/rpc"));
             assertTrue(result.get("available").asBoolean(), result.toString());
             assertEquals(1, result.get("records").size());
-            assertEquals("/rpc/custom/demo", result.get("records").get(0).get("key").asText());
+            assertEquals("/rpc/custom/demo", result.get("records").get(0).get("key").asString());
             verify(jdbc).releaseConnection(connection);
 
             statement.execute("drop table sys_e4j_jdbc_reg_data");
@@ -273,6 +301,11 @@ class ConsoleDatabaseTest {
         }
     }
 
+    /**
+     * 验证 JSON 筛选条件正常生效，非法正文不能被当作无条件查询。
+     *
+     * @throws Exception 准备数据、分发请求或解析响应失败
+     */
     @Test
     void logQueriesBindJsonFiltersAndRejectMalformedBodies() throws Exception {
         IDBAccess access = OrmFactory.getInternal(dataSource, config -> {
@@ -289,14 +322,14 @@ class ConsoleDatabaseTest {
                     """.getBytes(StandardCharsets.UTF_8));
             JsonNode requestLogs = json(requests);
             assertEquals(1, requestLogs.get("total").asInt());
-            assertEquals("old", requestLogs.get("records").get(0).get("id").asText());
+            assertEquals("old", requestLogs.get("records").get(0).get("id").asString());
 
             MockHttpServletRequest operations = request("POST", "/api/logs/operations");
             operations.setContentType("application/json");
             operations.setContent("{\"module\":\"other\"}".getBytes(StandardCharsets.UTF_8));
             JsonNode operationLogs = json(operations);
             assertEquals(1, operationLogs.get("total").asInt());
-            assertEquals("bob", operationLogs.get("records").get(0).get("operatorName").asText());
+            assertEquals("bob", operationLogs.get("records").get(0).get("operatorName").asString());
 
             MockHttpServletRequest malformed = request("POST", "/api/logs/operations");
             malformed.setContentType("application/json");

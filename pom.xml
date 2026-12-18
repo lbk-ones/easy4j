@@ -21,7 +21,6 @@
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
         <maven.compiler.parameters>true</maven.compiler.parameters>
-        <maven.compiler.compilerVersion>17</maven.compiler.compilerVersion>
         <spring-boot.version>4.2.0</spring-boot.version>
         <spring-cloud.version>2026.0.0</spring-cloud.version>
         <commons-lang3.version>3.21.0</commons-lang3.version>

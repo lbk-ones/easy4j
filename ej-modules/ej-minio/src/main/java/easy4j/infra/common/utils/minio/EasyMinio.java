@@ -38,15 +38,17 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * 使用固定的端点和凭据访问 MinIO。每个实例按需创建并复用一个线程安全的客户端，
- * 不同配置的实例相互隔离。SDK 管理底层连接池，调用方负责关闭取得的对象流。
+ * 不同配置的实例相互隔离。Spring 管理的实例随容器关闭，手动构建的实例须由调用方关闭。
+ * 请求返回的对象流始终由调用方使用后关闭。
  */
 @Slf4j
-public class EasyMinio {
+public class EasyMinio implements AutoCloseable {
 
     private final String url;
     private final String accessKey;
     private final String secretKey;
-    private volatile MinioClient minioClient;
+    private MinioClient minioClient;
+    private boolean closed;
 
     /**
      * 从连接简写创建客户端包装，首次访问对象存储时才初始化 SDK。
@@ -76,24 +78,44 @@ public class EasyMinio {
     }
 
     /**
-     * 在当前实例上串行初始化客户端，避免多个应用复用首个应用的地址和凭据。
+     * 获取当前端点的共享客户端。首次使用时创建，关闭后不可再次获取。
      *
-     * @return 当前端点的共享客户端
+     * @return 可并发使用的客户端，调用方仅负责关闭请求返回的流
+     * @throws IllegalStateException 工具已关闭
      */
-    public MinioClient getMinioClient() {
+    public synchronized MinioClient getMinioClient() {
+        if (closed) {
+            throw new IllegalStateException("MinIO 客户端已关闭");
+        }
         if (minioClient == null) {
-            synchronized (this) {
-                if (minioClient == null) {
-                    minioClient = MinioClient.builder()
-                            .endpoint(url)
-                            .credentials(accessKey, secretKey)
-                            .build();
-                }
-            }
+            minioClient = MinioClient.builder()
+                    .endpoint(url)
+                    .credentials(accessKey, secretKey)
+                    .build();
         }
         return minioClient;
     }
 
+    /**
+     * 停止接收新请求并释放已创建的客户端。调用前应先等待在途请求和下载完成。
+     * 没有使用过客户端时直接结束，重复关闭不会触发新的连接。
+     *
+     * @throws Exception SDK 关闭失败
+     */
+    @Override
+    public synchronized void close() throws Exception {
+        closed = true;
+        if (minioClient != null) {
+            minioClient.close();
+            minioClient = null;
+        }
+    }
+
+    /**
+     * 获取已补齐协议、去除内联凭据的端点地址。
+     *
+     * @return 存储端点
+     */
     public String getBaseUrl() {
         return url;
     }

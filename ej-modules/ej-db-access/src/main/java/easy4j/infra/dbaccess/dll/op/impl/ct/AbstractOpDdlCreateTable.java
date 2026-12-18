@@ -34,7 +34,7 @@ import easy4j.infra.dbaccess.dll.op.api.OpDdlIndex;
 import easy4j.infra.dbaccess.dll.op.api.OpTableConstraints;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Getter;
-import org.checkerframework.checker.nullness.qual.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.Map;

@@ -14,13 +14,11 @@
  */
 package io.github.lbkones.encryption.interceptor;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lbkones.encryption.annotation.NoEncrypt;
 import io.github.lbkones.encryption.config.EncryptionProperties;
 import io.github.lbkones.encryption.provider.EncryptionProvider;
 import io.github.lbkones.encryption.provider.EncryptionProviderFactory;
-import io.github.lbkones.encryption.util.EncryptionJson;
-import org.springframework.lang.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
@@ -32,7 +30,6 @@ import jakarta.servlet.http.HttpServletResponse;
  */
 public class EncryptionInterceptor implements HandlerInterceptor {
 
-    private static final ObjectMapper objectMapper = EncryptionJson.getMapper();
     private final EncryptionProperties encryptionProperties;
 
     public EncryptionInterceptor(EncryptionProperties encryptionProperties) {

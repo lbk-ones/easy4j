@@ -31,7 +31,7 @@ import easy4j.infra.dbaccess.dll.op.api.OpDdlAlter;
 import easy4j.infra.dbaccess.dll.op.api.OpSqlCommands;
 import easy4j.infra.dbaccess.dll.op.meta.TableMetadata;
 import lombok.Getter;
-import org.checkerframework.checker.nullness.qual.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.sql.Connection;
 import java.util.List;

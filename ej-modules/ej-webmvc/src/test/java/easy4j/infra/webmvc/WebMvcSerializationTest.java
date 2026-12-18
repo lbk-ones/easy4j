@@ -1,6 +1,5 @@
 package easy4j.infra.webmvc;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import easy4j.infra.common.header.EasyResult;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import org.junit.jupiter.api.BeforeEach;
@@ -8,6 +7,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
+import org.springframework.http.converter.xml.JacksonXmlHttpMessageConverter;
 import org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -17,6 +18,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
+import tools.jackson.core.type.TypeReference;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -65,6 +68,18 @@ class WebMvcSerializationTest {
     @BeforeEach
     void prepare(WebApplicationContext context) {
         mvc = MockMvcBuilders.webAppContextSetup(context).build();
+    }
+
+    /**
+     * 即便 XML 模块在类路径上，MVC 也只注册一个 Jackson 3 JSON 转换器，避免响应格式随依赖顺序变化。
+     *
+     * @param context 使用实际 MVC 装配规则的应用上下文
+     */
+    @Test
+    void installsOnlyOneJacksonJsonConverter(WebApplicationContext context) {
+        var converters = context.getBean(RequestMappingHandlerAdapter.class).getMessageConverters();
+        assertThat(converters).filteredOn(JacksonJsonHttpMessageConverter.class::isInstance).hasSize(1);
+        assertThat(converters).noneMatch(JacksonXmlHttpMessageConverter.class::isInstance);
     }
 
     /**

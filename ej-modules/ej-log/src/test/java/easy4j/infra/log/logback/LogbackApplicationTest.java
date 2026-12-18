@@ -15,8 +15,8 @@
 package easy4j.infra.log.logback;
 
 import ch.qos.logback.classic.LoggerContext;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import easy4j.infra.base.starter.env.Easy4j;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -104,11 +104,11 @@ public class LogbackApplicationTest {
             assertNull(context.getEnvironment().getProperty("logging.file.name"));
         }
         var lines = output.toString(StandardCharsets.UTF_8).lines().toList();
-        ObjectMapper json = new ObjectMapper();
+        JsonMapper json = JsonMapper.shared();
         for (String line : lines) {
             assertTrue(json.readTree(line).isObject());
         }
-        assertEquals("标准输出", json.readTree(lines.get(lines.size() - 1)).path("message").asText());
+        assertEquals("标准输出", json.readTree(lines.get(lines.size() - 1)).path("message").asString());
     }
 
     /**
@@ -130,7 +130,7 @@ public class LogbackApplicationTest {
         assertTrue(console.contains("[]- mixed output"), console);
         assertFalse(console.contains("PARSER_ERROR"));
         var lines = Files.readAllLines(file);
-        assertEquals("mixed output", new ObjectMapper().readTree(lines.get(lines.size() - 1)).path("message").asText());
+        assertEquals("mixed output", JsonMapper.shared().readTree(lines.get(lines.size() - 1)).path("message").asString());
     }
 
     /**
@@ -194,38 +194,38 @@ public class LogbackApplicationTest {
          */
         var console = output.toString(StandardCharsets.UTF_8).lines().toList();
         assertEquals(Files.readAllLines(file), console);
-        ObjectMapper json = new ObjectMapper();
+        JsonMapper json = JsonMapper.shared();
         var events = new ArrayList<JsonNode>();
         for (String line : console) {
             JsonNode event = json.readTree(line);
             assertTrue(event.isObject());
-            if ("orders.checkout".equals(event.path("logger").asText())) {
+            if ("orders.checkout".equals(event.path("logger").asString())) {
                 events.add(event);
             }
         }
         assertEquals(2, events.size());
         JsonNode error = events.get(0);
-        Instant.parse(error.path("@timestamp").asText());
-        assertEquals("orders", error.path("service").asText());
-        assertFalse(error.path("host").asText().isBlank());
+        Instant.parse(error.path("@timestamp").asString());
+        assertEquals("orders", error.path("service").asString());
+        assertFalse(error.path("host").asString().isBlank());
         assertTrue(error.path("pid").isIntegralNumber());
-        assertEquals("test", error.path("profiles").get(0).asText());
-        assertEquals("east", error.path("region").asText());
-        assertEquals("orders.checkout", error.path("logger").asText());
-        assertEquals("ERROR", error.path("level").asText());
-        assertEquals("失败 " + message, error.path("message").asText());
-        assertEquals("abc", error.path("traceId").asText());
-        assertEquals("span-1", error.path("spanId").asText());
-        assertEquals("tx", error.path("seataXid").asText());
-        assertEquals("42", error.path("seataBranchId").asText());
-        assertEquals("t1", error.path("mdc").path("tenantId").asText());
-        assertEquals("custom", error.path("mdc").path("message").asText());
+        assertEquals("test", error.path("profiles").get(0).asString());
+        assertEquals("east", error.path("region").asString());
+        assertEquals("orders.checkout", error.path("logger").asString());
+        assertEquals("ERROR", error.path("level").asString());
+        assertEquals("失败 " + message, error.path("message").asString());
+        assertEquals("abc", error.path("traceId").asString());
+        assertEquals("span-1", error.path("spanId").asString());
+        assertEquals("tx", error.path("seataXid").asString());
+        assertEquals("42", error.path("seataBranchId").asString());
+        assertEquals("t1", error.path("mdc").path("tenantId").asString());
+        assertEquals("custom", error.path("mdc").path("message").asString());
         assertEquals(2, error.path("mdc").size());
         assertFalse(error.toString().contains("private"));
-        assertEquals(IllegalStateException.class.getName(), error.path("errorType").asText());
-        assertTrue(error.path("stack_trace").asText().contains("RuntimeException: inner"));
+        assertEquals(IllegalStateException.class.getName(), error.path("errorType").asString());
+        assertTrue(error.path("stack_trace").asString().contains("RuntimeException: inner"));
         JsonNode next = events.get(1);
-        assertEquals("完成", next.path("message").asText());
+        assertEquals("完成", next.path("message").asString());
         assertFalse(next.has("mdc"));
         assertFalse(next.has("traceId"));
         assertFalse(next.has("stack_trace"));

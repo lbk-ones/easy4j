@@ -68,13 +68,6 @@
             <optional>true</optional>
         </dependency>
 
-        <!-- MinIO 装配测试需要加载 Servlet 响应类型，生产环境仍由 Web 应用提供。 -->
-        <dependency>
-            <groupId>jakarta.servlet</groupId>
-            <artifactId>jakarta.servlet-api</artifactId>
-            <scope>test</scope>
-        </dependency>
-
         <!-- 在测试中使用真实的 Redis 自动配置类型校验排除名单，不传递给应用。 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

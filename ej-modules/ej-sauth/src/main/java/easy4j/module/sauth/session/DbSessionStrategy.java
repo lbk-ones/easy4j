@@ -18,7 +18,7 @@ import io.github.lbkones.pure.core.LogUtil;
 import io.github.lbkones.pure.concurrent.Easy4jThreads;
 import io.github.lbkones.pure.bean.Convert;
 import io.github.lbkones.pure.text.StrUtil;
-import com.fasterxml.jackson.core.type.TypeReference;
+import tools.jackson.core.type.TypeReference;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.utils.BusCode;

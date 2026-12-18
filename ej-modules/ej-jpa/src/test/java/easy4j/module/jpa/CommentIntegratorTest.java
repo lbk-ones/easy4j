@@ -7,7 +7,6 @@ import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.BootstrapServiceRegistryBuilder;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.JdbcSettings;
-import org.hibernate.dialect.H2Dialect;
 import org.hibernate.jpa.boot.spi.IntegratorProvider;
 import org.hibernate.mapping.Column;
 import org.junit.jupiter.api.Test;
@@ -34,10 +33,10 @@ class CommentIntegratorTest {
         provider.getIntegrators().forEach(bootstrap::applyIntegrator);
 
         /*
-         * 显式指定方言并关闭 JDBC 元数据探测，使用真实的 Hibernate 启动回调验证集成器签名。
+         * 指定数据库产品名并关闭 JDBC 元数据探测，使用真实的 Hibernate 启动回调验证集成器签名。
          */
         try (var registry = new StandardServiceRegistryBuilder(bootstrap.build())
-                .applySetting(JdbcSettings.DIALECT, H2Dialect.class.getName())
+                .applySetting(JdbcSettings.JAKARTA_HBM2DDL_DB_NAME, "H2")
                 .applySetting(JdbcSettings.ALLOW_METADATA_ON_BOOT, false)
                 .build()) {
             var metadata = new MetadataSources(registry).addAnnotatedClass(OrderLine.class).buildMetadata();

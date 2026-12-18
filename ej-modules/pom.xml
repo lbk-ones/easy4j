@@ -33,6 +33,7 @@
         <module>ej-lock</module>
         <module>ej-context</module>
         <module>ej-common</module>
+        <module>ej-minio</module>
         <module>ej-log</module>
         <module>ej-console</module>
         <module>ej-initializr</module>
@@ -93,7 +94,6 @@
         <oshi-core.version>6.1.1</oshi-core.version>
         <pinyin4j.version>2.5.1</pinyin4j.version>
         <easyexcel.version>4.0.3</easyexcel.version>
-        <minio.version>8.5.2</minio.version>
 
         &lt;!&ndash; SpringCloud &ndash;&gt;
         <spring-cloud.version>2021.0.8</spring-cloud.version>

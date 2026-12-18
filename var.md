@@ -76,7 +76,7 @@
 | `easy4j.redis-connection-type` | `Single`（默认）、`Sentinel` 或 `Cluster` |
 | `easy4j.redis-min-ide-size`、`easy4j.redis-connection-pool-size` | 最小空闲连接数 30，连接池上限 500 |
 | `easy4j.elasticsearch-url` | Elasticsearch HTTP 节点，可追加 `@用户名:密码` |
-| `easy4j.minio-url`、`easy4j.minio-access-key`、`easy4j.minio-secret-key` | MinIO 端点及密钥，支持 `端点@访问键:密钥` |
+| `easy4j.minio-url`、`easy4j.minio-access-key`、`easy4j.minio-secret-key` | 需引入 `io.github.lbk-ones:ej-minio:3.0.0`。端点及密钥支持 `端点@访问键:密钥` |
 
 ## Seata、网关与 Sentinel
 

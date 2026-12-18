@@ -20,7 +20,7 @@ import easy4j.infra.context.DataSourceContextHolder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.jdbc.datasource.lookup.AbstractRoutingDataSource;
-import org.springframework.lang.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * 按当前线程的路由标识选择连接池。动态库由本实例持有，随 Spring 容器关闭，

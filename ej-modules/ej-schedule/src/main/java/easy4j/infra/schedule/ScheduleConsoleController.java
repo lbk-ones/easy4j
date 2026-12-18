@@ -14,7 +14,8 @@
  */
 package easy4j.infra.schedule;
 
-import com.fasterxml.jackson.databind.DeserializationFeature;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
 import easy4j.infra.actuator.MetricsFactory;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.utils.json.JacksonUtil;
@@ -559,7 +560,7 @@ public class ScheduleConsoleController {
                 return failure(response, SC_BAD_REQUEST, "请求体不能为空");
             }
             return operation.apply(api, input);
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             return failure(response, SC_BAD_REQUEST, "JSON 请求格式不正确");
         } catch (IllegalArgumentException e) {
             return failure(response, SC_BAD_REQUEST, e.getMessage());

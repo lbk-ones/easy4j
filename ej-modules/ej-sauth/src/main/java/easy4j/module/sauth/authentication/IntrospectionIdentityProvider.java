@@ -95,8 +95,7 @@ public final class IntrospectionIdentityProvider implements OAuth2IdentityProvid
         JsonNode claims;
         try {
             /*
-             * Spring 7 的 RestClient 默认用 Jackson 3 读取 JSON，树节点也必须属于同一版本。
-             * 内省响应只在本客户端使用，不改变业务接口的 Jackson 2 序列化约定。
+             * 内省响应按提供方原始 JSON 读取，仅解析声明的身份字段。
              */
             var result = client.post().uri(settings.getIntrospectionUri())
                     .headers(headers -> headers.setBasicAuth(settings.getClientId(), settings.getClientSecret()))

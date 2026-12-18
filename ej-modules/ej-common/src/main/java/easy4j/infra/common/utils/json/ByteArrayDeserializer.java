@@ -14,30 +14,29 @@
  */
 package easy4j.infra.common.utils.json;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.databind.DeserializationContext;
-import com.fasterxml.jackson.databind.deser.std.StdDeserializer;
-import java.io.IOException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonParser;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ValueDeserializer;
+
 import java.nio.charset.StandardCharsets;
 
 /**
- * ByteArrayDeserializer
- *
- * @author bokun.li
- * @date 2025/7/24
+ * 将公共 JSON 的字符串字段还原为 UTF-8 文本字节。无状态，可在多个请求间共享。
  */
-public class ByteArrayDeserializer extends StdDeserializer<byte[]> {
+final class ByteArrayDeserializer extends ValueDeserializer<byte[]> {
 
-    public ByteArrayDeserializer() {
-        super(byte[].class);
-    }
-
+    /**
+     * 读取当前标量，解析器的生命周期由映射器管理。
+     *
+     * @param parser 已定位到目标值的解析器
+     * @param context 当前反序列化上下文
+     * @return UTF-8 文本字节，无法表示为文本时返回 null
+     * @throws JacksonException 字段读取失败
+     */
     @Override
-    public byte[] deserialize(JsonParser p, DeserializationContext ctxt) throws IOException {
-        String value = p.getValueAsString();
-        if (value != null) {
-            return value.getBytes(StandardCharsets.UTF_8);
-        }
-        return null;
+    public byte[] deserialize(JsonParser parser, DeserializationContext context) {
+        String value = parser.getValueAsString();
+        return value == null ? null : value.getBytes(StandardCharsets.UTF_8);
     }
 }

@@ -1,6 +1,6 @@
 package easy4j.infra.initializr;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.collection.MapUtil;
 import io.github.lbkones.pure.collection.SetUtil;

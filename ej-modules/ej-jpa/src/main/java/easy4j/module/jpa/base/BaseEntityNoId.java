@@ -26,19 +26,16 @@ import org.springframework.data.annotation.LastModifiedBy;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.EntityListeners;
+import jakarta.persistence.MappedSuperclass;
 
 import java.io.Serializable;
-import java.util.Date;
+import java.time.LocalDateTime;
 
 /**
- * 主键id
- * 创建时间
- * 创建人
- * 更新时间
- * 更新人
- * 删除时间
- * 是否启用
+ * 为自行声明主键的实体提供审计字段。创建、更新和删除时间保留数据库本地时间，
+ * 不携带时区，启用 Spring Data 审计后由监听器填写创建和更新时间。
  *
  * @author bokun
  * @date 2023/5/4
@@ -59,10 +56,9 @@ public abstract class BaseEntityNoId implements Serializable {
 
     @CreatedDate
     @Column(name = "create_time", updatable = false)
-    @Temporal(TemporalType.TIMESTAMP)
     @Comment("创建时间")
     @Schema(description = "创建时间")
-    private Date createTime;
+    private LocalDateTime createTime;
 
 
     // 最后更新的人
@@ -75,17 +71,15 @@ public abstract class BaseEntityNoId implements Serializable {
     // 最后更新的时间
     @LastModifiedDate
     @Column(name = "last_update_time")
-    @Temporal(TemporalType.TIMESTAMP)
     @Comment("最后更新的时间")
     @Schema(description = "最后更新的时间")
-    private Date lastUpdateTime;
+    private LocalDateTime lastUpdateTime;
 
     // 删除的时间
     @Column(name = "del_time")
-    @Temporal(TemporalType.TIMESTAMP)
     @Comment("删除的时间")
     @Schema(description = "删除的时间")
-    private Date delTime;
+    private LocalDateTime delTime;
 
     @Column(name = "is_enabled", nullable = false)
     @Comment("-1删除、0禁用、1可用")

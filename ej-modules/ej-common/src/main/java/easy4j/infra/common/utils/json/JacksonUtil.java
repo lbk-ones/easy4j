@@ -14,399 +14,287 @@
  */
 package easy4j.infra.common.utils.json;
 
-import io.github.lbkones.pure.text.StrUtil;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.*;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import com.fasterxml.jackson.datatype.jsr310.deser.LocalDateDeserializer;
-import com.fasterxml.jackson.datatype.jsr310.deser.LocalDateTimeDeserializer;
-import com.fasterxml.jackson.datatype.jsr310.deser.LocalTimeDeserializer;
-import com.fasterxml.jackson.datatype.jsr310.ser.LocalDateSerializer;
-import com.fasterxml.jackson.datatype.jsr310.ser.LocalDateTimeSerializer;
-import com.fasterxml.jackson.datatype.jsr310.ser.LocalTimeSerializer;
-import lombok.Getter;
-import lombok.extern.slf4j.Slf4j;
+import io.github.lbkones.pure.text.StrUtil;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.module.SimpleModule;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
-import java.io.IOException;
-import java.io.StringWriter;
-import java.math.BigInteger;
-import java.text.SimpleDateFormat;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
-import java.util.*;
-
-import static java.nio.charset.StandardCharsets.UTF_8;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
- * Jackson通用工具类，封装常用的JSON序列化和反序列化操作
+ * 使用 Jackson 3 读写 Easy4j JSON。公共工具忽略空属性，MVC 和加密报文保留空属性。
+ * 映射器在类加载时构建，之后可由多线程共享。解析错误直接抛出 JacksonException。
  */
-@Slf4j
-public class JacksonUtil {
+public final class JacksonUtil {
 
-    @Getter
-    private static final ObjectMapper mapper;
+    /*
+     * JSON 内的 byte[] 表示 UTF-8 文本。RPC 的任意二进制数据沿用 Jackson 的 Base64，
+     * 因此文本编解码器只在此注册。两种空值策略共享其余配置，避免请求间互相修改。
+     */
+    private static final JsonMapper WITH_NULLS = JacksonFormats.jsonBuilder()
+            .addModule(new SimpleModule("easy4j-text-bytes")
+                    .addSerializer(byte[].class, new ByteArraySerializer())
+                    .addDeserializer(byte[].class, new ByteArrayDeserializer()))
+            .build();
+    private static final JsonMapper MAPPER = WITH_NULLS.rebuild()
+            .changeDefaultPropertyInclusion(inclusion -> inclusion
+                    .withValueInclusion(JsonInclude.Include.NON_NULL)
+                    .withContentInclusion(JsonInclude.Include.NON_NULL))
+            .build();
 
-    @Getter
-    private static final ObjectMapper mapper2;
-
-    static {
-        mapper = new ObjectMapper();
-        // 配置序列化选项
-        mapper.setDefaultPropertyInclusion(JsonInclude.Include.NON_NULL); // 忽略null值
-        extracted(mapper);
-
-        mapper2 = new ObjectMapper();
-        // 配置序列化选项
-        //mapper2.setSerializationInclusion(JsonInclude.Include.NON_NULL); // 保留null值
-        extracted(mapper2);
-    }
-
-    private static void extracted(ObjectMapper objectMapper) {
-        objectMapper.configure(SerializationFeature.FAIL_ON_EMPTY_BEANS, false); // 空对象不报错
-        objectMapper.configure(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS, false); // 日期不转时间戳
-        objectMapper.configure(JsonGenerator.Feature.WRITE_BIGDECIMAL_AS_PLAIN, true); // bigdecimal 转 string
-
-        // 配置反序列化选项
-        objectMapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false); // 忽略未知属性
-
-        // 日期时间格式化
-        objectMapper.setDateFormat(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss"));
-
-        // Java 8日期时间支持
-        JavaTimeModule timeModule = new JavaTimeModule();
-        // 序列化配置
-        timeModule.addSerializer(LocalDateTime.class, new LocalDateTimeSerializer(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
-        timeModule.addSerializer(LocalDate.class, new LocalDateSerializer(DateTimeFormatter.ofPattern("yyyy-MM-dd")));
-        timeModule.addSerializer(LocalTime.class, new LocalTimeSerializer(DateTimeFormatter.ofPattern("HH:mm:ss")));
-        timeModule.addSerializer(long.class, new ToStringSerializer());
-        timeModule.addSerializer(Long.class, new ToStringSerializer());
-        timeModule.addSerializer(BigInteger.class, new ToStringSerializer());
-        timeModule.addSerializer(byte[].class, new ByteArraySerializer());
-        // 反序列化配置
-        timeModule.addDeserializer(byte[].class, new ByteArrayDeserializer());
-        timeModule.addDeserializer(LocalDateTime.class, new LocalDateTimeDeserializer(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
-        timeModule.addDeserializer(LocalDate.class, new LocalDateDeserializer(DateTimeFormatter.ofPattern("yyyy-MM-dd")));
-        timeModule.addDeserializer(LocalTime.class, new LocalTimeDeserializer(DateTimeFormatter.ofPattern("HH:mm:ss")));
-        objectMapper.registerModule(timeModule);
-        objectMapper.configure(SerializationFeature.INDENT_OUTPUT, false);
+    /**
+     * 仅允许使用静态入口。
+     */
+    private JacksonUtil() {
     }
 
     /**
-     * 对象转JSON字符串
+     * 获取忽略空属性的公共映射器。需要独立配置时调用 rebuild()。
      *
-     * @param obj 对象
-     * @return JSON字符串
+     * @return 线程安全的共享映射器
+     */
+    public static JsonMapper getMapper() {
+        return MAPPER;
+    }
+
+    /**
+     * 获取保留空属性的映射器，供 MVC、加密和固定结构的响应使用。
+     *
+     * @return 线程安全的共享映射器
+     */
+    public static JsonMapper getMapperWithNulls() {
+        return WITH_NULLS;
+    }
+
+    /**
+     * 序列化对象，省略值为空的属性和映射条目。
+     *
+     * @param obj 待写入对象，可为空
+     * @return JSON 文本，空对象引用输出字面量 null
+     * @throws JacksonException 对象无法序列化
      */
     public static String toJson(Object obj) {
-        try {
-            return mapper.writeValueAsString(obj);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("JSON序列化失败: " + e.getMessage(), e);
-        }
+        return MAPPER.writeValueAsString(obj);
     }
 
     /**
-     * 对象转JSON字符串
+     * 按公共 JSON 规则直接写入字节，省去中间字符串。
      *
-     * @param obj 对象
-     * @return JSON字符串
+     * @param obj 待写入对象，可为空
+     * @return UTF-8 编码的 JSON
+     * @throws JacksonException 对象无法序列化
      */
     public static byte[] toBytes(Object obj) {
-        try {
-            return mapper.writeValueAsBytes(obj);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("JSON序列化失败: " + e.getMessage(), e);
-        }
-    }
-
-
-    public static String toJsonContainNull(Object obj) {
-        try {
-            return mapper2.writeValueAsString(obj);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("JSON序列化失败: " + e.getMessage(), e);
-        }
+        return MAPPER.writeValueAsBytes(obj);
     }
 
     /**
-     * JSON字符串转对象
+     * 序列化对象，保留空属性和空映射值。
      *
-     * @param json  JSON字符串
-     * @param clazz 目标对象类型
-     * @param <T>   泛型
-     * @return 对象实例
+     * @param obj 待写入对象，可为空
+     * @return 包含空值的 JSON 文本
+     * @throws JacksonException 对象无法序列化
+     */
+    public static String toJsonContainNull(Object obj) {
+        return WITH_NULLS.writeValueAsString(obj);
+    }
+
+    /**
+     * 将单个 JSON 值绑定到指定类型。
+     *
+     * @param json JSON 文本
+     * @param clazz 目标类型
+     * @param <T> 目标对象类型
+     * @return 解析结果，JSON null 可返回空引用
+     * @throws JacksonException JSON 无效或类型不匹配
      */
     public static <T> T toObject(String json, Class<T> clazz) {
-        try {
-            return mapper.readValue(json, clazz);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("JSON反序列化失败: " + e.getMessage(), e);
-        }
+        return MAPPER.readValue(json, clazz);
     }
 
     /**
-     * JSON字符串转复杂对象（如泛型集合、嵌套对象等）
+     * 按 Jackson 3 的类型引用解析含嵌套泛型的报文。
      *
-     * @param json          JSON字符串
-     * @param typeReference 类型引用
-     * @param <T>           泛型
-     * @return 对象实例
+     * @param json JSON 文本
+     * @param typeReference 保留类型参数的目标类型
+     * @param <T> 目标对象类型
+     * @return 解析结果，JSON null 可返回空引用
+     * @throws JacksonException JSON 无效或类型不匹配
      */
     public static <T> T toObject(String json, TypeReference<T> typeReference) {
-        try {
-            return mapper.readValue(json, typeReference);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("JSON反序列化失败: " + e.getMessage(), e);
-        }
+        return MAPPER.readValue(json, typeReference);
     }
 
     /**
-     * JSON字符串转List
+     * 按原顺序解析数组并保留重复元素。
      *
-     * @param json         JSON字符串
+     * @param json JSON 数组
      * @param elementClass 元素类型
-     * @param <T>          泛型
-     * @return List集合
+     * @param <T> 元素类型
+     * @return 列表，JSON null 返回空引用
+     * @throws JacksonException JSON 无效或类型不匹配
      */
     public static <T> List<T> toList(String json, Class<T> elementClass) {
-        JavaType javaType = mapper.getTypeFactory().constructCollectionType(List.class, elementClass);
-        try {
-            return mapper.readValue(json, javaType);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("JSON反序列化失败: " + e.getMessage(), e);
-        }
+        return MAPPER.readValue(json, MAPPER.getTypeFactory().constructCollectionType(List.class, elementClass));
     }
 
     /**
-     * JSON字符串转Set集合
+     * 按集合相等性规则解析数组，去除重复元素。
      *
-     * @param json         JSON字符串
+     * @param json JSON 数组
      * @param elementClass 元素类型
-     * @param <T>          泛型
-     * @return List集合
+     * @param <T> 元素类型
+     * @return 去重集合，JSON null 返回空引用
+     * @throws JacksonException JSON 无效或类型不匹配
      */
     public static <T> Set<T> toSet(String json, Class<T> elementClass) {
-        JavaType javaType = mapper.getTypeFactory().constructCollectionType(Set.class, elementClass);
-        try {
-            return mapper.readValue(json, javaType);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("JSON反序列化失败: " + e.getMessage(), e);
-        }
+        return MAPPER.readValue(json, MAPPER.getTypeFactory().constructCollectionType(Set.class, elementClass));
     }
 
     /**
-     * JSON字符串转Map
+     * 将 JSON 对象的属性名和值分别绑定到指定类型。
      *
-     * @param json       JSON字符串
-     * @param keyClass   键类型
+     * @param json JSON 对象
+     * @param keyClass 键类型
      * @param valueClass 值类型
-     * @param <K>        键泛型
-     * @param <V>        值泛型
-     * @return Map实例
+     * @param <K> 键类型
+     * @param <V> 值类型
+     * @return 解析结果，JSON null 返回空引用
+     * @throws JacksonException JSON 无效或类型不匹配
      */
     public static <K, V> Map<K, V> toMap(String json, Class<K> keyClass, Class<V> valueClass) {
-        JavaType javaType = mapper.getTypeFactory().constructMapType(Map.class, keyClass, valueClass);
-        try {
-            return mapper.readValue(json, javaType);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("JSON反序列化失败: " + e.getMessage(), e);
-        }
+        return MAPPER.readValue(json, MAPPER.getTypeFactory().constructMapType(Map.class, keyClass, valueClass));
     }
 
     /**
-     * 从JSON字符串中获取指定路径的值
+     * 按点分隔的属性名逐层读取对象，不解释数组下标。
      *
-     * @param json JSON字符串
-     * @param path JSON路径（如 "user.name"）
-     * @return 值
+     * @param json JSON 文本
+     * @param path 属性路径，如 user.name
+     * @return 标量的文本或容器节点，路径缺失或值为空时返回 null
+     * @throws JacksonException JSON 无效
      */
     public static Object getValue(String json, String path) {
-        try {
-            JsonNode root = mapper.readTree(json);
-            String[] paths = path.split("\\.");
-            JsonNode currentNode = root;
-            for (String p : paths) {
-                if (currentNode == null || currentNode.isMissingNode()) {
-                    return null;
-                }
-                currentNode = currentNode.get(p);
+        JsonNode node = MAPPER.readTree(json);
+        for (String name : StrUtil.splitLiteral(path, ".")) {
+            node = node.path(name);
+            if (node.isMissingNode() || node.isNull()) {
+                return null;
             }
-            return currentNode.isValueNode() ? currentNode.asText() : currentNode;
-        } catch (IOException e) {
-            throw new RuntimeException("JSON解析失败: " + e.getMessage(), e);
         }
+        return node.isValueNode() ? node.asString() : node;
     }
 
     /**
-     * 深拷贝对象
+     * 通过 JSON 读写复制对象，仅复制可序列化的属性。
      *
-     * @param source 源对象
-     * @param clazz  目标类型
-     * @param <T>    泛型
-     * @return 拷贝后的对象
+     * @param source 原对象，可为空
+     * @param clazz 目标类型
+     * @param <T> 目标对象类型
+     * @return 独立对象，输入为空时返回 null
+     * @throws JacksonException 无法序列化或绑定目标类型
      */
     public static <T> T deepCopy(Object source, Class<T> clazz) {
-        if (source == null) {
-            return null;
-        }
-        String json = toJson(source);
-        return toObject(json, clazz);
+        return source == null ? null : MAPPER.readValue(toBytes(source), clazz);
     }
 
     /**
-     * 美化JSON字符串（格式化输出）
+     * 缩进单个 JSON 值，保留显式空属性。
      *
-     * @param json JSON字符串
-     * @return 美化后的JSON字符串
+     * @param json JSON 文本
+     * @return 便于阅读的文本
+     * @throws JacksonException JSON 无效
      */
     public static String prettyPrint(String json) {
-        try {
-            Object obj = mapper.readValue(json, Object.class);
-            return mapper.writerWithDefaultPrettyPrinter().writeValueAsString(obj);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("JSON格式化失败: " + e.getMessage(), e);
-        }
+        return MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(MAPPER.readValue(json, JsonNode.class));
     }
 
     /**
-     * 判断字符串是否为有效JSON
+     * 验证输入恰好包含一个完整的 JSON 值。
      *
-     * @param json JSON字符串
-     * @return 是否有效
+     * @param json 待检查文本，可为空
+     * @return 合法值包括字面量 null，空白、缺失或多段 JSON 返回 false
      */
     public static boolean isValidJson(String json) {
+        if (StrUtil.isBlank(json)) {
+            return false;
+        }
         try {
-            mapper.readTree(json);
+            MAPPER.readerFor(JsonNode.class).with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readValue(json);
             return true;
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             return false;
         }
     }
 
-    public static Object readValue(String json) {
-
-        try {
-            return mapper.readValue(json, Object.class);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("JSON格式化失败: " + e.getMessage(), e);
-        }
-
-    }
-
-    public static <T> Object readValue(byte[] data,Class<T> tClass) {
-
-        try {
-            return mapper.readValue(data, tClass);
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
-
-    }
-
-
-//    public static void main(String[] args) {
-//        Map<String, Object> paramMap = Maps.newHashMap();
-//        paramMap.put("test1", "2323");
-//        paramMap.put("test3", new Date());
-//        paramMap.put("test4", LocalDate.now());
-//        paramMap.put("test5", LocalDateTime.now());
-//        paramMap.put("test6", new BigDecimal("2323.161662345236513453245"));
-//        paramMap.put("test7", null);
-//        paramMap.put("test8", true);
-//        paramMap.put("test9", 123.9);
-//        String json = toJson(paramMap);
-//        System.out.println(json);
-//
-//
-//    }
-
-    public static String writeValueAsString(Object obj) throws JsonProcessingException {
-        return mapper.writeValueAsString(obj);
-    }
-
-    public static String compress(String jsonString) {
-
-        if(StrUtil.isBlank(jsonString)) return "";
-        Object json;
-        try {
-            json = mapper.readValue(jsonString, Object.class);
-            StringWriter writer = new StringWriter();
-            JsonFactory factory = mapper.getFactory();
-
-            try (JsonGenerator generator = factory.createGenerator(writer)) {
-                // 禁用自动缩进
-                generator.setPrettyPrinter(null);
-                mapper.writeValue(generator, json);
-            }
-            return writer.toString();
-        } catch (Exception ignored) {
-
-        }
-        return jsonString;
-    }
-
-
     /**
-     * 转成字节数组
+     * 按 Jackson 默认的无类型映射读取对象、数组或标量。
      *
-     * @param obj
-     * @param <T>
-     * @return
+     * @param json JSON 文本
+     * @return 映射、列表、标量或 null
+     * @throws JacksonException JSON 无效
      */
-    public static <T> byte[] toJsonByteArray(T obj) {
-        if (obj == null) {
-            return null;
-        }
-        String json = "";
-        try {
-            json = toJson(obj);
-        } catch (Exception e) {
-            log.error("json serialize exception.", e);
-        }
-
-        return json.getBytes(UTF_8);
+    public static Object readValue(String json) {
+        return MAPPER.readValue(json, Object.class);
     }
 
     /**
-     * 将json字符转为 ObjectNode
+     * 直接从字节数组绑定目标类型。
      *
-     * @param text
-     * @return
+     * @param data JSON 字节
+     * @param tClass 目标类型
+     * @param <T> 目标对象类型
+     * @return 目标对象，JSON null 可返回空引用
+     * @throws JacksonException JSON 无效或类型不匹配
+     */
+    public static <T> T readValue(byte[] data, Class<T> tClass) {
+        return MAPPER.readValue(data, tClass);
+    }
+
+    /**
+     * 去除 JSON 结构中的冗余空白，保留字符串内部空白及显式空属性。
+     *
+     * @param jsonString 原始文本，可为空
+     * @return 紧凑文本，空白输入返回空串，无法解析时返回原文
+     */
+    public static String compress(String jsonString) {
+        if (StrUtil.isBlank(jsonString)) {
+            return "";
+        }
+        try {
+            return MAPPER.writeValueAsString(MAPPER.readValue(jsonString, JsonNode.class));
+        } catch (JacksonException e) {
+            return jsonString;
+        }
+    }
+
+    /**
+     * 将对象文本绑定为可修改的树节点。
+     *
+     * @param text JSON 对象
+     * @return 对象节点，JSON null 返回空引用
+     * @throws JacksonException 文本无效或根节点类型不匹配
      */
     public static ObjectNode parseObject(String text) {
-        try {
-            if (StrUtil.isEmpty(text)) {
-                return toObject(text, ObjectNode.class);
-            } else {
-                return (ObjectNode) mapper.readTree(text);
-            }
-        } catch (Exception e) {
-            throw new RuntimeException("String json deserialization exception.", e);
-        }
+        return MAPPER.readValue(text, ObjectNode.class);
     }
 
     /**
-     * 将json字符转为数组
+     * 将数组文本绑定为可修改的树节点。
      *
-     * @param text
-     * @return
+     * @param text JSON 数组
+     * @return 数组节点，JSON null 返回空引用
+     * @throws JacksonException 文本无效或根节点类型不匹配
      */
     public static ArrayNode parseArray(String text) {
-        try {
-            return (ArrayNode) mapper.readTree(text);
-        } catch (Exception e) {
-            throw new RuntimeException("Json deserialization exception.", e);
-        }
+        return MAPPER.readValue(text, ArrayNode.class);
     }
-
-
 }

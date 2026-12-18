@@ -86,10 +86,10 @@ class ScheduleShardingTest {
                 var response = new MockHttpServletResponse();
                 servlet.service(request, response);
                 var row = JacksonUtil.getMapper().readTree(response.getContentAsString()).get(0);
-                assertThat(row.get("batchId").asText()).isEqualTo(task.getBatchId());
+                assertThat(row.get("batchId").asString()).isEqualTo(task.getBatchId());
                 assertThat(row.get("inFlight").asInt()).isOne();
                 assertThat(row.get("total").asInt()).isEqualTo(count);
-                assertThat(row.get("status").asText()).isEqualTo("RUNNING");
+                assertThat(row.get("status").asString()).isEqualTo("RUNNING");
                 post(servlet, "shard-stop", Map.of("batchId", "unknown"), 409);
                 post(servlet, "shard-stop", Map.of("batchId", task.getBatchId()), 200);
                 assertThat(center.shardBatches().get(0).getStatus()).isEqualTo("STOPPING");

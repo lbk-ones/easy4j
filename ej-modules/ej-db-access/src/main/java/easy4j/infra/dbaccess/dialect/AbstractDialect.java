@@ -31,7 +31,7 @@ import easy4j.infra.dbaccess.dll.op.meta.*;
 import easy4j.infra.dbaccess.helper.JdbcHelper;
 import easy4j.infra.dbaccess.jdbc.SQL;
 import io.github.lbkones.pure.jdbc.JdbcResultUtil;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

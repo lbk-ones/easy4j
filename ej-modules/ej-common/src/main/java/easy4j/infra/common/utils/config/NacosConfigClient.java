@@ -21,7 +21,7 @@ import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import lombok.Data;
 import lombok.Setter;
-import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.NonNull;
 import org.springframework.core.env.PropertySource;
 
 import java.nio.charset.StandardCharsets;
@@ -92,7 +92,7 @@ public class NacosConfigClient {
         return StringConfigToPropertySourceUtils.toMap(propertySource);
     }
 
-    @NotNull
+    @NonNull
     private String getConfigStr(String dataId, String group, String namespaceId, String type){
         // 1. 构建请求参数
         Map<String, Object> params = new HashMap<>();

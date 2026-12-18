@@ -4,6 +4,7 @@ param(
     [string] $Repository,
     [string] $Settings,
     [switch] $Offline,
+    [switch] $WithMinio,
     [ValidateSet('yaml','properties','both')][string] $Format = 'both'
 )
 $ErrorActionPreference = 'Stop'
@@ -43,19 +44,29 @@ try {
     }
     $applications = foreach ($id in $ids) {
         $templates = $catalog.starters.$id.templates
+        # 每种支持对象存储的 Starter 只加一个样本，保留全套默认工程供对照。
+        $storagePending = $WithMinio -and 'ej-minio' -in $catalog.starters.$id.modules
         foreach ($template in $templates.psobject.Properties.Name) {
             foreach ($kind in @('yaml','properties')) {
                 if ($Format -ne 'both' -and $kind -ne $Format) { continue }
                 $name = $id.Replace('-spring-boot-starter','').Replace('-starter','') + "-$template-$kind"
-                $request = @{starter=$id; template=$template; artifact=$name; group='org.example'; version='1.0'
-                    packageName='org.example.demo'; format=$kind; port=8080; modules=@(); features=$templates.$template.selected}
-                $zip = "$work/$name.zip"
-                Invoke-WebRequest "$base/generate" -Method Post -Body ($request | ConvertTo-Json -Compress) `
-                    -ContentType 'application/json' -OutFile $zip -TimeoutSec 30
-                [IO.Compression.ZipFile]::ExtractToDirectory($zip,$work)
                 [pscustomobject]@{Name=$name; Starter=$id; Template=$template; Format=$kind}
+                if ($storagePending) {
+                    [pscustomobject]@{Name="$name-minio"; Starter=$id; Template=$template; Format=$kind}
+                    $storagePending = $false
+                }
             }
         }
+    }
+    foreach ($app in $applications) {
+        $selected = $catalog.starters.($app.Starter).templates.($app.Template).selected
+        $request = @{starter=$app.Starter; template=$app.Template; artifact=$app.Name; group='org.example'; version='1.0'
+            packageName='org.example.demo'; format=$app.Format; port=8080; modules=@(); features=$selected}
+        if ($app.Name -like '*-minio') { $request.modules = @('ej-minio') }
+        $zip = "$work/$($app.Name).zip"
+        Invoke-WebRequest "$base/generate" -Method Post -Body ($request | ConvertTo-Json -Compress) `
+            -ContentType 'application/json' -OutFile $zip -TimeoutSec 30
+        [IO.Compression.ZipFile]::ExtractToDirectory($zip,$work)
     }
 } finally {
     if (!$server.HasExited) { $server.Kill(); $server.WaitForExit() }
@@ -104,6 +115,24 @@ function Test-Archive([string]$Path, [string]$Name, [string]$Starter) {
                 $names -match '^(spring-boot-.*-3\.\d|spring-boot-3\.|spring-core-6\.|javax.servlet|knife4j-aggregation-spring-boot|lombok-|junit-|mockito-|mapstruct-processor-)') {
             throw "$Name 运行时依赖不符合 Boot 4.2 基线"
         }
+        # Jackson 3 仍使用 2.x 的 annotations。SDK 也可能自带 2.x，核对框架选用的映射器和适配层。
+        if (!($names -match '^jackson-databind-3\.') -or !($names -match '^jackson-dataformat-xml-3\.')) {
+            throw "$Name 缺少 Jackson 3 JSON 或 XML 依赖"
+        }
+        $storage = $Name -like '*-minio'
+        if ($storage) {
+            # Dubbo BOM 曾将 Snappy 标为可选，SCA 能启动却不能创建 MinIO 客户端。
+            foreach ($library in 'ej-minio','minio','snappy-java','okhttp') {
+                if (!($names -like "$library-*.jar")) { throw "$Name 缺少存储依赖 $library" }
+            }
+        } elseif ($names -match '^(ej-minio|minio)-\d') {
+            throw "$Name 意外引入对象存储"
+        }
+        if (($names -match '^jackson-databind-2\.') -and !$storage -and !($names -match '^nacos-client-')) {
+            throw "$Name 未引入 Nacos 或 MinIO 却携带 Jackson 2 Databind"
+        }
+        $legacy = $names -match '^(spring-boot-starter-web-\d|spring-boot-jackson2-|jackson-dataformat-xml-2\.|hibernate-community-dialects-)'
+        if ($legacy) { throw "$Name 包含已移除的默认依赖 $legacy" }
         if ($names -like 'druid-spring-boot*' -and ('druid-1.2.28.jar' -notin $names -or
                 'druid-spring-boot-4-starter-1.2.28.jar' -notin $names)) { throw "$Name Druid 版本不一致" }
         if ($Starter -like 'sca-*' -and 'spring-cloud-commons-5.1.0.jar' -notin $names) { throw "$Name Cloud 版本异常" }

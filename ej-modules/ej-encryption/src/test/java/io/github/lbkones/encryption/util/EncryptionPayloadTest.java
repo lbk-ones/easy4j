@@ -1,5 +1,6 @@
 package io.github.lbkones.encryption.util;
 
+import easy4j.infra.common.utils.json.JacksonUtil;
 import io.github.lbkones.pure.crypto.SecureUtil;
 import org.junit.jupiter.api.Test;
 
@@ -37,12 +38,12 @@ class EncryptionPayloadTest {
          */
         String expected = """
                 {"id":"9007199254740993","total":0.0000001200,"issued":"2024-02-29 23:59:58","note":"订单","extra":null}""";
-        byte[] bytes = EncryptionJson.toBytes(payload);
-        assertEquals(expected, EncryptionJson.toJson(payload));
+        byte[] bytes = JacksonUtil.getMapperWithNulls().writeValueAsBytes(payload);
+        assertEquals(expected, JacksonUtil.toJsonContainNull(payload));
         assertArrayEquals(expected.getBytes(StandardCharsets.UTF_8), bytes);
         var mac = SecureUtil.hmacSha256("easy4j-compat-test-key-with-32-bytes".getBytes(StandardCharsets.UTF_8));
         assertEquals("42668ee1ab50510e28d6c21e98cb0af518a17c6f4f76ab6531d791719f000d1a", mac.digestHex(bytes));
         payload.put("total", new BigDecimal("0.00000012"));
-        assertFalse(mac.verifyDigest(EncryptionJson.toBytes(payload), mac.digest(bytes)));
+        assertFalse(mac.verifyDigest(JacksonUtil.getMapperWithNulls().writeValueAsBytes(payload), mac.digest(bytes)));
     }
 }

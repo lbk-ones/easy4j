@@ -50,11 +50,13 @@ class NoDataSourceStarterTest {
         for (String type : new String[]{"org.springframework.jdbc.core.JdbcTemplate", "org.h2.Driver",
                 "com.mysql.cj.jdbc.Driver", "org.postgresql.Driver", "oracle.jdbc.OracleDriver",
                 "com.microsoft.sqlserver.jdbc.SQLServerDriver", "com.zaxxer.hikari.HikariDataSource",
-                "com.alibaba.druid.pool.DruidDataSource"}) {
+                "com.alibaba.druid.pool.DruidDataSource", "io.minio.MinioClient",
+                "easy4j.infra.common.utils.minio.EasyMinio"}) {
             assertFalse(ClassUtils.isPresent(type, getClass().getClassLoader()), type);
         }
         try (var context = SpringApplication.run(EjSpringBootStarterApplication.class,
                 "--server.port=0", "--server.address=127.0.0.1", "--easy4j.server-name=nd-test",
+                "--management.endpoints.web.exposure.include=health,easy4jcache",
                 "--logging.level.root=WARN")) {
             assertTrue(context.getBeansOfType(DataSource.class).isEmpty());
             assertFalse(context.containsBean("sqlSessionFactory"));
@@ -65,8 +67,11 @@ class NoDataSourceStarterTest {
              * 使用实际的 MVC 消息转换器验证响应结构。仅检查 HTTP 状态码无法发现
              * 已生成的文档被再次编码为 JSON 字符串的问题。
              */
-            MockMvcBuilders.webAppContextSetup((WebApplicationContext) context).build()
-                    .perform(get("/v3/api-docs"))
+            var mvc = MockMvcBuilders.webAppContextSetup((WebApplicationContext) context).build();
+            mvc.perform(get("/actuator/easy4jcache"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$").isMap());
+            mvc.perform(get("/v3/api-docs"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.openapi").isString())
                     .andExpect(jsonPath("$.paths").isMap());

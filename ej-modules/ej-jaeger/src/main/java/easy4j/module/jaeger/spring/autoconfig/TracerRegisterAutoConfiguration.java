@@ -15,31 +15,25 @@ package easy4j.module.jaeger.spring.autoconfig;
 
 import io.opentracing.Tracer;
 import io.opentracing.util.GlobalTracer;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.AutoConfigureAfter;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
-import org.springframework.context.annotation.Configuration;
-
-import jakarta.annotation.PostConstruct;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 
 /**
- * @author Pavol Loffay
+ * 将显式启用的追踪器提供给使用全局入口的 JDBC 驱动和日志转换器。
+ * OpenTracing 的全局注册仅对当前类加载器首次注册生效，应用容器负责关闭自身的追踪器。
  */
-@Configuration
+@AutoConfiguration(after = TracerAutoConfiguration.class)
+@ConditionalOnBooleanProperty("opentracing.jaeger.enabled")
 @ConditionalOnBean(Tracer.class)
-@AutoConfigureAfter(TracerAutoConfiguration.class)
 public class TracerRegisterAutoConfiguration {
 
-    @Autowired
-    private Tracer tracer;
-
-    @PostConstruct
-    public void registerToGlobalTracer() {
-        /**
-         * Tracer registered in GlobalTracer should be the same as the tracer bean.
-         * There can be {@link org.springframework.beans.factory.config.BeanPostProcessor}'s which
-         * alters tracer bean, therefore tracer registered to GlobalTracer should be autowired.
-         */
+    /**
+     * 已有全局追踪器时保留它，避免覆盖宿主注册的实例。
+     *
+     * @param tracer 当前 Spring 应用的追踪器
+     */
+    public TracerRegisterAutoConfiguration(Tracer tracer) {
         GlobalTracer.registerIfAbsent(tracer);
     }
 }

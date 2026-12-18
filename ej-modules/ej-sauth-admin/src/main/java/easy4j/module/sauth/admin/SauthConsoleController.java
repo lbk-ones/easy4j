@@ -15,7 +15,8 @@
 package easy4j.module.sauth.admin;
 
 import io.github.lbkones.pure.system.SysConstant;
-import com.fasterxml.jackson.databind.DeserializationFeature;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
 import easy4j.infra.base.starter.env.Easy4j;
 import easy4j.infra.common.exception.EasyException;
 import easy4j.infra.common.utils.json.JacksonUtil;
@@ -95,7 +96,7 @@ public class SauthConsoleController {
         } catch (EasyException problem) {
             response.setStatus(400);
             return Map.of("message", problem.getMessage());
-        } catch (IOException | IllegalArgumentException problem) {
+        } catch (IOException | JacksonException | IllegalArgumentException problem) {
             response.setStatus(400);
             return Map.of("message", "请检查输入内容");
         }

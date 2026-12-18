@@ -14,15 +14,15 @@
  */
 package io.github.lbkones.encryption.filter;
 
+import easy4j.infra.common.utils.json.JacksonUtil;
 import io.github.lbkones.pure.text.SP;
 import io.github.lbkones.pure.text.StrUtil;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.github.lbkones.encryption.annotation.NoEncrypt;
 import io.github.lbkones.encryption.config.EncryptionProperties;
 import io.github.lbkones.encryption.model.EncryptedRequest;
 import io.github.lbkones.encryption.provider.EncryptionProvider;
 import io.github.lbkones.encryption.provider.EncryptionProviderFactory;
-import io.github.lbkones.encryption.util.EncryptionJson;
 import io.github.lbkones.pure.net.ReplacedBodyRequestWrapper;
 import jakarta.servlet.*;
 import jakarta.servlet.http.HttpServletRequest;
@@ -40,7 +40,7 @@ public class DecryptionFilter implements Filter {
 
     private final EncryptionProperties encryptionProperties;
     private final RequestMappingHandlerMapping requestMappingHandlerMapping;
-    private final ObjectMapper objectMapper = EncryptionJson.getMapper();
+    private final ObjectMapper objectMapper = JacksonUtil.getMapperWithNulls();
 
     public DecryptionFilter(EncryptionProperties encryptionProperties,
                           RequestMappingHandlerMapping requestMappingHandlerMapping) {

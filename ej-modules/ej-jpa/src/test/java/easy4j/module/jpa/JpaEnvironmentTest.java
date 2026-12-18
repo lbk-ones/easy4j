@@ -2,34 +2,49 @@ package easy4j.module.jpa;
 
 import easy4j.infra.base.starter.env.Easy4j;
 import io.github.lbkones.pure.system.SysConstant;
-import org.hibernate.community.dialect.DerbyDialect;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.orm.jpa.hibernate.SpringSessionContext;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
- * 通过启动环境核对 JPA 默认方言、会话上下文和建表开关，不连接真实数据库。
+ * 通过启动环境核对 JPA 方言选择、会话上下文和建表开关，不连接真实数据库。
  */
 class JpaEnvironmentTest {
 
     /**
-     * Hibernate 7 将 Derby 方言移到社区模块，事务会话仍需由 Spring 7 提供。
-     * 两个方言配置必须使用相同的可加载类名。
+     * H2 由 Hibernate 自动识别，事务会话由 Spring 7 提供。
      */
     @Test
-    void resolvesDerbyDialectAndSpringSessionContext() {
-        var env = new MockEnvironment().withProperty(SysConstant.DB_URL_STR, "jdbc:derby:memory:test");
+    void leavesDialectDetectionToHibernate() {
+        var env = new MockEnvironment().withProperty(SysConstant.DB_URL_STR, "jdbc:h2:mem:test");
         var processor = new JpaEnvironment();
         processor.configEnvironment = env;
         try (var ignored = Easy4j.useEnvironment(env)) {
             var defaults = processor.getProperties();
-            assertEquals(DerbyDialect.class.getName(), defaults.getProperty(SysConstant.SPRING_JPA_DATABASE_PLATFORM));
-            assertEquals(DerbyDialect.class.getName(),
-                    defaults.getProperty(SysConstant.SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT));
+            assertNull(defaults.getProperty(SysConstant.SPRING_JPA_DATABASE));
+            assertNull(defaults.getProperty(SysConstant.SPRING_JPA_DATABASE_PLATFORM));
+            assertNull(defaults.getProperty(SysConstant.SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT));
             assertEquals(SpringSessionContext.class.getName(),
                     defaults.getProperty(SysConstant.SPRING_JPA_PROPERTIES_HIBERNATE_CURRENT_SESSION_CONTEXT_CLASS));
+        }
+    }
+
+    /**
+     * 自定义数据源可在没有 JDBC 地址的阶段配置方言，Easy4j 不覆盖业务指定的实现。
+     */
+    @Test
+    void acceptsExplicitDialectWithoutJdbcUrl() {
+        var env = new MockEnvironment().withProperty(SysConstant.SPRING_JPA_DATABASE_PLATFORM, "custom.Dialect");
+        var processor = new JpaEnvironment();
+        processor.configEnvironment = env;
+        try (var ignored = Easy4j.useEnvironment(env)) {
+            var defaults = processor.getProperties();
+            assertNull(defaults.getProperty(SysConstant.SPRING_JPA_DATABASE_PLATFORM));
+            assertNull(defaults.getProperty(SysConstant.SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT));
+            assertEquals("custom.Dialect", env.getProperty(SysConstant.SPRING_JPA_DATABASE_PLATFORM));
         }
     }
 

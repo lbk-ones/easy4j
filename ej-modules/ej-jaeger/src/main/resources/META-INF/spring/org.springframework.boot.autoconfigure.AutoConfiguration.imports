@@ -1,0 +1,3 @@
+easy4j.module.jaeger.spring.autoconfig.TracerAutoConfiguration
+easy4j.module.jaeger.spring.autoconfig.TracerRegisterAutoConfiguration
+easy4j.module.jaeger.spring.starter.JaegerAutoConfiguration

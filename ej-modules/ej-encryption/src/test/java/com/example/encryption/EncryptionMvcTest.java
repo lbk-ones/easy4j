@@ -1,6 +1,6 @@
 package com.example.encryption;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import easy4j.infra.common.header.EasyResult;
 import io.github.lbkones.encryption.annotation.EnableEasy4jEncryption;
 import io.github.lbkones.encryption.annotation.NoEncrypt;
@@ -65,8 +65,8 @@ class EncryptionMvcTest {
                                     .content("{\"phone\":\"13812348000\"}"))
                             .andExpect(status().isOk())
                             .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
-                    var result = new ObjectMapper().readTree(body);
-                    assertEquals("138****8000", result.path("data").path("phone").asText());
+                    var result = JsonMapper.shared().readTree(body);
+                    assertEquals("138****8000", result.path("data").path("phone").asString());
                 });
     }
 
@@ -81,7 +81,7 @@ class EncryptionMvcTest {
         var keys = RsaKeyGenerator.generateKeyPair(2048);
         var client = new RsaPubEncryptionProvider();
         client.setPublicKey(RsaKeyGenerator.getPublicKeyBase64(keys));
-        ObjectMapper mapper = new ObjectMapper();
+        JsonMapper mapper = JsonMapper.shared();
         new WebApplicationContextRunner().withUserConfiguration(TestApplication.class)
                 .withPropertyValues(
                         "easy4j.encryption.enabled=true",
@@ -107,9 +107,9 @@ class EncryptionMvcTest {
                                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
                         String data = mapper.readValue(body, EncryptedResponse.class).getData();
                         var result = mapper.readTree(client.decrypt(data)).path("data");
-                        assertEquals(contact.getNote(), result.path("note").asText());
+                        assertEquals(contact.getNote(), result.path("note").asString());
                         if (phone != null) {
-                            assertEquals("138****8000", result.path("phone").asText());
+                            assertEquals("138****8000", result.path("phone").asString());
                         }
                     }
                     String plain = mvc.perform(post("/plain").contentType(MediaType.APPLICATION_JSON)
@@ -117,7 +117,7 @@ class EncryptionMvcTest {
                                     .content(mapper.writeValueAsBytes(contact)))
                             .andExpect(status().isOk())
                             .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
-                    assertEquals(contact.getPhone(), mapper.readTree(plain).path("data").path("phone").asText());
+                    assertEquals(contact.getPhone(), mapper.readTree(plain).path("data").path("phone").asString());
                 });
     }
 

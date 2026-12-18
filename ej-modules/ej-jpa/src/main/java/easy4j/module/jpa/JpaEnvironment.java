@@ -14,88 +14,53 @@
  */
 package easy4j.module.jpa;
 
-import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.base.starter.env.AbstractEasy4jEnvironment;
 import easy4j.infra.base.starter.env.Easy4j;
 import io.github.lbkones.pure.system.SysConstant;
 import org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl;
-import org.hibernate.community.dialect.DerbyDialect;
-import org.hibernate.dialect.*;
 import org.springframework.boot.SpringApplication;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.orm.jpa.hibernate.SpringSessionContext;
-import org.springframework.orm.jpa.vendor.Database;
 
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Properties;
 
 /**
- * 在应用启动时按主库类型提供 JPA 和 Hibernate 默认属性。
- * 方言表在类初始化时建立，后续仅读取，Derby 由 Hibernate 社区方言模块提供。
+ * 在应用启动时提供 JPA 的事务、命名和建表默认值。
+ * 方言由 Hibernate 根据 JDBC 元数据选择，使用自定义方言的应用可自行指定。
  */
 @Order(value = 17)
 public class JpaEnvironment extends AbstractEasy4jEnvironment {
-    private static final Map<Database, String> DIALECT_MAP = new HashMap<>();
-
-    static {
-        DIALECT_MAP.put(Database.DB2, DB2Dialect.class.getName());
-        DIALECT_MAP.put(Database.DERBY, DerbyDialect.class.getName());
-        DIALECT_MAP.put(Database.H2, H2Dialect.class.getName());
-        DIALECT_MAP.put(Database.HSQL, HSQLDialect.class.getName());
-        //DIALECT_MAP.put(Database.INFORMIX, InformixDialect.class.getName());
-        DIALECT_MAP.put(Database.MYSQL, MySQLDialect.class.getName());
-        DIALECT_MAP.put(Database.ORACLE, OracleDialect.class.getName());
-        DIALECT_MAP.put(Database.POSTGRESQL, PostgreSQLDialect.class.getName());
-        DIALECT_MAP.put(Database.SQL_SERVER, SQLServerDialect.class.getName());
-        DIALECT_MAP.put(Database.SYBASE, SybaseDialect.class.getName());
-    }
-
-
     public static final String PROPERTIES_NAME = "easy4j-module-jpa";
 
+    /**
+     * 返回当前模块注册到启动环境的属性源名称。
+     *
+     * @return JPA 模块的属性源名称
+     */
     @Override
     public String getName() {
         return PROPERTIES_NAME;
     }
 
     /**
-     * 按主库方言提供 JPA 默认值。全局关闭自动建表时同步关闭两种 Hibernate 建表配置。
+     * 生成当前应用的 JPA 默认值。全局关闭自动建表时同步关闭两种 Hibernate 建表配置。
      *
      * @return 供 Spring Boot 绑定的默认属性
      */
     @Override
     public Properties getProperties() {
-        String dbType = getDbType();
-        Database[] values = Database.values();
-        String currDataBase = "";
-        Database currDataBaseEnum = null;
-        for (Database value : values) {
-            String name = value.name();
-            String replace = name.replace("_", "").toUpperCase();
-            String upperCase = dbType.toUpperCase();
-            if (StrUtil.equals(replace, upperCase)) {
-                currDataBase = name;
-                currDataBaseEnum = value;
-                break;
-            }
-        }
-        if (StrUtil.isBlank(currDataBase)) {
-            System.err.println(dbType + "当前数据库不支持");
-            System.exit(1);
-            return null;
-        }
+        /*
+         * 在属性处理阶段推断数据库会覆盖 Hibernate 对实际驱动和版本的识别，
+         * 也会阻止自定义数据源启动。此处只提供与数据库种类无关的默认值。
+         */
         Properties properties = new Properties();
-        properties.setProperty(SysConstant.SPRING_JPA_DATABASE, currDataBase);
         properties.setProperty(SysConstant.SPRING_JPA_SHOW_SQL, "true");
         properties.setProperty(SysConstant.SPRING_JPA_PROPERTIES_HIBERNATE_FORMAT_SQL, "false");
         properties.setProperty(SysConstant.SPRING_JPA_PROPERTIES_HIBERNATE_USE_SQL_COMMENTS, "true");
-        properties.setProperty(SysConstant.SPRING_JPA_HIBERNATE_NAMING_PHYSICAL_STRATEGY, PhysicalNamingStrategyStandardImpl.class.getName());
+        properties.setProperty(SysConstant.SPRING_JPA_HIBERNATE_NAMING_PHYSICAL_STRATEGY,
+                PhysicalNamingStrategyStandardImpl.class.getName());
         properties.setProperty(SysConstant.SPRING_JPA_PROPERTIES_HIBERNATE_JDBC_BATCH_SIZE, "200");
-        String s = DIALECT_MAP.get(currDataBaseEnum);
-        properties.setProperty(SysConstant.SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT, s);
-        properties.setProperty(SysConstant.SPRING_JPA_DATABASE_PLATFORM, s);
         /*
          * Spring 7 将会话上下文移到 JPA 包下，仍由 Spring 事务管理当前会话。
          */
@@ -112,6 +77,12 @@ public class JpaEnvironment extends AbstractEasy4jEnvironment {
         return properties;
     }
 
+    /**
+     * 启动环境由父类应用默认属性，本模块无需额外修改。
+     *
+     * @param environment 当前应用环境
+     * @param application 启动中的应用
+     */
     @Override
     public void handlerEnvironMent(ConfigurableEnvironment environment, SpringApplication application) {
 

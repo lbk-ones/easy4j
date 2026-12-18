@@ -437,14 +437,6 @@ public class EjSysProperties {
     private String redisSentinelPassword;
 
     /**
-     * Redis连接方式: Single、Sentinel、Cluster
-     */
-//    @SpringVs(desc = "Redis连接池类型: LETTUCE、JEDIS", vs = {
-//            "spring.redis.client-type"
-//    })
-//    private String redisPoolType = "LETTUCE";
-
-    /**
      * 是否启用 Redis 连接配置转换，默认关闭
      */
     @SpringVs(desc = "是否启用 Redis 连接配置转换，默认关闭")
@@ -636,19 +628,19 @@ public class EjSysProperties {
      * MinIO 端点，可追加 @访问键:密钥
      */
     @SpringVs(desc = "MinIO 端点，可追加 @访问键:密钥")
-    private String minioUrl = "minioUrl";
+    private String minioUrl;
 
     /**
      * minio访问key
      */
     @SpringVs(desc = "minio访问key")
-    private String minioAccessKey = "minioAccessKey";
+    private String minioAccessKey;
 
     /**
      * minio访问密钥
      */
     @SpringVs(desc = "minio访问密钥")
-    private String minioSecretKey = "minioSecretKey";
+    private String minioSecretKey;
 
     /**
      * 强制将本机服务注册到注册中心

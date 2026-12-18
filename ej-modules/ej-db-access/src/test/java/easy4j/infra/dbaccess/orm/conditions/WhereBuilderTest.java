@@ -14,7 +14,7 @@
  */
 package easy4j.infra.dbaccess.orm.conditions;
 
-import com.fasterxml.jackson.core.type.TypeReference;
+import tools.jackson.core.type.TypeReference;
 import io.github.lbkones.pure.collection.ListTs;
 import easy4j.infra.common.utils.json.JacksonUtil;
 

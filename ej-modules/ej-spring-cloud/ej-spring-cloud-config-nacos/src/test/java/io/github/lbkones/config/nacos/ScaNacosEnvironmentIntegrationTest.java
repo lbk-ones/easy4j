@@ -22,6 +22,7 @@ import org.junit.rules.TemporaryFolder;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.cloud.autoconfigure.RefreshAutoConfiguration.RefreshProperties;
 import org.springframework.cloud.context.config.ContextRefreshedWithApplicationEvent;
 import org.springframework.cloud.context.environment.EnvironmentChangeEvent;
 import org.springframework.cloud.context.refresh.ConfigDataContextRefresher;
@@ -43,6 +44,10 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assume.assumeTrue;
 
+/**
+ * 使用显式指定的鉴权 Nacos 验证Spring Cloud Alibaba的配置加载、刷新和删除。
+ * 每个用例使用独立分组，结束后撤销测试配置并关闭连接。
+ */
 public class ScaNacosEnvironmentIntegrationTest {
     @Rule
     public TemporaryFolder files = new TemporaryFolder();
@@ -176,7 +181,7 @@ public class ScaNacosEnvironmentIntegrationTest {
                 }
                 assertNull(fixtures.getConfig(document, group, 1000));
 
-                var refresher = new ConfigDataContextRefresher(context, new RefreshScope());
+                var refresher = new ConfigDataContextRefresher(context, new RefreshScope(), new RefreshProperties());
                 refresher.onApplicationEvent(new ContextRefreshedWithApplicationEvent(application, new String[0], context));
                 refresher.refreshEnvironment();
                 assertNull(environment.getProperty("review.marker"));

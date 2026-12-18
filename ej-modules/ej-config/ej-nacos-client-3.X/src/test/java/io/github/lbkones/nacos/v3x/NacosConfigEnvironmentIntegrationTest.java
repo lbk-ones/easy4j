@@ -23,6 +23,7 @@ import org.junit.rules.TemporaryFolder;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.cloud.autoconfigure.RefreshAutoConfiguration.RefreshProperties;
 import org.springframework.cloud.context.config.ContextRefreshedWithApplicationEvent;
 import org.springframework.cloud.context.refresh.ConfigDataContextRefresher;
 import org.springframework.cloud.context.scope.refresh.RefreshScope;
@@ -43,6 +44,10 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assume.assumeTrue;
 
+/**
+ * 使用显式指定的鉴权 Nacos 验证Nacos 3 客户端的配置加载、刷新和删除。
+ * 每个用例使用独立分组，结束后撤销测试配置并关闭连接。
+ */
 public class NacosConfigEnvironmentIntegrationTest {
     @Rule
     public TemporaryFolder files = new TemporaryFolder();
@@ -225,7 +230,7 @@ public class NacosConfigEnvironmentIntegrationTest {
                 assertEquals("first", environment.getProperty("review.winner"));
 
                 var beforeRefresh = CcSpiFactory.get();
-                var refresher = new ConfigDataContextRefresher(two, new RefreshScope());
+                var refresher = new ConfigDataContextRefresher(two, new RefreshScope(), new RefreshProperties());
                 refresher.onApplicationEvent(new ContextRefreshedWithApplicationEvent(secondApp, args, two));
                 refresher.refreshEnvironment();
                 assertSame(beforeRefresh, CcSpiFactory.get());

@@ -14,13 +14,22 @@
  */
 package io.github.lbkones.config.api;
 
-import org.checkerframework.checker.nullness.qual.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Map;
-import java.util.Properties;
 
+/**
+ * 接收配置中心订阅的变更通知。回调由具体客户端调度，监听方自行保证并发更新的一致性。
+ */
+@FunctionalInterface
 public interface ConfigChange {
 
-    void change(String key,Map<@Nullable String, @Nullable Object> properties);
+    /**
+     * 处理当前配置项的最新解析结果，不修改客户端传入的映射。
+     *
+     * @param key 配置来源标识，Nacos 使用 Data ID 和分组组合
+     * @param properties 最新属性，键和值均可能为空
+     */
+    void change(String key, Map<@Nullable String, @Nullable Object> properties);
 
 }

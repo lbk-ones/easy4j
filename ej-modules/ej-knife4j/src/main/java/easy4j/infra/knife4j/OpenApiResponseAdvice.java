@@ -1,12 +1,12 @@
 package easy4j.infra.knife4j;
 
-import com.fasterxml.jackson.databind.util.RawValue;
+import tools.jackson.databind.util.RawValue;
 import org.springdoc.webmvc.api.MultipleOpenApiWebMvcResource;
 import org.springdoc.webmvc.api.OpenApiWebMvcResource;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageConverter;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.web.bind.annotation.ControllerAdvice;
@@ -15,7 +15,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 import java.nio.charset.StandardCharsets;
 
 /**
- * 仅适配 Springdoc 默认文档和分组文档。Easy4j 优先使用 Jackson 2 处理 JSON，
+ * 仅适配 Springdoc 默认文档和分组文档。Easy4j 优先使用 Jackson 3 处理 JSON，
  * 在这里防止已生成的 JSON 文档被二次编码。YAML 文档由原生字节流转换器输出，
  * 业务接口保留原有序列化方式。
  */
@@ -32,7 +32,7 @@ class OpenApiResponseAdvice implements ResponseBodyAdvice<Object> {
     @Override
     public boolean supports(MethodParameter returnType, Class<? extends HttpMessageConverter<?>> converterType) {
         return returnType.getParameterType() == byte[].class
-                && MappingJackson2HttpMessageConverter.class.isAssignableFrom(converterType);
+                && JacksonJsonHttpMessageConverter.class.isAssignableFrom(converterType);
     }
 
     /**

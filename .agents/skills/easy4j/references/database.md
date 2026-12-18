@@ -210,6 +210,7 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 ### Boot 4.2 本地事务和切库
 
 - JPA Starter 下 Hibernate 7、Easy4j ORM 和 MyBatis-Plus 共用数据源和 Spring 事务管理器时共享事务连接。经 Spring 代理调用，数据库校验或业务异常须抛出事务边界，受检异常按需配置 `rollbackFor`。
+- `BaseEntity` 和 `BaseEntityNoId` 的 `createTime`、`lastUpdateTime`、`delTime` 使用 `LocalDateTime`，对应不含时区的时间戳。`ConfigJpaGen.Builder` 默认把日期和审计时间生成为字符串，使用 `setGenDtoDateToString(false)` 保留字段类型。`DtoHelper` 的新增与修改入口接收 `BaseDto`，通过 `ReflectUtil` 处理继承字段和时间转换。
 - 使用 `easy4j.module.datasource.dynamic.DataSource` 标注目标库。嵌套代理调用正常返回或异常退出时会恢复外层路由。已绑定的事务连接不会因切换标识而更换。跨库独立提交使用 `REQUIRES_NEW`，各事务独立回滚，不能保证跨库原子性。未配置的标识仍回退到主库。
 - 内部日志与锁使用非事务 ORM。应用重启或多个上下文并存时，以所属应用当前连接池为准，避免复用已关闭的连接池。多应用线程应绑定所属的 Easy4j 上下文。
 

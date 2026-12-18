@@ -14,95 +14,74 @@
  */
 package easy4j.infra.common.utils.xml;
 
-import io.github.lbkones.pure.collection.ListTs;
-import io.github.lbkones.pure.bean.ReflectUtil;
-import io.github.lbkones.pure.text.StrUtil;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.dataformat.xml.XmlMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import com.fasterxml.jackson.datatype.jsr310.deser.LocalDateDeserializer;
-import com.fasterxml.jackson.datatype.jsr310.deser.LocalDateTimeDeserializer;
-import com.fasterxml.jackson.datatype.jsr310.deser.LocalTimeDeserializer;
-import com.fasterxml.jackson.datatype.jsr310.ser.LocalDateSerializer;
-import com.fasterxml.jackson.datatype.jsr310.ser.LocalDateTimeSerializer;
-import com.fasterxml.jackson.datatype.jsr310.ser.LocalTimeSerializer;
 import easy4j.infra.common.annotations.Desc;
+import easy4j.infra.common.utils.json.JacksonFormats;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.collection.ListTs;
+import io.github.lbkones.pure.text.StrUtil;
 import lombok.extern.slf4j.Slf4j;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.dataformat.xml.XmlMapper;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
-import java.text.SimpleDateFormat;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Jackson XML处理工具类，支持驼峰转下划线、全部大写、保留空值
+ * 读写 Jackson 3 XML。共享映射器只在类初始化时构建，XML 字段和属性由模型注解决定。
+ * 时间格式与公共 JSON 一致，XML 保留自身的数字和二进制映射。
  */
 @Slf4j
 public class JacksonXmlUtil {
 
-    public static ObjectMapper xmlMapper;
+    public static final XmlMapper xmlMapper;
 
     static {
-        xmlMapper = new XmlMapper();
-//        xmlMapper.setPropertyNamingStrategy(new UpperSnakeCaseNamingStrategy());
-//            xmlMapper.setSerializationInclusion(JsonInclude.Include.NON_NULL); // 包括null值
-        xmlMapper.configure(SerializationFeature.FAIL_ON_EMPTY_BEANS, false); // 空对象不报错
-        xmlMapper.configure(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS, false); // 日期不转时间戳
-
-        // 配置反序列化选项
-        xmlMapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false); // 忽略未知属性
-
-        // 日期时间格式化
-        xmlMapper.setDateFormat(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss"));
-
-        // Java 8日期时间支持
-        JavaTimeModule timeModule = new JavaTimeModule();
-        // 序列化配置
-        timeModule.addSerializer(LocalDateTime.class, new LocalDateTimeSerializer(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
-        timeModule.addSerializer(LocalDate.class, new LocalDateSerializer(DateTimeFormatter.ofPattern("yyyy-MM-dd")));
-        timeModule.addSerializer(LocalTime.class, new LocalTimeSerializer(DateTimeFormatter.ofPattern("HH:mm:ss")));
-        // 反序列化配置
-        timeModule.addDeserializer(LocalDateTime.class, new LocalDateTimeDeserializer(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
-        timeModule.addDeserializer(LocalDate.class, new LocalDateDeserializer(DateTimeFormatter.ofPattern("yyyy-MM-dd")));
-        timeModule.addDeserializer(LocalTime.class, new LocalTimeDeserializer(DateTimeFormatter.ofPattern("HH:mm:ss")));
-        xmlMapper.registerModule(timeModule);
-
+        var builder = XmlMapper.builder().disable(SerializationFeature.FAIL_ON_EMPTY_BEANS);
+        JacksonFormats.configureDates(builder);
+        xmlMapper = builder.build();
     }
 
+    /**
+     * 将 XML 绑定到指定类型。
+     *
+     * @param xml XML 文本
+     * @param clazz 目标类型
+     * @param <T> 目标对象类型
+     * @return 解析得到的对象
+     * @throws JacksonException 文档无效或类型不匹配
+     */
     public static <T> T parseXmlToObject(String xml, Class<T> clazz) {
-        try {
-            return xmlMapper.readValue(xml, clazz);
-        } catch (Exception e) {
-            throw new RuntimeException("XML反序列化失败: " + e.getMessage(), e);
-        }
+        return xmlMapper.readValue(xml, clazz);
     }
 
-    public static <T> T parseXmlToObject(String xml, TypeReference<T> tTypeReference) {
-        try {
-            return xmlMapper.readValue(xml, tTypeReference);
-        } catch (Exception e) {
-            throw new RuntimeException("XML反序列化失败: " + e.getMessage(), e);
-
-        }
+    /**
+     * 将 XML 绑定到带有泛型参数的目标类型。
+     *
+     * @param xml XML 文本
+     * @param type 目标类型引用
+     * @param <T> 目标对象类型
+     * @return 解析得到的对象
+     * @throws JacksonException 文档无效或类型不匹配
+     */
+    public static <T> T parseXmlToObject(String xml, TypeReference<T> type) {
+        return xmlMapper.readValue(xml, type);
     }
 
+    /**
+     * 按模型上的 Jackson XML 注解序列化对象。
+     *
+     * @param object 待写入的对象
+     * @return XML 文本
+     * @throws JacksonException 无法构造 XML
+     */
     public static String toXml(Object object) {
-        try {
-            return xmlMapper.writeValueAsString(object);
-        } catch (Exception e) {
-            throw new RuntimeException("XML序列化失败: " + e.getMessage(), e);
-
-        }
+        return xmlMapper.writeValueAsString(object);
     }
 
     @Desc("简单生成一下代码")

@@ -14,9 +14,10 @@
  */
 package easy4j.infra.common.utils.servletmvc;
 
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.exc.InvalidDefinitionException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.exc.InvalidDefinitionException;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -38,6 +39,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+/**
+ * 保存一次 Servlet 路由分发的路径、表单和请求体。实例仅服务当前请求，按目标类型缓存绑定结果，
+ * 请求流由 Servlet 容器管理，不在线程之间共享处理状态。
+ */
 @Data
 public class ServletHandler {
 
@@ -97,7 +102,13 @@ public class ServletHandler {
     }
 
     /**
-     * 按传入的类型解析 JSON 请求体。空请求体返回 null。
+     * 读取一次请求文本，用 Jackson 3 按声明类型绑定，拒绝同一请求内的多个根值。
+     *
+     * @param type 非空的请求体目标类型，支持泛型
+     * @return 已绑定的请求对象，空白正文或 JSON null 返回 null
+     * @throws BadRequestException 请求体无法读取或 JSON 格式不正确
+     * @throws IllegalStateException 目标类型不能用于 JSON 反序列化
+     * @throws NullPointerException 未提供目标类型
      */
     public Object getBody(Type type) {
         Objects.requireNonNull(type, "请求体类型不能为空");
@@ -125,7 +136,7 @@ public class ServletHandler {
             return body;
         } catch (InvalidDefinitionException e) {
             throw new IllegalStateException("JSON 请求体绑定类型无效 " + type.getTypeName(), e);
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new BadRequestException("JSON 请求体格式不正确", e);
         }
     }

@@ -14,126 +14,86 @@
  */
 package easy4j.module.jpa.helper;
 
-import io.github.lbkones.pure.text.StrUtil;
 import easy4j.infra.common.exception.EasyException;
+import easy4j.infra.common.header.CheckUtils;
 import easy4j.module.jpa.annotations.CopyToNewEntity;
 import easy4j.module.jpa.annotations.CopyToOldEntity;
 import easy4j.module.jpa.base.BaseDto;
-import lombok.extern.slf4j.Slf4j;
+import io.github.lbkones.pure.bean.ReflectUtil;
+import io.github.lbkones.pure.text.StrUtil;
 
 import java.lang.reflect.Field;
 
 /**
- * 将Dto转换为实体
- * 根据注释的属性关系进行转换
- * 注释CopyToNewEntity表示生成新的实体
- * 注释CopyToOldEntity表示修改实体
+ * 按 DTO 字段上的新增或修改注解写入 JPA 实体，支持映射到继承的审计字段。
+ * 只负责内存转换，不校验业务约束、不保存实体。传入的可变实体由调用方独占。
  */
-@Slf4j
 public class DtoHelper {
 
     /**
-     * 生成新的实体，但字段对应关系不包含supper类的字段
+     * 通过 JPA 实体的无参构造器创建实例，再拷贝标有新增注解的非空值。
      *
-     * @param dto
-     * @param clazz
-     * @param <T>
-     * @return
-     * @throws IllegalAccessException
-     * @throws EasyException
-     * @throws InstantiationException
+     * @param dto 已校验的源 DTO
+     * @param clazz 目标实体类型，可使用受保护的无参构造器
+     * @param <T> 实体类型
+     * @return 填好指定字段的新实体
+     * @throws EasyException DTO 或目标类型为空
+     * @throws IllegalArgumentException 无法构造实体或转换字段
      */
-    public static <T> T copyDtoToNewEntity(Object dto, Class clazz) throws IllegalAccessException, EasyException, InstantiationException {
-        if (!(dto instanceof BaseDto)) {
-            throw new EasyException("The object type is not a BaseDto");
-        }
-        Object entity = clazz.newInstance();
-        Class<? extends Object> dtoClazz = dto.getClass();
-        for (Field field : dtoClazz.getDeclaredFields()) {
-            field.setAccessible(true);
-            if (field.isAnnotationPresent(CopyToNewEntity.class)) {
-                Object o = field.get(dto);
-                if (o == null) {
-                    continue;
-                }
-                CopyToNewEntity annotation = field.getAnnotation(CopyToNewEntity.class);
-                String fieldName = annotation.filed();
-                if (StrUtil.isEmpty(fieldName)) continue;
-                boolean isInParent = true;
-                for (Field entityField : clazz.getDeclaredFields()) {
-                    entityField.setAccessible(true);
-                    if (fieldName.equals(entityField.getName())) {
-                        //Object entityFieldObject = entityField.get(entity);
-                        entityField.set(entity, o);
-                        isInParent = false;
-                        break;
-                    }
-                }
-                if (isInParent) {
-                    setSuperField(entity, fieldName, o);
-                }
-            }
-        }
-        return (T) entity;
+    public static <T> T copyDtoToNewEntity(BaseDto dto, Class<T> clazz) {
+        CheckUtils.checkParamNotNull(dto, "dto");
+        CheckUtils.checkParamNotNull(clazz, "clazz");
+        T entity = ReflectUtil.newInstance(clazz);
+        copyFields(dto, entity, true);
+        return entity;
     }
 
     /**
-     * 修改原来的实体，但字段对应关系中不包括修改supper类
+     * 将修改注解标记的非空值写到已有实体。转换失败时前面写入的字段不会自动恢复。
      *
-     * @param dto
-     * @param old
-     * @param <T>
-     * @return
-     * @throws EasyException
-     * @throws IllegalAccessException
+     * @param dto 已校验的源 DTO
+     * @param old 待修改的实体
+     * @param <T> 实体类型
+     * @return 传入的实体本身
+     * @throws EasyException DTO 或实体为空
+     * @throws IllegalArgumentException 无法访问或转换字段
      */
-    public static <T> T copyDtoToOldEntity(Object dto, T old) throws EasyException, IllegalAccessException {
-        if (!(dto instanceof BaseDto)) {
-            throw new EasyException("The object type is not a BaseDto");
-        }
-        Class<? extends Object> clazz = old.getClass();
-        Class<? extends Object> dtoClazz = dto.getClass();
-        for (Field field : dtoClazz.getDeclaredFields()) {
-            field.setAccessible(true);
-            if (field.isAnnotationPresent(CopyToOldEntity.class)) {
-                Object o = field.get(dto);
-                if (o == null) {
-                    continue;
-                }
-                CopyToOldEntity annotation = field.getAnnotation(CopyToOldEntity.class);
-                String fieldName = annotation.filed();
-                if (StrUtil.isEmpty(fieldName)) continue;
-                boolean isInParent = true;
-                for (Field entityField : clazz.getDeclaredFields()) {
-                    entityField.setAccessible(true);
-                    if (fieldName.equals(entityField.getName())) {
-                        //Object entityFieldObject = entityField.get(entity);
-                        entityField.set(old, o);
-                        isInParent = false;
-                        break;
-                    }
-                }
-                if (isInParent) {
-                    setSuperField(old, fieldName, o);
-                }
-            }
-        }
+    public static <T> T copyDtoToOldEntity(BaseDto dto, T old) {
+        CheckUtils.checkParamNotNull(dto, "dto");
+        CheckUtils.checkParamNotNull(old, "old");
+        copyFields(dto, old, false);
         return old;
     }
 
-    private static void setSuperField(Object childrenClass, String filedName,
-                                      Object filedValue) {
-        Field field = null;
-        try {
-            Class parent = childrenClass.getClass().getSuperclass();
-            if (parent == null || parent.getName().toLowerCase().equals("java.lang.object")) {
-                return;
+    /**
+     * 仅扫描 DTO 自身声明的字段，目标字段可来自实体父类。
+     *
+     * @param dto 本次转换的源对象
+     * @param entity 目标实体
+     * @param creating 新建时只接受新增注解，更新时只接受修改注解
+     * @throws IllegalArgumentException 目标字段不存在或值无法转换
+     */
+    private static void copyFields(BaseDto dto, Object entity, boolean creating) {
+        for (Field field : dto.getClass().getDeclaredFields()) {
+            String name;
+            if (creating) {
+                var binding = field.getAnnotation(CopyToNewEntity.class);
+                name = binding == null ? null : binding.filed();
+            } else {
+                var binding = field.getAnnotation(CopyToOldEntity.class);
+                name = binding == null ? null : binding.filed();
             }
-            field = parent.getDeclaredField(filedName);
-            field.setAccessible(true);
-            field.set(childrenClass, filedValue);
-        } catch (Exception e) {
-            log.warn("set field value to parent failed: " + e.getMessage());
+            if (StrUtil.isEmpty(name)) {
+                continue;
+            }
+            /*
+             * DTO 可按生成选项把审计时间暴露成字符串。写入时按实际目标类型转换，
+             * 包括映射父类中的 LocalDateTime，空字段保留原值。
+             */
+            Object value = ReflectUtil.getFieldValue(dto, field);
+            if (value != null) {
+                ReflectUtil.setFieldValue(entity, name, value);
+            }
         }
     }
 }

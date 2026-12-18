@@ -359,7 +359,7 @@ public class SysConstant {
     // connection_timeout
     public static final String SPRING_REDIS_CONNECT_TIMEOUT = "spring.data.redis.connect-timeout";
     public static final String SPRING_REDIS_DATABASE = "spring.data.redis.database";
-    public static final String SPRING_REDIS_SSL = "spring.data.redis.ssl";
+    public static final String SPRING_REDIS_SSL_ENABLED = "spring.data.redis.ssl.enabled";
     public static final String SPRING_REDIS_LETTUCE_POOL_ENABLE = "spring.data.redis.lettuce.pool.enabled";
     public static final String SPRING_REDIS_LETTUCE_POOL_MAX_ACTIVE = "spring.data.redis.lettuce.pool.max-active";
 

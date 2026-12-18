@@ -24,13 +24,13 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
+import org.springframework.data.redis.serializer.GenericJacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
 
 import java.time.Duration;
 
 /**
- * Config
+ * 为当前应用装配 Redis 模板、缓存和幂等存储。共享的连接工厂由 Spring 管理。
  *
  * @author bokun.li
  * @date 2025-05
@@ -44,19 +44,25 @@ public class Config {
         return new CustomRedisson();
     }
 
+    /**
+     * 用同一套 Jackson 3 规则处理普通值和 Hash 值，不从缓存内容推断 Java 类型。
+     *
+     * @param redisConnectionFactory 容器持有的连接工厂
+     * @return 已配置键值编码的 Redis 模板
+     */
     @Bean(name = SysConstant.REDIS_TEMPLATE_BEAN)
     public RedisTemplate<String, Object> redisTemplate(RedisConnectionFactory redisConnectionFactory) {
         RedisTemplate<String, Object> template = new RedisTemplate<>();
         template.setConnectionFactory(redisConnectionFactory);
-        // 设置键的序列化方式
-        template.setKeySerializer(new StringRedisSerializer());
-        // 设置值的序列化方式（JSON格式）
-        template.setValueSerializer(new GenericJackson2JsonRedisSerializer(JacksonUtil.getMapper()));
-
-        // 设置Hash键的序列化方式
-        template.setHashKeySerializer(new StringRedisSerializer());
-        // 设置Hash值的序列化方式
-        template.setHashValueSerializer(new GenericJackson2JsonRedisSerializer(JacksonUtil.getMapper()));
+        var keys = new StringRedisSerializer();
+        var values = new GenericJacksonJsonRedisSerializer(JacksonUtil.getMapper());
+        template.setKeySerializer(keys);
+        template.setHashKeySerializer(keys);
+        template.setValueSerializer(values);
+        template.setHashValueSerializer(values);
+        /*
+         * 工厂方法也可被独立的 Redis 客户端调用，没有 Bean 生命周期回调时同样需要就绪。
+         */
         template.afterPropertiesSet();
         return template;
     }
@@ -99,28 +105,4 @@ public class Config {
         }
         return cache;
     }
-
-
-    /**
-     * redis 缓存配置 共用redisson连接池
-     *
-     * @author bokun.li
-     * @date 2025/6/12
-     */
-//    @Bean(name = "redissonCacheManager")
-//    @Primary
-//    public CacheManager redissonCacheManager(RedissonClient redissonClient) {
-//        Map<String, CacheConfig> cacheConfigMap = Maps.newHashMap();
-//        CacheConfig cacheConfig = new CacheConfig();
-//        cacheConfig.setTTL(Duration.ofMinutes(30).toMillis());
-//        // 缓存区域
-//        cacheConfigMap.put("easy4j", cacheConfig);
-//
-//        JsonJacksonCodec jsonJacksonCodec = new JsonJacksonCodec(JacksonUtil.getMapper(), true);
-//        RedissonSpringCacheManager redissonSpringCacheManager = new RedissonSpringCacheManager(redissonClient, cacheConfigMap, jsonJacksonCodec);
-//        // 事务提交完成之后放进去
-//        redissonSpringCacheManager.setTransactionAware(true);
-//        redissonSpringCacheManager.setAllowNullValues(false);
-//        return redissonSpringCacheManager;
-//    }
 }

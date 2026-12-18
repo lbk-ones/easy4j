@@ -4,6 +4,8 @@
 
 构建和生成工程使用同一批 Boot 4 构件，Maven 仓库与旧版隔离。[升级与回退](../../.agents/skills/easy4j/references/boot4.md)
 
+标准、轻量、JPA、Dubbo 3 和 SCA 工程可选 [MinIO 对象存储](../ej-minio/README.md)，仅在选中时添加 `ej-minio`，凭据由应用环境提供。
+
 ## 嵌入已有应用
 
 在使用 [ej-console](../ej-console/README.md) 的 Servlet 应用中添加依赖。已导入同版本 BOM 时可省略版本。

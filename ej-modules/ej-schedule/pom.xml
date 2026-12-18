@@ -87,6 +87,13 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- 对象存储仅供 S3 扫描示例和回环测试使用。 -->
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-minio</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <!-- 真实注册联调需要 Naming 客户端，应用仍按所选注册类型自行引入。 -->
         <dependency>
             <groupId>com.alibaba.nacos</groupId>

@@ -14,8 +14,8 @@
  */
 package io.github.lbkones.encryption.model;
 
+import easy4j.infra.common.utils.json.JacksonUtil;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import io.github.lbkones.encryption.util.EncryptionJson;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -37,8 +37,13 @@ public class EncryptedResponse {
     }
 
 
+    /**
+     * 按加密响应协议保留空字段。
+     *
+     * @return 加密响应的 JSON 文本
+     */
     @Override
     public String toString() {
-        return EncryptionJson.toJson(this);
+        return JacksonUtil.toJsonContainNull(this);
     }
 }

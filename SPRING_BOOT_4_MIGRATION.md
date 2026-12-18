@@ -1,210 +1,71 @@
-# Easy4j 迁移 Spring Boot 4.2.0
+# Easy4j 3.0.0 · Spring Boot 4.2 迁移
 
-**2026-12-17 · 六阶段验收记录，未发布。** 升级应用先读[升级与回退指南](.agents/skills/easy4j/references/boot4.md)。下文记录 `codex/boot-4.2-java17-probe` 的兼容结论、实测范围和复跑方法。
+Java 17 · Spring Boot 4.2.0 · Spring Framework 7.1.0 · Spring Cloud 2026.0.0 · Jackson 3.1.8
 
-| 环境 | 基线 `08ee487b` | 迁移分支 |
+这是破坏性升级。应用和 RPC 两端使用同批构件重新编译，隔离旧缓存和会话。接入步骤见 [Starter 与依赖指南](.agents/skills/easy4j/references/boot4.md)。
+
+## Spring Boot 4.2.0 新增弃用项
+
+按[官方发布说明](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.2-Release-Notes#deprecations-in-spring-boot-420)逐项检查生产代码、测试、配置和生成模板。10 组中直接用到的是 `RestTemplate`。Boot 计划在 [4.4.0 移除 `RestTemplateBuilder` 和 `TestRestTemplate`](https://docs.spring.io/spring-boot/4.2/api/java/deprecated-list.html)。部署环境中的外部配置需单独核对。
+
+| 弃用项 | 替代方式 | Easy4j 处理 |
 | --- | --- | --- |
-| Easy4j 源码 | 2.1.7 | 3.0.0 |
-| Boot / Framework | 3.5.16 / 6.2.19 | 4.2.0 / 7.1.0 |
-| Cloud / Alibaba | 2025.0.1 / 2025.0.0.0 | 2026.0.0 / 2025.1.0.0 |
+| `RestTemplate`、`TestRestTemplate` 及配套支持 | `RestClient`、`RestTestClient` | SCA、Nacos 和测试已迁移。未使用 `TestRestTemplate` |
+| Spring for Apache Pulsar | Apache Pulsar 提供的 Spring 集成 | 未使用 |
+| `server.forward-headers-strategy` | `server.request.header.forwarded.strategy`，`native` 改为 `web-server` | 未使用 |
+| Jetty、Reactor Netty 的 `setUseForwardHeaders` | `setForwardedRequestHeaders` | 未使用 |
+| `server.tomcat` 下的 `additional-tld-skip-patterns`、`redirect-context-root`、`use-relative-redirects` | 移至 `server.tomcat.servlet` 下 | 未使用 |
+| `spring.mvc.pathmatch.matching-strategy` | 删除配置，路径匹配策略已固定 | 未使用该键，同时移除 MVC 拦截器的旧匹配器设置 |
+| `KafkaProperties.buildProperties` | `KafkaConfigBuilder` | 未使用 |
+| `RabbitProperties.determine…` | 无直接替代 API | 未使用 |
+| AppOptics 指标导出 | 服务已停止 | 未使用 |
+| Boot Maven 插件的 `useTestClasspath` | `testClasspath` | 未使用 |
 
-两代构件分别安装到独立 Maven 仓库。目标组合为 [Boot 4.2.0](https://docs.spring.io/spring-boot/system-requirements.html)、Framework 7.1.0、Servlet 6.1 和 [Cloud 2026.0.0](https://spring.io/blog/2026/11/20/spring-cloud-2026-0-0-has-been-released/)。[Alibaba 的版本表](https://sca.aliyun.com/docs/2025.x/overview/version-explain/)将 2025.1.0.0 对应到 Boot 4.0.x 和 Cloud 2025.1.x。在 4.2.0 上必须验证实际解析版本和运行行为。不能用关闭 Spring Cloud 兼容检查来证明适配成功。
+## 同步清理的旧 API
 
-## 验收结果
+[Boot 的 Jackson 2 自动配置](https://docs.spring.io/spring-boot/4.2/api/java/deprecated-list.html)从 4.0 起弃用，计划在 4.3.0 移除。迁至 [Jackson 3](https://github.com/FasterXML/jackson/wiki/Jackson-Release-3.0) 后，类型、泛型引用和扩展模块使用 `tools.jackson.*`，通用注解仍用 `com.fasterxml.jackson.annotation.*`。
 
-[标准 API 压测报告](docs/boot42/performance/README.md)记录了启动耗时、内存占用及不同并发下的 PostgreSQL 查询吞吐量和延迟。
+| 范围 | 应用改法 |
+| --- | --- |
+| 同步 HTTP | 注入 `@Qualifier("easy4jRestClient") RestClient`。从容器获取 `NamingServerInvoker`，用 `exe(request)` 代替 `exeMethod`。HTTP 错误保留状态和响应体。小响应[广播](ej-modules/ej-spring-cloud/readme.md)从 [Feign 的旧客户端](https://github.com/OpenFeign/feign/blob/13.17/core/src/main/java/feign/Client.java)切到共享 HC5 |
+| JSON、XML 和加密 | `getMapper2()` 改为 `JacksonUtil.getMapperWithNulls()`，忽略空值用 `getMapper()`。旧写入别名改用 `toJson()`、`toBytes()`。移除 `EncryptionJson`。共享映射器不可变，扩展用 `rebuild()`。捕获 `tools.jackson.core.JacksonException` |
+| MVC | 使用 `spring-boot-starter-webmvc` 和 `JacksonJsonHttpMessageConverter`。JSON 保留空字段，长整数为字符串。原始二进制和纯文本走 Spring 转换器，XML 显式用 `JacksonXmlUtil` |
+| [RPC](ej-modules/ej-rpc/readme.md) 与 JWT | RPC 的 HTTP 和 Jackson 协议将 `byte[]` 编为 Base64。Netty 改用 `MultiThreadIoEventLoopGroup`，按平台选择 [NIO](https://netty.io/4.2/api/io/netty/channel/nio/NioEventLoopGroup.html) 或 [epoll](https://netty.io/4.2/api/io/netty/channel/epoll/EpollEventLoopGroup.html)。JJWT 使用独立的 Jackson 3 读写器，签发及过期时间保持数字 |
+| [Redis](.agents/skills/easy4j/references/cache.md) | 使用 `GenericJacksonJsonRedisSerializer`，不启用任意类型反序列化。按需暴露缓存统计端点，新 ID 为 `easy4jcache`，默认管理路径下为 `/actuator/easy4jcache` |
+| [JPA](ej-modules/ej-jpa/README.md) | [Jakarta Persistence 3.2](https://jakarta.ee/specifications/persistence/3.2/apidocs/jakarta.persistence/jakarta/persistence/Temporal.html) 弃用 `@Temporal`。审计字段改为 `LocalDateTime`。移除 Derby 预置映射和社区方言包，[Hibernate 自动识别内置方言](https://docs.hibernate.org/orm/7.2/introduction/html_single/)。自定义方言用 `spring.jpa.database-platform` |
+| 自动配置 | 按 [Boot 的登记规则](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-3.0-Migration-Guide#auto-configuration-files)移除 `spring.factories` 中的旧自动配置键。Jaeger 使用 `AutoConfiguration.imports`，设置 `opentracing.jaeger.enabled=true` 启用上报，JDBC 追踪另设 `opentracing.jaeger.enable-datasource-filter=true` |
+| 其他 | 空值注解改为 JSpecify。Cloud 刷新器使用带 `RefreshProperties` 的构造器。Redis SSL 键为 `spring.data.redis.ssl.enabled` |
 
-各阶段是重叠的定向回归，不能累加。验证环境为 Windows、Microsoft JDK 17.0.19、Maven 3.9.11、PowerShell 7.7.0。
+MinIO 改为可选依赖。使用 [EasyMinio](ej-modules/ej-minio/README.md) 时显式引入 `io.github.lbk-ones:ej-minio:3.0.0`。Nacos、Elasticsearch 和 MinIO SDK 仍可能传递引入 Jackson 2，避免全局排除。
 
-| 阶段 | 构建成功 | 测试通过 / 总数 | 另行验证 |
-| --- | ---: | ---: | --- |
-| 1 兼容性 | 70/70 | 35/35 | 对照基线与适配副本，启动独立初始化器 |
-| 2 核心 | 70/70 | 161/161 | 1,702 个生产类的字节码版本均为 61 |
-| 3 Web 与数据 | 70/70 | 353/354 | MySQL 8.4.13 通过 21 项，PostgreSQL 16.16 通过 20 项适用测试 |
-| 4 缓存、权限与任务 | 70/70 | 485/486 | Redis 三轮交接，MySQL 锁与幂等补测 4 项 |
-| 5 微服务 | 71/71 | 571/572 | 双向跨版本调用、真实 TC 提交与回滚 |
-| 6 交付 | 71/71 | 586/587 | 113 个测试类，34 个生成工程，35 个可执行包 |
+## 验证与复跑
 
-末轮唯一跳过的 `DynamicDDLFieldAnnotationTest.usesMysqlTypeAttributes` 已在独立 MySQL 8.4 补跑通过。[ej-test](ej-test/README.md) 构建 8/8、测试 21/21，Nacos 启动器只验委派。[ej-texample](ej-texample/README.md) 构建 14/14，无 JUnit，[示例脚本](ej-texample/verify.ps1)验证 1 个接口库和 9 个应用。
+Java 17 下以 `ac29c4b2` 为基线，开启 `maven.compiler.showDeprecation`，编译告警按源码位置去重。
 
-### Starter 与生成工程
+| 检查 | 本轮结果 |
+| --- | --- |
+| 弃用 API 与配置 | Spring、Jackson 43 → 0 处，JPA、Netty、Feign 17 → 0 处。核对 422 个弃用配置键，源码和模板无命中 |
+| 常规回归 | 120 个测试类，616 个用例通过。默认跳过的 1 个 MySQL 专用用例在扩展回归中通过。两组结果不累加 |
+| 扩展回归 | 77 个模块构建成功。167 个测试类共 911 个用例通过，零跳过。启用 `console-example,rpc-example,ltl-example`，未选手工库、数据库变体和批量性能套件 |
+| 独立应用与示例 | [ej-test](ej-test/README.md) 的 21 个用例通过。[ej-texample](ej-texample/README.md) 的 9 个可执行示例和 1 个接口库通过检查 |
+| 通信与事务 | Feign 两个实例共用单连接，连续三轮均归还连接。Windows NIO 和 Linux epoll 均通过 RPC 协议、退出测试。Kiri 验证 Redis、双 Nacos、[数据库 DDL](ej-modules/ej-db-access/readme.md#单独验证一个数据库) 和 [Seata 双服务 AT](docs/boot42/seata-at/README.md) |
+| [初始化器](ej-modules/ej-initializr/README.md) | 可执行包 56.78 → 47.52 MiB，缩小 16.3%，内嵌依赖 94 → 75 个。17 个模板各生成 YAML 和 Properties 工程。34 个默认工程都带 Jackson 3，其中 16 个经 `nacos-client:3.1.1` 同时带 Jackson 2 Databind |
+| 生成工程 | 34 个默认工程和 5 个选装 MinIO 的工程全部启动并通过接口检查。4 个监控工程覆盖 PostgreSQL 和 MySQL，鉴权与超时统计均符合预期 |
+| 选装组件 | 5 个 MinIO 组合分别用模拟 S3 服务验证读写和删除。Jaeger 通过本地 HTTP 接收端验证 Thrift 上报 |
 
-独立初始化器通过 HTTP 生成 17 套模板，每套各测 YAML 与 Properties。保留工程自身的父 POM，核对 ZIP 内的 [Skill](.agents/skills/easy4j/SKILL.md)、指南、运行依赖树和 JAR。839 个嵌套框架构件的 SHA-256 均与隔离仓库一致，含跨工程复用。
+全项目 Java 弃用告警从 94 处降至 24 处，剩余涉及 Easy4j 自身旧接口和 SQL Server 类型、JDK 反射、Dubbo 及 MyBatis-Plus。运行时，Spring Cloud Gateway 5.1.0 的 `routes`、`filters`、`predicates` 仍触发 Hibernate Validator 的 `HV000271` 提示，保留校验和告警。
 
-| Starter | 模板 | 工程数 | 运行检查 |
-| --- | --- | ---: | --- |
-| ej-spring-boot-starter | api、minimal、dev | 6 | 笔记分页、OpenAPI、控制台匿名拒绝和认证访问 |
-| ej-spring-nd-boot-starter | minimal、api | 4 | 无主库启动、文档和内存分页。运行包无 Spring JDBC、H2 和 ej-datasource |
-| jpa-spring-boot-starter | local、migration | 4 | 真实 H2 分页、Flyway 应用 V1 后启动 Hibernate 校验 |
-| dubbo3-spring-boot-starter | local、provider | 4 | 本地和外接 Nacos 模式启动及 OpenAPI。跨版本调用证据见第五阶段 |
-| sca-spring-boot-starter | local、registry | 4 | 本地 API、Nacos 3.2.2 注册 orders 和 users，文档匿名请求 401、授权请求 200 |
-| sca-gateway-spring-boot-starter | proxy、discovery | 4 | Netty 静态路由转发笔记分页，动态路由通过服务名读取已注册下游的文档 |
-| knife4j-nacos-aggregation-starter | single、group | 4 | 单份和多份 YAML、页面、目录、Swagger 配置、真实下游 OpenAPI 和非法分组 404 |
-| ej-rpc-monitor-spring-boot-starter | pg、mysql | 4 | PostgreSQL 16 和 MySQL 8.4。查询账号仅授予两张监控表 SELECT，匿名 401、认证 200，12 次调用中 11 次成功、1 次超时 |
-| ej-initializr-spring-boot-starter | 独立运行 | 单独计 | 普通 JAR 保留给依赖方，exec 包完成目录读取和 34 次下载，嵌入方式及认证由集成测试覆盖 |
-
-## 升级时需要保留的行为
-
-### 1. 构建与启动
-
-- [根 POM](pom.xml) 和 [依赖管理](ej-modules/ej-bom/pom.xml) 切换到 AspectJ Starter。MyBatis-Plus 3.5.16 改用 Boot 4 Starter，仅 `ej-base` 使用 `provided`。应用自行补 Quartz 核心。
-- 迁移 24 份 `spring.factories`，保留 `Easy4jEnvironmentFirst` 相对 ConfigData 的顺序。Logback 1.6 用供应器注册转换器。Hibernate 7 的会话、集成器和社区方言同时适配。
-- [普通入口](ej-modules/ej-base/src/main/java/easy4j/infra/base/starter/Easy4JStarter.java) 默认排除 3 项 Redis 自动配置，[无数据源入口](ej-modules/ej-base/src/main/java/easy4j/infra/base/starter/Easy4JStarterNd.java) 即使有 H2 也排除 4 项 JDBC 自动配置。用 `exclude` 追加，显式设置 `excludeName` 时保留默认项。
-- SCA 和网关使用受管 Cloud Commons/Context 5.1.0、Nacos Client 3.1.1。含 Cloud 的生成工程导入 `ej-bom-springboot`。Druid 核心与 Starter 对齐到 1.2.28。仅相关 H2 权限示例因 WallFilter 拒绝标识列语法改用 HikariCP。
-
-### 2. Web 与数据访问
-
-- MVC 通过 Spring 7 的 `ServerBuilder` 配置消息转换，保留 `JacksonUtil.getMapper2()`、Jackson 2 注解、Java 时间模块与空字段。Boot 的 Jackson 3 映射器独立。文本、二进制、默认及分组 OpenAPI JSON/YAML 均已验证。
-- MVC 的 `long`、`Long`、`BigInteger` 仍写成字符串，`BigDecimal` 保留十进制数字。JSON 中的 `byte[]` 表示 UTF-8 文本。Spring 7 已将 Jackson 2 消息转换器标记为待移除，后续迁移到 Jackson 3 前需复用本轮样本验证调用方、缓存和 RPC 的双向兼容性。
-- 网关未匹配路由仍为 HTTP 200、`A00061`、`404 NOT_FOUND`。上游错误不返回堆栈，已提交响应直接传播原异常。
-- Hibernate、Easy4j ORM、MyBatis-Plus 共用事务连接。Druid 与 HikariCP 的嵌套路由在 `finally` 恢复，锁和日志按实际数据源取 ORM，避免应用重启后复用关闭的池。
-- 实测 Mapper 回滚、批量唯一键冲突、自增键、建表和增列。Flyway 11.7.2 / H2 2.3.232 升至 12.11.0 / 2.5.252 后可重启，但新版 H2 超过 Flyway 已验证上限。生产脚本、Oracle、SQL Server 和 DB2 需另验。
-
-### 3. 缓存、身份与调度
-
-- Boot 4.2 使用 Redisson Starter 4.9.0 和 `redisson-spring-data-42`。旧版 3.52.0 依赖已迁移的 `RedisProperties`，启动时会报 `ClassNotFoundException`。
-- [RedisCompatibilityTest](ej-starter/ej-spring-boot-starter/src/test/java/example/redis/RedisCompatibilityTest.java) 在 Redis 7.4.12 上验证 Boot 3 写、Boot 4 改、Boot 3 回读。保留字符串键、Jackson 2 值和会话前缀。普通缓存 30 分钟，`easy4j` 区域 20 分钟，Hash 24 小时、空 Hash 60 秒。本次会话 900 秒。关闭 Redis 时两类本地缓存隔离，写后 10 分钟到期。
-- Redis 锁按层释放，持锁栈不传给子线程。幂等通过随机值和 Lua 比较删除，只防执行期间的重复提交。[DatabaseLockTest](ej-starter/ej-spring-boot-starter/src/test/java/example/dblock/DatabaseLockTest.java) 验证 6 线程抢占过期锁只有 1 个成功。数据库幂等按键和原过期时间删除。MySQL 正时长向上对齐到秒，MariaDB、SQL Server 同路径未实测。
-- [SauthMvcBoundaryTest](ej-modules/ej-sauth/src/test/java/easy4j/module/sauth/controller/SauthMvcBoundaryTest.java) 覆盖租户隔离、撤权、异步重派和线程复用。OAuth2 内省改用 Jackson 3，身份源为测试替身。请求中断清除身份、令牌和 MDC，保留原异常。
-- RSA 两端使用 UTF-8，双向验证 1,281 字节中文报文。旧版 UTF-8 通过 72 项，新版 GBK 和 UTF-8 各 73 项，含签名、历史 JWT、脱敏与日志。
-- Quartz 2.5.2 的 67 项调度用例覆盖内存与 JDBC、禁用建表、重启保留参数和暂停状态、共享库串行、分片、Worker 与执行历史。见 [QuartzStartupTest](ej-starter/ej-spring-boot-starter/src/test/java/example/schedule/QuartzStartupTest.java)。
-
-### 4. 微服务与分布式事务
-
-- Nacos 刷新后保留 Hikari 和 DruidDataSourceWrapper。自定义 `spring.cloud.refresh.never-refreshable` 时保留这两项。[SCA 生命周期测试](ej-starter/sca-spring-boot-starter/src/test/java/example/nacos5/ScaNacosLifecycleTest.java) 覆盖注册、别名、按名调用、只发现和注销。宿主管理日志时可用 `-Dnacos.logging.default.config.enabled=false` 避开 Logback 1.6.6 的 `ModelUtil.setProperty` 警告。
-- OpenFeign 明确 `Content-Type: application/json`，避免旧环境选择 XML。验证租户头清理、长整数、503 降级和恢复。Gateway 刷新路由保留手工规则，限流返回 `A00025`。Sentinel 下发 `sentinel-flow-rules` 零配额时 MVC 返回 `A00022`，推送空数组恢复。
-- Dubbo 3.3.1 走 Nacos，Easy4j RPC 验证直连 HTTP 和二进制 Kryo、Jackson。两代 JVM 双向互调通过。Dubbo 本地模板使用随机端口，移除 `DUBBO_IP_TO_BIND=127.0.0.1`。
-- [文档聚合模块](ej-modules/ej-knife4j-nacos-aggregation) 改用 Jakarta UI 和原生 Nacos 客户端。仅允许读取已配置下游的文档，逐路由配置凭据，业务调试走网关。Nacos 2.5.2 只验目录，3.2.2 验证下游。
-
-**Seata 需显式引入。** 上游 Starter 2.5.0 和 2.7.0 沿用旧环境处理器注册键，单设 `seata.enabled=false` 仍报 `config type can not be null`。[ej-seata-boot](ej-modules/ej-seata-boot) 为 2.5.0 登记原生配置类型，未验证与 2.7.0 的适配。
-
-Spring Cloud 项目显式依赖 `ej-spring-cloud-seata`，Dubbo 3 项目显式依赖 `ej-seata-dubbo3`。两端开启 `easy4j.seata-enable=true`，直连配置 `easy4j.seata-registry-type=file` 和 `easy4j.seata-tc-url`。AT 额外开启 `seata.enable-auto-data-source-proxy=true`，每个业务库预建回滚表。Cloud 默认表名为 `UNDO_LOG`，使用小写表名时设置 `seata.client.undo.log-table=undo_log`。未经适配的原生 Starter 和 Seata 2.7.0 仍按第一阶段记录看待。
-
-`easy4j.seata-nacos-group` 优先于公共组，独立地址不继承公共凭据。Dubbo TCC 验证跨线程 XID、确认和撤销。[独立双服务验证](docs/boot42/seata-at/README.md) 中订单和库存共用 XID，异常后两个分支均为 `PhaseTwo_Rollbacked`，回滚表为空，复用线程无残留。
-
-## 复跑
-
-[`docs/boot42`](docs/boot42) 存放手动回归脚本、Seata 双服务示例和压测报告，不参与主工程打包。
-
-在根目录确认 `mvn -v` 使用 JDK 17。保留 `.agents` 和 `docs/ai/application-agents.md`。下面使用 PowerShell 7.4+ 和隔离仓库 `target/phase2-repo`。**只连接可清理的测试实例。**
-
-### 合并回归与交付
-
-准备独立 Redis、匿名 Nacos、鉴权 Nacos 和 Seata TC。Nacos gRPC 端口为 HTTP 端口加 1000。用 `NACOS_PASSWORD` 提供鉴权实例的 `nacos` 密码，省略 `-AuthNacosAddress` 会跳过 6 项测试。[合并回归脚本](docs/boot42/phase4.ps1) 支持 `-Settings` 和 `-Offline`。
+以下命令复跑[常规回归](docs/boot42/phase4.ps1)和生成工程检查。用 PowerShell 7.4+ 和 JDK 17，将地址换成独立测试实例。鉴权 Nacos 使用环境变量 `NACOS_PASSWORD`。准备 `nacos/nacos-server:v3.2.2`、`postgres:16` 和 `mysql:8.4` 镜像。
 
 ```powershell
+$env:DOCKER_CONTEXT = 'kiri'
 ./docs/boot42/phase4.ps1 -Install -RedisAddress redis://127.0.0.1:16379 `
     -NacosAddress 127.0.0.1:18848 -AuthNacosAddress 127.0.0.1:28848 `
     -SeataAddress 127.0.0.1:18091
-```
-
-用 [phase6.ps1](docs/boot42/phase6.ps1) 生成并校验 34 个工程，再分别启动 [30 个应用](docs/boot42/start-generated.ps1)和 [4 个监控工程](docs/boot42/monitor.ps1)。本地需有 Docker 和 `nacos/nacos-server:v3.2.2`、`postgres:16`、`mysql:8.4` 镜像。临时容器仅绑定回环地址，结束时回收。
-
-```powershell
-./docs/boot42/phase6.ps1
-# 自动选取刚完成制品校验的生成目录，保留本次运行的绝对路径
+./docs/boot42/phase6.ps1 -WithMinio
 $work = (Get-ChildItem target/phase6-*/artifacts.csv | Sort-Object LastWriteTime -Descending | Select-Object -First 1).DirectoryName
 ./docs/boot42/start-generated.ps1 -Work $work
 ./docs/boot42/monitor.ps1 -Work $work
-$repo = "-Dmaven.repo.local=$PWD/target/phase2-repo"
-mvn $repo -f "$work/pom.xml" dependency:tree "-Dscope=runtime" "-DoutputFile=target/runtime-tree.txt"
-mvn $repo -f ej-test/pom.xml -T 2 -fae verify
-mvn $repo -f ej-texample/pom.xml -T 2 -fae verify
-./ej-texample/verify.ps1
 ```
 
-专项复测见 [新旧进程互通步骤](ej-starter/dubbo3-spring-boot-starter/README.md#spring-boot-新旧进程互通)、[双服务 AT 步骤](docs/boot42/seata-at/README.md) 和 [单库 DDL 步骤](ej-modules/ej-db-access/readme.md#单独验证一个数据库)。`SeataTransactionTest` 直连 TC 用 `-Ddns.seata=127.0.0.1:18091`，加 `-Ddns.nacos=127.0.0.1:18848` 改为注册中心发现。
-
-<details>
-<summary>单独验证核心启动、Web 和数据访问</summary>
-
-核心启动
-
-```powershell
-$repo = Join-Path $PWD 'target/phase2-repo'
-$tests = @(
-    'EnvironmentChainTest,ConnectionResolveTest,ContextIsolationTest,SingleEasy4J4jContextTest'
-    'NoDataSourceStarterTest,DisabledDatabaseTest,GlobalExceptionHandlerTest'
-    'ProjectGeneratorTest,InitializrApplicationTest,RpcMonitorWebAutoConfigurationTest'
-    'DataSourceSwitchTest,CommentIntegratorTest,JpaEnvironmentTest'
-    'DispatchIntegrationTest,ScheduleDefaultsTest,ScheduleRegistrationTest'
-    'LogbackApplicationTest,LogbackEnvironmentTest,Easy4jJsonFormatterTest'
-    'RedisCacheWithFallbackTest,IdempotentSchedulingTest,SpringCloudContextRefresherTest'
-    'NacosRefreshTest,NacosEnvironmentTest,SeataEnvironmentTest,Easy4jSeataEnvironmentTest'
-) -join ','
-mvn -B -ntp -fae -T 3 "-Dmaven.repo.local=$repo" install "-Dtest=$tests" "-Dsurefire.failIfNoSpecifiedTests=false"
-```
-
-Web 和数据访问
-
-```powershell
-$repo = Join-Path $PWD 'target/phase2-repo'
-$tests = @(
-    'EnvironmentChainTest,GlobalExceptionHandlerTest,ProjectGeneratorTest,InitializrApplicationTest'
-    'JpaEnvironmentTest,DataSourceSwitchTest,ScheduleDefaultsTest,DispatchIntegrationTest'
-    'CommentIntegratorTest,ContextIsolationTest,SingleEasy4J4jContextTest,ConnectionResolveTest'
-    'LogbackApplicationTest,LogbackEnvironmentTest,Easy4jJsonFormatterTest,RedisCacheWithFallbackTest'
-    'IdempotentSchedulingTest,ScheduleRegistrationTest,SpringCloudContextRefresherTest'
-    'NacosRefreshTest,NacosEnvironmentTest,SeataEnvironmentTest,Easy4jSeataEnvironmentTest'
-    'NoDataSourceStarterTest,DisabledDatabaseTest,RpcMonitorWebAutoConfigurationTest'
-    'WebMvcSerializationTest,GatewayResponseTest,RoutingTransactionTest,SharedTransactionTest'
-    'DatabaseMigrationTest,DynamicDDLDialectTest,DynamicDDLFieldAnnotationTest,DynamicDDLTest'
-    'OrmInternalTest,OpDdlCreateTableTest,DdlSqlTest,CommonOpDdlIndexImplTest,AccessUtilsTest'
-    'OrmExecutorTest,OrmNamedSqlTest,OrmMapperDialectTest,OrmPluginTest,OrmServiceTest'
-    'OrmSqlBuilderTest,OrmMetricsPluginTest,H2DialectTest,DatabaseVariantTest,PageDialectTest'
-    'SchemaDirectoryTest,RequestLogTest,RequestLogBatchWriterTest,EncryptionRequestLogIntegrationTest'
-) -join ','
-mvn -B -ntp -fae -T 3 "-Dmaven.repo.local=$repo" verify "-Dtest=$tests" "-Dsurefire.failIfNoSpecifiedTests=false"
-```
-
-验证单独的 MySQL 或 PostgreSQL 时，先按[数据库测试说明](ej-modules/ej-db-access/readme.md#单独验证一个数据库)配置独立测试库的地址和凭据。使用 `-Dddl.database=MYSQL` 或 `-Dddl.database=POSTGRESQL`，无需开启整组开发库。用例会创建、修改并清理测试对象。
-
-</details>
-
-<details>
-<summary>Redis 跨版本读写和回退</summary>
-
-使用同一随机编号依次运行 `seed`、`upgrade` 和 `rollback`。旧版仅替换测试类。最后一轮按编号清理，超过 900 秒需换编号重跑。
-
-```powershell
-$address = 'redis://127.0.0.1:16379'
-& ./docs/boot42/phase4.ps1 -RedisAddress $address
-```
-
-```powershell
-$run = [guid]::NewGuid().ToString()
-$work = New-Item -ItemType Directory "target/exchange-$run"
-git archive -o "$work/source.zip" 08ee487b pom.xml ej-modules ej-starter .agents docs/ai/application-agents.md
-if ($LASTEXITCODE) { throw '导出基线失败' }
-[IO.Compression.ZipFile]::ExtractToDirectory("$work/source.zip", "$work/old")
-$test = 'ej-starter/ej-spring-boot-starter/src/test/java/example/redis/RedisCompatibilityTest.java'
-[void][IO.Directory]::CreateDirectory((Split-Path "$work/old/$test"))
-Copy-Item -LiteralPath $test -Destination "$work/old/$test"
-foreach ($step in 'seed','upgrade','rollback') {
-    $pom = if ($step -eq 'upgrade') { "$PWD/pom.xml" } else { "$work/old/pom.xml" }
-    mvn -B -ntp -f $pom -pl :ej-spring-boot-starter -am -T 3 test `
-        "-Dmaven.repo.local=$PWD/target/phase2-repo" "-Dmaven.repo.local.tail=$HOME/.m2/repository" `
-        '-Dtest=RedisCompatibilityTest#exchangeCacheAndSession' '-Dsurefire.failIfNoSpecifiedTests=false' `
-        "-Deasy4j.test.redis.address=$address" "-Deasy4j.test.redis.run=$run" "-Deasy4j.test.redis.step=$step"
-    if ($LASTEXITCODE) { throw "交接失败 $step" }
-}
-```
-
-</details>
-
-## 回退原则
-
-备份原制品、配置、数据库和缓存样本，优先灰度无状态服务。配置优先级变化、历史数据不可读或事务异常时停止放量。排空旧写请求，等待 TC 处理在途分支，保留回滚表和日志，再恢复配套的制品、配置、分组与规则。
-
-- 历史回退演练中，两代示例的 16 份源码及资源一致，各自 31 个框架依赖匹配。升级再回退，H2 记录数为 1 → 2 → 0，旧包 SHA-256 始终为 `EAD2AB9521193F4C47336AE75737690E3ED242A0076CCCE4947DE4AA4CCAC4CE`。
-- 该演练只覆盖标准 API 与 H2 文件库。生产历史库、破坏性 DDL、整集群降级、混合版本全局事务、XA 和 Saga 均需另验。
-- 旧节点按键释放幂等锁，过租期后不能假定仍然独占。Redis 账号需允许 Lua 比较删除和单机批量事务。集群只保证单键与 TTL 一起写入，未实测 Cluster、Sentinel、故障转移和生产 ACL。
-- 保留现有 `easy4j-cache` 路径，Actuator 仍会报告端点名称警告。
-
-## 迁移依据与后续复核
-
-* 按 [Boot 4.0 迁移指南](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide)、[4.1](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.1-Release-Notes) 和 [4.2](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.2-Release-Notes) 发布说明核对模块拆分。将 AOP Starter 切到 AspectJ，显式补齐 Flyway 等自动配置模块。检查 JDBC、Redis、WebMVC、WebFlux、Quartz、JPA 相关注解和字符串类名。
-* 迁移到 [org.springframework.boot.EnvironmentPostProcessor](https://docs.spring.io/spring-boot/api/java/org/springframework/boot/EnvironmentPostProcessor.html)，同步 24 份 spring.factories。保留 Easy4jEnvironmentFirst 在 ConfigData 加载前后的次序。检查 LocalBootstrapConfig、Easy4JStarter 和 Easy4JStarterNd，验证禁用组件仍不注册。
-* 实测 Framework 7.1.0 的 spring-core 仍提供 org.springframework.core.type.classreading，ej-context、ej-schedule 和 OpenFeign 无需切换元数据包即可编译。保留扫描行为回归。调整 Hibernate 7 的 SpringSessionContext 与 CommentIntegrator，按 [Integrator 签名](https://docs.hibernate.org/orm/7.4/javadocs/org/hibernate/integrator/spi/Integrator.html) 接受 BootstrapContext。
-* [Jackson 3 为默认实现](https://docs.spring.io/spring-boot/reference/features/json.html)。第三阶段已验证 MVC 和 OpenAPI 的数据格式，第四阶段已验证单机 Redis 数据互读，第五阶段已验证新旧节点 RPC 互通。保留旧 TypeReference 等调用入口，逐步迁移 JacksonUtil 和序列化器。生产自定义类型和历史样本完成验证后再决定是否取消过渡层。
-* 保留 [MyBatis-Plus](https://baomidou.com/getting-started/install/) 3.5.16，第三阶段已验证 [Druid](https://github.com/alibaba/druid/releases) 1.2.28 的 Boot 4 Starter 和 [springdoc](https://github.com/springdoc/springdoc-openapi/releases) 3.3.0。核对 ej-base 的 provided 依赖、ej-common 的 Knife4j 引入路径和 [Redisson 的 Spring Data 适配模块](https://redisson.pro/docs/integration-with-spring/)。
+脚本使用 `target/phase2-repo` 隔离构件。本轮未重跑[历史压测](docs/boot42/performance/README.md)。

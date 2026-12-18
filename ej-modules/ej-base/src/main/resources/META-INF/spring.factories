@@ -6,8 +6,6 @@ easy4j.infra.base.starter.env.Easy4jEnvironmentFirst$AfterConfigData,\
 easy4j.infra.base.starter.env.Easy4jEnvironmentTwo,\
 easy4j.infra.base.starter.env.Easy4jEnvironmentDebug
 org.springframework.boot.SpringApplicationRunListener=easy4j.infra.base.starter.runner.ApplicationRunListenerForEj
-org.springframework.boot.autoconfigure.EnableAutoConfiguration=\
-easy4j.infra.base.properties.Config
 
 # 本地引导阶段用空配置占位，远端位置由后续的正式 Config Data 加载处理。
 org.springframework.boot.context.config.ConfigDataLocationResolver=easy4j.infra.base.starter.env.LocalBootstrapConfig

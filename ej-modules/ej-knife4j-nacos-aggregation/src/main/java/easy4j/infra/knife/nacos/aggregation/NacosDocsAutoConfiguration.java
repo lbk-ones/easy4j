@@ -158,7 +158,7 @@ public class NacosDocsAutoConfiguration {
             }
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
             if ("/swagger-resources".equals(request.getServletPath())) {
-                response.getOutputStream().write(JacksonUtil.toJsonByteArray(documents));
+                response.getOutputStream().write(JacksonUtil.toBytes(documents));
                 return;
             }
             String group = request.getParameter("group");

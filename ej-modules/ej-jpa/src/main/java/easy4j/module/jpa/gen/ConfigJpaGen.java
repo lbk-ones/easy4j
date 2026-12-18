@@ -22,7 +22,7 @@ import java.io.File;
 
 
 /**
- * ConfigJpaGen
+ * 一次 JPA 代码生成所用的包名、输出目录和 DTO 字段配置。
  *
  * @author bokun.li
  * @date 2025-05
@@ -44,7 +44,7 @@ public class ConfigJpaGen extends BaseConfigCodeGen {
     private String mainClassPackage;
     @Desc("java绝对路径 到 xxx/src/main 这一级")
     private final String javaBaseUrl;
-    @Desc("生成Dto的时候是否将Date转为String")
+    @Desc("生成 DTO 时是否将 Date 和 LocalDateTime 转成字符串")
     private final Boolean genDtoDateToString;
     @Desc("是否按模块生成Api接口文档")
     private final Boolean groupControllerModule;
@@ -52,6 +52,9 @@ public class ConfigJpaGen extends BaseConfigCodeGen {
     @Desc("spring模块主类")
     private final Class<?> springMainClass;
 
+    /**
+     * 配置当前工程的模板输出，不在并发生成任务间共享。
+     */
     public static class Builder extends BaseConfigCodeGen.Builder<Builder> {
 
         @Desc("工作路径（通常是启动类所在包）如果 通过springMainClass()方法设置了springMainClass那么这个可以不用设置")
@@ -59,7 +62,7 @@ public class ConfigJpaGen extends BaseConfigCodeGen {
         @Desc("java绝对路径 到 xxx/src/main 这一级")
         private String javaBaseUrl = System.getProperty("user.dir") + File.separator + "src" + File.separator + "main";
 
-        @Desc("生成Dto的时候是否将Date转为String")
+        @Desc("生成 DTO 时是否将 Date 和 LocalDateTime 转成字符串")
         private Boolean genDtoDateToString = true;
         @Desc("是否按模块生成Api接口文档")
         private Boolean groupControllerModule = true;
@@ -77,6 +80,12 @@ public class ConfigJpaGen extends BaseConfigCodeGen {
             return this;
         }
 
+        /**
+         * 控制 DTO 中的时间类型，不改变实体的 JPA 映射。
+         *
+         * @param genDtoDateToString 默认 true，传 false 或 null 时保留原类型
+         * @return 当前构建器
+         */
         public Builder setGenDtoDateToString(Boolean genDtoDateToString) {
             this.genDtoDateToString = genDtoDateToString;
             return this;

@@ -4,7 +4,7 @@
 
 无主库用 `ej-spring-nd-boot-starter` 和 `easy4j.infra.base.starter.Easy4JStarterNd`，省去 `ej-datasource` 并排除 Spring JDBC 和 H2 驱动。缺少 Spring JDBC 时不装配 Flyway、ORM、MyBatis-Plus 会话工厂和数据库日志。补依赖后复查依赖树。
 
-本分支 Easy4j 3.0.0 使用 Java 17、Spring Boot 4.2.0。统一从该分支构建，避免混入同版 Boot 3 构件。迁移时移除 Commons Lang 3.18.0 覆盖，沿用初始化器 Boot 父 POM 的 3.21.0。
+Easy4j 3.0.0 使用 Java 17、Spring Boot 4.2.0 和 Jackson 3。使用同一次构建的 Starter 与 BOM。移除 Commons Lang 3.18.0 覆盖，沿用初始化器 Boot 父 POM 的 3.21.0。迁移见 [Boot 4 指南](boot4.md)。
 
 `@Easy4JStarter` 默认按名称排除 Redis、响应式 Redis、Redis 仓库自动配置。`@Easy4JStarterNd` 排除四项 JDBC 自动配置（Boot 4 包 `org.springframework.boot.jdbc.autoconfigure`）。`exclude` 追加排除项，`excludeName` 替换完整默认列表。
 

@@ -22,7 +22,7 @@ S3 通用桶按 [UTF-8 字节序](https://docs.aws.amazon.com/AmazonS3/latest/us
 
 1. 参照[节点部署](../README.md#节点部署)启用中心和 Worker，连接同一注册中心和共享业务库。示例基于 Java 17、Easy4j 3.0.0、Quartz 2.5.2，使用 `ej-db-access` 建表和读写。
 2. 将 [S3RangePlan](../src/test/java/example/s3scan/S3RangePlan.java)、[S3KeyOrder](../src/test/java/example/s3scan/S3KeyOrder.java)、[RangeProgress](../src/test/java/example/s3scan/RangeProgress.java)、[S3RangeScanHandler](../src/test/java/example/s3scan/S3RangeScanHandler.java) 和 [S3Pages](../src/test/java/example/s3scan/S3Pages.java) 放入应用共享源码。仅 Worker 的组件扫描和调度扫描覆盖该包，中心只创建计划并注册任务。
-3. Worker 使用 MinIO 8.6.0 的受保护单页入口。本仓 `ej-schedule` 解析到 `com.squareup.okhttp3:okhttp:4.12.0`。若应用依赖树选中了缺少 `okhttp3.Callback` 的多平台包，请在 Worker 显式引入已验证的 OkHttp 4.12.0，或选用兼容的 JVM 构件后重跑测试。中心不加载存储客户端。
+3. Worker 引入 [ej-minio](../../ej-minio/README.md)，示例使用 MinIO 8.6.0 的受保护单页入口。模块提供 OkHttp 的 JVM 实现，调度中心无需存储客户端。
 4. Worker 从环境读取 `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` 和可选的 `AWS_SESSION_TOKEN`，只需目标桶的列举权限。不要把凭据或对象键写入调度参数。断点表内的十六进制键可还原为明文，应限制访问权限。
 
 Worker 的应用配置如下。整桶模式会扫描整个桶，`inventory.root` 仅在前缀模式生效。

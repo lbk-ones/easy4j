@@ -14,7 +14,7 @@
  */
 package easy4j.infra.console;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import easy4j.infra.common.utils.json.JacksonUtil;
 import easy4j.infra.context.api.cache.RedisMonitorQuery;
 import org.junit.jupiter.api.Test;
@@ -65,7 +65,7 @@ class ConsoleServletTest {
 
                 request.addHeader("Authorization", "Basic " + Base64.getEncoder().encodeToString(
                         "reader:test-password".getBytes(StandardCharsets.UTF_8)));
-                var mapper = new ObjectMapper();
+                var mapper = JsonMapper.shared();
                 response = new MockHttpServletResponse();
                 servlet.service(request, response);
                 assertEquals(200, response.getStatus());
@@ -149,10 +149,10 @@ class ConsoleServletTest {
                     response = new MockHttpServletResponse();
                     servlet.service(request, response);
                     assertEquals(200, response.getStatus());
-                    var json = new ObjectMapper().readTree(response.getContentAsString(StandardCharsets.UTF_8));
+                    var json = JsonMapper.shared().readTree(response.getContentAsString(StandardCharsets.UTF_8));
                     assertTrue(json.path("available").asBoolean(), json::toString);
                     if ("overview".equals(endpoint)) {
-                        assertEquals("offline", json.path("node").path("status").asText());
+                        assertEquals("offline", json.path("node").path("status").asString());
                         assertEquals(0.75, json.path("caches").path(0).path("metrics").path("hitRatio").asDouble());
                         assertEquals(1.0, json.path("cacheTrend").path(0).path("values").path("loadPerSecond").asDouble());
                     }
@@ -170,12 +170,12 @@ class ConsoleServletTest {
      */
     @Test
     void typedSnapshotsRetainConsoleJsonFields() throws Exception {
-        var mapper = new ObjectMapper();
+        var mapper = JsonMapper.shared();
         var user = new ConsoleResponses.User(1L, "reader", "查看者", null, true, 0);
         var snapshot = new ConsoleResponses.Snapshot<>(true, null, "数据库用户", List.of(user), 20, false, null);
         var data = mapper.readTree(JacksonUtil.toJsonContainNull(snapshot));
         assertTrue(data.path("available").asBoolean());
-        assertEquals("1", data.path("records").path(0).path("user_id").asText());
+        assertEquals("1", data.path("records").path(0).path("user_id").asString());
         assertTrue(data.path("records").path(0).path("is_enabled").asBoolean());
         assertFalse(data.has("runningCount"));
         assertFalse(data.has("message"));
@@ -183,7 +183,7 @@ class ConsoleServletTest {
         var unavailable = new ConsoleResponses.Snapshot<>(false, "查询不可用", null, null, null, null, null);
         var failure = mapper.readTree(JacksonUtil.toJsonContainNull(unavailable));
         assertEquals(2, failure.size());
-        assertEquals("查询不可用", failure.path("message").asText());
+        assertEquals("查询不可用", failure.path("message").asString());
     }
 
     @Test

@@ -1,6 +1,6 @@
 # 从 Spring Boot 3.5 升级 Easy4j 应用
 
-适用 Easy4j 3.0.0、Spring Boot 4.2.0、Spring Framework 7.1.0、Java 17。生成工程另见[启动参考](startup.md)。
+适用 Easy4j 3.0.0、Spring Boot 4.2.0、Spring Framework 7.1.0、Java 17。生成工程另见[启动参考](startup.md)。 本版为破坏性升级，应用与 RPC 两端使用同批构件重新编译。
 
 ## 先保留可回退版本
 
@@ -32,8 +32,10 @@ java -jar target/app.jar --server.address=127.0.0.1 --server.port=0
 
 - **数据库**　精简工程和仅依赖公共模块的工程须显式声明驱动。切库时将模板的 `com.h2database:h2` 换成 `com.mysql:mysql-connector-j`、`com.oracle.database.jdbc:ojdbc8`、`com.microsoft.sqlserver:mssql-jdbc` 或 `com.ibm.db2:jcc`，版本由 Boot 父 POM 管理。ORM 直接引用 PGobject，保留 `org.postgresql:postgresql`。无精简 BOM 时，带主库的 Starter 仍由 `ej-datasource` 提供原驱动。
 - **Excel**　精简 BOM 排除 EasyExcel 和 POI。使用 `EasyExcelUtils` 时移除该 BOM，或依次声明 `org.apache.poi:poi-ooxml:5.4.0` 和 `com.alibaba:easyexcel:4.0.3`，确认依赖树中 POI 版本一致。
+- **MinIO**　显式引入 `io.github.lbk-ones:ej-minio:3.0.0`。Servlet 应用配置 `easy4j.minio-url`、`easy4j.minio-access-key`、`easy4j.minio-secret-key` 后注入 `EasyMinio`，容器负责关闭客户端。两项凭据也可写入端点简写。
 - **接口文档**　公共模块保留 Swagger 注解，MVC 自动文档另需 `ej-knife4j`。聚合界面有独立依赖。WebFlux 网关默认不加载 MVC 文档组件。
 - **通信**　Easy4j RPC 使用 Netty HTTP、基础编解码和 Linux epoll，其他平台回退 NIO。Dubbo Starter 不再通过 DNS 引入 HTTP/3 和 QUIC。直接使用时须声明 Netty 模块和平台原生库。网关保留 Reactor Netty 协议依赖。
+- **Jaeger**　`ej-jaeger` 使用 Boot 的 `AutoConfiguration.imports`。`opentracing.jaeger.enabled=true` 启用追踪，默认开启 Servlet 过滤器。仅在需要时设 `opentracing.jaeger.enable-datasource-filter=true` 包装主库。
 
 多 BOM 顺序影响排除项。核对运行依赖树和 `BOOT-INF/lib` 并实测启动。
 
@@ -43,8 +45,8 @@ java -jar target/app.jar --server.address=127.0.0.1 --server.port=0
 | --- | --- |
 | ej-spring-boot-starter | 使用 `@Easy4JStarter`。验证接口、事务和数据库初始化。启用控制台前通过环境变量提供口令 |
 | ej-spring-nd-boot-starter | 使用 `@Easy4JStarterNd`。检查运行包不含 Spring JDBC 和 H2，检查无库接口 |
-| jpa-spring-boot-starter | 核对 Hibernate 7 方言、实体和事务。先在副本执行 Flyway，再执行结构校验 |
-| dubbo3-spring-boot-starter | 本地模式可用 `N/A`。注册模式确认 Nacos 地址、接口版本、序列化和两代消费者互通 |
+| jpa-spring-boot-starter | Hibernate 7 默认从 JDBC 元数据识别方言。自定义方言用 `spring.jpa.database-platform`。审计字段用 `LocalDateTime`。验证实体映射、事务和迁移脚本 |
+| dubbo3-spring-boot-starter | 本地模式可用 `N/A`。注册模式确认 Nacos 地址、接口版本、序列化和两端契约一致性 |
 | sca-spring-boot-starter | 检查注册信息、配置刷新、Feign 降级和限流。需要全局事务时另加 `ej-spring-cloud-seata` |
 | sca-gateway-spring-boot-starter | 使用响应式入口。静态路由和服务发现分别使用 `spring.cloud.gateway.server.webflux.routes` 和 `spring.cloud.gateway.server.webflux.discovery.locator.enabled`。同步迁移配置中心内的路由 |
 | knife4j-nacos-aggregation-starter | 先准备配置中心 YAML 和已注册的文档服务。验证下文的目录、文档和权限边界 |
@@ -54,9 +56,10 @@ java -jar target/app.jar --server.address=127.0.0.1 --server.port=0
 ## 迁移应用代码和配置
 
 - Servlet、校验和持久化 API 从 `javax` 改为 `jakarta`，保留 JDK `javax.sql`。核对 `spring.autoconfigure.exclude`，Boot 4 数据源自动配置为 `org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration`。启动注解 `excludeName` 替换默认列表。
-- Boot Web 默认 Jackson 3，核对自定义模块、序列化器和转换器类型。JacksonUtil、XML 与部分缓存仍用 Jackson 2。两者可并存，分别验证日期、长整数、小数、空值和错误响应，对照 OpenAPI 字段与真实响应。
+- JSON、XML、MVC、缓存和 RPC 统一使用 Jackson 3。类型用 `tools.jackson.*`，注解保留 `com.fasterxml.jackson.annotation.*`。共享映射器构建后不可变，扩展用 `rebuild()`。核对日期、长整数、小数、空字段和 RPC 的 Base64 二进制值。
+- MVC 直接依赖用 `spring-boot-starter-webmvc`。SCA 同步 HTTP 调用注入 `@Qualifier("easy4jRestClient") RestClient`。小响应广播用 `@FeignClient(name = "orders", configuration = BroadcastFeign.class)`，广播与同步调用共用 HC5。转发头配置改用 `server.request.header.forwarded.strategy`，原 `native` 值改成 `web-server`。
 - 使用 MyBatis-Plus 和 Druid 时检查 Boot 4 对应 Starter。Druid Starter 和核心均为 1.2.28。H2 示例遇到 WallFilter 拒绝标准 identity 语法时，先复核 SQL 和方言，隔离样例可配置 `easy4j.druid-enable=false` 使用 HikariCP。生产保留已审核的 SQL 安全策略。
-- `easy4j.disabled.db.autoddl=true` 关闭内部建表，不会停用独立开启的 Flyway。验证迁移历史、动态切库、异常回滚和旧程序读取新记录。沿用 Redis 键前缀、序列化和 TTL。检查新旧节点互读、会话、权限、锁和定时任务注册。
+- `easy4j.disabled.db.autoddl=true` 关闭内部建表，独立启用的 Flyway 仍生效。验证数据库迁移和事务回滚。缓存请使用隔离的键空间，核对 TTL、会话、权限、锁和定时任务注册。
 - 对齐 Nacos 的配置与发现地址、命名空间、分组、Data ID 和权限。检查 HTTP 与 gRPC 连通。Dubbo 3 使用 Seata 时显式添加 `ej-seata-dubbo3`。两端启用 `easy4j.seata-enable=true`，配置可用 TC。AT 还需 `seata.enable-auto-data-source-proxy=true` 和各业务库的回滚表。验证 XID 透传和故障回滚。
 
 ### 文档聚合

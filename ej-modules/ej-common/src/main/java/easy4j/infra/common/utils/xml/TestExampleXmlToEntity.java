@@ -14,7 +14,7 @@
  */
 package easy4j.infra.common.utils.xml;
 
-import com.fasterxml.jackson.core.type.TypeReference;
+import tools.jackson.core.type.TypeReference;
 import easy4j.infra.common.utils.json.JacksonUtil;
 
 import java.time.LocalDate;

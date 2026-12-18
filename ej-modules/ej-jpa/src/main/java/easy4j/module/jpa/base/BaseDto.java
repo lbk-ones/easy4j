@@ -43,7 +43,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * 所有继承这个dto的字段最好是包装类型的字段 按规范来 别取相关的字段
+ * 提供 JPA 查询分页和实体映射入口。子类用可空字段区分未提交的值与显式赋值。
  *
  * @author bokun.li
  */
@@ -87,38 +87,29 @@ public abstract class BaseDto implements Serializable {
     }
 
     /**
-     * 从DTO生成新的实体，使用前请先做必要的验证
+     * 按新增注解创建实体。调用方应先完成业务校验。
      *
-     * @param clazz
-     * @param <T>
-     * @return
-     * @throws EasyException
+     * @param clazz 具有无参构造器的目标实体类型
+     * @param <T> 实体类型
+     * @return 只写入指定非空字段的新实例
+     * @throws EasyException 目标类型为空
+     * @throws IllegalArgumentException 构造或字段转换失败
      */
-    public <T> T toNewEntity(Class<T> clazz) throws EasyException {
-        //T instance = clazz.newInstance();
-        try {
-            return DtoHelper.copyDtoToNewEntity(this, clazz);
-        } catch (Exception e) {
-            log.error(e.getMessage(), e);
-            throw new EasyException(e.getMessage());
-        }
+    public <T> T toNewEntity(Class<T> clazz) {
+        return DtoHelper.copyDtoToNewEntity(this, clazz);
     }
 
     /**
-     * 从DTO修改原来的实体，使用前请先做必要的验证
+     * 按修改注解更新实体。调用方应先完成业务校验，空值不覆盖已有字段。
      *
-     * @param old
-     * @param <T>
-     * @return
-     * @throws EasyException
+     * @param old 调用方持有的可变实体
+     * @param <T> 实体类型
+     * @return 修改后的原实例
+     * @throws EasyException 目标实体为空
+     * @throws IllegalArgumentException 字段转换失败
      */
-    public <T> T toModifyEntity(T old) throws EasyException {
-        try {
-            return DtoHelper.copyDtoToOldEntity(this, old);
-        } catch (Exception e) {
-            log.error(e.getMessage(), e);
-            throw new EasyException(e.getMessage());
-        }
+    public <T> T toModifyEntity(T old) {
+        return DtoHelper.copyDtoToOldEntity(this, old);
     }
 
     public abstract void toNewEntityValidate() throws EasyException;

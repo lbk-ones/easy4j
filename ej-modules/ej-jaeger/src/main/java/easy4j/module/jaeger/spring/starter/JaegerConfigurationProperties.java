@@ -24,7 +24,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * JaegerConfigurationProperties
+ * 绑定当前应用的 Jaeger 采样和上报参数，默认关闭。
  *
  * @author bokun.li
  * @date 2025-05
@@ -42,9 +42,9 @@ public class JaegerConfigurationProperties {
 
 
   /**
-   * Enable Jaeger Tracer
+   * 显式开启后才装配追踪器和上报组件。
    */
-  private boolean enabled = true;
+  private boolean enabled;
 
   /**
    * Service name to be used

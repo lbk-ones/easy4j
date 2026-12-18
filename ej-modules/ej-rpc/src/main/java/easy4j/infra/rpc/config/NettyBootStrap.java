@@ -16,11 +16,12 @@ package easy4j.infra.rpc.config;
 
 
 import io.netty.channel.EventLoopGroup;
+import io.netty.channel.MultiThreadIoEventLoopGroup;
 import io.netty.channel.epoll.Epoll;
-import io.netty.channel.epoll.EpollEventLoopGroup;
+import io.netty.channel.epoll.EpollIoHandler;
 import io.netty.channel.epoll.EpollServerSocketChannel;
 import io.netty.channel.epoll.EpollSocketChannel;
-import io.netty.channel.nio.NioEventLoopGroup;
+import io.netty.channel.nio.NioIoHandler;
 import io.netty.channel.socket.ServerSocketChannel;
 import io.netty.channel.socket.SocketChannel;
 import io.netty.channel.socket.nio.NioServerSocketChannel;
@@ -28,6 +29,10 @@ import io.netty.channel.socket.nio.NioSocketChannel;
 import io.netty.util.concurrent.DefaultThreadFactory;
 import io.github.lbkones.pure.concurrent.Easy4jThreads;
 
+/**
+ * 为 RPC 两端选择配套的传输通道和事件循环。只在当前平台可用时使用 epoll，
+ * 客户端和服务端各自持有并关闭创建的事件循环组。
+ */
 public abstract class NettyBootStrap {
     /**
      * 客户端和服务端均按此读空闲时间判定连接失联，单位为秒。
@@ -45,6 +50,11 @@ public abstract class NettyBootStrap {
 
     public boolean isClient = false;
 
+    /**
+     * 标记当前实例管理的传输方向，此时尚未创建网络线程。
+     *
+     * @param isClient 客户端为 true，服务端为 false
+     */
     public NettyBootStrap(boolean isClient) {
         this.isClient = isClient;
     }
@@ -75,6 +85,11 @@ public abstract class NettyBootStrap {
         }
     }
 
+    /**
+     * 检查本机是否成功加载 epoll 传输库。
+     *
+     * @return 本机支持 epoll 且原生库可用时为 true
+     */
     public boolean isEpoll() {
         return Epoll.isAvailable();
     }
@@ -84,15 +99,19 @@ public abstract class NettyBootStrap {
      *
      * @param threadNums 事件循环线程数，为空或零时采用 Netty 默认值
      * @return 由 RPC 客户端或服务端关闭的事件循环组
+     * @throws IllegalArgumentException 线程数小于零
      */
     public EventLoopGroup getEventLoop(Integer threadNums) {
         int count = threadNums == null ? 0 : threadNums;
-        if (isEpoll()) {
-            return new EpollEventLoopGroup(count, Easy4jThreads.platformThreadFactory("e4j-rpc-epoll-",
-                    new DefaultThreadFactory(EpollEventLoopGroup.class)));
-        }
-        return new NioEventLoopGroup(count, Easy4jThreads.platformThreadFactory("e4j-rpc-nio-",
-                new DefaultThreadFactory(NioEventLoopGroup.class)));
+        /*
+         * Netty 4.2 将事件循环与传输实现分离。处理器工厂必须和通道类型匹配，
+         * 平台线程继续使用 Netty 的 FastThreadLocalThread，避免改用虚拟线程。
+         */
+        boolean epoll = isEpoll();
+        var threads = Easy4jThreads.platformThreadFactory(epoll ? "e4j-rpc-epoll-" : "e4j-rpc-nio-",
+                new DefaultThreadFactory(MultiThreadIoEventLoopGroup.class));
+        return new MultiThreadIoEventLoopGroup(count, threads,
+                epoll ? EpollIoHandler.newFactory() : NioIoHandler.newFactory());
     }
 
 }

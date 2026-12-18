@@ -12,6 +12,8 @@
 
 ### 变更
 
+- 3.0.0 基于 Java 17、Spring Boot 4.2.0 和 Spring Framework 7.1。同步 HTTP 改为 `RestClient`，JSON、XML、缓存和 RPC 改用 Jackson 3。对象存储拆分为可选的 [ej-minio](ej-modules/ej-minio/README.md)，JPA 由 Hibernate 识别内置方言。[破坏性变更与替代 API](SPRING_BOOT_4_MIGRATION.md)
+
 - 公共工具按职责归入 `io.github.lbkones.pure` 的子包。集合工具使用 `collection`，Bean 拷贝、反射和类型转换使用 `bean`，字符串工具使用 `text`，日期工具使用 `time`。
 - 扩展 `DateUtil`、`LocalDateTimeUtil`、`BeanUtil`、`ReflectUtil`、`SpringUtil` 和 `SystemUtil` 的常用 API。`ServiceLoaderUtil` 按服务类型和类加载器缓存 SPI 发现结果，每次加载返回独立的列表。
 - 仓库源码和生成模板改用 `ej-pure` 工具，字符串常量统一使用 `SP`。补齐 Java 源文件和 Java 生成模板的 Apache 2.0 版权声明。

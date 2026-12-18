@@ -52,6 +52,15 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
+            <!--
+                Dubbo BOM 把 Snappy 统一标为可选，导致 SCA 应用打包时丢失 MinIO 客户端必需的类。
+                这里只管理版本，让各 SDK 自己决定是否传递，未选择对象存储的应用无须额外引入。
+            -->
+            <dependency>
+                <groupId>org.xerial.snappy</groupId>
+                <artifactId>snappy-java</artifactId>
+                <version>1.1.10.7</version>
+            </dependency>
             <!--dubbo-->
             <dependency>
                 <groupId>org.apache.dubbo</groupId>
@@ -103,11 +112,6 @@
         <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>com.fasterxml.jackson.dataformat</groupId>
-            <artifactId>jackson-dataformat-xml</artifactId>
         </dependency>
 
         <dependency>

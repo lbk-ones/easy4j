@@ -36,15 +36,15 @@ import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
-import java.util.Date;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import easy4j.module.jpa.page.SortDto;
 
-<#list lineList as line>
-${line}
-</#list>
+/**
+ * 实现 ${domainName} 的查询和事务写入，使用 JPA 实体的审计字段与乐观锁版本。
+ */
 <#list annotationList as anno>
 @${anno}
 </#list>
@@ -113,21 +113,29 @@ public class ${interfaceImplName} extends BaseService<${domainName}Dao,String,${
     }
 
 
+    /**
+     * 校验并保存新增记录。批量提交中的任一写入失败都会触发事务回滚。
+     *
+     * @param ${firstLowDomainName}Dtos 待保存的非空记录列表
+     * @return 保存后的记录列表
+     */
     @Override
     @Transactional
     public List<${domainName}Dto> save${domainName}(List<${domainName}Dto> ${firstLowDomainName}Dtos) {
         isEmptyThrow(${firstLowDomainName}Dtos, "A00004");
         List<${domainName}Dto> res = new ArrayList<>();
         for (${domainName}Dto ${firstLowDomainName}Dto : ${firstLowDomainName}Dtos) {
-            ${domainName} ${domainName} = new ${domainName}();
+            ${domainName} ${firstLowDomainName} = ReflectUtil.newInstance(${domainName}.class);
             ${firstLowDomainName}Dto.toNewEntityValidate();
-            BeanUtil.copyProperties(${firstLowDomainName}Dto,${domainName});
-            ${domainName}.setId(CommonKey.gennerString());
-            ${domainName}.setVersion(1);
-            ${domainName}.setIsEnabled(1);
-            ${domainName}.setCreateTime(new Date());
-            ${domainName}Dto ${firstLowDomainName}Dto1 = this.baseSaveReturnDto(${domainName}, ${firstLowDomainName}Dto);
-            res.add(${firstLowDomainName}Dto1);
+            BeanUtil.copyProperties(${firstLowDomainName}Dto, ${firstLowDomainName});
+            ${firstLowDomainName}.setId(CommonKey.gennerString());
+            ${firstLowDomainName}.setVersion(1);
+            ${firstLowDomainName}.setIsEnabled(1);
+            /*
+             * 审计时间使用本地时间，由服务端填充，不接受客户端传入的创建时间。
+             */
+            ${firstLowDomainName}.setCreateTime(LocalDateTime.now());
+            res.add(this.baseSaveReturnDto(${firstLowDomainName}, ${firstLowDomainName}Dto));
         }
         return res;
     }

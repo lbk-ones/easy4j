@@ -36,23 +36,27 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import io.github.lbkones.pure.text.SP;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Repository;
 import org.springframework.stereotype.Service;
 
 import java.io.File;
-import java.io.FileWriter;
 import java.io.IOException;
-import java.io.Writer;
+import java.io.StringWriter;
 import java.lang.reflect.*;
-import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * 与 jpa 和 easy4j 深度耦合 根据 jpa entity 生成 service、ServiceImpl、dto、Cotnroller
+ * 从 JPA 实体生成服务、DTO 和控制器，读入审计基类的继承字段。
+ * 生成时使用当前配置的目标目录，已有文件保留。
  *
  * @author likunkun
  * @create 2018-06-06 15:07
@@ -60,10 +64,18 @@ import java.util.stream.Collectors;
 @Desc("与 jpa 和 easy4j 深度耦合 根据 jpa entity 生成 service、ServiceImpl、dto、Cotnroller 代码 生成完成之后可以进行简单的增删改查")
 public class JpaGen extends AbstractCodeGen<ConfigJpaGen> {
 
+    /**
+     * 创建待绑定配置的生成器，由工厂方法完成初始化。
+     */
     private JpaGen() {
-
     }
 
+    /**
+     * 绑定本次任务的配置，调用 gen 时才写入文件。
+     *
+     * @param configJpaGen 工程生成配置
+     * @return 持有该配置的独立生成器
+     */
     public static JpaGen build(ConfigJpaGen configJpaGen) {
         JpaGen jpaGen = new JpaGen();
         jpaGen.setConfigGen(configJpaGen);
@@ -71,28 +83,20 @@ public class JpaGen extends AbstractCodeGen<ConfigJpaGen> {
     }
 
     /**
-     * 扫描dao的实体类
-     * 生成 dto dao层接口 业务接口 业务实现接口
+     * 扫描指定实体包，使用 UTF-8 读取模板并生成缺失的源码，保留已经存在的文件。
      *
-     * @throws Exception
+     * @throws Exception 扫描实体包、加载类或读写模板失败
      */
+    @Override
     protected void genTemplate() throws Exception {
         ConfigJpaGen configJpaGen = this.getConfigGen();
         String baseUrl = configJpaGen.getJavaBaseUrl();
         String workPath = configJpaGen.getMainClassPackage();
         String classPathTmpl = configJpaGen.getTmplClassPath();
-        String resourceBaseUrl = baseUrl + File.separator + "resources";
-        ClassPathResource classPathResource = new ClassPathResource(classPathTmpl);
-
-        URL url = classPathResource.getURL();
-        File file = new File(url.getPath());
-
-//        String realTmplPath = resourceBaseUrl+File.separator + classPathTmpl;
-//        checkDir(realTmplPath, "");
         String scanpackage = StrUtil.blankToDefault(configJpaGen.getScanPackageName(), "domain");
         Configuration cfg = new Configuration(Configuration.VERSION_2_3_31);
         cfg.setTemplateLoader(new ClassTemplateLoader(JpaGen.class, SP.SLASH + classPathTmpl));
-        //cfg.setDirectoryForTemplateLoading(file);
+        cfg.setDefaultEncoding(StandardCharsets.UTF_8.name());
         String domainBasePackage = workPath + "." + scanpackage;
         String interfacePackageName = workPath + ".service";
         String interfaceImplPackageName = workPath + ".service.impl";
@@ -105,33 +109,30 @@ public class JpaGen extends AbstractCodeGen<ConfigJpaGen> {
             throw new EasyException(domainBasePackage + "下没有找到需要生成的Entity实体");
         }
 
-
         String javaBaseUrl = baseUrl + File.separator + "java";
-        String s = checkDirReSolvePackageName(javaBaseUrl, interfacePackageName);
-        String s2 = checkDirReSolvePackageName(javaBaseUrl, interfaceImplPackageName);
-        String s3 = checkDirReSolvePackageName(javaBaseUrl, daoPackageName);
-        String s4 = checkDirReSolvePackageName(javaBaseUrl, dtoPackageName);
-        String s5 = checkDirReSolvePackageName(javaBaseUrl, controllerPackageName);
-
-
-        // gen interface
-        genInterface(cfg, configJpaGen, classes, javaBaseUrl, interfacePackageName, s);
-
-        // gen impl
-        genImpl(cfg, configJpaGen, classes, javaBaseUrl, interfaceImplPackageName, interfacePackageName, s2);
-
-        // gen dao
-        genDao(cfg, configJpaGen, classes, javaBaseUrl, daoPackageName, s3);
-
-        // gen dto
-        genDto(cfg, configJpaGen, classes, javaBaseUrl, dtoPackageName, s4);
-
-        // gen controller
-        genController(cfg, configJpaGen, classes, javaBaseUrl, controllerPackageName, workPath, s5);
+        genInterface(cfg, configJpaGen, classes, javaBaseUrl, interfacePackageName);
+        genImpl(cfg, configJpaGen, classes, javaBaseUrl, interfaceImplPackageName);
+        genDao(cfg, configJpaGen, classes, javaBaseUrl, daoPackageName);
+        genDto(cfg, configJpaGen, classes, javaBaseUrl, dtoPackageName);
+        genController(cfg, configJpaGen, classes, javaBaseUrl, controllerPackageName, workPath);
 
     }
 
-    private void genController(Configuration cfg, ConfigJpaGen configJpaGen, List<Class<?>> classes, String javaBaseUrl, String controllerPackageName, String workPath, String s5) throws IOException, TemplateException {
+    /**
+     * 为实体生成控制器，输出路径按目标包名确定。
+     *
+     * @param cfg 使用工程模板的 FreeMarker 配置
+     * @param configJpaGen 当前生成配置
+     * @param classes 扫描得到的实体类型
+     * @param javaBaseUrl Java 源码根目录
+     * @param controllerPackageName 控制器包名
+     * @param workPath 应用根包名，用于导入服务和 DTO
+     * @throws IOException 无法读取模板或写入源码
+     * @throws TemplateException 模板渲染失败
+     */
+    private void genController(Configuration cfg, ConfigJpaGen configJpaGen, List<Class<?>> classes,
+                                      String javaBaseUrl, String controllerPackageName, String workPath)
+            throws IOException, TemplateException {
         Template template3 = cfg.getTemplate("controller.ftl");
         for (Class<?> aClass : classes) {
             String p = aClass.getName();
@@ -166,7 +167,6 @@ public class JpaGen extends AbstractCodeGen<ConfigJpaGen> {
             importList.add(workPath + SP.DOT + "service" + SP.DOT + "I" + simpleName + "Service");
             genInterface.setImportList(importList);
 
-
             if (configJpaGen.getGenNote()) {
                 genInterface.setLineList(
                         ListTs.asList(
@@ -176,20 +176,24 @@ public class JpaGen extends AbstractCodeGen<ConfigJpaGen> {
                         ));
             }
 
-
-            String s1 = combineUrlAndPackageName(s5, controllerPackageName) + File.separator + genInterface.getControllerName() + ".java";
-            File file = new File(s1);
-            if (file.exists()) {
-                continue;
-            }
-            System.out.println("gen controller:" + s1);
-            try (Writer out = new FileWriter(s1)) {
-                template3.process(genInterface, out);
-            }
+            writeSource(template3, genInterface, javaBaseUrl, controllerPackageName, genInterface.getControllerName());
         }
     }
 
-    private void genInterface(Configuration cfg, ConfigJpaGen configJpaGen, List<Class<?>> classes, String javaBaseUrl, String interfacePackageName, String s) throws IOException, TemplateException {
+    /**
+     * 为实体生成服务接口，输出路径按目标包名确定。
+     *
+     * @param cfg 使用工程模板的 FreeMarker 配置
+     * @param configJpaGen 当前生成配置
+     * @param classes 扫描得到的实体类型
+     * @param javaBaseUrl Java 源码根目录
+     * @param interfacePackageName 服务接口包名
+     * @throws IOException 无法读取模板或写入源码
+     * @throws TemplateException 模板渲染失败
+     */
+    private void genInterface(Configuration cfg, ConfigJpaGen configJpaGen, List<Class<?>> classes,
+                                     String javaBaseUrl, String interfacePackageName)
+            throws IOException, TemplateException {
         String workPath = configJpaGen.getMainClassPackage();
         Template template = cfg.getTemplate("iservice.ftl");
         for (Class<?> aClass : classes) {
@@ -215,19 +219,24 @@ public class JpaGen extends AbstractCodeGen<ConfigJpaGen> {
                         ));
             }
 
-            String s1 = combineUrlAndPackageName(s, interfacePackageName) + File.separator + genInterface.getInterfaceName() + ".java";
-            File file = new File(s1);
-            if (file.exists()) {
-                continue;
-            }
-            System.out.println("gen interface:" + s1);
-            try (Writer out = new FileWriter(s1)) {
-                template.process(genInterface, out);
-            }
+            writeSource(template, genInterface, javaBaseUrl, interfacePackageName, genInterface.getInterfaceName());
         }
     }
 
-    private void genImpl(Configuration cfg, ConfigJpaGen configJpaGen, List<Class<?>> classes, String javaBaseUrl, String interfaceImplPackageName, String interfacePackageName, String s2) throws IOException, TemplateException {
+    /**
+     * 为实体生成服务实现，输出路径按目标包名确定。
+     *
+     * @param cfg 使用工程模板的 FreeMarker 配置
+     * @param configJpaGen 当前生成配置
+     * @param classes 扫描得到的实体类型
+     * @param javaBaseUrl Java 源码根目录
+     * @param interfaceImplPackageName 服务实现包名
+     * @throws IOException 无法读取模板或写入源码
+     * @throws TemplateException 模板渲染失败
+     */
+    private void genImpl(Configuration cfg, ConfigJpaGen configJpaGen, List<Class<?>> classes,
+                                String javaBaseUrl, String interfaceImplPackageName)
+            throws IOException, TemplateException {
         String workPath = configJpaGen.getMainClassPackage();
         Template template2 = cfg.getTemplate("iserviceimpl.ftl");
         for (Class<?> aClass : classes) {
@@ -241,9 +250,6 @@ public class JpaGen extends AbstractCodeGen<ConfigJpaGen> {
             genInterface.setDomainName(simpleName);
             genInterface.setFirstLowDomainName(StrUtil.lowerFirst(simpleName));
 
-            String importInterface = interfacePackageName + "." + genInterface.getInterfaceName();
-
-
             if (configJpaGen.getGenNote()) {
                 genInterface.setLineList(
                         ListTs.asList(
@@ -253,37 +259,38 @@ public class JpaGen extends AbstractCodeGen<ConfigJpaGen> {
                         ));
             }
 
-
             List<String> annotationList = ListTs.newArrayList();
             annotationList.add(Service.class.getSimpleName());
             genInterface.setAnnotationList(annotationList);
 
             List<String> importList = ListTs.newArrayList();
             importList.add(Service.class.getName());
-//            importList.add(importInterface);
             importList.add(BaseService.class.getName());
-
 
             importList.add(workPath + SP.DOT + "dto" + SP.DOT + simpleName + "Dto");
             importList.add(workPath + SP.DOT + "service" + SP.DOT + "I" + simpleName + "Service");
-            importList.add(workPath + SP.DOT + "domain" + SP.DOT + simpleName);
+            importList.add(aClass.getName());
             importList.add(workPath + SP.DOT + "dao" + SP.DOT + simpleName + "Dao");
 
             genInterface.setImportList(importList);
-            String s1 = combineUrlAndPackageName(s2, interfaceImplPackageName) + File.separator + genInterface.getInterfaceImplName() + ".java";
-            File file = new File(s1);
-            if (file.exists()) {
-                continue;
-            }
-            System.out.println("gen impl:" + s1);
-
-            try (Writer out = new FileWriter(s1)) {
-                template2.process(genInterface, out);
-            }
+            writeSource(template2, genInterface, javaBaseUrl, interfaceImplPackageName, genInterface.getInterfaceImplName());
         }
     }
 
-    private void genDao(Configuration cfg, ConfigJpaGen configJpaGen, List<Class<?>> classes, String javaBaseUrl, String daoPackageName, String s3) throws IOException, TemplateException {
+    /**
+     * 为实体生成仓库接口，输出路径按目标包名确定。
+     *
+     * @param cfg 使用工程模板的 FreeMarker 配置
+     * @param configJpaGen 当前生成配置
+     * @param classes 扫描得到的实体类型
+     * @param javaBaseUrl Java 源码根目录
+     * @param daoPackageName 仓库接口包名
+     * @throws IOException 无法读取模板或写入源码
+     * @throws TemplateException 模板渲染失败
+     */
+    private void genDao(Configuration cfg, ConfigJpaGen configJpaGen, List<Class<?>> classes,
+                               String javaBaseUrl, String daoPackageName)
+            throws IOException, TemplateException {
         Template template3 = cfg.getTemplate("dao.ftl");
         for (Class<?> aClass : classes) {
             String p = aClass.getName();
@@ -293,7 +300,6 @@ public class JpaGen extends AbstractCodeGen<ConfigJpaGen> {
             genInterface.setPackageName(daoPackageName);
             genInterface.setDaoClassName(simpleName + "Dao");
             genInterface.setDomainName(simpleName);
-
 
             List<String> importList = ListTs.newArrayList();
             importList.add(Repository.class.getName());
@@ -316,19 +322,24 @@ public class JpaGen extends AbstractCodeGen<ConfigJpaGen> {
                         ));
             }
 
-            String s1 = combineUrlAndPackageName(s3, daoPackageName) + File.separator + genInterface.getDaoClassName() + ".java";
-            File file = new File(s1);
-            if (file.exists()) {
-                continue;
-            }
-            System.out.println("gen dao:" + s1);
-            try (Writer out = new FileWriter(s1)) {
-                template3.process(genInterface, out);
-            }
+            writeSource(template3, genInterface, javaBaseUrl, daoPackageName, genInterface.getDaoClassName());
         }
     }
 
-    private void genDto(Configuration cfg, ConfigJpaGen configJpaGen, List<Class<?>> classes, String javaBaseUrl, String dtoPackageName, String s4) throws IOException, TemplateException {
+    /**
+     * 为实体生成数据传输对象，输出路径按目标包名确定。
+     *
+     * @param cfg 使用工程模板的 FreeMarker 配置
+     * @param configJpaGen 当前生成配置
+     * @param classes 扫描得到的实体类型
+     * @param javaBaseUrl Java 源码根目录
+     * @param dtoPackageName 数据传输对象包名
+     * @throws IOException 无法读取模板或写入源码
+     * @throws TemplateException 模板渲染失败
+     */
+    private void genDto(Configuration cfg, ConfigJpaGen configJpaGen, List<Class<?>> classes,
+                               String javaBaseUrl, String dtoPackageName)
+            throws IOException, TemplateException {
         Template template4 = cfg.getTemplate("dto.ftl");
         List<String> collect = Arrays.stream(ReflectUtil.getFields(BaseDto.class)).map(Field::getName).distinct().collect(Collectors.toList());
         for (Class<?> aClass : classes) {
@@ -410,27 +421,57 @@ public class JpaGen extends AbstractCodeGen<ConfigJpaGen> {
             annotationList.add(EqualsAndHashCode.class.getSimpleName() + "(callSuper = true)");
             genInterface.setAnnotationList(annotationList);
 
-            String s1 = combineUrlAndPackageName(s4, dtoPackageName) + File.separator + genInterface.getDtoClassName() + ".java";
-            File file = new File(s1);
-            if (file.exists()) {
-                continue;
-            }
-            System.out.println("gen dto:" + s1);
-            try (Writer out = new FileWriter(s1)) {
-                template4.process(genInterface, out);
+            writeSource(template4, genInterface, javaBaseUrl, dtoPackageName, genInterface.getDtoClassName());
+        }
+    }
+
+    /**
+     * 渲染完成后以 UTF-8 创建源码文件。生成器与用户编辑同一目标时保留已经存在的版本。
+     *
+     * @param template 待渲染的模板
+     * @param model 模板数据
+     * @param root Java 源码根目录
+     * @param packageName 生成类型所在包
+     * @param typeName 不含扩展名的类型名
+     * @throws IOException 创建目录或写文件失败
+     * @throws TemplateException 模板渲染失败
+     */
+    private void writeSource(Template template, Object model, String root, String packageName, String typeName)
+            throws IOException, TemplateException {
+        Path target = Path.of(combineUrlAndPackageName(root, packageName), typeName + ".java");
+        if (Files.isRegularFile(target)) {
+            return;
+        }
+        /*
+         * 先在内存中渲染，避免模板异常留下半份源码。创建文件时再次原子检查，
+         * 另一任务在渲染期间先写入时不覆盖它。
+         */
+        StringWriter source = new StringWriter();
+        template.process(model, source);
+        Files.createDirectories(target.getParent());
+        try {
+            Files.writeString(target, source.toString(), StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
+        } catch (FileAlreadyExistsException occupied) {
+            if (!Files.isRegularFile(target)) {
+                throw occupied;
             }
         }
     }
 
-
+    /**
+     * 计算 DTO 字段类型。日期转字符串开关也适用于审计基类的本地时间。
+     *
+     * @param configJpaGen 当前生成配置，日期转字符串默认开启
+     * @param typeClass 实体字段的非空 Java 类型
+     * @return 生成的 DTO 字段简单类型名
+     */
     public String getSimpleName(ConfigJpaGen configJpaGen, Class<?> typeClass) {
         String simpleName = typeClass.getSimpleName();
-        Boolean genDtoDateToString = configJpaGen.getGenDtoDateToString();
-        if (genDtoDateToString && "Date".equals(simpleName)) {
+        if (Boolean.TRUE.equals(configJpaGen.getGenDtoDateToString())
+                && (typeClass == LocalDateTime.class || "Date".equals(simpleName))) {
             return "String";
         }
         return simpleName;
     }
-
 
 }

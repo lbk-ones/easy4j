@@ -14,24 +14,52 @@
  */
 package io.github.lbkones.registry.nacos;
 
-import io.github.lbkones.pure.spring.SpringUtil;
 import easy4j.infra.context.ContextChannel;
 import easy4j.infra.context.Easy4jContext;
 import easy4j.infra.context.api.sca.Easy4jNacosInvokerApi;
-import org.springframework.web.client.RestTemplate;
+import io.github.lbkones.pure.spring.SpringUtil;
 
+/**
+ * 将 Easy4j 上下文的服务调用入口解析到当前容器的 Nacos 调用器。
+ * SPI 不单独创建或持有客户端，服务发现关闭时允许其他通道处理。
+ */
 public class ScaContextChannel implements ContextChannel {
 
+    /**
+     * 按接口类型或注册名查找容器实例。
+     *
+     * @param name 请求的组件名称
+     * @param aclass 调用方要求的类型，按名称查询时可为空
+     * @param <T> 组件类型
+     * @return 已注册的调用器，不匹配或未启用时返回 null
+     */
     @Override
     public <T> T listener(String name, Class<T> aclass) {
-        if (Easy4jNacosInvokerApi.class == aclass || getDefaultName(Easy4jNacosInvokerApi.class).equals(name)) {
-            return aclass.cast(NamingServerInvoker.createByEnv(SpringUtil.getBean(RestTemplate.class)));
+        if (aclass != Easy4jNacosInvokerApi.class && !getDefaultName(Easy4jNacosInvokerApi.class).equals(name)) {
+            return null;
         }
-        return null;
+        var context = SpringUtil.getApplicationContext();
+        if (context == null) {
+            return null;
+        }
+        var invoker = context.getBeanProvider(NamingServerInvoker.class).getIfAvailable();
+        if (aclass != null) {
+            return aclass.isInstance(invoker) ? aclass.cast(invoker) : null;
+        }
+        /*
+         * 仅按名称查询时，ContextPlugins 以 Object 接收结果，此处没有可调用 cast 的类型令牌。
+         */
+        @SuppressWarnings("unchecked")
+        T byName = (T) invoker;
+        return byName;
     }
 
+    /**
+     * 通道由 SPI 加载，注册工作由调用器在 Spring 初始化时完成。
+     *
+     * @param context 当前应用的 Easy4j 上下文
+     */
     @Override
-    public void init(Easy4jContext easy4JContextThread) {
-
+    public void init(Easy4jContext context) {
     }
 }

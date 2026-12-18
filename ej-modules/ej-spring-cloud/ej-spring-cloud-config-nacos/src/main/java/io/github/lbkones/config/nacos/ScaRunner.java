@@ -25,7 +25,7 @@ import easy4j.infra.base.resolve.StandAbstractEasy4jResolve;
 import io.github.lbkones.pure.system.SysConstant;
 import io.github.lbkones.config.api.ConfigCenterFactory;
 import lombok.extern.slf4j.Slf4j;
-import org.checkerframework.checker.nullness.qual.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Autowired;

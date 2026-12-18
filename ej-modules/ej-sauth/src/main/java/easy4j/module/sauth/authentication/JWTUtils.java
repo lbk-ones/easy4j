@@ -108,7 +108,7 @@ public class JWTUtils {
             secret = Easy4j.getEjSysProperties().getSauth().getJwtSecret();
         }
         return JwtUtil.verifyHs256(token, secret.getBytes(StandardCharsets.UTF_8),
-                header -> JacksonUtil.parseObject(header).path("alg").asText());
+                header -> JacksonUtil.parseObject(header).path("alg").asString());
     }
 
 }

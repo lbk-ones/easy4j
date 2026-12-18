@@ -1,8 +1,9 @@
 package easy4j.infra.initializr;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 import easy4j.infra.common.utils.servletmvc.Easy4jServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -16,10 +17,12 @@ import java.util.Map;
  */
 public final class InitializrServlet extends Easy4jServlet {
     private static final int MAX_BYTES = 16384;
-    private final ObjectMapper mapper = new ObjectMapper()
+    private final JsonMapper mapper = JsonMapper.builder()
+            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-            .enable(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
-            .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT);
+            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
+            .build();
     private final ProjectGenerator generator;
 
     /**
@@ -99,9 +102,9 @@ public final class InitializrServlet extends Easy4jServlet {
                 throw new IllegalArgumentException("请填写项目信息");
             }
             files = generator.render(project);
-        } catch (JsonProcessingException | IllegalArgumentException failure) {
+        } catch (JacksonException | IllegalArgumentException failure) {
             response.setStatus(400);
-            String message = failure instanceof JsonProcessingException ? "项目参数格式错误" : failure.getMessage();
+            String message = failure instanceof JacksonException ? "项目参数格式错误" : failure.getMessage();
             mapper.writeValue(response.getOutputStream(), Map.of("message", message));
             return;
         }

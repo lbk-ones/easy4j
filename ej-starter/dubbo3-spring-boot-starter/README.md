@@ -1,6 +1,6 @@
 # dubbo3-spring-boot-starter
 
-在[标准 Starter](../ej-spring-boot-starter/README.md)的 Servlet 功能基础上集成 Dubbo 3、Nacos 注册与配置、Sentinel 和 Jaeger。仅需服务治理时可单用 [ej-dnspom](../../ej-modules/ej-dns/README.md)。
+在[标准 Starter](../ej-spring-boot-starter/README.md)的 Servlet 功能基础上集成 Dubbo 3、Nacos 注册与配置、Sentinel 和 Jaeger。链路上报默认关闭，设置 `opentracing.jaeger.enabled=true` 后启用，采集地址见[连接说明](../../docs/connections.md)。仅需服务治理时可单用 [ej-dnspom](../../ej-modules/ej-dns/README.md)。
 
 ## 1. 引入依赖
 
@@ -110,6 +110,8 @@ mvn -pl :dubbo3-spring-boot-starter -am test "-Dtest=DnsIntegrationTest" "-Ddns.
 提供端从 `bootstrap.yaml` 读取 Nacos 入口，由远端 `common.yaml` 设置 `easy4j.disabled.db.autoddl=true`。消费端从本地 properties 读取。核对两端 [H2 系统表与 SQL](../../ej-modules/ej-dns/README.md#关闭系统表初始化)，结束后删除测试文件。日志见 `target/dns-provider.log`。
 
 ### Spring Boot 新旧进程互通
+
+以下为切换 Jackson 3 之前的历史验证。Easy4j 3.0.0 不承诺跨版本互通，请同步升级两端。
 
 测试另用 `@EnableEasy4jRpc`、`@RpcService`、`@RpcProxy` 验证独立的 Easy4j RPC。仅用 Dubbo 无需这些注解。两端核对 Boot 版本、中文标记、大整数 ID 和异常后配置更新，覆盖 Kryo、Jackson 二进制与 HTTP。
 

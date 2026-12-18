@@ -30,7 +30,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
-import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
+import org.springframework.data.redis.serializer.GenericJacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
 
@@ -41,8 +41,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Config
- * 缓存配置
+ * 为当前应用配置 Redis 共享缓存与独立的 Caffeine 本地缓存。
  *
  * @author bokun.li
  * @date 2025/6/12
@@ -52,23 +51,28 @@ import java.util.concurrent.TimeUnit;
 public class Config {
 
 
+    /**
+     * 为不同区域设置有效期，使用与 RedisTemplate 相同的无类型标记 JSON 值。
+     *
+     * @param connectionFactory Spring 管理的连接工厂
+     * @return 禁止缓存空值的共享缓存管理器
+     */
     @Bean(SysConstant.REDIS_CACHE_MANAGER)
     @DependsOn(SysConstant.REDIS_CONNECTION_FACTORY)
     @Primary
     @ModuleBoolean(SysConstant.EASY4J_REDIS_ENABLE)
     public CacheManager redisCacheManager(RedisConnectionFactory connectionFactory) {
-        // 默认缓存配置
+        var values = new GenericJacksonJsonRedisSerializer(JacksonUtil.getMapper());
         RedisCacheConfiguration defaultConfig = RedisCacheConfiguration.defaultCacheConfig()
-//                .entryTtl(Duration.ofMinutes(10))
                 .computePrefixWith(cacheName -> cacheName + SP.COLON)
                 .serializeKeysWith(RedisSerializationContext.SerializationPair.fromSerializer(new StringRedisSerializer()))
-                .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(new GenericJackson2JsonRedisSerializer(JacksonUtil.getMapper())))
+                .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(values))
                 .disableCachingNullValues();
 
-        // 自定义缓存配置
+        /*
+         * 普通区域与会话区域分开配置，调整会话过期时间不影响普通缓存。
+         */
         Map<String, RedisCacheConfiguration> cacheConfigurations = new HashMap<>();
-
-        // 为特定缓存区域设置不同的过期时间
         cacheConfigurations.put(SysConstant.PARAM_PREFIX, defaultConfig.entryTtl(Duration.ofMinutes(20)));
         long seconds = Easy4j.getEjSysProperties().getSauth().getSessionExpireTimeSeconds();
         cacheConfigurations.put(SysConstant.PARAM_PREFIX_SESSION, defaultConfig.entryTtl(Duration.ofSeconds(seconds)));

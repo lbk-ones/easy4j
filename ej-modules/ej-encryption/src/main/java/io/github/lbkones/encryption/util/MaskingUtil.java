@@ -14,8 +14,9 @@
  */
 package io.github.lbkones.encryption.util;
 
+import easy4j.infra.common.utils.json.JacksonUtil;
 import io.github.lbkones.pure.bean.ReflectUtil;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.github.lbkones.encryption.annotation.MaskField;
 import io.github.lbkones.pure.collection.SetUtil;
 
@@ -29,7 +30,7 @@ import java.util.*;
  */
 public class MaskingUtil {
 
-    private static final ObjectMapper objectMapper = EncryptionJson.getMapper();
+    private static final ObjectMapper objectMapper = JacksonUtil.getMapperWithNulls();
 
     /**
      * 原地处理本次响应，按引用去重以支持共享对象和自引用容器。
