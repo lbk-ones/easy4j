@@ -20,6 +20,7 @@ import io.github.lbkones.base.properties.EjSysProperties;
 import io.github.lbkones.base.resolve.DataSourceUrlResolve;
 import io.github.lbkones.base.starter.env.AbstractEasy4jEnvironment;
 import io.github.lbkones.base.starter.env.Easy4j;
+import io.github.lbkones.base.starter.env.EnvironmentRefreshPolicy;
 import io.github.lbkones.pure.jdbc.DbType;
 import io.github.lbkones.pure.concurrent.Easy4jThreads;
 import io.github.lbkones.pure.jdbc.SqlType;
@@ -140,7 +141,7 @@ public class DataSourceEnvironment extends AbstractEasy4jEnvironment {
 
     /**
      * 关闭 Druid 时强制使用 HikariCP，同时清空过滤器和 AOP 规则并关闭统计与监控。
-     * 启用时仅在显式选择 log4j3 后写入 JVM 日志设置。
+     * 启用时仅在应用启动且显式选择 log4j3 后写入 JVM 日志设置，刷新副本不改变全局状态。
      *
      * @param environment 当前应用的环境，已包含模块默认配置
      * @param application 本轮启动的 Spring 应用
@@ -162,13 +163,9 @@ public class DataSourceEnvironment extends AbstractEasy4jEnvironment {
             }
             return;
         }
-        if (StrUtil.contains(getProperty(SysConstant.DRUID_FILTER), "log4j3")) {
-            System.setProperty("druid.log.conn", "false");
-            System.setProperty("druid.log.stmt", "true");
-            System.setProperty("druid.log.stmt.executableSql", "true");
-            System.setProperty("druid.log.rs", "false");
-            System.setProperty("druid.log.conn.logError", "true");
-            System.setProperty("druid.log.stmt.logError", "true");
-        }
+        /*
+         * 刷新策略只返回本轮允许写入的 JVM 参数，数据源属性仍按本轮配置重新生成。
+         */
+        EnvironmentRefreshPolicy.druidLogSettings(environment).forEach(System::setProperty);
     }
 }

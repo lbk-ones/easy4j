@@ -29,6 +29,7 @@ import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.admin.SpringApplicationAdminJmxAutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionEvaluationReport;
 import org.springframework.boot.bootstrap.DefaultBootstrapContext;
+import org.springframework.boot.env.DefaultPropertiesPropertySource;
 import org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration;
 import org.springframework.boot.data.redis.autoconfigure.DataRedisReactiveAutoConfiguration;
 import org.springframework.boot.data.redis.autoconfigure.DataRedisRepositoriesAutoConfiguration;
@@ -40,6 +41,7 @@ import org.springframework.boot.logging.DeferredLogs;
 import org.springframework.boot.support.EnvironmentPostProcessorsFactory;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
@@ -70,6 +72,61 @@ import static org.junit.Assert.*;
 public class EnvironmentChainTest {
     @Rule
     public TemporaryFolder files = new TemporaryFolder();
+
+    /**
+     * 验证启动字段遵循 Spring 宽松绑定规则，列表、映射项和驼峰写法不能绕过限制，
+     * 近似前缀的业务字段与可动态调整的日志级别仍可刷新。
+     */
+    @Test
+    public void matchesStartupPropertiesByCompleteSegments() {
+        for (String key : List.of("easy4j.dataSourceUrl", "easy4j.data_source_url",
+                "spring.datasource.hikari.maximumPoolSize", "spring.datasource.druid.max-active",
+                "spring.quartz.jdbc.initializeSchema", "druid.log.stmt.executableSql",
+                "easy4j.dynamicDataSource.pools[0].url", "spring.cloud.refresh.never-refreshable[0]")) {
+            assertTrue(key, EnvironmentRefreshPolicy.isStartupOnly(key));
+        }
+        for (String key : List.of("spring.datasource-extra.limit", "orders.banner", "logging.level.root",
+                "easy4j.schedule.print-log", "easy4j.server-port", "easy4j.server-name", "")) {
+            assertFalse(key, EnvironmentRefreshPolicy.isStartupOnly(key));
+        }
+        assertFalse(EnvironmentRefreshPolicy.isStartupOnly(null));
+    }
+
+    /**
+     * 模拟两个应用在同一进程内先后启动，只有携带原应用默认属性的副本才受刷新限制。
+     * 验证可选的 Druid 日志设置与所属应用隔离，关闭后不再保留上下文引用。
+     */
+    @Test
+    public void isolatesStartupSettingsFromRefreshCopies() {
+        var copy = new StandardEnvironment();
+        var filters = new MapPropertySource("filters", Map.of(SysConstant.DRUID_FILTER, "stat,log4j3"));
+        try (var app = new GenericApplicationContext(); var sibling = new GenericApplicationContext()) {
+            var live = app.getEnvironment();
+            live.getPropertySources().addFirst(filters);
+            app.refresh();
+            EnvironmentResource.attach(app);
+            sibling.refresh();
+            EnvironmentResource.attach(sibling);
+
+            /*
+             * 即使已有应用启动，另一个应用仍能使用本身的过滤器设置。
+             * 副本不得再次改写 JVM，也不能取到同进程其他应用的启动属性。
+             */
+            var other = sibling.getEnvironment();
+            other.getPropertySources().addFirst(new MapPropertySource("filters",
+                    Map.of(SysConstant.DRUID_FILTER, "stat")));
+            copy.getPropertySources().addFirst(filters);
+            copy.getPropertySources().addLast(live.getPropertySources().get(DefaultPropertiesPropertySource.NAME));
+            assertFalse(EnvironmentRefreshPolicy.isRefresh(live));
+            assertFalse(EnvironmentRefreshPolicy.isRefresh(other));
+            assertTrue(EnvironmentRefreshPolicy.isRefresh(copy));
+            assertSame(live, EnvironmentRefreshPolicy.refreshSource(copy).orElseThrow());
+            assertEquals("true", EnvironmentRefreshPolicy.druidLogSettings(live).get("druid.log.stmt"));
+            assertTrue(EnvironmentRefreshPolicy.druidLogSettings(other).isEmpty());
+            assertTrue(EnvironmentRefreshPolicy.druidLogSettings(copy).isEmpty());
+        }
+        assertTrue(EnvironmentRefreshPolicy.refreshSource(copy).isEmpty());
+    }
 
     /**
      * 使用与父类字段归一化后重名的端口和直接同名的服务名，复现扩展配置的两种遮蔽场景。

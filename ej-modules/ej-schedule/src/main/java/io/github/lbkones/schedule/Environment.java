@@ -19,6 +19,7 @@ import io.github.lbkones.pure.net.NetUtil;
 import io.github.lbkones.pure.system.SystemUtil;
 import io.github.lbkones.base.starter.env.AbstractEasy4jEnvironment;
 import io.github.lbkones.base.starter.env.Easy4j;
+import io.github.lbkones.base.starter.env.EnvironmentRefreshPolicy;
 import io.github.lbkones.pure.jdbc.DbType;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.system.SysConstant;
@@ -48,9 +49,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 
+import static io.github.lbkones.base.starter.env.EnvironmentRefreshPolicy.QUARTZ_INITIALIZE_SCHEMA;
+import static io.github.lbkones.base.starter.env.EnvironmentRefreshPolicy.QUARTZ_SCHEMA_NEVER;
+
 /**
  * 为当前应用选择 Quartz 存储、线程和调度方式。
- * JDBC 禁用时同时约束 Boot 的初始化脚本和调度器生命周期，不创建临时连接。
+ * 仅在应用启动且允许 JDBC 建表时打开临时连接，读取元数据后立即关闭。
+ * 刷新副本复用所属应用的建表判断，其他默认属性按本轮配置重新生成。
  */
 public class Environment extends AbstractEasy4jEnvironment {
 
@@ -61,9 +66,6 @@ public class Environment extends AbstractEasy4jEnvironment {
     private static final String PROPERTY_SOURCE = "easy4j-module-schedule";
     private static final String AUTO_STARTUP = "spring.quartz.auto-startup";
     private static final String MEMORY = "memory";
-    private static final String INITIALIZE_SCHEMA = "spring.quartz.jdbc.initialize-schema";
-    private static final String SCHEMA_NEVER = "never";
-    private static final String SCHEMA_ALWAYS = "always";
     private static final String TABLE_TYPE = "TABLE";
 
     /*
@@ -109,7 +111,7 @@ public class Environment extends AbstractEasy4jEnvironment {
 
     /**
      * 为启用了 Quartz 的应用提供调度器、任务存储和工作线程池的默认配置。
-     * 初始化阶段读取数据库类型和表结构，用于选择 JDBC 代理及初始化策略。
+     * 根据本轮数据库类型选择 JDBC 代理，只有启动时需要读取表结构。
      *
      * @return 供 Spring Boot 绑定的 Quartz 默认配置，缺少 Quartz 时返回 null
      */
@@ -127,7 +129,7 @@ public class Environment extends AbstractEasy4jEnvironment {
         if (Config.worker(configEnvironment)) {
             properties.setProperty(AUTO_STARTUP, SP.FALSE);
             properties.setProperty(ScheduleConstants.JOB_STORE_TYPE, MEMORY);
-            properties.setProperty(INITIALIZE_SCHEMA, SCHEMA_NEVER);
+            properties.setProperty(QUARTZ_INITIALIZE_SCHEMA, QUARTZ_SCHEMA_NEVER);
             properties.setProperty(THREAD_POOL_CLASS,
                     ScheduleZeroSizeThreadPool.class.getName());
             return properties;
@@ -150,27 +152,9 @@ public class Environment extends AbstractEasy4jEnvironment {
          * 禁用自动建表时跳过临时连接和表探测，明确要求 Spring Boot 不执行 Quartz 初始化脚本。
          */
         boolean jdbcStore = ScheduleConstants.JDBC.equalsIgnoreCase(jobStoreType);
-        boolean initializeSchema = false;
-        if (jdbcStore && !Easy4j.isDbAutoDdlDisabled(configEnvironment)) {
-            TempDataSource tempDataSource = OrmInternal.getTempDataSource();
-            Connection quietConnection = tempDataSource.getQuietConnection();
-            try {
-                Dialect select = DialectFactory.get(quietConnection);
-                /*
-                 * 各库元数据可能使用小写表名，两种前缀均未命中时才交给 Boot 建表。
-                 */
-                String[] tableTypes = {TABLE_TYPE};
-                List<TableMetadata> tables = select.getAllTableInfoByTableType(tablePrefix + SP.PERCENT, tableTypes);
-                if (ListTs.isEmpty(tables)) {
-                    tables = select.getAllTableInfoByTableType(tablePrefix.toLowerCase() + SP.PERCENT, tableTypes);
-                    initializeSchema = ListTs.isEmpty(tables);
-                }
-            } finally {
-                JdbcHelper.close(quietConnection);
-            }
-        }
-
-        properties.setProperty(INITIALIZE_SCHEMA, initializeSchema ? SCHEMA_ALWAYS : SCHEMA_NEVER);
+        String schemaMode = EnvironmentRefreshPolicy.quartzSchemaMode(configEnvironment, PROPERTY_SOURCE,
+                jdbcStore, () -> quartzTablesMissing(tablePrefix));
+        properties.setProperty(QUARTZ_INITIALIZE_SCHEMA, schemaMode);
         if (jdbcStore) {
             /*
              * JDBC 存储使用数据库表和集群成员协调；内存模式由 Quartz 选择本地存储。
@@ -210,6 +194,32 @@ public class Environment extends AbstractEasy4jEnvironment {
          */
         properties.setProperty(MAX_BATCH_SIZE, SP.ONE);
         return properties;
+    }
+
+    /**
+     * 启动时用临时连接探测 Quartz 表，读取元数据后立即关闭连接。
+     *
+     * @param tablePrefix 当前调度器的表名前缀
+     * @return 未找到任务表时返回 true
+     * @throws RuntimeException 数据库连接或表结构查询失败
+     */
+    private boolean quartzTablesMissing(String tablePrefix) {
+        TempDataSource tempDataSource = OrmInternal.getTempDataSource();
+        Connection quietConnection = tempDataSource.getQuietConnection();
+        try {
+            Dialect select = DialectFactory.get(quietConnection);
+            /*
+             * 各库元数据可能使用小写表名，两种前缀均未命中时才交给 Boot 建表。
+             */
+            String[] tableTypes = {TABLE_TYPE};
+            List<TableMetadata> tables = select.getAllTableInfoByTableType(tablePrefix + SP.PERCENT, tableTypes);
+            if (ListTs.isEmpty(tables)) {
+                tables = select.getAllTableInfoByTableType(tablePrefix.toLowerCase() + SP.PERCENT, tableTypes);
+            }
+            return ListTs.isEmpty(tables);
+        } finally {
+            JdbcHelper.close(quietConnection);
+        }
     }
 
     /**
@@ -255,14 +265,14 @@ public class Environment extends AbstractEasy4jEnvironment {
             sources.addFirst(new MapPropertySource(JDBC_DISABLED, Map.of(
                     AUTO_STARTUP, false,
                     ScheduleConstants.JOB_STORE_TYPE, MEMORY,
-                    INITIALIZE_SCHEMA, SCHEMA_NEVER)));
+                    QUARTZ_INITIALIZE_SCHEMA, QUARTZ_SCHEMA_NEVER)));
             return;
         }
         if (ScheduleConstants.JDBC.equalsIgnoreCase(environment.getProperty(ScheduleConstants.JOB_STORE_TYPE))
                 && Easy4j.isDbAutoDdlDisabled(environment)) {
             sources.addFirst(new MapPropertySource(JDBC_DISABLED, Map.of(
                     AUTO_STARTUP, false,
-                    INITIALIZE_SCHEMA, SCHEMA_NEVER)));
+                    QUARTZ_INITIALIZE_SCHEMA, QUARTZ_SCHEMA_NEVER)));
         }
     }
 }

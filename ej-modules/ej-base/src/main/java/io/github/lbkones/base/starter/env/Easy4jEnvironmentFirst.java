@@ -83,7 +83,10 @@ public class Easy4jEnvironmentFirst extends AbstractEasy4jEnvironment {
         }
     }
 
-    @Order(ConfigDataEnvironmentPostProcessor.ORDER + 1)
+    /**
+     * 远端启动属性恢复后再解析本地配置中的引用，避免读取本轮被拒绝的值。
+     */
+    @Order(ConfigDataEnvironmentPostProcessor.ORDER + 2)
     public static class ApplyConfigData implements EnvironmentPostProcessor {
         /**
          * 正式 Config Data 加载后整理派生属性，并将注解默认值移到集合末尾。
@@ -103,8 +106,10 @@ public class Easy4jEnvironmentFirst extends AbstractEasy4jEnvironment {
         }
     }
 
-    // Config Data can introduce settings from profile documents and imports after the early pass.
-    @Order(ConfigDataEnvironmentPostProcessor.ORDER + 3)
+    /**
+     * 本地派生值和远端别名准备完成后再应用线程配置。
+     */
+    @Order(ConfigDataEnvironmentPostProcessor.ORDER + 4)
     public static class AfterConfigData implements EnvironmentPostProcessor {
         /**
          * 在正式配置与远端配置可用后，将虚拟线程设置应用到当前 Spring 环境。

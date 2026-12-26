@@ -14,21 +14,28 @@
  */
 package io.github.lbkones.log.logback;
 
+import ch.qos.logback.classic.PatternLayout;
+import io.github.lbkones.base.starter.env.EnvironmentResource;
 import io.github.lbkones.pure.net.NetUtil;
+import io.github.lbkones.pure.system.SysConstant;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.context.properties.bind.BindException;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
+import org.springframework.boot.env.DefaultPropertiesPropertySource;
 import org.springframework.boot.logging.LogFile;
+import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
+import org.springframework.mock.env.MockEnvironment;
 
 import java.nio.file.Path;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -43,6 +50,41 @@ public class LogbackEnvironmentTest {
     private static final String FILE_FORMAT = "logging.structured.format.file";
     private static final String ARCHIVE_PATTERN = "logging.logback.rollingpolicy.file-name-pattern";
     private static final String MAX_FILE_SIZE = "logging.logback.rollingpolicy.max-file-size";
+
+    /**
+     * 模拟应用在启动后移除链路转换器，刷新副本应继续计算日志格式，不能重装转换器。
+     * 在转换表的锁内恢复测试前的供应器，避免改变其他应用的日志行为。
+     */
+    @Test
+    public void refreshesPatternsWithoutRegisteringConverters() {
+        var converters = PatternLayout.DEFAULT_CONVERTER_SUPPLIER_MAP;
+        String trace = SysConstant.TRACE_ID_NAME;
+        synchronized (converters) {
+            var previous = converters.remove(trace);
+            try (var context = new GenericApplicationContext()) {
+                var live = process(Map.of("spring.application.name", "orders"));
+                context.setEnvironment(live);
+                context.refresh();
+                EnvironmentResource.attach(context);
+                assertNotNull(converters.remove(trace));
+
+                /*
+                 * 通过默认属性源识别 Spring Cloud 副本，使用新的应用名检查派生值确实重新计算。
+                 */
+                var copy = new MockEnvironment().withProperty("spring.application.name", "inventory");
+                copy.getPropertySources().addLast(live.getPropertySources().get(DefaultPropertiesPropertySource.NAME));
+                new LogbackEnvironment().postProcessEnvironment(copy, new SpringApplication(getClass()));
+                assertTrue(copy.getRequiredProperty("logging.pattern.console").contains("[inventory]"));
+                assertFalse(converters.containsKey(trace));
+            } finally {
+                if (previous == null) {
+                    converters.remove(trace);
+                } else {
+                    converters.put(trace, previous);
+                }
+            }
+        }
+    }
 
     /**
      * 未配置格式时保留彩色控制台、纯文本文件和按主机名滚动的历史约定。

@@ -16,6 +16,7 @@
  */
 package io.github.lbkones.seataboot;
 
+import io.github.lbkones.base.starter.env.EnvironmentRefreshPolicy;
 import org.apache.seata.common.Constants;
 import org.apache.seata.common.holder.ObjectHolder;
 import org.apache.seata.rm.fence.SpringFenceConfig;
@@ -58,6 +59,7 @@ import org.springframework.boot.EnvironmentPostProcessor;
 import org.springframework.boot.SpringApplication;
 import org.springframework.core.Ordered;
 import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.util.ClassUtils;
 
 import static org.apache.seata.spring.boot.autoconfigure.StarterConstants.*;
 
@@ -66,19 +68,30 @@ import static org.apache.seata.spring.boot.autoconfigure.StarterConstants.*;
  * SeataClientEnvironmentPostProcessor，改用 Boot 4 接口并保留已有映射。
  * 为显式引入 Cloud 或 Dubbo 事务模块的应用恢复 Seata 2.5 客户端的属性类型登记。
  * Boot 4 已移除旧的环境处理器接口，但 Seata 的上下文初始化器在禁用事务时仍会读配置。
- * 属性类型由 Seata 进程级注册表持有，客户端和连接的启停仍由其自动配置负责。
+ * 属性类型和启动环境由 Seata 进程级注册表持有，刷新副本不替换启动环境。
+ * 客户端和连接的启停仍由其自动配置负责。
  */
 public final class SeataConfigEnvironmentPostProcessor implements EnvironmentPostProcessor, Ordered {
 
     /**
      * 在 SeataPropertiesLoader 首次解析注册中心与配置来源之前完成类型登记。
      * 保留上游协议使用的驼峰键和已有扩展映射，不写入业务属性及配置来源默认值。
+     * 独立使用适配层时沿用 Seata 原有的环境登记行为。
      *
      * @param environment 当前启动环境，交给 Seata 的原生属性读取器
      * @param application 正在启动的应用，不持有其引用
      */
     @Override
     public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
+        /*
+         * Spring Cloud 在临时环境中重新执行处理器，失败时这份环境可能只加载了部分属性。
+         * Seata 必须继续读取运行中的环境。先判断可选依赖，兼容未引入 ej-base 的应用。
+         */
+        if (ClassUtils.isPresent("io.github.lbkones.base.starter.env.EnvironmentRefreshPolicy",
+                getClass().getClassLoader())
+                && EnvironmentRefreshPolicy.isRefresh(environment)) {
+            return;
+        }
         /*
          * 按核心配置及客户端配置共用的前缀常量登记。原注册表是普通 HashMap，
          * 重复准备环境时只补缺失项，不覆盖调用方先行注册的类型。

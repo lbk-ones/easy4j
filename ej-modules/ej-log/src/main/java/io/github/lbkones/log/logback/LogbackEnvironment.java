@@ -20,6 +20,7 @@ import io.github.lbkones.base.properties.LogbackProperties;
 import io.github.lbkones.base.properties.LogbackProperties.Format;
 import io.github.lbkones.base.starter.env.AbstractEasy4jEnvironment;
 import io.github.lbkones.base.starter.env.Easy4j;
+import io.github.lbkones.base.starter.env.EnvironmentRefreshPolicy;
 import io.github.lbkones.pure.system.SysConstant;
 import io.github.lbkones.pure.system.SystemUtil;
 import io.github.lbkones.pure.text.SP;
@@ -37,7 +38,7 @@ import java.util.Properties;
 
 /**
  * 在 Spring Boot 初始化日志系统前提供控制台、文件和滚动策略的默认值。
- * 只读取本次启动的环境，应用的原生配置优先，输出流和文件由 Logback 创建并关闭。
+ * 按当前环境生成属性，应用的原生配置优先。仅在启动时登记转换器，输出流和文件由 Logback 创建并关闭。
  */
 public class LogbackEnvironment extends AbstractEasy4jEnvironment {
 
@@ -189,16 +190,20 @@ public class LogbackEnvironment extends AbstractEasy4jEnvironment {
     }
 
     /**
-     * 为没有链路插件的文本日志补充占位转换器。Logback 优先使用应用或 Jaeger 注册的转换器。
+     * 启动时为没有链路插件的文本日志补充占位转换器。刷新副本仍生成日志默认值，不修改全局转换表。
      *
-     * @param environment 本次启动的应用环境
+     * @param environment 应用启动环境或 Spring Cloud 刷新副本
      * @param application 正在准备日志系统的应用
      */
     @Override
     public void handlerEnvironMent(ConfigurableEnvironment environment, SpringApplication application) {
         /*
-         * 默认转换表由同一类加载器中的应用共享。仅首次补位，避免覆盖已有的供应器。
+         * 默认转换表由同一类加载器中的应用共享。仅在日志系统启动前补位，
+         * 避免配置刷新时重新安装应用主动移除的转换器。
          */
+        if (EnvironmentRefreshPolicy.isRefresh(environment)) {
+            return;
+        }
         synchronized (PatternLayout.DEFAULT_CONVERTER_SUPPLIER_MAP) {
             PatternLayout.DEFAULT_CONVERTER_SUPPLIER_MAP.putIfAbsent(SysConstant.TRACE_ID_NAME, TranceIdConverter::new);
         }

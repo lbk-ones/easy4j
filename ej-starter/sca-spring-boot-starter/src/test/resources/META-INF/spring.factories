@@ -1,0 +1,2 @@
+org.springframework.boot.EnvironmentPostProcessor=\
+io.github.lbkones.scastarter.example.nacos5.ScaNacosLifecycleTest$LateRefreshFailure

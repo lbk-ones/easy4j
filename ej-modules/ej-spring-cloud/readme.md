@@ -32,9 +32,25 @@ easy4j.data-ids=common.properties?group=COMMON_GROUP,order-service.properties
 本地引导配置中，`easy4j.nacos-config-enable` 控制订阅，`easy4j.nacos-discovery-enable` 控制发现。两者独立，缺省沿用 Spring Cloud，修改后重启。
 
 - 配置中心使用独立地址、凭据或命名空间时，设置对应的 `easy4j.nacos-config-url`、`easy4j.nacos-config-username`、`easy4j.nacos-config-password` 或 `easy4j.nacos-config-namespace`。命名空间填写 ID。
-- Data ID 按实际文件名和后缀填写。分组优先级为 `?group=...`、`easy4j.nacos-group`、`DEFAULT_GROUP`。额外的 `ConfigCenterFactory` 监听只按 Properties 解析。
+- Data ID 按实际文件名和后缀填写。分组优先级为 `?group=...`、`easy4j.nacos-group`、`DEFAULT_GROUP`。启动时沿用可选导入。刷新时读取或解析失败会中止本轮更新，删除普通业务配置后仍可回退到本地值。
 - 配置推送会更新当前应用的属性与订阅。默认的 `spring.cloud.refresh.never-refreshable` 包含 `com.zaxxer.hikari.HikariDataSource` 和 `com.alibaba.druid.spring.boot4.autoconfigure.DruidDataSourceWrapper`，防止运行中的连接池被重置。应用配置优先，自定义列表时请保留正在使用的连接池类型。
-- 配置刷新日志记录 Data ID 和分组。启动调试日志仅记录属性源名称与条目数。
+- 默认的 Spring Cloud Config Data 刷新器在所有环境处理器通过后合并属性源。同步重绑定和刷新作用域处理成功后，`ConfigCenterFactory` 按合并后的 Properties 或 YAML 配置更新订阅。关闭自动刷新时，按键订阅也不会单独接收推送。
+- 同步刷新失败时恢复上一版属性源，不向按键订阅者发送失败配置。同步事件监听器可以读到合并中的值，已执行的业务操作无法自动撤销。自定义刷新器需自行处理回滚。
+- 推送刷新失败时，日志记录 Data ID、分组和异常。客户端确认本次通知，避免反复重建环境。修正后发布新内容即可触发下一次刷新，也可以手动刷新并检查异常。虚拟机错误和线程终止仍向上抛出。
+- 同时使用 Knife4j Nacos 文档聚合时，聚合目录和对应属性源沿用启动配置。建议将业务配置和聚合配置分开存放，避免删除远端业务键时回退到聚合属性源的启动值。
+- 启动调试日志仅记录属性源名称与条目数。
+
+### 同一份配置中同时修改启动字段和业务字段
+
+通过 `easy4j.data-ids` 导入的文档在刷新时逐键处理。启动字段的新增、修改和删除只在重启后生效，即使删除整份文档，Spring 环境和 `ConfigCenterFactory` 也会各自保留之前的值，不触发这些键的订阅回调。其余字段仍按正常规则校验和刷新。可刷新字段校验失败或 YAML 语法错误会中止整次更新。
+
+| 本次推送 | 热刷新结果 | 按键回调 |
+| --- | --- | --- |
+| `spring.datasource.druid.max-active` 从 200 改为 300 | 保留 200 | 无 |
+| `spring.quartz.jdbc.initialize-schema` 从 never 改为 embedded | 保留 never | 无 |
+| `orders.banner` 从 first 改为 second | 更新为 second | 收到 second |
+
+完整范围由 [EnvironmentRefreshPolicy.isStartupOnly](../ej-base/src/main/java/io/github/lbkones/base/starter/env/EnvironmentRefreshPolicy.java) 定义。包括主库和动态库、连接池、H2、Quartz 建表和存储、Nacos 连接与订阅、Seata 注册与事务组、Knife4j 聚合、Logback 启动设置等。匹配完整配置段和子项，`spring.datasource-extra.*`、`logging.level.*` 等仍可刷新。启动字段中引用业务键时，Spring 沿用原解析结果，订阅中心保留原始表达式。
 
 ## Nacos 注册中心
 

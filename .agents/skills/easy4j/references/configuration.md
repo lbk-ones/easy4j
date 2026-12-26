@@ -47,6 +47,14 @@ Easy4j 的 `json` 格式按行输出，自动提取 MDC 中的链路标识，额
 
 Boot 4.2.0 上 SCA 服务发现与别名使用 `easy4j.nacos-discovery-group`，缺省继承公共组。开发机只发现服务可设 `spring.cloud.nacos.discovery.register-enabled=false`。匿名环境省略账号和密码。配置热刷新默认通过 `spring.cloud.refresh.never-refreshable` 排除 Hikari 和 Boot 4 的 DruidDataSourceWrapper，应用自行覆盖列表时应保留实际使用的连接池类型，避免重置运行中的连接。
 
+SCA 使用默认的 Spring Cloud Config Data 刷新器时，所有环境处理器通过后才合并到运行环境，同步重绑定和作用域刷新成功后才更新 `ConfigCenterFactory` 和按键订阅。关闭自动刷新后，订阅也不会随推送单独更新。刷新跳过 Quartz 建表探测、Druid 的 JVM 设置、Logback 转换器注册、Seata 全局环境登记和 Knife4j 聚合文档的启动加载。
+
+框架模块在 [EnvironmentRefreshPolicy](../../../../ej-modules/ej-base/src/main/java/io/github/lbkones/base/starter/env/EnvironmentRefreshPolicy.java) 统一维护启动属性和连接池排除项。环境处理器通过 `isRefresh(environment)` 判断是否跳过启动操作，读取原应用的模块默认值时使用 `refreshSource(environment)`。SCA 在绑定前按 `isStartupOnly(key)` 恢复受保护的原始字段，兼容驼峰、下划线、分段和列表下标。新增、修改或删除这些字段均须重启才生效，Spring 环境和 `ConfigCenterFactory` 各自保留原值，不发送对应的按键通知。
+
+同一份 Nacos 文档同时更新 `spring.datasource.druid.max-active`、`spring.quartz.jdbc.initialize-schema` 和 `orders.banner` 时，只有 `orders.banner` 参与热更新。启动字段引用业务键时，环境沿用原解析结果，订阅中心保留原始表达式。普通业务配置仍可更新或删除。启动属性的范围及异常处理见 [Cloud 接入说明](../../../../ej-modules/ej-spring-cloud/readme.md#nacos-配置中心)。
+
+推送刷新失败时，Easy4j 保留上一次有效配置，记录 Data ID、分组和异常，并让客户端确认本次通知。修正配置并发布新内容可再次触发刷新。启动仍按原来的可选导入规则执行，手动刷新仍向调用方报告异常。同步监听器可读取本轮合并的属性，业务代码已产生的外部副作用无法自动撤销。
+
 当前 SCA 的 Sentinel MVC 资源使用路径（如 `/orders`），注解资源使用 `@SentinelResource` 指定的名称。开启 Nacos 配置中心后可订阅 `sentinel-flow-rules` 和 `sentinel-degrade-rules`。网关设置 `spring.cloud.sentinel.enabled=false` 时不安装 Easy4j 流控过滤器和默认规则。同步 HTTP 使用 `easy4jRestClient`，提交 JSON 时显式设置 `Content-Type: application/json`，用例见 [Cloud 接入说明](../../../../ej-modules/ej-spring-cloud/readme.md)。
 
 ## 关闭自动建表和后台轮询

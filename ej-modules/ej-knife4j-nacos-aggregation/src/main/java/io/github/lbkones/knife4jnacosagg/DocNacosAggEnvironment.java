@@ -27,6 +27,7 @@ import io.github.lbkones.base.properties.Knife4jRouter;
 import io.github.lbkones.configapi.ConfigCenterFactory;
 import io.github.lbkones.base.resolve.BootStrapSpecialVsResolve;
 import io.github.lbkones.base.starter.env.AbstractEasy4jEnvironment;
+import io.github.lbkones.base.starter.env.EnvironmentRefreshPolicy;
 import io.github.lbkones.pure.collection.ListTs;
 import lombok.Data;
 import org.jspecify.annotations.Nullable;
@@ -41,8 +42,8 @@ import org.springframework.core.env.*;
 import java.util.*;
 
 /**
- * 在应用环境准备阶段加载 Nacos 文档路由。配置客户端只在本次加载期间有效，
- * 服务发现连接由聚合 Servlet 在应用运行期间单独管理。
+ * 在应用启动阶段加载 Nacos 文档路由。配置客户端只在本次加载期间有效，
+ * 服务发现连接由聚合 Servlet 在应用运行期间单独管理，环境刷新不重建目录。
  *
  * @author bokun.li
  * @date 2025/10/22
@@ -70,14 +71,21 @@ public class DocNacosAggEnvironment extends AbstractEasy4jEnvironment {
     }
 
     /**
-     * 将聚合属性加入当前应用。显式关闭时不连接配置中心。
+     * 将聚合属性加入当前应用。显式关闭或处理刷新副本时不连接配置中心。
      *
-     * @param environment 当前启动环境
+     * @param environment 当前启动环境或 Spring Cloud 刷新副本
      * @param application 当前应用，不保留其引用
      * @throws IllegalStateException 读取配置失败或缺少指定文档
      */
     @Override
     public void handlerEnvironMent(ConfigurableEnvironment environment, SpringApplication application) {
+        /*
+         * 文档编号在聚合 Servlet 初始化时固定。保留运行环境的目录和订阅中心，
+         * 避免在刷新副本中重读文档、创建新的订阅中心并替换现有订阅。
+         */
+        if (EnvironmentRefreshPolicy.isRefresh(environment)) {
+            return;
+        }
         if (!environment.getProperty("easy4j.knife4j-nacos-aggregation", Boolean.class, true)
                 || !environment.getProperty("knife4j.enable-aggregation", Boolean.class, true)
                 || !environment.getProperty("knife4j.nacos.enable", Boolean.class, true)) {

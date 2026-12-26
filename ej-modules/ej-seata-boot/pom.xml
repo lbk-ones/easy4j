@@ -25,6 +25,12 @@
         </dependencies>
     </dependencyManagement>
     <dependencies>
+        <!-- 仅在调用方已引入 Easy4j 时识别刷新副本，独立使用适配层不传递基础模块。 -->
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-base</artifactId>
+            <scope>provided</scope>
+        </dependency>
         <!-- 两种事务入口各自引入实际客户端，适配层不改变调用方的依赖选择。 -->
         <dependency>
             <groupId>org.apache.seata</groupId>

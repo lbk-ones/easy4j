@@ -14,129 +14,71 @@
  */
 package io.github.lbkones.scconfignacos;
 
-import io.github.lbkones.pure.core.LogUtil;
-import io.github.lbkones.pure.text.StrUtil;
-import com.alibaba.cloud.nacos.NacosConfigManager;
-import com.alibaba.nacos.api.config.ConfigService;
-import com.alibaba.nacos.api.config.listener.Listener;
-import io.github.lbkones.pure.collection.MapUtil;
-import io.github.lbkones.base.properties.NacosPropetiesParse;
 import io.github.lbkones.base.resolve.StandAbstractEasy4jResolve;
-import io.github.lbkones.pure.system.SysConstant;
-import io.github.lbkones.configapi.ConfigCenterFactory;
-import lombok.extern.slf4j.Slf4j;
-import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.CommandLineRunner;
-
-import java.io.IOException;
-import java.io.StringReader;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Properties;
-import java.util.concurrent.Executor;
-import java.util.concurrent.ExecutorService;
-import io.github.lbkones.pure.concurrent.Easy4jThreads;
-import org.springframework.core.env.Environment;
+import org.springframework.cloud.context.environment.EnvironmentChangeEvent;
+import org.springframework.context.ApplicationContextInitializer;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.env.ConfigurableEnvironment;
 
 /**
- * ScaRunner
- *
- * @author bokun.li
- * @date 2025-05
+ * 在环境处理链完成后初始化当前应用的 Nacos 订阅值。
+ * 只消费 Spring Cloud 合并后的快照，不另开 SDK 连接或异步写入线程。
+ * 保留原有 Runner 生命周期接口，监听器随所属容器关闭而释放。
  */
-@Slf4j
-public class ScaRunner extends StandAbstractEasy4jResolve implements InitializingBean, CommandLineRunner, DisposableBean {
-
-    @Autowired(required = false)
-    NacosConfigManager nacosConfigManager;
-    @Autowired
-    Environment environment;
-    private final List<Runnable> removals = new ArrayList<>();
-    private final ExecutorService executor = Easy4jThreads.newSingleThreadExecutor("nacos-listen-", true);
+public class ScaRunner extends StandAbstractEasy4jResolve
+        implements ApplicationContextInitializer<ConfigurableApplicationContext>, InitializingBean,
+        CommandLineRunner, DisposableBean {
 
     /**
-     * 移除本轮应用注册的 Nacos 监听器，并停止其回调执行器。
+     * 启动阶段在环境处理完成后、应用 Bean 创建前提供订阅初值。
+     * 手动创建原生刷新器时，等待其合并环境并发布变更事件后再同步订阅。
+     *
+     * @param context 当前应用上下文
      */
     @Override
-    public void destroy() {
-        try {
-            removals.forEach(Runnable::run);
-        } finally {
-            executor.shutdownNow();
+    public void initialize(ConfigurableApplicationContext context) {
+        ConfigurableEnvironment environment = context.getEnvironment();
+        NacosConfigSnapshot initial = NacosConfigSnapshot.get(environment);
+        if (initial == null) {
+            return;
         }
-    }
-
-    @Override
-    public void afterPropertiesSet() throws Exception {
-
+        initial.commit(environment);
+        context.addApplicationListener(event -> {
+            if (event instanceof EnvironmentChangeEvent && event.getSource() == context) {
+                NacosConfigSnapshot current = NacosConfigSnapshot.get(environment);
+                /*
+                 * 受管刷新器还要等待重绑定和 RefreshScope 全部成功后才允许提交。
+                 */
+                if (current != null && !current.managed) {
+                    current.commit(environment);
+                }
+            }
+        });
     }
 
     /**
-     * 在所属应用启动后，根据当前环境的 Nacos 配置建立订阅。
+     * 兼容已有容器的初始化调用，配置监听由 SCA 统一管理。
+     */
+    @Override
+    public void afterPropertiesSet() throws Exception {
+    }
+
+    /**
+     * 保留原有启动入口，避免再次向同一 Data ID 注册直接修改订阅值的监听器。
      *
-     * @param args 启动时传入的命令行参数
+     * @param args 应用启动参数
      */
     @Override
     public void run(String... args) throws Exception {
-        if (nacosConfigManager == null) return;
-        NacosPropetiesParse build = NacosPropetiesParse.build(environment, true);
-        List<NacosPropetiesParse.NacosDataId> dataIds = build.getDataIds();
-        ConfigService configService = nacosConfigManager.getConfigService();
-        // 在注册监听时确定订阅中心。Nacos 回调线程无需推断所属应用。
-        var configCenter = ConfigCenterFactory.get(environment);
-        for (NacosPropetiesParse.NacosDataId dataId_ : dataIds) {
-            String group = dataId_.getGroup();
-            String dataId = dataId_.getDataId();
-            String s = group + "@" + dataId;
-            log.info(LogUtil.compact("please check! config listen in " + s));
-            Listener listener = new Listener() {
-                /**
-                 * 返回当前应用复用的 Nacos 监听线程执行器。
-                 *
-                 * @return 当前应用的回调执行器
-                 */
-                @Override
-                public Executor getExecutor() {
-                    return executor;
-                }
+    }
 
-                /**
-                 * 解析 Nacos 变更通知，更新当前应用的配置订阅中心。
-                 *
-                 * @param configInfo Nacos 返回的配置文本，空内容表示数据项无有效配置
-                 */
-                @Override
-                public void receiveConfigInfo(String configInfo) {
-
-                    log.info(LogUtil.compact("Nacos configuration updated: " + s));
-
-                    String trim = StrUtil.trim(configInfo);
-                    if (StrUtil.isBlank(trim)) {
-                        return;
-                    }
-                    StringReader stringReader = new StringReader(trim);
-                    Properties properties = new Properties();
-                    try {
-                        properties.load(stringReader);
-                        Map<@Nullable String, @Nullable String> res = MapUtil.newHashMap();
-                        for (Object o : properties.keySet()) {
-                            Object o1 = properties.get(o);
-                            res.put(String.valueOf(o), String.valueOf(o1));
-                        }
-                        configCenter.change(res);
-                    } catch (IOException ignored) {
-
-                    }
-
-                }
-            };
-            configService.addListener(dataId, group, listener);
-            removals.add(() -> configService.removeListener(dataId, group, listener));
-        }
-        log.info(LogUtil.compact("nacos config " + SysConstant.PARAM_PREFIX + " has been listen... "));
+    /**
+     * 兼容原有销毁入口，当前实例不持有独立线程或 SDK 监听器。
+     */
+    @Override
+    public void destroy() {
     }
 }

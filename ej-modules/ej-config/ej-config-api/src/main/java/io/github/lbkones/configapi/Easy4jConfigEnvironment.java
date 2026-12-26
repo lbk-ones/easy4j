@@ -16,6 +16,7 @@ package io.github.lbkones.configapi;
 
 import io.github.lbkones.base.resolve.BootStrapSpecialVsResolve;
 import io.github.lbkones.base.starter.env.AbstractEasy4jEnvironment;
+import io.github.lbkones.base.starter.env.EnvironmentRefreshPolicy;
 import io.github.lbkones.base.starter.env.EnvironmentResource;
 import io.github.lbkones.base.starter.env.PropertySourceConverter;
 import io.github.lbkones.pure.system.SysConstant;
@@ -39,6 +40,10 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+/**
+ * 在应用启动时加载独立配置中心的快照，SCA 和刷新副本不重复订阅。
+ * 同一环境串行启动客户端，推送按属性源同步。启动失败或最后一个持有者关闭时释放客户端。
+ */
 @Order(ConfigDataEnvironmentPostProcessor.ORDER - 2)
 public class Easy4jConfigEnvironment extends AbstractEasy4jEnvironment {
     public static final String EASY4j_ENV_NAME = "easy4j-module-config-center";
@@ -70,14 +75,16 @@ public class Easy4jConfigEnvironment extends AbstractEasy4jEnvironment {
     }
 
     /**
-     * 建立订阅、加载启动快照并按上下文注册客户端的释放操作。
+     * 仅在启动时建立订阅、加载快照并按上下文注册客户端的释放操作。
      *
      * @param environment 本次操作所属的 Spring 环境
      */
     private void startClient(ConfigurableEnvironment environment) {
         MutablePropertySources sources = environment.getPropertySources();
-        // Spring Cloud 刷新副本复用运行环境的客户端，不在副本中再开订阅连接。
-        if (isSca() || sources.contains(RESOURCE_NAME) || !EnvironmentResource.refreshOwners(environment).isEmpty()) {
+        /*
+         * Spring Cloud 刷新副本复用运行环境的客户端，不在副本中再开订阅连接。
+         */
+        if (isSca() || sources.contains(RESOURCE_NAME) || EnvironmentRefreshPolicy.isRefresh(environment)) {
             return;
         }
         CcSpi client = CcSpiFactory.newClient();

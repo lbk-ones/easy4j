@@ -9,6 +9,7 @@ import com.alibaba.nacos.api.naming.pojo.Instance;
 import com.sun.net.httpserver.HttpServer;
 import io.github.lbkones.base.starter.env.EnvironmentResource;
 import io.github.lbkones.common.exception.EasyException;
+import io.github.lbkones.configapi.ConfigCenterFactory;
 import io.github.lbkones.knife4jnacosagg.NacosDocsAutoConfiguration.DocsServlet;
 import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.Test;
@@ -16,7 +17,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.env.DefaultPropertiesPropertySource;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -42,6 +45,32 @@ class NacosDocsTest {
 
     private static final String ROUTE = "knife4j.nacos.routes[0].";
     private static final String INSTANCE = "/swagger-instance";
+
+    /**
+     * 模拟 SCA 与聚合模块同时启用，刷新时仍带有完整的 Nacos 连接和 Data ID。
+     * 验证副本既不重新读取文档，也不创建可能替换运行环境订阅中心的资源。
+     */
+    @Test
+    void skipsDocumentLoadingAndSubscriptionsOnRefresh() {
+        try (var context = new GenericApplicationContext(); var factory = mockStatic(NacosFactory.class);
+             var centers = mockStatic(ConfigCenterFactory.class)) {
+            context.refresh();
+            EnvironmentResource.attach(context);
+            var copy = new MockEnvironment().withProperty("easy4j.enable-sca", "true")
+                    .withProperty("easy4j.nacos-url", "config:8848")
+                    .withProperty("easy4j.data-ids", "routes.yaml");
+            /*
+             * 只传递 Spring Cloud 保留的默认属性源，确保通过运行上下文识别刷新。
+             */
+            copy.getPropertySources().addLast(
+                    context.getEnvironment().getPropertySources().get(DefaultPropertiesPropertySource.NAME));
+            var processor = new DocNacosAggEnvironment();
+            processor.postProcessEnvironment(copy, new SpringApplication());
+            factory.verifyNoInteractions();
+            centers.verifyNoInteractions();
+            assertFalse(copy.getPropertySources().contains(processor.getName()));
+        }
+    }
 
     /**
      * 三个开关任一显式关闭时，即使其余开关开启也不会读取远端配置或注册文档入口。

@@ -42,6 +42,7 @@ import io.github.lbkones.configapi.ConfigCenterFactory;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assume.assumeTrue;
 
 /**
@@ -124,7 +125,9 @@ public class ScaNacosEnvironmentIntegrationTest {
     }
 
     /**
-     * 验证远端占位符按远端优先级解析，并检查多文档 YAML 删除后的属性源清理和通知。
+     * 验证远端占位符优先级、无效 YAML 不覆盖旧值、混合刷新和正常删除后的属性源清理与通知。
+     *
+     * @throws Exception 测试配置发布、读取或应用启动失败
      */
     @Test
     public void resolvesRemotePlaceholderAndRemovesDeletedYamlDocumentsOnRefresh() throws Exception {
@@ -144,13 +147,20 @@ public class ScaNacosEnvironmentIntegrationTest {
                     easy4j:
                       server-port: 18081
                       server-name: remote-name
+                      druid-enable: true
+                    spring:
+                      datasource:
+                        hikari:
+                          maximum-pool-size: ${review.limit}
                     ---
                     review:
                       marker: remote-value
+                      limit: 7
                     """);
             var directory = files.newFolder().toPath();
             Files.writeString(directory.resolve("application.properties"),
-                    "easy4j.review.placeholder=${review.marker}\neasy4j.review.fallback=${review.marker:missing}");
+                    "easy4j.review.placeholder=${review.marker}\neasy4j.review.fallback=${review.marker:missing}"
+                            + "\nspring.datasource.hikari.pool-name=pool-${review.marker:unknown}");
             var application = new SpringApplication(App.class);
             application.setWebApplicationType(WebApplicationType.NONE);
             application.setDefaultProperties(Map.of(
@@ -167,6 +177,11 @@ public class ScaNacosEnvironmentIntegrationTest {
                 assertEquals("18081", environment.getProperty("easy4j.server-port"));
                 assertEquals("18082", environment.getProperty("server.port"));
                 assertEquals("remote-name", environment.getProperty("spring.application.name"));
+                String size = "spring.datasource.hikari.maximum-pool-size";
+                var center = ConfigCenterFactory.get(environment);
+                assertEquals("7", environment.getProperty(size));
+                assertEquals("${review.limit}", center.get(size));
+                assertEquals("pool-remote-value", environment.getProperty("spring.datasource.hikari.pool-name"));
 
                 Set<String> changes = new LinkedHashSet<>();
                 context.addApplicationListener(event -> {
@@ -174,6 +189,47 @@ public class ScaNacosEnvironmentIntegrationTest {
                         changes.addAll(changed.getKeys());
                     }
                 });
+                /*
+                 * 可选导入若吞掉 YAML 解析错误，旧文档就会被当成已删除。
+                 * 手动刷新必须保留异常，且不能把错误配置写入环境或订阅中心。
+                 */
+                var refresher = new ConfigDataContextRefresher(context, new RefreshScope(), new RefreshProperties());
+                refresher.onApplicationEvent(new ContextRefreshedWithApplicationEvent(application, new String[0], context));
+                publish(fixtures, group, document, "review: [invalid");
+                assertThrows(RuntimeException.class, refresher::refreshEnvironment);
+                assertEquals("remote-value", environment.getProperty("review.marker"));
+                assertEquals("remote-value", ConfigCenterFactory.get(environment).get("review.marker"));
+                assertTrue(changes.isEmpty());
+
+                /*
+                 * 多文档改为单文档，混入无效的启动开关、首次新增的连接池字段和占位符目标变更。
+                 * 业务字段仍应更新。环境保留已解析的启动值，订阅中心保留启动时的原始表达式。
+                 */
+                publish(fixtures, group, document, """
+                        easy4j:
+                          druidEnable: invalid
+                          server-name: remote-name
+                        spring:
+                          datasource:
+                            hikari:
+                              minimum-idle: 42
+                        review:
+                          marker: updated
+                          limit: 11
+                        """);
+                refresher.refreshEnvironment();
+                assertEquals("updated", environment.getProperty("review.marker"));
+                assertEquals("updated", center.get("review.marker"));
+                assertEquals("11", center.get("review.limit"));
+                assertEquals("pool-remote-value", environment.getProperty("spring.datasource.hikari.pool-name"));
+                assertEquals("7", environment.getProperty(size));
+                assertEquals("${review.limit}", center.get(size));
+                assertEquals("true", environment.getProperty("easy4j.druid-enable"));
+                assertEquals("true", center.get("easy4j.druid-enable"));
+                assertNull(environment.getProperty("spring.datasource.hikari.minimum-idle"));
+                assertNull(center.get("spring.datasource.hikari.minimum-idle"));
+                changes.clear();
+
                 assertTrue(fixtures.removeConfig(document, group));
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
                 while (fixtures.getConfig(document, group, 1000) != null && System.nanoTime() < deadline) {
@@ -181,10 +237,12 @@ public class ScaNacosEnvironmentIntegrationTest {
                 }
                 assertNull(fixtures.getConfig(document, group, 1000));
 
-                var refresher = new ConfigDataContextRefresher(context, new RefreshScope(), new RefreshProperties());
-                refresher.onApplicationEvent(new ContextRefreshedWithApplicationEvent(application, new String[0], context));
                 refresher.refreshEnvironment();
                 assertNull(environment.getProperty("review.marker"));
+                assertNull(ConfigCenterFactory.get(environment).get("review.marker"));
+                assertEquals("pool-remote-value", environment.getProperty("spring.datasource.hikari.pool-name"));
+                assertEquals("7", environment.getProperty(size));
+                assertEquals("${review.limit}", center.get(size));
                 assertNull(environment.getProperty("spring.application.name"));
                 assertEquals("18082", environment.getProperty("server.port"));
                 assertEquals("missing", environment.getProperty("easy4j.review.fallback"));

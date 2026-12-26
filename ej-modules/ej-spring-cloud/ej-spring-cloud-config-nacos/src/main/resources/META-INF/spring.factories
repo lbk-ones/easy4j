@@ -1,3 +1,5 @@
 org.springframework.boot.EnvironmentPostProcessor=\
 io.github.lbkones.scconfignacos.ScaNacosEnvironmentFirst,\
+io.github.lbkones.scconfignacos.ScaNacosEnvironmentTwo$RetainStartupProperties,\
 io.github.lbkones.scconfignacos.ScaNacosEnvironmentTwo
+org.springframework.context.ApplicationContextInitializer=io.github.lbkones.scconfignacos.ScaRunner

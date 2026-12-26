@@ -7,6 +7,7 @@ import com.alibaba.druid.spring.boot4.autoconfigure.stat.DruidSpringAopConfigura
 import com.alibaba.druid.wall.WallFilter;
 import com.zaxxer.hikari.HikariDataSource;
 import io.github.lbkones.base.properties.EjSysProperties;
+import io.github.lbkones.base.starter.env.EnvironmentResource;
 import io.github.lbkones.context.DataSourceContextHolder;
 import io.github.lbkones.dbaccess.orm.IDBAccess;
 import io.github.lbkones.datasource.dynamic.DsExecutor;
@@ -14,6 +15,8 @@ import io.github.lbkones.datasource.dynamic.DynamicDataSource;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.system.SysConstant;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.Banner;
@@ -21,9 +24,12 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.env.DefaultPropertiesPropertySource;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.boot.test.util.TestPropertyValues;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -294,6 +300,39 @@ class DataSourceSwitchTest {
         assertThat(main.isClosed()).isTrue();
         assertThat(report.isClosed()).isTrue();
         assertThat(archive.isClosed()).isTrue();
+    }
+
+    /**
+     * 通过实际环境处理入口验证 log4j3 在启动时写入系统属性，刷新时仅重新推导连接信息。
+     * 所有涉及的 JVM 属性由测试夹具在退出时恢复，避免影响后续应用。
+     */
+    @Test
+    @ResourceLock(Resources.SYSTEM_PROPERTIES)
+    void keepsProcessLoggingSettingsDuringRefresh() {
+        TestPropertyValues.of("druid.log.conn=", "druid.log.stmt=false", "druid.log.stmt.executableSql=",
+                "druid.log.rs=", "druid.log.conn.logError=", "druid.log.stmt.logError=").applyToSystemProperties(() -> {
+            var app = new SpringApplication(TestApplication.class);
+            var live = new MockEnvironment().withProperty(SysConstant.DB_URL_STR, "jdbc:h2:mem:logs")
+                    .withProperty(SysConstant.DRUID_FILTER, "stat,log4j3");
+            try (var context = new AnnotationConfigApplicationContext()) {
+                context.setEnvironment(live);
+                new DataSourceEnvironment().postProcessEnvironment(live, app);
+                context.refresh();
+                EnvironmentResource.attach(context);
+                assertThat(System.getProperty("druid.log.stmt")).isEqualTo("true");
+
+                /*
+                 * 模拟应用启动后调整日志开关，刷新副本保留 Spring Cloud 传递的默认属性源。
+                 */
+                System.setProperty("druid.log.stmt", "false");
+                var copy = new MockEnvironment().withProperty(SysConstant.DB_URL_STR_NEW, "jdbc:h2:mem:updated@sa:")
+                        .withProperty(SysConstant.DRUID_FILTER, "stat,log4j3");
+                copy.getPropertySources().addLast(live.getPropertySources().get(DefaultPropertiesPropertySource.NAME));
+                new DataSourceEnvironment().postProcessEnvironment(copy, app);
+                assertThat(copy.getProperty(SysConstant.DB_URL_STR)).isEqualTo("jdbc:h2:mem:updated");
+                assertThat(System.getProperty("druid.log.stmt")).isEqualTo("false");
+            }
+        });
     }
 
     /**

@@ -22,6 +22,7 @@ import io.github.lbkones.base.properties.EjSysProperties;
 import io.github.lbkones.base.properties.NacosPropetiesParse;
 import io.github.lbkones.base.starter.env.AbstractEasy4jEnvironment;
 import io.github.lbkones.base.starter.env.Easy4j;
+import io.github.lbkones.base.starter.env.EnvironmentRefreshPolicy;
 import io.github.lbkones.base.starter.env.EnvironmentResource;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.net.ConnectionString;
@@ -76,9 +77,9 @@ public class EnvironmentInit extends AbstractEasy4jEnvironment {
 
     /**
      * 使用本地配置确定订阅清单，远端应用配置可以补充 Dubbo 注册中心设置。
-     * 已由独立配置模块接管的环境不重复订阅。
+     * 已由独立配置模块接管的环境和刷新副本不重复订阅。
      *
-     * @param environment 本轮启动的环境
+     * @param environment 本轮启动环境或刷新副本
      * @param application 当前 Spring 应用
      * @throws IllegalStateException 严格模式下无法读取所需配置
      */
@@ -89,8 +90,11 @@ public class EnvironmentInit extends AbstractEasy4jEnvironment {
             sources.remove(NACOS_HOST);
         }
         addCloudAliases(environment);
+        /*
+         * 刷新沿用运行中的客户端，仅重新计算注册中心和配置中心的地址映射。
+         */
         if (!sources.contains(CLIENT) && !sources.contains("easy4j-config-client")
-                && EnvironmentResource.refreshOwners(environment).isEmpty()) {
+                && !EnvironmentRefreshPolicy.isRefresh(environment)) {
             subscribe(environment);
         }
         /*
