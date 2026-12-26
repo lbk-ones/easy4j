@@ -16,6 +16,7 @@ package io.github.lbkones.datasource;
 
 import com.alibaba.druid.pool.DruidDataSource;
 import com.alibaba.druid.util.JdbcUtils;
+import io.github.lbkones.base.diagnostics.StartupFailure;
 import io.github.lbkones.base.properties.EjSysProperties;
 import io.github.lbkones.base.resolve.DataSourceUrlResolve;
 import io.github.lbkones.base.starter.env.AbstractEasy4jEnvironment;
@@ -40,6 +41,7 @@ import java.util.Properties;
 /**
  * 在 H2 补齐连接信息后，为当前应用选择主库连接池并展开 Easy4j 连接简写。
  * 这里只准备启动属性，主库由 Druid 或 Spring Boot 的自动配置创建并管理生命周期。
+ * 主库配置诊断只引用配置键，避免在启动报告中暴露连接地址或凭据。
  *
  * @author bokun.li
  * @date 2023/11/20
@@ -55,6 +57,7 @@ public class DataSourceEnvironment extends AbstractEasy4jEnvironment {
     public static final String DS_NAME = "easy4j-module-datasource";
     private static final String DEFAULT_CONFIG_FILE = DS_NAME + ".properties";
     private static final String HIKARI_CONFIG_FILE = DS_NAME + "-hikari.properties";
+    private static final String PRIMARY_URL_KEYS = SysConstant.DB_URL_STR + " 或 " + SysConstant.DB_URL_STR_NEW;
 
     /**
      * 返回数据源模块的属性源名称，按选中的连接池自行加载对应的默认配置。
@@ -71,16 +74,23 @@ public class DataSourceEnvironment extends AbstractEasy4jEnvironment {
      * HikariCP 模式允许使用框架尚未收录的协议，由应用显式提供驱动或由 Spring Boot 推断。
      *
      * @return 当前连接池的默认属性，显式空密码按原值保留
-     * @throws IllegalArgumentException 缺少地址、连接简写无效或 Druid 模式无法识别数据库
+     * @throws StartupFailure.InvalidArgument 缺少主库地址或 Druid 模式无法识别数据库及其方言
+     * @throws IllegalArgumentException 主库连接简写无效
      * @throws IllegalStateException 无法读取 Druid 默认配置
      */
     @Override
     public Properties getProperties() {
         EjSysProperties settings = getEnvEjSysProperties();
         String url = getDbUrl();
+        /*
+         * H2 已有机会补齐主库地址。两种连接池都需要地址，不能仅凭驱动类启动。
+         */
         if (StrUtil.isBlank(url)) {
-            throw new IllegalArgumentException("未配置数据源，请设置 " + SysConstant.DB_URL_STR_NEW
-                    + " 或 " + SysConstant.DB_URL_STR + "，也可在启动注解中启用 H2");
+            throw new StartupFailure.InvalidArgument(
+                    "未配置数据源。主库地址 " + SysConstant.DB_URL_STR + " 和 " + SysConstant.DB_URL_STR_NEW + " 均为空。",
+                    "请通过 " + SysConstant.DB_URL_STR + " 设置 JDBC 地址，或通过 "
+                            + SysConstant.DB_URL_STR_NEW + " 设置连接简写。"
+                            + "本地使用 H2 时，可引入 ej-h2 并开启 " + SysConstant.H2_ENABLE + "。");
         }
 
         SqlType database = SqlType.resolve(url);
@@ -104,13 +114,16 @@ public class DataSourceEnvironment extends AbstractEasy4jEnvironment {
      * @param properties 接收默认配置的当前应用属性，不能为空
      * @param url 去掉简写凭据的主库地址，用于确定 Druid 过滤器所需的方言名称
      * @param database 根据原始连接协议解析的产品、驱动和校验语句
-     * @throws IllegalArgumentException 未识别产品或 Druid 不支持该地址的方言
+     * @throws StartupFailure.InvalidArgument Easy4j 无法识别主库协议或 Druid 不支持该地址的方言
      * @throws IllegalStateException 无法读取模块内的默认配置文件
      */
     private void configureDruid(Properties properties, String url, SqlType database) {
         if (database.dbType() == DbType.OTHER) {
-            throw new IllegalArgumentException("无法识别数据库类型，请检查 " + SysConstant.DB_URL_STR
-                    + " 或 " + SysConstant.DB_URL_STR_NEW);
+            throw new StartupFailure.InvalidArgument(
+                    "无法识别数据库类型。主库地址未匹配到 Easy4j 支持的 JDBC 协议。",
+                    "请核对 " + PRIMARY_URL_KEYS + " 中的 JDBC 协议。使用自定义协议时，请引入对应驱动，"
+                            + "设置 " + SysConstant.DB_URL_DRIVER_CLASS_NAME + "，关闭 easy4j.druid-enable"
+                            + " 并重启应用以使用 HikariCP。");
         }
         /*
          * Druid 的过滤器有自己的方言名，例如 openGauss 对应 gaussdb。
@@ -120,8 +133,10 @@ public class DataSourceEnvironment extends AbstractEasy4jEnvironment {
                 database.driverClassName());
         String dialect = JdbcUtils.getDbType(url, driver);
         if (dialect == null) {
-            throw new IllegalArgumentException("Druid 无法识别数据库方言，请检查 " + SysConstant.DB_URL_STR
-                    + " 或设置 easy4j.druid-enable=false");
+            throw new StartupFailure.InvalidArgument(
+                    "Druid 无法识别数据库方言，主库统计和防火墙过滤器缺少方言信息。",
+                    "请检查 " + PRIMARY_URL_KEYS + " 是否使用 Druid 支持的 JDBC 协议。"
+                            + "若无需 Druid 过滤器，可关闭 easy4j.druid-enable 并重启应用以使用 HikariCP。");
         }
         ClassPathResource resource = new ClassPathResource(DEFAULT_CONFIG_FILE, getClass().getClassLoader());
         try {

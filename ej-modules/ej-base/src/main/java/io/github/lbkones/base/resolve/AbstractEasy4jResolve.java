@@ -22,7 +22,7 @@ import io.github.lbkones.pure.core.ObjectUtil;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.base.properties.EjSysProperties;
 import io.github.lbkones.base.starter.env.Easy4j;
-import io.github.lbkones.common.exception.EasyException;
+import io.github.lbkones.base.diagnostics.StartupFailure;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.text.SP;
 import io.github.lbkones.pure.system.SysConstant;
@@ -42,6 +42,23 @@ import java.util.*;
  * @param <R> 解析所需的附加参数
  */
 public abstract class AbstractEasy4jResolve<T, R> implements Easy4jResolve<T, R> {
+
+    /**
+     * 按现有语法解析启动配置中的连接简写。失败时只公开属性键，避免回显内联凭据。
+     *
+     * @param key 简写对应的固定配置键
+     * @param value 可为空的原始配置值
+     * @return 解析结果，空配置保留原有的回退语义
+     * @throws IllegalArgumentException 连接简写只有认证信息而缺少地址
+     */
+    protected static ConnectionString parseConnection(String key, String value) {
+        try {
+            return ConnectionString.parse(value);
+        } catch (IllegalArgumentException failure) {
+            throw new StartupFailure.InvalidArgument(key + " 的连接简写缺少地址。",
+                    "请在 " + key + " 的 @ 前填写连接地址，并检查地址占位符是否为空。", failure);
+        }
+    }
 
     /**
      * 按历史顺序提供可修改的非空字段列表，单段密码仍放在第二项。
@@ -260,11 +277,18 @@ public abstract class AbstractEasy4jResolve<T, R> implements Easy4jResolve<T, R>
                 + SP.COLON + connection.password();
     }
 
-    // 兼容获取dataIds 如果没有后缀加上后缀
+    /**
+     * 补齐旧版 Nacos 文档清单的默认后缀，保留每个文档单独指定的分组。
+     *
+     * @param ejSysProperties 当前应用配置
+     * @return 逗号分隔的文档清单
+     * @throws StartupFailure.InvalidProperty 缺少必需的文档清单
+     */
     public String getNormalDataIds(EjSysProperties ejSysProperties) {
         String dataIds = ejSysProperties.getDataIds();
         if (StrUtil.isBlank(dataIds)) {
-            throw new EasyException("not get data-ids from env!");
+            throw new StartupFailure.InvalidProperty("Nacos 未指定要读取的配置文档。",
+                    "请设置 " + SysConstant.EASY4J_NACOS_DATA_IDS + "，多个 Data ID 用逗号分隔。");
         }
         String nacosConfigFileExtension = ejSysProperties.getNacosConfigFileExtension();
         List<String> objects = ListTs.newArrayList();

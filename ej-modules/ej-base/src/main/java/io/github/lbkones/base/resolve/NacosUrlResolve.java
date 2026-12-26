@@ -15,6 +15,7 @@
 package io.github.lbkones.base.resolve;
 
 
+import io.github.lbkones.base.diagnostics.StartupFailure;
 import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.system.SysConstant;
@@ -34,9 +35,10 @@ public class NacosUrlResolve extends ObjectStringAbstractResolve {
      */
     @Override
     public Object handler(Object properties, String p) {
-        ConnectionString connection = ConnectionString.parse(p);
+        ConnectionString connection = parseConnection(SysConstant.EASY4J_SCA_NACOS_URL, p);
         if (StrUtil.isBlank(connection.url())) {
-            throw new IllegalArgumentException("Nacos 连接地址不能为空");
+            throw new StartupFailure.InvalidArgument("Nacos 连接地址不能为空。",
+                    "请在 " + SysConstant.EASY4J_SCA_NACOS_URL + " 中填写 Nacos 服务地址和端口。");
         }
         setSpringProperty(properties, SysConstant.EASY4J_SCA_NACOS_URL, connection.url());
         setSpringProperty(properties, SysConstant.EASY4J_SCA_NACOS_USERNAME, connection.username());

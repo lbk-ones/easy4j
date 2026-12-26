@@ -24,6 +24,7 @@ import io.github.lbkones.pure.bean.ReflectUtil;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.spring.SpringUtil;
 import io.github.lbkones.pure.collection.MapUtil;
+import io.github.lbkones.base.diagnostics.StartupFailure;
 import io.github.lbkones.base.properties.EjSysProperties;
 import io.github.lbkones.base.properties.SpringVs;
 import io.github.lbkones.base.starter.Easy4JStarter;
@@ -61,7 +62,7 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 环境持有者
+ * 管理各应用的环境和上下文绑定，读取属性时按当前作用域解析别名、默认值和必填项。
  *
  * @author bokun.li
  * @date 2023/10/30
@@ -418,8 +419,15 @@ public class Easy4j implements ApplicationContextAware {
         return property;
     }
 
+    /**
+     * 必填项在别名和默认值回退后仍缺失时，列出可选属性键和允许的枚举值。
+     *
+     * @param name 调用方要求的属性键
+     * @param staticVs 可用别名，允许为空
+     * @throws StartupFailure.InvalidProperty 必填属性缺失
+     */
     private static void errorInfo(String name, String[] staticVs) {
-        Set<String> objects = new HashSet<>();
+        Set<String> objects = new LinkedHashSet<>();
         objects.add(name);
         if (staticVs != null) {
             for (String staticV : staticVs) {
@@ -437,7 +445,8 @@ public class Easy4j implements ApplicationContextAware {
                 .orElse("");
         if (StrUtil.isNotBlank(enums)) join += SP.SPACE + StrUtil.wrap(enums, "【", "】");
 
-        throw new EasyException("请设置参数：" + join);
+        throw new StartupFailure.InvalidProperty("请设置参数：" + join,
+                "请在当前应用的配置文件或环境变量中提供必填项，并检查活动 Profile 和配置中心的加载顺序。");
     }
 
     /**

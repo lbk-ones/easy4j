@@ -28,10 +28,11 @@ public class DataSourceUrlResolve extends ObjectStringAbstractResolve {
      * @param properties 接收 Spring 属性的 Map 或 Properties
      * @param p 可为空的 JDBC 连接简写
      * @return 原配置载体
+     * @throws IllegalArgumentException 连接简写缺少 JDBC 地址
      */
     @Override
     public Object handler(Object properties, String p) {
-        ConnectionString connection = ConnectionString.parse(p);
+        ConnectionString connection = parseConnection(SysConstant.DB_URL_STR_NEW, p);
         setSpringProperty(properties, SysConstant.DB_URL_STR, connection.url());
         setSpringProperty(properties, SysConstant.DB_USER_NAME, connection.username());
         setSpringProperty(properties, SysConstant.DB_USER_PASSWORD, connection.password());

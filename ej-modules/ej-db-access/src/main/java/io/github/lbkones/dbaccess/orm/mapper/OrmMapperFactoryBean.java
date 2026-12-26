@@ -14,6 +14,7 @@
  */
 package io.github.lbkones.dbaccess.orm.mapper;
 
+import io.github.lbkones.base.diagnostics.StartupFailure;
 import io.github.lbkones.dbaccess.jdbc.BoundSql;
 import io.github.lbkones.dbaccess.orm.DBAccess;
 import io.github.lbkones.pure.collection.MapUtil;
@@ -38,6 +39,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.StringJoiner;
 
 /**
  * 将 Mapper 接口绑定到当前容器的 ORM。每个接口只创建一次代理和方法路由表。
@@ -56,14 +58,16 @@ public final class OrmMapperFactoryBean implements FactoryBean<Object> {
      *
      * @param mapper 业务接口
      * @param access 注入的 ORM 实例
-     * @throws IllegalArgumentException 接口未声明具体实体
+     * @throws StartupFailure.InvalidArgument 接口未声明具体实体
      */
     public OrmMapperFactoryBean(Class<?> mapper, IDBAccess access) {
         this.mapper = mapper;
         this.access = access;
         entity = ResolvableType.forClass(mapper).as(IDBAccessBase.class).getGeneric(0).resolve();
         if (entity == null || entity == Object.class) {
-            throw new IllegalArgumentException("Mapper 未指定实体 " + mapper.getName());
+            throw new StartupFailure.InvalidArgument(
+                    "Mapper 接口 " + mapper.getName() + " 未绑定具体的实体类型。",
+                    "在接口继承的 IDBAccessBase<T> 或泛型父接口上指定实体类，避免省略类型参数或使用 Object。");
         }
     }
 
@@ -82,7 +86,7 @@ public final class OrmMapperFactoryBean implements FactoryBean<Object> {
      * 所有业务方法共用当前 Mapper 的日志类别，Object 方法不参与 SQL 日志切换。
      *
      * @return 由 Spring 作为单例保存的接口代理
-     * @throws IllegalArgumentException 自定义方法没有匹配的执行器
+     * @throws IllegalArgumentException 自定义方法没有匹配的执行器，或注解查询声明不合法
      * @throws IllegalAccessException 默认方法所在模块不允许访问
      */
     @Override
@@ -120,7 +124,7 @@ public final class OrmMapperFactoryBean implements FactoryBean<Object> {
      * @param delegate 已封装具体实体的调用对象
      * @return 可并发复用的执行逻辑
      * @throws IllegalAccessException 未开放默认方法所在的包
-     * @throws IllegalArgumentException 无法解析方法
+     * @throws StartupFailure.InvalidArgument 找不到执行器，或注解查询的返回类型、命名参数不合法
      */
     private InvocationHandler bind(Method method, DBAccess<?> delegate,
                                    List<OrmMethodResolver> extensions) throws IllegalAccessException {
@@ -157,7 +161,9 @@ public final class OrmMapperFactoryBean implements FactoryBean<Object> {
             Class<?> row = many || optional ? result.getGeneric(0).resolve() : result.resolve();
             if (row == null || row == Object.class || row == void.class || row == Void.class || row.isInterface()
                     || row == Optional.class || Collection.class.isAssignableFrom(row)) {
-                throw new IllegalArgumentException("查询应返回实体、标量或对应的 List、Optional " + method);
+                throw new StartupFailure.InvalidArgument(
+                        "Mapper 方法 " + methodLocation(method) + " 的返回类型不受 @OrmQuery 支持。",
+                        "将返回类型改为具体的实体类、投影类或标量类型。返回 List<T> 或 Optional<T> 时请指定具体的行类型 T。");
             }
             String sql = query.value();
             String[] names = queryParameterNames(method, sql);
@@ -176,7 +182,24 @@ public final class OrmMapperFactoryBean implements FactoryBean<Object> {
                 return optional ? Optional.ofNullable(value) : value;
             };
         }
-        throw new IllegalArgumentException("未绑定 Mapper 方法，请使用 default、@OrmQuery 或 OrmMethodResolver " + method);
+        throw new StartupFailure.InvalidArgument(
+                "Mapper 方法 " + methodLocation(method) + " 没有绑定执行器。",
+                "为该方法提供 default 实现，或为查询方法声明非空的 @OrmQuery。自定义执行方式请注册匹配的 OrmMethodResolver Bean。");
+    }
+
+    /**
+     * 仅在代理绑定失败时定位具体 Mapper 的方法。泛型父接口可由多个 Mapper 继承，
+     * 因此使用本次注册的接口名，附上区分重载所需的参数类型，不读取注解内容。
+     *
+     * @param method 绑定失败的接口方法
+     * @return 具体 Mapper 的全名、方法名和形参类型列表
+     */
+    private String methodLocation(Method method) {
+        StringJoiner parameters = new StringJoiner(", ", "(", ")");
+        for (Class<?> type : method.getParameterTypes()) {
+            parameters.add(type.getSimpleName());
+        }
+        return mapper.getName() + "." + method.getName() + parameters;
     }
 
     /**
@@ -185,7 +208,7 @@ public final class OrmMapperFactoryBean implements FactoryBean<Object> {
      * @param method 声明查询的 Mapper 方法
      * @param sql 注解声明的固定查询
      * @return 按形参顺序排列的名称，无需重新组织参数时返回 null
-     * @throws IllegalArgumentException 未保留参数名且没有显式注解，或名称重复
+     * @throws StartupFailure.InvalidArgument 未保留参数名且没有显式注解，或名称为空、重复
      */
     private String[] queryParameterNames(Method method, String sql) {
         if (!BoundSql.isNamed(sql)) return null;
@@ -198,11 +221,21 @@ public final class OrmMapperFactoryBean implements FactoryBean<Object> {
             var parameter = parameters[i];
             var annotation = parameter.getAnnotation(OrmParam.class);
             if (annotation == null && !parameter.isNamePresent()) {
-                throw new IllegalArgumentException("命名查询需要 @OrmParam 或编译选项 -parameters " + method);
+                throw new StartupFailure.InvalidArgument(
+                        "Mapper 方法 " + methodLocation(method) + " 的第 " + (i + 1) + " 个参数缺少命名查询所需的参数名。",
+                        "为该参数添加 @OrmParam，或使用 -parameters 重新编译声明该方法的接口。");
             }
             String name = annotation == null ? parameter.getName() : annotation.value();
-            if (StrUtil.isBlank(name) || !used.add(name)) {
-                throw new IllegalArgumentException("查询参数名为空或重复 " + name + " " + method);
+            /*
+             * 形参的绑定名必须唯一，同一占位符仍可在查询中重复使用。
+             * 用形参序号定位问题，避免在启动诊断中回显查询或注解值。
+             */
+            boolean blank = StrUtil.isBlank(name);
+            if (blank || !used.add(name)) {
+                throw new StartupFailure.InvalidArgument(
+                        "Mapper 方法 " + methodLocation(method) + " 的第 " + (i + 1) + " 个参数的绑定名"
+                                + (blank ? "为空。" : "与前面的参数重复。"),
+                        "为每个形参指定非空且唯一的 @OrmParam 名称，并与 @OrmQuery 中对应的命名占位符保持一致。");
             }
             names[i] = name;
         }

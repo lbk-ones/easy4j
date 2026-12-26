@@ -14,6 +14,7 @@
  */
 package io.github.lbkones.base.resolve;
 
+import io.github.lbkones.base.diagnostics.StartupFailure;
 import io.github.lbkones.pure.bean.Convert;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.system.SysConstant;
@@ -23,15 +24,43 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 引导阶段特殊参数对照
+ * 转换引导阶段的特殊参数，在正式绑定前为无法解析的端口提供启动诊断。
  */
 public class BootStrapSpecialVsResolve extends MapStringObjectAbstractResolve {
+    /**
+     * 保留引导阶段的端口异常类型，诊断中不展示原始输入。
+     */
+    private static final class InvalidServerPort extends InvalidParameterException implements StartupFailure {
+
+        /**
+         * 保留端口转换异常，便于在调试时定位引导阶段的失败。
+         *
+         * @param cause 转换失败的原始原因
+         */
+        private InvalidServerPort(Exception cause) {
+            super(SysConstant.EASY4J_SERVER_PORT + " 无法解析为整数。");
+            initCause(cause);
+        }
+
+        /**
+         * 给出端口示例和环境占位符的检查方法。
+         *
+         * @return 可展示的操作建议
+         */
+        @Override
+        public String getAction() {
+            return "请设置 " + SysConstant.EASY4J_SERVER_PORT + "=8080 等整数端口。"
+                    + "若使用占位符，请确认引导阶段能够读取对应的环境变量。";
+        }
+    }
+
     /**
      * 转换引导阶段的 Easy4j 配置，在原映射中写入 Redis、端口、服务名和数据源等 Spring 属性。
      *
      * @param mapProperties 用于读取原始键并保存派生属性的映射
      * @param p 解析器接口保留的上下文参数
      * @return 追加派生属性后的原映射
+     * @throws InvalidParameterException 服务端口无法转换为整数
      */
     @Override
     public Map<String, Object> handler(Map<String, Object> mapProperties, String p) {
@@ -42,12 +71,13 @@ public class BootStrapSpecialVsResolve extends MapStringObjectAbstractResolve {
             Object o = mapProperties.get(key);
             switch (key) {
                 case SysConstant.EASY4J_SERVER_PORT:
+                    int port;
                     try {
-                        Integer port = Integer.parseInt(o.toString());
-                        mapProperties.put(SysConstant.SPRING_SERVER_PORT, port);
-                    } catch (Exception e) {
-                        throw new InvalidParameterException("Invalid value for " + SysConstant.EASY4J_SERVER_PORT);
+                        port = Integer.parseInt(StrUtil.toStringOrNull(o));
+                    } catch (NumberFormatException e) {
+                        throw new InvalidServerPort(e);
                     }
+                    mapProperties.put(SysConstant.SPRING_SERVER_PORT, port);
                     break;
                 case SysConstant.EASY4J_BOOT_ADMIN_SERVER_URL:
                     String string = StrUtil.toStringOrNull(o);

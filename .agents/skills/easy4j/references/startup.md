@@ -46,6 +46,19 @@ public class AppApplication {
 - `scanBasePackageClasses` 或 `scanBasePackages` 扩展扫描范围时须包含应用根包。`proxyBeanMethods` 控制配置类方法代理。
 - 订单示例的 [OrderOrmConfig](database.md#优先接入-spring-mapper) 使用 `@Configuration(proxyBeanMethods = false)` 和 `@OrmMapperScan(basePackageClasses = PurchaseOrderMapper.class)` 注册持久层代理。也可将扫描注解移到启动类，同一批 Mapper 只扫描一次。
 
+## 排查启动失败
+
+Easy4j 3.0.0 的 `ej-base` 通过 `META-INF/spring.factories` 注册 `Easy4jFailureAnalyzer`，无需添加配置或 Bean。启动失败时查看 Spring Boot 的 `APPLICATION FAILED TO START`，按 `Description` 定位原因，再按 `Action` 修复。
+
+| 失败位置 | 报告中的线索 |
+| --- | --- |
+| 引导配置及属性绑定 | 端口、Redis 模式、连接简写、必填项和别名。布尔值、整数、时长及枚举转换失败时提供格式建议，来源带位置时显示配置文件名和行号 |
+| Nacos | 区分缺少配置地址与缺少 Data ID。Dubbo 严格加载还提示连接与授权、文档分组和格式问题 |
+| 数据源 | 区分未配置主库、未识别 JDBC 协议和 Druid 方言不兼容 |
+| ORM Mapper | 定位扫描包、同名 Bean、实体类型及方法绑定问题，检查 `@OrmQuery` 返回类型和 `@OrmParam` 参数名 |
+
+模块扩展时可在启动校验处抛出 `io.github.lbkones.base.diagnostics.StartupFailure.InvalidArgument` 或 `StartupFailure.InvalidState`，参数依次为可公开的原因、修复建议和可选的原始异常。说明中只放配置键或类名，避免拼接参数值、连接串、SQL 和下层异常消息。普通业务异常和无关的 Spring 绑定错误继续交给已有分析器。原始异常链仍供调试，分享调试日志前须检查敏感内容。
+
 ## 可选启动注解
 
 | 启动注解 | 所属模块 | 生效范围 |

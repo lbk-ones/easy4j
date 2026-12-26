@@ -14,6 +14,7 @@
  */
 package io.github.lbkones.base.properties;
 
+import io.github.lbkones.base.diagnostics.StartupFailure;
 import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.text.StrUtil;
@@ -164,16 +165,19 @@ public class NacosPropetiesParse extends StandAbstractEasy4jResolve {
      * @param checkConfigUrl 仅配置中心必需校验地址和文档清单
      * @return 新的 Nacos 运行参数
      * @throws IllegalStateException 必需的配置中心参数不完整
+     * @throws IllegalArgumentException 任一连接简写只有认证信息而缺少地址
      */
     private static NacosPropetiesParse parse(EjSysProperties ejSysProperties, List<String> dataIds,
                                              String defaultGroup, boolean checkConfigUrl) {
-        ConnectionString common = ConnectionString.parse(ejSysProperties.getNacosUrl())
+        ConnectionString common = parseConnection(SysConstant.EASY4J_SCA_NACOS_URL, ejSysProperties.getNacosUrl())
                 .withDefaults(ejSysProperties.getNacosUsername(), ejSysProperties.getNacosPassword());
-        ConnectionString config = ConnectionString.parse(ejSysProperties.getNacosConfigUrl())
+        ConnectionString config = parseConnection(SysConstant.EASY4J_SCA_NACOS_CONFIG_URL,
+                ejSysProperties.getNacosConfigUrl())
                 .withDefaults(
                         StrUtil.blankToDefault(ejSysProperties.getNacosConfigUsername(), common.username()),
                         StrUtil.blankToDefault(ejSysProperties.getNacosConfigPassword(), common.password()));
-        ConnectionString discovery = ConnectionString.parse(ejSysProperties.getNacosDiscoveryUrl())
+        ConnectionString discovery = parseConnection(SysConstant.EASY4J_SCA_NACOS_DISCOVERY_URL,
+                ejSysProperties.getNacosDiscoveryUrl())
                 .withDefaults(
                         StrUtil.blankToDefault(ejSysProperties.getNacosDiscoveryUsername(), common.username()),
                         StrUtil.blankToDefault(ejSysProperties.getNacosDiscoveryPassword(), common.password()));
@@ -213,11 +217,16 @@ public class NacosPropetiesParse extends StandAbstractEasy4jResolve {
             dataIdsList.add(nacosDataId);
         }
         result.setDataIds(dataIdsList);
-        if (checkConfigUrl) {
-            String configUrl = result.getNacosConfigUrl();
-            if (StrUtil.isBlank(configUrl) || dataIdsList.isEmpty()) {
-                throw new IllegalStateException("请检查 Nacos 配置中心地址及 easy4j.data-ids");
-            }
+        /*
+         * 仅订阅配置的客户端要求这两项。按合并后的地址和实际文档清单分别提示，避免建议覆盖有效配置。
+         */
+        if (checkConfigUrl && (StrUtil.isBlank(result.getNacosConfigUrl()) || dataIdsList.isEmpty())) {
+            String address = StrUtil.isBlank(result.getNacosConfigUrl())
+                    ? "请设置 " + SysConstant.EASY4J_SCA_NACOS_CONFIG_URL + " 或公共地址 "
+                    + SysConstant.EASY4J_SCA_NACOS_URL + "。" : "";
+            String documents = dataIdsList.isEmpty()
+                    ? "请设置 " + SysConstant.EASY4J_NACOS_DATA_IDS + "，多个 Data ID 用逗号分隔。" : "";
+            throw new StartupFailure.InvalidState("Nacos 配置中心缺少订阅所需的参数。", address + documents);
         }
         return result;
     }

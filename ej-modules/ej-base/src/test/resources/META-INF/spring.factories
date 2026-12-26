@@ -1,0 +1,1 @@
+org.springframework.boot.diagnostics.FailureAnalysisReporter=io.github.lbkones.base.diagnostics.Easy4jFailureAnalyzerTest$Capture

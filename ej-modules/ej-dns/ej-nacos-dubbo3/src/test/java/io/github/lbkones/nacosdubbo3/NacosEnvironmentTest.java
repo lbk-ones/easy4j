@@ -4,9 +4,14 @@ import com.alibaba.nacos.api.NacosFactory;
 import com.alibaba.nacos.api.PropertyKeyConst;
 import com.alibaba.nacos.api.config.ConfigService;
 import com.alibaba.nacos.api.config.listener.Listener;
+import com.alibaba.nacos.api.exception.NacosException;
+import io.github.lbkones.base.diagnostics.Easy4jFailureAnalyzer;
 import io.github.lbkones.base.starter.env.EnvironmentResource;
 import io.github.lbkones.configapi.ConfigCenterFactory;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.env.PropertiesPropertySourceLoader;
 import org.springframework.boot.env.YamlPropertySourceLoader;
@@ -251,12 +256,68 @@ class NacosEnvironmentTest {
     }
 
     /**
-     * 严格模式读取第二项失败时撤销已安装的第一项，关闭客户端且不打印配置内容。
-     *
-     * @throws Exception 模拟配置服务读写失败
+     * 严格模式缺少地址时，诊断应列出本地地址配置键，且不尝试创建客户端。
      */
     @Test
-    void strictFailureRollsBackAllSources() throws Exception {
+    void strictModeReportsMissingAddress() {
+        MockEnvironment env = new MockEnvironment()
+                .withProperty("easy4j.data-ids", "internal.properties")
+                .withProperty("easy4j.nacos-config-strict", "true");
+        try (var factory = mockStatic(NacosFactory.class)) {
+            var failure = assertThrows(IllegalStateException.class,
+                    () -> new EnvironmentInit().postProcessEnvironment(env, new SpringApplication()));
+            var analysis = new Easy4jFailureAnalyzer().analyze(failure);
+            assertNotNull(analysis);
+            assertTrue(analysis.getDescription().contains("缺少配置中心地址"));
+            assertTrue(analysis.getAction().contains("easy4j.nacos-config-url"));
+            assertTrue(analysis.getAction().contains("easy4j.nacos-url"));
+            assertTrue(analysis.getAction().contains("config.url"));
+            assertFalse((analysis.getDescription() + analysis.getAction()).contains("internal.properties"));
+            factory.verifyNoInteractions();
+        }
+    }
+
+    /**
+     * 同一 SDK 异常在严格模式下保留原因为调试提供线索，公开诊断不能带出凭据或文件名。
+     * 切换到宽松模式后仍允许应用使用本地配置启动。
+     */
+    @Test
+    void onlyStrictModeReportsClientFailure() {
+        MockEnvironment env = new MockEnvironment()
+                .withProperty("easy4j.nacos-config-url", "server:8848@reader:secret")
+                .withProperty("easy4j.data-ids", "internal.properties")
+                .withProperty("easy4j.nacos-config-strict", "true");
+        var denied = new NacosException(NacosException.NO_RIGHT, "rejected reader:secret");
+        try (var factory = mockStatic(NacosFactory.class)) {
+            factory.when(() -> NacosFactory.createConfigService(any(Properties.class))).thenThrow(denied);
+            var failure = assertThrows(IllegalStateException.class,
+                    () -> new EnvironmentInit().postProcessEnvironment(env, new SpringApplication()));
+            assertSame(denied, failure.getCause());
+            var analysis = new Easy4jFailureAnalyzer().analyze(failure);
+            assertNotNull(analysis);
+            assertTrue(analysis.getAction().contains("读取权限"));
+            String report = analysis.getDescription() + analysis.getAction();
+            assertFalse(report.contains("secret"));
+            assertFalse(report.contains("server:8848"));
+            assertFalse(report.contains("internal.properties"));
+
+            env.setProperty("easy4j.nacos-config-strict", "false");
+            new EnvironmentInit().postProcessEnvironment(env, new SpringApplication());
+            assertFalse(env.getPropertySources().contains(EnvironmentInit.CLIENT));
+        }
+    }
+
+    /**
+     * 严格模式下第二项缺失、为空或包含非法 Unicode 转义时撤销第一项并关闭客户端。
+     * 诊断提供文档排查步骤，同时保留底层异常且不展示文件清单或配置内容。
+     *
+     * @param content 第二份文档的初始内容，空引用表示文档不存在
+     * @throws Exception 模拟配置服务读写失败
+     */
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "private-value=\\uXXXX")
+    void strictFailureRollsBackAllSources(String content) throws Exception {
         MockEnvironment env = new MockEnvironment()
                 .withProperty("easy4j.nacos-config-url", "server:8848")
                 .withProperty("easy4j.nacos-config-group", "settings")
@@ -265,10 +326,22 @@ class NacosEnvironmentTest {
         ConfigService client = mock(ConfigService.class);
         when(client.getConfigAndSignListener(eq("first.properties"), eq("settings"), eq(5000L), any()))
                 .thenReturn("partial=value");
+        when(client.getConfigAndSignListener(eq("missing"), eq("other"), eq(5000L), any()))
+                .thenReturn(content);
         try (var factory = mockStatic(NacosFactory.class)) {
             factory.when(() -> NacosFactory.createConfigService(any(Properties.class))).thenReturn(client);
-            assertThrows(IllegalStateException.class,
+            var failure = assertThrows(IllegalStateException.class,
                     () -> new EnvironmentInit().postProcessEnvironment(env, new SpringApplication()));
+            assertNotNull(failure.getCause());
+            var analysis = new Easy4jFailureAnalyzer().analyze(failure);
+            assertNotNull(analysis);
+            assertTrue(analysis.getAction().contains("easy4j.data-ids"));
+            assertTrue(analysis.getAction().contains("easy4j.nacos-config-group"));
+            assertTrue(analysis.getAction().contains("easy4j.nacos-config-file-extension"));
+            String report = analysis.getDescription() + analysis.getAction();
+            assertFalse(report.contains("first.properties"));
+            assertFalse(report.contains("missing"));
+            assertFalse(report.contains("private-value"));
             verify(client).getConfigAndSignListener(eq("missing"), eq("other"), eq(5000L), any());
             verify(client).shutDown();
             assertNull(env.getProperty("partial"));

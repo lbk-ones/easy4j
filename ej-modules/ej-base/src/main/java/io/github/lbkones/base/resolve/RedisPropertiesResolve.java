@@ -17,7 +17,7 @@ package io.github.lbkones.base.resolve;
 import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.bean.Convert;
 import io.github.lbkones.pure.text.StrUtil;
-import io.github.lbkones.common.exception.EasyException;
+import io.github.lbkones.base.diagnostics.StartupFailure;
 import io.github.lbkones.base.starter.env.Easy4j;
 import io.github.lbkones.pure.system.SysConstant;
 import java.util.Map;
@@ -39,7 +39,8 @@ public class RedisPropertiesResolve extends ObjectMapStrObjectAbstractResovle {
      * @param t 接收 Spring 属性的 Map 或 Properties
      * @param map 当前引导阶段可用的配置，允许与输出共用同一映射
      * @return 原配置载体
-     * @throws EasyException 连接模式不受支持
+     * @throws StartupFailure.InvalidProperty 连接模式不受支持
+     * @throws IllegalArgumentException 连接简写缺少地址
      */
     @Override
     public Object handler(Object t, Map<String, Object> map) {
@@ -47,7 +48,7 @@ public class RedisPropertiesResolve extends ObjectMapStrObjectAbstractResovle {
         if (StrUtil.isBlank(value) || !Convert.toBool(map.get(SysConstant.EASY4J_REDIS_ENABLE), false)) {
             return t;
         }
-        ConnectionString connection = ConnectionString.parse(value);
+        ConnectionString connection = parseConnection(SysConstant.EASY4J_REDIS_URL, value);
         String type = Easy4j.getProperty(map, SysConstant.EASY4J_REDIS_CONNECTION_TYPE, String.class);
         String password = Easy4j.getProperty(map, SysConstant.SPRING_REDIS_PASSWORD, String.class);
         String nodePassword = connection.password();
@@ -79,7 +80,9 @@ public class RedisPropertiesResolve extends ObjectMapStrObjectAbstractResovle {
                 setSpringProperty(t, SysConstant.SPRING_REDIS_CLUSTER_MAX_REDIRECTS, "5");
                 break;
             default:
-                throw new EasyException("不支持的 Redis 连接模式 " + type);
+                throw new StartupFailure.InvalidProperty("不支持 " + SysConstant.EASY4J_REDIS_CONNECTION_TYPE
+                        + " 指定的 Redis 连接模式。", "请将 " + SysConstant.EASY4J_REDIS_CONNECTION_TYPE
+                        + " 设置为 " + SINGLE + "、" + SENTINEL + " 或 " + CLUSTER + "，注意大小写。");
         }
         setSpringProperty(t, SysConstant.SPRING_REDIS_PASSWORD, nodePassword == null ? password : nodePassword);
 

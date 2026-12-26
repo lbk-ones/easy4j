@@ -6,6 +6,7 @@ import com.alibaba.druid.spring.boot4.autoconfigure.DruidDataSourceAutoConfigure
 import com.alibaba.druid.spring.boot4.autoconfigure.stat.DruidSpringAopConfiguration;
 import com.alibaba.druid.wall.WallFilter;
 import com.zaxxer.hikari.HikariDataSource;
+import io.github.lbkones.base.diagnostics.Easy4jFailureAnalyzer;
 import io.github.lbkones.base.properties.EjSysProperties;
 import io.github.lbkones.base.starter.env.EnvironmentResource;
 import io.github.lbkones.context.DataSourceContextHolder;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.api.parallel.Resources;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.Banner;
 import org.springframework.boot.SpringApplication;
@@ -44,11 +46,11 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * 通过 Spring Boot 的环境处理和自动装配验证连接池开关。每个场景使用独立的 H2 内存库，
- * 通过连接元数据核对实际路由，测试结束时关闭应用并检查连接池的释放情况。
+ * 通过 Spring Boot 的环境处理和自动装配验证连接池开关与主库启动诊断。
+ * 诊断场景不连接外部数据库，路由场景使用独立的 H2 内存库，结束时关闭应用并检查连接池释放情况。
  */
 class DataSourceSwitchTest {
 
@@ -372,8 +374,8 @@ class DataSourceSwitchTest {
     }
 
     /**
-     * 自定义 JDBC 协议只验证启动属性，不需要安装专用驱动。关闭 Druid 后保留显式驱动，
-     * 缺少地址时仍应报告错误，避免意外回退到类路径上的内嵌数据库。
+     * 关闭 Druid 后，缺少地址时仍应提示两种主库地址配置方式，避免意外回退到内嵌数据库。
+     * 补齐地址后允许使用自定义协议，并保留应用显式指定的驱动。
      */
     @Test
     void acceptsCustomDriverWithoutDruidDialectButRequiresUrl() {
@@ -382,9 +384,14 @@ class DataSourceSwitchTest {
                 .withProperty(SysConstant.DB_URL_DRIVER_CLASS_NAME, "example.CustomDriver");
         SpringApplication application = new SpringApplication(TestApplication.class);
         DataSourceEnvironment processor = new DataSourceEnvironment();
-        assertThatThrownBy(() -> processor.postProcessEnvironment(environment, application))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining(SysConstant.DB_URL_STR_NEW);
+        var failure = assertThrows(IllegalArgumentException.class,
+                () -> processor.postProcessEnvironment(environment, application));
+        assertThat(failure).hasMessageContaining(SysConstant.DB_URL_STR_NEW);
+        var analysis = new Easy4jFailureAnalyzer().analyze(failure);
+        assertThat(analysis).isNotNull();
+        assertThat(analysis.getDescription()).contains("未配置数据源", "主库地址");
+        assertThat(analysis.getAction()).contains(
+                SysConstant.DB_URL_STR_NEW, SysConstant.DB_URL_STR, SysConstant.H2_ENABLE);
 
         environment.setProperty(SysConstant.DB_URL_STR_NEW, "jdbc:custom:database@user:");
         processor.postProcessEnvironment(environment, application);
@@ -392,5 +399,39 @@ class DataSourceSwitchTest {
         assertThat(environment.getProperty(SysConstant.DB_URL_DRIVER_CLASS_NAME)).isEqualTo("example.CustomDriver");
         assertThat(environment.getProperty(SysConstant.DB_URL_STR)).isEqualTo("jdbc:custom:database");
         assertThat(environment.getProperty(SysConstant.DRUID_FILTER)).isEmpty();
+    }
+
+    /**
+     * 通过连接简写触发真实的协议和方言识别流程，验证两类错误的修复建议及凭据保护。
+     *
+     * @param protocol 主库 JDBC 协议，覆盖未知协议和仅 Easy4j 可识别的协议
+     * @param expectedDescription 对应失败阶段的诊断描述片段
+     * @param expectedAction 该阶段特有的驱动或方言修复提示
+     */
+    @ParameterizedTest
+    @CsvSource({
+            "custom,无法识别数据库类型," + SysConstant.DB_URL_DRIVER_CLASS_NAME,
+            "mysql+srv,Druid 无法识别数据库方言,Druid 支持的 JDBC 协议"
+    })
+    void diagnosesDruidFailuresWithoutConnectionDetails(String protocol, String expectedDescription,
+            String expectedAction) {
+        /*
+         * 当前 SqlType 能从 mysql+srv 推断 MySQL，但 Druid 的过滤器无法由该协议推断方言。
+         * 两条路径都保留显式驱动，确保诊断不泄露连接简写或应用提供的驱动类名。
+         */
+        var environment = new MockEnvironment()
+                .withProperty(SysConstant.DB_URL_STR_NEW,
+                        "jdbc:" + protocol + "://private-host/orders@db-user:db-secret")
+                .withProperty(SysConstant.DB_URL_DRIVER_CLASS_NAME, "example.PrivateDriver");
+        var application = new SpringApplication(TestApplication.class);
+        var failure = assertThrows(IllegalArgumentException.class,
+                () -> new DataSourceEnvironment().postProcessEnvironment(environment, application));
+        var analysis = new Easy4jFailureAnalyzer().analyze(failure);
+        assertThat(analysis).isNotNull();
+        assertThat(analysis.getDescription()).contains(expectedDescription);
+        assertThat(analysis.getAction()).contains(expectedAction, SysConstant.DB_URL_STR_NEW, SysConstant.DB_URL_STR,
+                "easy4j.druid-enable", "HikariCP", "重启");
+        assertThat(analysis.getDescription() + analysis.getAction() + failure.getMessage())
+                .doesNotContain("jdbc:", "private-host", "orders", "db-user", "db-secret", "example.PrivateDriver");
     }
 }

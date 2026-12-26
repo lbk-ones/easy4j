@@ -14,6 +14,7 @@
  */
 package io.github.lbkones.dbaccess.orm.mapper;
 
+import io.github.lbkones.base.diagnostics.StartupFailure;
 import io.github.lbkones.dbaccess.orm.IDBAccess;
 import io.github.lbkones.dbaccess.orm.IDBAccessBase;
 import io.github.lbkones.pure.text.StrUtil;
@@ -57,7 +58,7 @@ final class OrmMapperRegistrar implements ImportBeanDefinitionRegistrar, Resourc
      *
      * @param metadata 启用扫描的配置类元数据
      * @param registry 当前应用注册表
-     * @throws IllegalStateException 使用默认包或 Bean 名冲突
+     * @throws StartupFailure.InvalidState 扫描包名为空或生成的 Bean 名已被占用
      */
     @Override
     public void registerBeanDefinitions(AnnotationMetadata metadata, BeanDefinitionRegistry registry) {
@@ -85,13 +86,23 @@ final class OrmMapperRegistrar implements ImportBeanDefinitionRegistrar, Resourc
         scanner.addIncludeFilter(new AssignableTypeFilter(IDBAccessBase.class));
         Set<Class<?>> registered = new LinkedHashSet<>();
         for (String base : packages) {
-            if (StrUtil.isBlank(base)) throw new IllegalStateException("请指定非空的 Mapper 扫描包");
+            /*
+             * 未指定扫描范围时沿用配置类所在包。显式空白或默认包会扩大扫描范围，
+             * 必须在扫描前指出需要修改的配置类。
+             */
+            if (StrUtil.isBlank(base)) {
+                throw new StartupFailure.InvalidState(
+                        "配置类 " + metadata.getClassName() + " 的 @OrmMapperScan 扫描包名为空。",
+                        "在 @OrmMapperScan 中填写非空包名，或通过 basePackageClasses 指定 Mapper 所在包的标记类。");
+            }
             for (var candidate : scanner.findCandidateComponents(base)) {
                 Class<?> mapper = ClassUtils.resolveClassName(candidate.getBeanClassName(), loader.getClassLoader());
                 if (mapper.getTypeParameters().length != 0 || !registered.add(mapper)) continue;
                 String name = Introspector.decapitalize(mapper.getSimpleName());
                 if (registry.isBeanNameInUse(name)) {
-                    throw new IllegalStateException("Mapper 名称已占用 " + name + "，接口 " + mapper.getName());
+                    throw new StartupFailure.InvalidState(
+                            "无法注册 Mapper 接口 " + mapper.getName() + "，Bean 名 " + name + " 已被占用。",
+                            "检查 @OrmMapperScan 的扫描范围，移除重复注册，或重命名同名的 Mapper 接口或 Bean。");
                 }
                 var definition = new RootBeanDefinition(OrmMapperFactoryBean.class);
                 definition.setAttribute(FactoryBean.OBJECT_TYPE_ATTRIBUTE, mapper);

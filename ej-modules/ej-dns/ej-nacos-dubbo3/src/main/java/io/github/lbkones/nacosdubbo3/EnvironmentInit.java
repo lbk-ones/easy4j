@@ -18,6 +18,7 @@ import com.alibaba.nacos.api.NacosFactory;
 import com.alibaba.nacos.api.PropertyKeyConst;
 import com.alibaba.nacos.api.config.ConfigService;
 import com.alibaba.nacos.api.exception.NacosException;
+import io.github.lbkones.base.diagnostics.StartupFailure;
 import io.github.lbkones.base.properties.EjSysProperties;
 import io.github.lbkones.base.properties.NacosPropetiesParse;
 import io.github.lbkones.base.starter.env.AbstractEasy4jEnvironment;
@@ -227,7 +228,7 @@ public class EnvironmentInit extends AbstractEasy4jEnvironment {
      * 初始化中途失败时撤销本轮订阅，避免残留部分远端配置或后台线程。
      *
      * @param environment 目标环境，所有订阅共用该环境的配置客户端
-     * @throws IllegalStateException 严格模式下地址缺失、连接失败或配置缺失
+     * @throws StartupFailure.InvalidState 严格模式下地址缺失、连接、读取或解析初始配置失败
      */
     private void subscribe(ConfigurableEnvironment environment) {
         var settings = Easy4j.getEjSysPropertiesFromEnv(environment);
@@ -244,10 +245,11 @@ public class EnvironmentInit extends AbstractEasy4jEnvironment {
         }
         Properties properties = getPropertiesFromEnv(null);
         String group = (String) properties.remove("group");
+        boolean hasAddress = properties.containsKey(PropertyKeyConst.SERVER_ADDR);
         var listener = new NacosConfigListener(environment, settings.getNacosConfigFileExtension());
         ConfigService client = null;
         try {
-            if (!properties.containsKey(PropertyKeyConst.SERVER_ADDR)) {
+            if (!hasAddress) {
                 throw new IllegalStateException("请配置 easy4j.nacos-config-url、easy4j.nacos-url 或 config.url");
             }
             client = NacosFactory.createConfigService(properties);
@@ -267,7 +269,24 @@ public class EnvironmentInit extends AbstractEasy4jEnvironment {
                 close(client);
             }
             if (settings.isNacosConfigStrict()) {
-                throw new IllegalStateException("无法加载 Dubbo 的 Nacos 配置 " + files, failure);
+                /*
+                 * 只在撤销订阅后报告启动失败。文件清单和 SDK、解析器消息可能含有敏感数据，
+                 * 诊断按失败阶段提供检查项，原异常保留在异常链中。
+                 */
+                if (!hasAddress) {
+                    throw new StartupFailure.InvalidState("Dubbo 应用指定了 Nacos 配置文件，但缺少配置中心地址。",
+                            "在本地设置 easy4j.nacos-config-url 或公共地址 easy4j.nacos-url。"
+                                    + "使用旧版配置时检查 config.url。", failure);
+                }
+                if (client == null || failure instanceof NacosException) {
+                    throw new StartupFailure.InvalidState("Dubbo 应用无法从 Nacos 读取初始配置。",
+                            "核对 easy4j.nacos-config-url 或 easy4j.nacos-url，确认应用能连接配置中心，"
+                                    + "并检查账号对 easy4j.data-ids 指定文档的读取权限。", failure);
+                }
+                throw new StartupFailure.InvalidState("Dubbo 应用在严格模式下无法加载 Nacos 初始文档。",
+                        "核对 easy4j.data-ids、easy4j.nacos-config-namespace 和 easy4j.nacos-config-group，"
+                                + "确认文档已发布且内容非空。检查文档语法是否符合后缀指定的格式，"
+                                + "无后缀时检查 easy4j.nacos-config-file-extension。", failure);
             }
             log.warn("无法加载 Nacos 配置 {}，沿用本地配置，异常类型 {}",
                     files, failure.getClass().getSimpleName());
