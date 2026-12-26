@@ -23,18 +23,61 @@ import io.github.lbkones.dbaccess.orm.AccessConfig;
 import io.github.lbkones.dbaccess.orm.RuntimeContext;
 import io.github.lbkones.dbaccess.orm.SpringOrmProperties;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import java.lang.reflect.InvocationHandler;
 import java.util.Date;
 import java.util.List;
 import java.util.regex.Pattern;
 
 /**
  * 在当前调用线程记录 JDBC 执行耗时，并按实例配置和 Spring 动态开关输出语句。
- * 每次操作的计时与日志内容保存在运行上下文，静态方法不持有参数或数据库资源。
+ * 每次操作的计时与日志内容保存在运行上下文。仅在 Mapper 同步调用期间绑定接口日志，
+ * 调用退出时恢复原日志类别，不持有参数或数据库资源。
  */
 @Slf4j
 public class LogSql {
+    private static final ThreadLocal<Logger> MAPPER_LOGGER = new ThreadLocal<>();
     private static final Pattern LINE_BREAKS_AND_SPACES = Pattern.compile("[\\r\\n ]{2,}|[\\r\\n]");
+
+    /**
+     * 为 Mapper 的方法分派绑定业务接口日志。每个代理只解析一次日志类别，
+     * 执行时在调用线程内切换，原样传递业务返回值和异常。
+     *
+     * @param mapper 扫描注册的具体业务接口
+     * @param target 执行业务方法的分派器
+     * @return 可由同一代理并发复用的调用处理器
+     */
+    public static InvocationHandler forMapper(Class<?> mapper, InvocationHandler target) {
+        Logger logger = LoggerFactory.getLogger(mapper.getName());
+        return (proxy, method, args) -> {
+            Logger previous = MAPPER_LOGGER.get();
+            MAPPER_LOGGER.set(logger);
+            try {
+                return target.invoke(proxy, method, args);
+            } finally {
+                /*
+                 * 默认方法可嵌套调用其他 Mapper。异常退出也要恢复外层，最外层结束后清理线程绑定。
+                 */
+                if (previous == null) {
+                    MAPPER_LOGGER.remove();
+                } else {
+                    MAPPER_LOGGER.set(previous);
+                }
+            }
+        };
+    }
+
+    /**
+     * 选择当前语句使用的日志，普通查询和批处理遵循相同的日志级别配置。
+     *
+     * @return 当前 Mapper 的接口日志，直接调用 ORM 时返回本类日志
+     */
+    private static Logger currentLogger() {
+        Logger logger = MAPPER_LOGGER.get();
+        return logger == null ? log : logger;
+    }
 
     /**
      * 使用已测得的连接和参数准备耗时初始化日志，替换本次操作之前的日志结果。
@@ -87,7 +130,7 @@ public class LogSql {
     }
 
     /**
-     * 按批次打印未替换占位符的原始语句。每批独立判定慢查询阈值，
+     * 使用当前日志类别按批次打印未替换占位符的原始语句。每批独立判定慢查询阈值，
      * 忽略仅用于抑制普通日志重复输出的临时标记。
      *
      * @param runtimeContext 保存当前批次计时信息的上下文
@@ -99,15 +142,16 @@ public class LogSql {
         if (!shouldPrint(runtimeContext.getConfig(), result)) return;
         result.setSql(sql);
         result.setCostTime(SystemClock.now() - result.getBeginTime());
-        if (log.isInfoEnabled()) {
-            log.info("[SQL] [{},{},{}]ms batch {} rows => ...{}",
+        Logger logger = currentLogger();
+        if (logger.isInfoEnabled()) {
+            logger.info("[SQL] [{},{},{}]ms batch {} rows => ...{}",
                     result.getCostTime(), result.getGetConnectionTime(), result.getExeTime(), effectRows,
                     formatSqlForLog(sql));
         }
     }
 
     /**
-     * 输出普通语句并保留替换参数后的日志结果，日志格式化失败不影响已完成的数据库操作。
+     * 使用当前日志类别输出普通语句并保留替换参数后的日志结果，日志格式化失败不影响已完成的数据库操作。
      *
      * @param runtimeContext 含语句、参数和计时信息的上下文，临时关闭日志时直接跳过
      */
@@ -115,6 +159,7 @@ public class LogSql {
         if (runtimeContext.isTempSkipPrintSql()) return;
         LogResult result = runtimeContext.getLogResult();
         if (!shouldPrint(runtimeContext.getConfig(), result)) return;
+        Logger logger = currentLogger();
         try {
             /*
              * 只有确实需要生成日志时才收集并排序绑定参数，避免在普通查询路径重复处理。
@@ -130,13 +175,13 @@ public class LogSql {
             result.setSql(sql);
             result.setCostTime(SystemClock.now() - result.getBeginTime());
             result.setEffectRows(rows);
-            if (log.isInfoEnabled()) {
-                log.info("[SQL] [{},{},{}]ms {} rows => {}",
+            if (logger.isInfoEnabled()) {
+                logger.info("[SQL] [{},{},{}]ms {} rows => {}",
                         result.getCostTime(), result.getGetConnectionTime(), result.getExeTime(), rows,
                         formatSqlForLog(sql));
             }
         } catch (Exception failure) {
-            log.error(failure.getMessage());
+            logger.error(failure.getMessage());
         }
     }
 

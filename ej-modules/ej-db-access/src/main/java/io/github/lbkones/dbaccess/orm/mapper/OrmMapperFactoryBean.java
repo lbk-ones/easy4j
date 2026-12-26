@@ -20,6 +20,7 @@ import io.github.lbkones.pure.collection.MapUtil;
 import io.github.lbkones.pure.collection.SetUtil;
 import io.github.lbkones.dbaccess.orm.IDBAccess;
 import io.github.lbkones.dbaccess.orm.IDBAccessBase;
+import io.github.lbkones.dbaccess.orm.runner.LogSql;
 import io.github.lbkones.pure.text.StrUtil;
 import org.springframework.beans.factory.FactoryBean;
 import org.springframework.beans.factory.ObjectProvider;
@@ -40,7 +41,7 @@ import java.util.Optional;
 
 /**
  * 将 Mapper 接口绑定到当前容器的 ORM。每个接口只创建一次代理和方法路由表。
- * 请求使用调用线程上的 Spring 事务，代理不保存连接、参数或查询结果。
+ * 请求使用调用线程上的 Spring 事务，SQL 日志归属当前业务接口，代理不保存连接、参数或查询结果。
  */
 public final class OrmMapperFactoryBean implements FactoryBean<Object> {
     private static final Object[] EMPTY = {};
@@ -78,6 +79,7 @@ public final class OrmMapperFactoryBean implements FactoryBean<Object> {
 
     /**
      * 预先校验方法签名。默认方法在代理上执行，其内部调用可继续进入同一代理。
+     * 所有业务方法共用当前 Mapper 的日志类别，Object 方法不参与 SQL 日志切换。
      *
      * @return 由 Spring 作为单例保存的接口代理
      * @throws IllegalArgumentException 自定义方法没有匹配的执行器
@@ -92,6 +94,11 @@ public final class OrmMapperFactoryBean implements FactoryBean<Object> {
             if (Modifier.isStatic(method.getModifiers())) continue;
             routes.put(method, bind(method, delegate, extensions));
         }
+        /*
+         * 继承的 CRUD 方法由公共父接口声明，必须按扫描注册的具体业务接口确定日志类别。
+         */
+        InvocationHandler dispatch = LogSql.forMapper(mapper,
+                (proxy, method, args) -> routes.get(method).invoke(proxy, method, args));
         return Proxy.newProxyInstance(mapper.getClassLoader(), new Class<?>[]{mapper}, (proxy, method, args) -> {
             if (method.getDeclaringClass() == Object.class) {
                 return switch (method.getName()) {
@@ -100,7 +107,7 @@ public final class OrmMapperFactoryBean implements FactoryBean<Object> {
                     default -> "Easy4j Mapper " + mapper.getName();
                 };
             }
-            return routes.get(method).invoke(proxy, method, args == null ? EMPTY : args);
+            return dispatch.invoke(proxy, method, args == null ? EMPTY : args);
         });
     }
 

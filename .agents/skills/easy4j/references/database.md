@@ -8,6 +8,8 @@
 2. 在 `mapper` 包声明 `PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder>`，由 Service 构造器注入。基础读写复用[通用业务服务](#通用业务服务)，组合条件和联表写入 Mapper 的 `default` 方法。多个写操作的事务边界放在 Service。
 3. MyBatis、MyBatis-Plus、JPA 原功能保留既有入口。ORM 无需 MyBatis `@Mapper` 或 XML。隔离 ORM、MyBatis、MapStruct 扫描包，避免重复注册。
 
+排查 SQL 时，按具体 Mapper 接口的全限定名配置日志级别，例如 `com.example.orders.mapper.PurchaseOrderMapper`。代理执行的继承 CRUD、注解查询和批处理都使用该接口的日志类别。代理之外直接调用 ORM 仍使用 `io.github.lbkones.dbaccess.orm.runner.LogSql`。两种入口都受 SQL 打印开关和慢查询阈值控制。
+
 ```java
 package com.example.orders.config;
 
