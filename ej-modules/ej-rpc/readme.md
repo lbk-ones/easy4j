@@ -6,7 +6,7 @@
 
 ## 快速开始
 
-引入 `io.github.lbk-ones:ej-rpc:3.0.0` 并启用 `@EnableEasy4jRpc`，两端共享契约。默认端口 `9898`。有 Spring 数据源时默认用共享 JDBC 注册库发现实际端口。无注册库和宿主数据源时默认只直连或本地调用，显式选 `jdbc` 仍须可用数据库。
+引入 `io.github.lbk-ones:ej-rpc:3.0.1` 并启用 `@EnableEasy4jRpc`，两端共享契约。默认端口 `9898`。有 Spring 数据源时默认用共享 JDBC 注册库发现实际端口。无注册库和宿主数据源时默认只直连或本地调用，显式选 `jdbc` 仍须可用数据库。
 
 同机纯消费端直连配置如下。
 
@@ -73,7 +73,7 @@ public class Consumer {
 
 ## 协议配置
 
-`easy4j.rpc.server.protocols` 和 `easy4j.rpc.client.protocol` 默认 `easy4j`，序列化默认 `easy4j.rpc.serializable-type=KRYO`，可按引用覆盖。HTTP 固定 Jackson JSON。3.0.0 的 HTTP 和 Jackson 二进制协议使用 Jackson 3，`byte[]` 按 Base64 往返，提供者与消费者需一起升级。下例在同一端口启用双协议，`hello` 通过 HTTP 直连。
+`easy4j.rpc.server.protocols` 和 `easy4j.rpc.client.protocol` 默认 `easy4j`，序列化默认 `easy4j.rpc.serializable-type=KRYO`，可按引用覆盖。HTTP 固定 Jackson JSON。3.0.1 的 HTTP 和 Jackson 二进制协议使用 Jackson 3，`byte[]` 按 Base64 往返，提供者与消费者需一起升级。下例在同一端口启用双协议，`hello` 通过 HTTP 直连。
 
 ```yaml
 spring:

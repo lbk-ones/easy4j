@@ -81,7 +81,7 @@
 | `easy4j.elasticsearch-url` | Elasticsearch HTTP 节点，可追加 `@用户名:密码` |
 | `easy4j.storage.url`、`locations`、`stores`、`default-store` | [文件存储](ej-modules/ej-storage/README.md) 的单实例、多实例简写、分项参数与默认实例名，默认无实例 |
 | `easy4j.storage.metadata-enabled`、`redirect-seconds` | 有主库和 Spring JDBC 时默认登记元信息，云端签名默认 300 秒 |
-| `easy4j.minio-url`、`easy4j.minio-access-key`、`easy4j.minio-secret-key` | 需引入 `io.github.lbk-ones:ej-storage:3.0.0`。端点及密钥支持 `端点@访问键:密钥` |
+| `easy4j.minio-url`、`easy4j.minio-access-key`、`easy4j.minio-secret-key` | 需引入 `io.github.lbk-ones:ej-storage:3.0.1`。端点及密钥支持 `端点@访问键:密钥` |
 
 ## Seata、网关与 Sentinel
 

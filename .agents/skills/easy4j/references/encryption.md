@@ -1,6 +1,6 @@
 # ej-encryption 接口加解密与字段脱敏
 
-示例基于 Easy4j 3.0.0、Java 17。先核对 `io.github.lbk-ones:ej-encryption` 实际版本、Servlet MVC、密钥来源和客户端协议。签名、摘要等通用工具见 [ej-pure](utilities.md)。
+示例基于 Easy4j 3.0.1、Java 17。先核对 `io.github.lbk-ones:ej-encryption` 实际版本、Servlet MVC、密钥来源和客户端协议。签名、摘要等通用工具见 [ej-pure](utilities.md)。
 
 ## 先确定需要的处理
 

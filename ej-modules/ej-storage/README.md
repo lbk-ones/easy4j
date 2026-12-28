@@ -1,6 +1,6 @@
 # ej-storage 文件存储
 
-Easy4j 3.0.0 · Java 17。添加 `io.github.lbk-ones:ej-storage:3.0.0`，或在初始化器勾选「文件存储」。按需选择两层接口，可同时使用。
+Easy4j 3.0.1 · Java 17。添加 `io.github.lbk-ones:ej-storage:3.0.1`，或在初始化器勾选「文件存储」。按需选择两层接口，可同时使用。
 
 | 需求 | 入口 | 前提 |
 | --- | --- | --- |

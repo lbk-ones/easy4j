@@ -1,12 +1,12 @@
 # ej-spring-boot-starter
 
-用于带主库的 Spring MVC 服务。本分支使用 **Easy4j 3.0.0、Spring Boot 4.2.0、Java 17**。无主库请选[轻量 Starter](../ej-spring-nd-boot-starter/README.md)。迁移或回退时使用[同批构建的制品](../../.agents/skills/easy4j/references/boot4.md)。
+用于带主库的 Spring MVC 服务。本分支使用 **Easy4j 3.0.1、Spring Boot 4.2.0、Java 17**。无主库请选[轻量 Starter](../ej-spring-nd-boot-starter/README.md)。迁移或回退时使用[同批构建的制品](../../.agents/skills/easy4j/references/boot4.md)。
 
 [启动](#启动类) · [关闭建表](#关闭系统表初始化和数据库轮询) · [Nacos](#使用-nacos-做配置中心) · [业务分层](#包结构) · [配置速查](#配置速查) · [请求日志](#请求日志配置)
 
 ## Maven 依赖
 
-新项目可用[初始化器](../../ej-modules/ej-initializr/README.md)生成标准 API。已有 Boot 4.2.0 项目设置 `easy4j.version=3.0.0`，按下例导入精简 BOM 并声明所需依赖。H2 仅供本地演示，部署时换成实际 JDBC 驱动。
+新项目可用[初始化器](../../ej-modules/ej-initializr/README.md)生成标准 API。已有 Boot 4.2.0 项目设置 `easy4j.version=3.0.1`，按下例导入精简 BOM 并声明所需依赖。H2 仅供本地演示，部署时换成实际 JDBC 驱动。
 
 ```xml
 <dependencyManagement>

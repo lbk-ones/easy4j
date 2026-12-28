@@ -6,7 +6,7 @@
 
 ## Boot 4.2 缓存格式
 
-- Easy4j 3.0.0 使用字符串键和 Jackson 3 `GenericJacksonJsonRedisSerializer`。对象可能读回为 Map，长整型按字符串写入，Redis 会话由 `SessionStrategy` 还原。禁用任意类型反序列化，切换存储格式时隔离旧键。
+- Easy4j 3.0.1 使用字符串键和 Jackson 3 `GenericJacksonJsonRedisSerializer`。对象可能读回为 Map，长整型按字符串写入，Redis 会话由 `SessionStrategy` 还原。禁用任意类型反序列化，切换存储格式时隔离旧键。
 - 默认 `redisEasy4jCache` 写入使用 30 分钟，Spring Cache 的 `easy4j` 区域为 20 分钟，`easy4j:session` 区域由 `easy4j.sauth.session-expire-time-seconds` 决定。普通缓存显式传空、零或负时长表示永久保存。正 TTL 与值共同写入，`putIfAbsent` 未命中写入条件时保留原值及其剩余期限。带 TTL 的批量写入在单机上使用 Redis 事务，集群不提供跨槽原子性。
 - 在同一线程上按获取的逆序释放 `RedissonLock`。嵌套回调结束后外层仍持锁，异步线程需要自行获取并释放。显式租期使用秒，业务超时后锁可能已经交给其他实例。
 - 可对独立 Redis 实例运行 `RedisCompatibilityTest` 和 `RedisCacheWithFallbackIntegrationTest`，需显式指定 `-Deasy4j.test.redis.address=redis://127.0.0.1:端口`。显式暴露 Actuator 的 `easy4jcache` 后，通过 `/actuator/easy4jcache` 查询统计，限制访问权限。

@@ -19,7 +19,7 @@ Dubbo 3 导出和引用接口，Nacos 提供服务发现与配置，Sentinel 控
 <dependency>
     <groupId>io.github.lbk-ones</groupId>
     <artifactId>ej-dnspom</artifactId>
-    <version>3.0.0</version>
+    <version>3.0.1</version>
     <type>pom</type>
 </dependency>
 ```

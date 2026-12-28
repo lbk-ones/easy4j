@@ -1,6 +1,6 @@
 # Easy4j ORM 数据库访问
 
-示例用 Easy4j 3.0.0、Java 17、`io.github.lbk-ones:ej-db-access`。核对 JAR 的 `IDBAccessBase`、`orm.mapper.OrmMapperScan` 及所需方法。根包 `com.example.orders`，公开类型单独成文件，供[应用接口模板](application.md)复用。
+示例用 Easy4j 3.0.1、Java 17、`io.github.lbk-ones:ej-db-access`。核对 JAR 的 `IDBAccessBase`、`orm.mapper.OrmMapperScan` 及所需方法。根包 `com.example.orders`，公开类型单独成文件，供[应用接口模板](application.md)复用。
 
 ## 优先接入 Spring Mapper
 
@@ -181,7 +181,7 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 
 ## 通用业务服务
 
-本仓 3.0.0 源码在 `io.github.lbkones.dbaccess.orm.base` 下提供 `IService<T>` 与 `ServiceImpl<M extends IDBAccessBase<T>, T>`。先核对目标 JAR 是否含这两个类。业务接口继承 `IService<PurchaseOrder>`，实现继承 `ServiceImpl<PurchaseOrderMapper, PurchaseOrder>` 并实现业务接口，构造器调用 `super(mapper)`。通过 Spring 注入业务接口。完整示例见[订单业务服务](application.md#业务接口与实现)。
+本仓 3.0.1 源码在 `io.github.lbkones.dbaccess.orm.base` 下提供 `IService<T>` 与 `ServiceImpl<M extends IDBAccessBase<T>, T>`。先核对目标 JAR 是否含这两个类。业务接口继承 `IService<PurchaseOrder>`，实现继承 `ServiceImpl<PurchaseOrderMapper, PurchaseOrder>` 并实现业务接口，构造器调用 `super(mapper)`。通过 Spring 注入业务接口。完整示例见[订单业务服务](application.md#业务接口与实现)。
 
 | 用途 | 服务入口 | 行为 |
 | --- | --- | --- |
@@ -217,6 +217,8 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 - 内部日志与锁使用非事务 ORM。应用重启或多个上下文并存时，以所属应用当前连接池为准，避免复用已关闭的连接池。多应用线程应绑定所属的 Easy4j 上下文。
 
 ### 字段类型映射
+
+使用 PostgreSQL 的工程需确保运行时包含 `org.postgresql:postgresql`，见[精简 BOM 的驱动选择](boot4.md#精简-spring-boot-4-应用的运行依赖)。`PGHelper.wrap("jsonb", value)` 仅在主库为 PostgreSQL 时包装非空值，保留已有 JSON 文本。自定义 JDBC 绑定已有文本时可用 `io.github.lbkones.dbaccess.helper.PgObjectSupport.create("jsonb", text)`，它独立于主库配置，缺驱动时抛出 `SQLFeatureNotSupportedException`。`PgObjectSupport.unwrap(value)` 仅用于提取日志文本，绑定时应保留原参数的类型。
 
 当目标构件包含 `io.github.lbkones.dbaccess.dll.FieldType` 时，用产品枚举的 `getFromDataType(String)` 或 `getByClass(Class<?>)` 选取类型，先处理未命中时的 `null`。跨产品读取 SQL 名称、模板、只读 Java 类型列表和首选类型，分别使用 `getFieldType()`、`sqlTemplate()`、`javaTypes()` 和 `preferredJavaType()`。各枚举原有 `getJavaTypes()` 的返回值有数组和列表两种形式。涉及列宽的 JDBC 元数据交给对应方言处理，详见[字段类型映射](../../../../ej-modules/ej-db-access/readme.md#字段类型映射)。
 

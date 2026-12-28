@@ -1,6 +1,6 @@
 # 身份认证与授权
 
-适用 Easy4j 3.0.0（`SauthProperties`、`ej-sauth-admin`）。旧版先核对依赖、自动配置和用户表再选配置键。
+适用 Easy4j 3.0.1（`SauthProperties`、`ej-sauth-admin`）。旧版先核对依赖、自动配置和用户表再选配置键。
 
 ## 模块和配置选择
 

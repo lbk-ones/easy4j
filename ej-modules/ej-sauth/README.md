@@ -20,13 +20,13 @@
 
 ## 接入前准备
 
-示例基于 Easy4j 3.0.0、Java 17、Servlet MVC 和已配置主数据源的 Easy4j Starter。各模块使用同一版本。将所选场景的配置写入 `application.properties`，启动前注入 `${...}` 对应的环境变量。标有「追加」的片段需要与指定的基础配置一起使用。
+示例基于 Easy4j 3.0.1、Java 17、Servlet MVC 和已配置主数据源的 Easy4j Starter。各模块使用同一版本。将所选场景的配置写入 `application.properties`，启动前注入 `${...}` 对应的环境变量。标有「追加」的片段需要与指定的基础配置一起使用。
 
 ```xml
 <dependency>
     <groupId>io.github.lbk-ones</groupId>
     <artifactId>ej-sauth</artifactId>
-    <version>3.0.0</version>
+    <version>3.0.1</version>
 </dependency>
 ```
 

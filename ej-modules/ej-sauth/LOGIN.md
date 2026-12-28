@@ -1,6 +1,6 @@
 # 登录方式与安全策略
 
-Easy4j 3.0.0 · Java 17。用于 `ej-sauth` 本地认证服务端的 `sys_sec_user` 账号。[用户池](../ej-sauth-admin/README.md)负责维护账号、邮箱和身份证号，成员关系决定可登录的租户。[登录页定制](PORTAL.md)支持替换品牌、样式、界面和表单。
+Easy4j 3.0.1 · Java 17。用于 `ej-sauth` 本地认证服务端的 `sys_sec_user` 账号。[用户池](../ej-sauth-admin/README.md)负责维护账号、邮箱和身份证号，成员关系决定可登录的租户。[登录页定制](PORTAL.md)支持替换品牌、样式、界面和表单。
 
 ## 配置
 
