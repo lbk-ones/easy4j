@@ -102,7 +102,7 @@ Easy4j 3.0.1 按需引入 `io.github.lbk-ones:ej-storage`。旧工具 `EasyMinio
 
 ## 旧版 Spring Boot 应用独立接入 Nacos
 
-Java 8 + Spring Boot 2.6.4 或 2.7.18 可单独引入 `io.github.lbk-ones:ej-spring-cloud-pure-nacos:3.0.1`，该模块不依赖 `ej-pure`。在主类添加 `io.github.lbkones.scpurenacos.EnableNacosConfigCenter`，用 `spring.cloud.nacos.config.enabled` 控制加载。Boot 2、3 通过环境准备事件接入，Boot 4 沿用环境处理器，均无需手工注册。需要 `@RefreshScope` 时使用宿主版本的 `spring-cloud-context`。Java 17 上验证的 Boot 3、4 组合及接入示例见[独立 Nacos 模块](../../../../ej-modules/ej-spring-cloud/ej-spring-cloud-pure-nacos/readme.md)。完整 Easy4j Starter 仍按 Java 17、Boot 4.2 接入。
+Java 8 + Spring Boot 2.6.4 或 2.7.18 可单独引入 `io.github.lbk-ones:ej-spring-cloud-pure-nacos:3.0.1`，该模块不依赖 `ej-pure`。在主类添加 `io.github.lbkones.scpurenacos.EnableNacosConfigCenter`，用 `spring.cloud.nacos.config.enabled` 控制加载。Boot 2、3 通过环境准备事件接入，Boot 4 沿用环境处理器，均无需手工注册。启用 Spring Cloud bootstrap 时仅主应用在挂载父上下文后加载并订阅，无需额外开关或重复导入 `bootstrap.yml`。需要 `@RefreshScope` 时使用宿主版本的 `spring-cloud-context`。Java 17 上验证的 Boot 3、4 组合及接入示例见[独立 Nacos 模块](../../../../ej-modules/ej-spring-cloud/ej-spring-cloud-pure-nacos/readme.md)。完整 Easy4j Starter 仍按 Java 17、Boot 4.2 接入。
 
 Java 8 + Boot 2.6.4 连接 Nacos Server 2.2.3、2.3.2、2.4.3 或 2.5.2 时，沿用模块传递的 Nacos Client 3.2.2，无需单独声明客户端版本。默认空间可省略 `spring.cloud.nacos.config.namespace` 或填 `public`。首次连接正常且默认空间下所有配置均未找到时，模块会自动以旧版空租户重试并沿用该连接订阅。自定义空间填写实际命名空间 ID，不会切换到默认空间。详见[服务端兼容示例](../../../../ej-modules/ej-spring-cloud/ej-spring-cloud-pure-nacos/readme.md#连接-nacos-server-2x)。
 
