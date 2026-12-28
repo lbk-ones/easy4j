@@ -46,6 +46,12 @@
             <version>4.13.2</version>
             <scope>test</scope>
         </dependency>
+        <!-- 真实启动 Spring Cloud bootstrap 父容器时需要 Boot 的条件装配类。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-autoconfigure</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-context</artifactId>

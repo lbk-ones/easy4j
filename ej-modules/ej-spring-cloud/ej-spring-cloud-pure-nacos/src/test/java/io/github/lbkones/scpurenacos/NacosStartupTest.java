@@ -31,6 +31,7 @@ import java.util.Set;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -184,6 +185,66 @@ public class NacosStartupTest {
             assertNull(context.getEnvironment().getProperty("demo.remote"));
         }
         assertTrue(requests.isEmpty());
+    }
+
+    /**
+     * 模拟从业务主类启动并仅在自定义名称的 bootstrap 文件中配置连接。
+     * 父容器不应访问客户端，主容器只读取一次，并在收到推送后更新自己的环境。
+     *
+     * @throws IllegalAccessException 无法核对加载器持有的环境
+     */
+    @Test
+    public void subscribesOnlyInMainContextWithCloudBootstrap() throws IllegalAccessException {
+        reader = (name, attempt) -> SHARED.equals(name) ? SHARED_CONTENT : PRIMARY_CONTENT + "\ndemo.value=initial";
+        SpringApplication app = application(Enabled.class);
+        app.addPrimarySources(Collections.singleton(NacosRefreshTest.Beans.class));
+        app.setDefaultProperties(Collections.singletonMap("spring.config.name", "no-application-config"));
+        try (ConfigurableApplicationContext context = Enabled.main(app)) {
+            assertNotNull(context.getParent());
+            assertEquals(Arrays.asList(PRIMARY, SHARED), requests);
+            assertSame(context.getEnvironment(), ownerField.get(null));
+            assertNull(context.getParent().getEnvironment().getProperty("demo.remote"));
+            assertEquals("primary", context.getEnvironment().getProperty("demo.remote"));
+            assertEquals("shared", context.getEnvironment().getProperty("demo.shared"));
+            assertEquals("local", context.getEnvironment().getProperty("demo.local"));
+            assertEquals(Collections.singleton(PRIMARY), listeners.keySet());
+            NacosRefreshTest.ValueBean bean = context.getBean(NacosRefreshTest.ValueBean.class);
+            assertEquals("initial", bean.getValue());
+            listeners.get(PRIMARY).receiveConfigInfo("demo.remote=pushed\ndemo.value=updated");
+            assertEquals("pushed", context.getEnvironment().getProperty("demo.remote"));
+            assertEquals("updated", bean.getValue());
+        }
+        assertEquals(1, shutdowns);
+        assertNull(ownerField.get(null));
+        assertTrue(subscriptions.isEmpty());
+    }
+
+    /**
+     * 模拟旧版 Spring Cloud 通过临时父环境重建配置。刷新时需要重新查询，
+     * 但已有监听必须继续更新主环境。主应用的配置文件名本身不标识父容器。
+     *
+     * @throws IllegalAccessException 无法核对加载器持有的环境
+     */
+    @Test
+    public void reloadsBootstrapDuringRefreshWithoutMovingSubscriptions() throws IllegalAccessException {
+        settings.put("spring.config.name", "bootstrap");
+        settings.put("spring.cloud.refresh.enabled", "true");
+        reader = (name, attempt) -> SHARED.equals(name) ? SHARED_CONTENT : PRIMARY_CONTENT;
+        NacosConfigLoader loader = new NacosConfigLoader();
+        SpringApplication app = application(Enabled.class);
+        loader.postProcessEnvironment(environment, app);
+        assertSame(environment, ownerField.get(null));
+
+        StandardEnvironment refresh = new StandardEnvironment();
+        refresh.getPropertySources().addFirst(new MapPropertySource("bootstrap", settings));
+        refresh.getPropertySources().addFirst(new MapPropertySource("refreshArgs", Collections.emptyMap()));
+        loader.postProcessEnvironment(refresh, app);
+        assertEquals(Arrays.asList(PRIMARY, SHARED, PRIMARY, SHARED), requests);
+        assertSame(environment, ownerField.get(null));
+        assertEquals(Collections.singleton(PRIMARY), listeners.keySet());
+        listeners.get(PRIMARY).receiveConfigInfo("demo.remote=pushed");
+        assertEquals("primary", refresh.getProperty("demo.remote"));
+        assertEquals("pushed", environment.getProperty("demo.remote"));
     }
 
     /**
@@ -488,6 +549,17 @@ public class NacosStartupTest {
      */
     @EnableNacosConfigCenter
     static class Enabled {
+
+        /**
+         * 让 Spring Cloud 创建父容器时也能从调用栈识别带有启用注解的主类。
+         *
+         * @param application 指定测试主类的非 Web 应用
+         * @return 已加载 bootstrap 配置的应用上下文
+         */
+        static ConfigurableApplicationContext main(SpringApplication application) {
+            return application.run("--spring.cloud.bootstrap.enabled=true",
+                    "--spring.cloud.bootstrap.name=pure-nacos-test", "--spring.cloud.refresh.enabled=true");
+        }
     }
 
     /**

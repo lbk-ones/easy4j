@@ -21,6 +21,10 @@ import com.alibaba.nacos.api.config.listener.Listener;
 import com.alibaba.nacos.api.exception.NacosException;
 import io.github.lbkones.scpurenacos.NacosStandProperties.DataId;
 import org.springframework.boot.SpringApplication;
+import org.springframework.context.ApplicationContextInitializer;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.MutablePropertySources;
@@ -105,14 +109,72 @@ class NacosConfigLoader {
 
 
     /**
-     * 在本地配置就绪后追加远程属性源，并按每个 Data ID 的刷新开关登记监听。
-     * 首次启动时记录生效的补读时长。未启用或连接参数不全时跳过，首次加载失败时中止启动。
+     * 区分 Spring Cloud 的临时父环境与主应用。仅主应用在本地属性源就绪后创建订阅。
+     * 未使用 bootstrap 的应用保留环境准备阶段的加载时机。
      *
      * @param environment 当前应用的可配置环境
      * @param application 当前启动或刷新使用的 Spring 应用
      * @throws RuntimeException 首次连接、获取或解析配置失败
      */
     public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
+        MutablePropertySources sources = environment.getPropertySources();
+        /*
+         * BootstrapApplicationListener 仅在临时父环境保留 bootstrap 属性源，文件名可自定义。
+         * LegacyContextRefresher 重建环境时可能只通知父环境，仍需沿用已有连接重新读取。
+         */
+        if (!sources.contains("refreshArgs")) {
+            if (sources.contains("bootstrap")) {
+                return;
+            }
+            if (sources.contains("springCloudDefaultProperties")) {
+                if (application.getInitializers().stream().noneMatch(AfterBootstrap.class::isInstance)) {
+                    application.addInitializers(new AfterBootstrap(application));
+                }
+                return;
+            }
+        }
+        load(environment, application);
+    }
+
+    /**
+     * Spring Cloud 在最高优先级加 5 时挂载父上下文。经过加密组件包装的属性源
+     * 可能到此时才合并到主环境，紧随其后读取可保留原有优先级和本地开关。
+     */
+    @Order(Ordered.HIGHEST_PRECEDENCE + 6)
+    private final class AfterBootstrap implements ApplicationContextInitializer<ConfigurableApplicationContext> {
+
+        private final SpringApplication application;
+
+        /**
+         * 保留主应用，用于解析启用注解和 Data ID。
+         *
+         * @param application 当前启动的主应用
+         */
+        private AfterBootstrap(SpringApplication application) {
+            this.application = application;
+        }
+
+        /**
+         * 使用挂载父上下文后的主环境接收首次配置及后续推送。
+         *
+         * @param context 启动中的主应用上下文
+         * @throws RuntimeException 首次加载 Nacos 配置失败
+         */
+        @Override
+        public void initialize(ConfigurableApplicationContext context) {
+            load(context.getEnvironment(), application);
+        }
+    }
+
+    /**
+     * 追加远程属性源，并按每个 Data ID 的刷新开关登记监听。
+     * 首次启动时记录生效的补读时长。未启用或连接参数不全时跳过。
+     *
+     * @param environment 接收远程配置的环境
+     * @param application 当前启动或刷新使用的 Spring 应用
+     * @throws RuntimeException 首次连接、获取或解析配置失败
+     */
+    private void load(ConfigurableEnvironment environment, SpringApplication application) {
         NacosStandProperties parse = NacosStandProperties.parse(environment, application);
         if (parse == null || !parse.isConfigEnabled()) {
             return;
