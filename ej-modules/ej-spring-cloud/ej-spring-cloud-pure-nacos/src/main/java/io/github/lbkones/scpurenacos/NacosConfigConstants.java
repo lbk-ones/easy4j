@@ -15,8 +15,8 @@
 package io.github.lbkones.scpurenacos;
 
 /**
- * Nacos 配置常量类
- * 用于集中管理 Spring Cloud Nacos 的配置属性名称
+ * 集中维护独立 Nacos 配置客户端使用的属性名和默认命名空间名称。
+ * 客户端协议中的命名空间 ID 由对应版本的 SDK 确定。
  */
 public class NacosConfigConstants {
 
@@ -37,8 +37,10 @@ public class NacosConfigConstants {
      * Nacos 配置管理配置
      */
     public static final String NACOS_CONFIG_ENABLED = "spring.cloud.nacos.config.enabled";
+    static final String NACOS_CONFIG_STARTUP_RETRY_TIMEOUT = "spring.cloud.nacos.config.startup-retry-timeout";
     public static final String NACOS_CONFIG_FILE_EXTENSION = "spring.cloud.nacos.config.file-extension";
     public static final String NACOS_CONFIG_NAMESPACE = "spring.cloud.nacos.config.namespace";
+    static final String DEFAULT_NAMESPACE = "public";
     public static final String NACOS_CONFIG_GROUP = "spring.cloud.nacos.config.group";
     public static final String NACOS_CONFIG_USERNAME = "spring.cloud.nacos.config.username";
     public static final String NACOS_CONFIG_PASSWORD = "spring.cloud.nacos.config.password";

@@ -85,6 +85,8 @@ spring.cloud.refresh.enabled=true
 
 远程配置进入 Spring Environment。主配置监听跟随 `spring.cloud.refresh.enabled`，共享配置单独设 `refresh`。引入 `spring-cloud-context` 且 `RefreshScope` 可用时，推送可刷新 `@RefreshScope` Bean。用 `@EnableNacosConfigCenter(dataIdPrefix = "...", dataIdSuffix = "...")` 调整命名。
 
+只使用共享配置时，可在本地设置 `spring.cloud.nacos.config.startup-retry-timeout=0` 跳过启动补读，已开启的监听仍然生效。默认补读窗口为 `15s`，详见[并发启动说明](ej-spring-cloud-pure-nacos/readme.md#发布配置后并发启动)。
+
 ## OpenFeign
 
 在扫描范围内声明 `@FeignClient(name = "inventory-service")`。下例固定 URL 并覆盖默认读取超时。

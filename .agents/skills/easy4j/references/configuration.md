@@ -100,6 +100,14 @@ Easy4j 3.0.0 按需引入 `io.github.lbk-ones:ej-storage`。旧工具 `EasyMinio
 
 主库保留 `easy4j.data-source-url` 或原生 Spring 连接配置，池参数使用 `spring.datasource.hikari.*`。动态库仍需 `easy4j.dynamic-data-source.enabled=true`，每个库的 `max-active`、`min-idle`、`max-wait` 分别覆盖 HikariCP 的最大连接数、最小空闲数和连接等待时间（毫秒）。`initial-size` 仅适用于 Druid。切换连接池不会改变 ORM 和建表方言的支持范围。
 
+## 旧版 Spring Boot 应用独立接入 Nacos
+
+Java 8 + Spring Boot 2.6.4 或 2.7.18 可单独引入 `io.github.lbk-ones:ej-spring-cloud-pure-nacos:3.0.0`，该模块不依赖 `ej-pure`。在主类添加 `io.github.lbkones.scpurenacos.EnableNacosConfigCenter`，用 `spring.cloud.nacos.config.enabled` 控制加载。Boot 2、3 通过环境准备事件接入，Boot 4 沿用环境处理器，均无需手工注册。需要 `@RefreshScope` 时使用宿主版本的 `spring-cloud-context`。Java 17 上验证的 Boot 3、4 组合及接入示例见[独立 Nacos 模块](../../../../ej-modules/ej-spring-cloud/ej-spring-cloud-pure-nacos/readme.md)。完整 Easy4j Starter 仍按 Java 17、Boot 4.2 接入。
+
+Java 8 + Boot 2.6.4 连接 Nacos Server 2.2.3、2.3.2、2.4.3 或 2.5.2 时，沿用模块传递的 Nacos Client 3.2.2，无需单独声明客户端版本。默认空间可省略 `spring.cloud.nacos.config.namespace` 或填 `public`。首次连接正常且默认空间下所有配置均未找到时，模块会自动以旧版空租户重试并沿用该连接订阅。自定义空间填写实际命名空间 ID，不会切换到默认空间。详见[服务端兼容示例](../../../../ej-modules/ej-spring-cloud/ej-spring-cloud-pure-nacos/readme.md#连接-nacos-server-2x)。
+
+Nacos Server 3.2.2 冷启动期间，管理端发布成功后客户端可能短暂读不到配置。独立模块首次启动时只对未找到的配置补读，主配置和共享配置共用本地 `spring.cloud.nacos.config.startup-retry-timeout` 指定的窗口，默认 `15s`，纯数字按毫秒解析。只使用共享配置时设为 `0` 可跳过补读和等待，首次查询和监听开关保持生效。超时后有可用配置则继续启动，开启刷新的缺失项仍可接收推送。全部不可用时启动失败。若启动必须依赖某份配置，发布后应通过客户端接口核对内容，见[并发启动说明](../../../../ej-modules/ej-spring-cloud/ej-spring-cloud-pure-nacos/readme.md#发布配置后并发启动)。
+
 ## Dubbo 3 的 Nacos 配置中心
 
 单体服务按 Nacos 版本选择[独立配置客户端](../../../../ej-modules/ej-config/README.md)，配置组按单项 `?group=`、`easy4j.nacos-config-group`、`easy4j.nacos-group` 依次选择。DNS 的 `ej-nacos-dubbo3` 已提供应用配置订阅，无需再装独立配置客户端。

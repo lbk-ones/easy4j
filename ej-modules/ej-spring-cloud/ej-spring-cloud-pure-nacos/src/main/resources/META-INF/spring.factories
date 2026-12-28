@@ -1,2 +1,5 @@
 org.springframework.boot.EnvironmentPostProcessor=\
 io.github.lbkones.scpurenacos.NacosConfigCenterEnvironment
+
+org.springframework.context.ApplicationListener=\
+io.github.lbkones.scpurenacos.LegacyNacosEnvironmentListener

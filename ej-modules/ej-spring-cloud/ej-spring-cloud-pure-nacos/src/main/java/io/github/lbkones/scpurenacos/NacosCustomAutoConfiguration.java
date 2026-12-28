@@ -14,12 +14,26 @@
  */
 package io.github.lbkones.scpurenacos;
 
+import com.alibaba.nacos.api.exception.NacosException;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 
 /**
- * 整合spring alibaba nacos config 和 spring cloud nacos config
+ * 为启用独立 Nacos 配置的应用注册刷新组件，并在主容器关闭时释放启动期建立的连接。
  */
 public class NacosCustomAutoConfiguration {
+
+    /**
+     * 容器关闭时通知加载器停止该环境的 Nacos 监听和重连。
+     *
+     * @param event 正在关闭的应用上下文事件
+     * @throws NacosException SDK 无法关闭连接或停止监听
+     */
+    @EventListener
+    public void closeNacosClient(ContextClosedEvent event) throws NacosException {
+        NacosConfigLoader.close(event.getApplicationContext().getEnvironment());
+    }
 
 
     @Bean

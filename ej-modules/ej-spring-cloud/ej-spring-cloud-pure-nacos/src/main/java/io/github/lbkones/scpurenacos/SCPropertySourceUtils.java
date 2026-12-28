@@ -14,7 +14,6 @@
  */
 package io.github.lbkones.scpurenacos;
 
-import io.github.lbkones.pure.text.StrUtil;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.env.CompositePropertySource;
 import org.springframework.core.env.EnumerablePropertySource;
@@ -31,7 +30,8 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * 将字符串格式的properties/yml解析为Spring PropertySource的工具类
+ * 将独立 Nacos 客户端收到的 Properties 或 YAML 文本解析为 Spring 属性源。
+ * 所有解析都使用宿主提供的 Spring 组件，不持有应用环境或订阅状态。
  *
  * @author bokun.li
  * @date 2025/10/22
@@ -101,25 +101,24 @@ public class SCPropertySourceUtils {
     }
 
     /**
-     * 自动识别是否是yml和properties 然后自动解析 并返回 PropertySource
+     * 按配置内容识别格式，空内容按删除全部配置项处理。
      *
-     * @param sourceName PropertySource的名称
-     * @param str        要解析的字符串
-     * @return
+     * @param sourceName 分组与 Data ID 组成的属性源名称
+     * @param str 要解析的配置内容，可为空
+     * @return 解析后的属性源，空内容返回空属性源，无法识别格式时返回 null
      */
     public static PropertySource<?> autoParse(String sourceName, String str) {
         if (str == null || str.trim().isEmpty()) {
             return new MapPropertySource(sourceName, Collections.emptyMap());
         }
-        PropertySource<?> source = null;
         String detect = ConfigFormatDetector.detect(str);
-        if (StrUtil.equals(detect, "properties")) {
-            source = parsePropertiesString(sourceName, str);
-        } else if (StrUtil.equals(detect, "yml")) {
-            source = parseYmlString(sourceName, str);
+        if ("properties".equals(detect)) {
+            return parsePropertiesString(sourceName, str);
         }
-        return source;
-
+        if ("yml".equals(detect)) {
+            return parseYmlString(sourceName, str);
+        }
+        return null;
     }
 
     /**

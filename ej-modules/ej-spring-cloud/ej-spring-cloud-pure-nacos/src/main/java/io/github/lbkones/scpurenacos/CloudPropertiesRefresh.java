@@ -14,52 +14,68 @@
  */
 package io.github.lbkones.scpurenacos;
 
-import io.github.lbkones.pure.bean.ReflectUtil;
-import lombok.extern.slf4j.Slf4j;
+import lombok.extern.apachecommons.CommonsLog;
 import org.springframework.beans.BeansException;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
 
 import java.util.Set;
 
-@Slf4j
+/**
+ * 将 Nacos 配置变更通知给宿主提供的 Spring Cloud Context。
+ * 实例随应用上下文创建，由 Nacos 的回调线程调用，不持有独立执行器。
+ */
+@CommonsLog
 public class CloudPropertiesRefresh implements ApplicationContextAware {
-    private static boolean hasSpringCloudEnvironment = false;
-
-
-    private static Class<?> aClass;
-    private static Class<?> eventClass;
+    private static final Class<?> REFRESH_SCOPE;
+    private static final Class<?> CHANGE_EVENT;
 
     static {
+        /*
+         * Spring Cloud Context 由宿主按 Boot 版本选配。缺少相关类型时仍可加载、更新环境属性。
+         */
+        Class<?> refreshScope = null;
+        Class<?> changeEvent = null;
         try {
-            aClass = CloudPropertiesRefresh.class.getClassLoader().loadClass("org.springframework.cloud.context.scope.refresh.RefreshScope");
-            eventClass = CloudPropertiesRefresh.class.getClassLoader().loadClass("org.springframework.cloud.context.environment.EnvironmentChangeEvent");
-            hasSpringCloudEnvironment = true;
+            ClassLoader loader = CloudPropertiesRefresh.class.getClassLoader();
+            refreshScope = loader.loadClass("org.springframework.cloud.context.scope.refresh.RefreshScope");
+            changeEvent = loader.loadClass("org.springframework.cloud.context.environment.EnvironmentChangeEvent");
         } catch (ClassNotFoundException ignored) {
         }
+        REFRESH_SCOPE = refreshScope;
+        CHANGE_EVENT = changeEvent;
     }
 
     ApplicationContext applicationContext;
 
+    /**
+     * 保存当前容器，供配置到达后发布事件和查找刷新作用域。
+     *
+     * @param applicationContext 注册该组件的应用上下文
+     */
     @Override
     public void setApplicationContext(ApplicationContext applicationContext) throws BeansException {
         this.applicationContext = applicationContext;
     }
 
+    /**
+     * 属性源更新后，先发布变更事件，再清除刷新作用域中缓存的实例。
+     * 宿主没有 Spring Cloud Context 时跳过通知，通知失败时记录异常并保留已更新的属性源。
+     *
+     * @param keys 新增、修改或删除的配置键，为空时不触发刷新
+     */
     public void sendRefreshEvent(Set<String> keys) {
-
-        if (keys == null || keys.isEmpty()) return;
-        if (hasSpringCloudEnvironment) {
-            try {
-                log.info("-------------begin refresh keys------------- {},{}", keys,(aClass!=null?aClass.getName():""));
-                Object event = eventClass.getConstructor(Object.class, Set.class).newInstance(applicationContext, keys);
-                applicationContext.publishEvent(event);
-                Object bean = applicationContext.getBean(aClass);
-                ReflectUtil.invoke(bean, "refreshAll");
-                log.info("-------------already refresh keys------------- {}", keys);
-            } catch (Exception e) {
-                log.error("Failed to refresh Spring Cloud configuration for keys {}", keys, e);
-            }
+        if (keys == null || keys.isEmpty() || REFRESH_SCOPE == null || CHANGE_EVENT == null) {
+            return;
+        }
+        try {
+            Object event = CHANGE_EVENT.getConstructor(Object.class, Set.class).newInstance(applicationContext, keys);
+            applicationContext.publishEvent(event);
+            Object scope = applicationContext.getBean(REFRESH_SCOPE);
+            REFRESH_SCOPE.getMethod("refreshAll").invoke(scope);
+            log.info("Refreshed Spring Cloud configuration for keys " + keys);
+        } catch (Exception e) {
+            log.error("Failed to refresh Spring Cloud configuration for keys " + keys, e);
         }
     }
 
