@@ -101,7 +101,7 @@
         </dependency>
 
         <!--
-            ORM 方言和参数处理直接引用 H2 与 PostgreSQL 类型。
+            保留普通应用默认引入的 H2 和 PostgreSQL 驱动，精简 BOM 允许按需排除。
             其余预置驱动随 ej-datasource 引入，避免无主库服务通过 ej-common 打包这些驱动。
         -->
         <dependency>

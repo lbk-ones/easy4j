@@ -22,11 +22,12 @@
                 <version>${revision}</version>
                 <exclusions>
                     <!--
-                        Excel 工具按需恢复。H2 示例显式声明驱动，保留 ORM 使用的 PGobject。
+                        Excel 工具和 JDBC 驱动按需引入，PostgreSQL 专用参数仅在使用时需要驱动。
                     -->
                     <exclusion><groupId>com.alibaba</groupId><artifactId>easyexcel</artifactId></exclusion>
                     <exclusion><groupId>org.apache.poi</groupId><artifactId>poi-ooxml</artifactId></exclusion>
                     <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
+                    <exclusion><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId></exclusion>
                 </exclusions>
             </dependency>
             <dependency>

@@ -14,10 +14,9 @@
  */
 package io.github.lbkones.mybatisplus;
 
+import io.github.lbkones.dbaccess.helper.PgObjectSupport;
 import org.apache.ibatis.type.BaseTypeHandler;
-
 import org.apache.ibatis.type.JdbcType;
-import org.postgresql.util.PGobject;
 
 import java.sql.CallableStatement;
 import java.sql.PreparedStatement;
@@ -25,22 +24,29 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 
 /**
- * 给pg得jsonb字段使用
- * 具体使用
+ * 为 PostgreSQL 的 jsonb 字段绑定已序列化的字符串。仅写入非空值时需要驱动，
+ * 语句和结果集由 MyBatis 管理。
  * <pre>
- *   @TableField(jdbcType = JdbcType.OTHER, typeHandler = JsonbTypeHandler.class)
- *   private String testStrJsonB();
+ *   {@code @TableField(jdbcType = JdbcType.OTHER, typeHandler = JsonbTypeHandler.class)}
+ *   private String testStrJsonB;
  * </pre>
  */
 public class JsonbTypeHandler extends BaseTypeHandler<String> {
     private static final String JSONB_TYPE = "jsonb";
 
+    /**
+     * 直接绑定 jsonb 文本，不按主库配置转换，兼容当前语句使用其他数据源的场景。
+     *
+     * @param ps 当前预编译语句
+     * @param i 从 1 开始的参数位置
+     * @param parameter 非空 JSON 文本
+     * @param jdbcType 映射声明的 JDBC 类型，允许为空，绑定类型固定为 jsonb
+     * @throws SQLException 缺少 PostgreSQL 驱动或 JDBC 参数绑定失败
+     */
     @Override
-    public void setNonNullParameter(PreparedStatement ps, int i, String parameter, JdbcType jdbcType) throws SQLException {
-        PGobject jsonObject = new PGobject();
-        jsonObject.setType(JSONB_TYPE);
-        jsonObject.setValue(parameter);
-        ps.setObject(i, jsonObject);
+    public void setNonNullParameter(PreparedStatement ps, int i, String parameter, JdbcType jdbcType)
+            throws SQLException {
+        ps.setObject(i, PgObjectSupport.create(JSONB_TYPE, parameter));
     }
 
     @Override

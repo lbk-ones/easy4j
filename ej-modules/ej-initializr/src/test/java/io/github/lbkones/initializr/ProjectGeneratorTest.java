@@ -166,7 +166,7 @@ class ProjectGeneratorTest {
     }
 
     /**
-     * 覆盖每个模板的两种配置格式，核对精简规则、依赖版本和升级指南，解压比较预览并验证 Spring 配置。
+     * 覆盖每个模板的两种配置格式，核对精简规则、驱动选择、依赖版本和升级指南，解压比较预览并验证 Spring 配置。
      *
      * @throws Exception 读取模板、解压或配置解析失败
      */
@@ -210,6 +210,12 @@ class ProjectGeneratorTest {
                     boolean cloud = entry.getKey().startsWith("sca-");
                     assertEquals(2, StrUtil.splitLiteral(pom, "<dependencyManagement>").length);
                     assertTrue(pom.contains("<artifactId>ej-bom-slim</artifactId>"));
+                    /*
+                     * 精简 BOM 已排除传递驱动，只有 PostgreSQL 监控模板需要单独声明该驱动。
+                     */
+                    boolean postgres = "ej-rpc-monitor-spring-boot-starter".equals(entry.getKey())
+                            && "pg".equals(template.getKey());
+                    assertEquals(postgres, pom.contains("<artifactId>postgresql</artifactId>"), request.toString());
                     assertEquals(cloud, pom.contains("<artifactId>ej-bom-springboot</artifactId>"));
                     assertEquals(cloud ? 3 : 2, StrUtil.splitLiteral(pom, "<scope>import</scope>").length);
                     if (cloud) {

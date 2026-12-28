@@ -15,10 +15,9 @@
 package io.github.lbkones.dbaccess.orm.runner;
 
 import io.github.lbkones.dbaccess.dialect.Dialect;
-import io.github.lbkones.dbaccess.orm.conditions.wd.Wd;
-import org.postgresql.util.PGobject;
-
+import io.github.lbkones.dbaccess.helper.PgObjectSupport;
 import io.github.lbkones.dbaccess.jdbc.SqlTokens;
+import io.github.lbkones.dbaccess.orm.conditions.wd.Wd;
 import io.github.lbkones.pure.time.DateUtil;
 
 import java.util.Date;
@@ -66,31 +65,24 @@ public class SqlReplacer {
     }
 
     /**
-     * 对日志中的字符串进行引号转义，按方言展示日期。
+     * 将驱动参数还原为文本后统一处理空值和引号转义，按方言展示日期。
      *
-     * @param param 已解包的值，允许为空
+     * @param value 已去除条件包装的 JDBC 参数，允许为空
      * @param dialectFromUrl 当前方言
      * @return 适合日志输出的字面量
      * @throws IllegalArgumentException 参数类型不支持展示
      */
-    private static String convertParamToString(Object param, Dialect dialectFromUrl) {
-
+    private static String convertParamToString(Object value, Dialect dialectFromUrl) {
+        Object param = PgObjectSupport.unwrap(value);
         if (param == null) {
             return "NULL";
-        } else if (param instanceof String) {
-            return "'" + param.toString().replace("'", "''") + "'";
-        } else if (param instanceof Date) {
-
-            String dateStr = DateUtil.formatDateTime((Date) param);
+        } else if (param instanceof String text) {
+            return "'" + text.replace("'", "''") + "'";
+        } else if (param instanceof Date date) {
+            String dateStr = DateUtil.formatDateTime(date);
             return dialectFromUrl.strConvertToDate(dateStr);
         } else if (param instanceof Number || param instanceof Boolean) {
             return param.toString();
-        } else if (param instanceof PGobject) {
-            String value = ((PGobject) param).getValue();
-            if (null != value) {
-                return "'" + value.replace("'", "''") + "'";
-            }
-            return "NULL";
         } else {
             throw new IllegalArgumentException("不支持的参数类型: " + param.getClass());
         }

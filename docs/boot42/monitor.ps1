@@ -22,26 +22,30 @@ function Get-ApplicationJar([string] $Name) {
     return (Resolve-Path -LiteralPath "$Work/$Name/target/$Name-1.0.jar").Path
 }
 
-# 标准 API 包提供采集端和 PostgreSQL 驱动，MySQL 驱动统一从同批监控模板读取。
-# 兼容旧版标准包已带驱动的情况，避免写入类路径上出现两份 MySQL 驱动。
+# 标准 API 包提供采集端，两个驱动分别从同批监控模板读取。
+# 跳过旧版标准包已带的驱动，避免写入类路径上出现多个版本。
+$driverPatterns = @{ pg = 'postgresql-*.jar'; mysql = 'mysql-connector-j-*.jar' }
 $libs = (New-Item -ItemType Directory "$results/lib").FullName
 $jar = [IO.Compression.ZipFile]::OpenRead((Get-ApplicationJar $source.Name))
 try {
     foreach ($entry in $jar.Entries | Where-Object FullName -like 'BOOT-INF/lib/*.jar') {
-        if ($entry.Name -like 'mysql-connector-j-*.jar') { continue }
+        if ($entry.Name -like $driverPatterns.pg -or $entry.Name -like $driverPatterns.mysql) { continue }
         [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, "$libs/$($entry.Name)")
     }
 } finally {
     $jar.Dispose()
 }
-$mysql = $monitors | Where-Object Template -eq 'mysql' | Select-Object -First 1
-$jar = [IO.Compression.ZipFile]::OpenRead((Get-ApplicationJar $mysql.Name))
-try {
-    $drivers = @($jar.Entries | Where-Object FullName -like 'BOOT-INF/lib/mysql-connector-j-*.jar')
-    if ($drivers.Count -ne 1) { throw "MySQL 监控包应包含一个 MySQL 驱动 $($mysql.Name)" }
-    [IO.Compression.ZipFileExtensions]::ExtractToFile($drivers[0], "$libs/$($drivers[0].Name)")
-} finally {
-    $jar.Dispose()
+foreach ($template in $driverPatterns.Keys) {
+    $monitor = $monitors | Where-Object Template -eq $template | Select-Object -First 1
+    $jar = [IO.Compression.ZipFile]::OpenRead((Get-ApplicationJar $monitor.Name))
+    try {
+        $pattern = $driverPatterns[$template]
+        $drivers = @($jar.Entries | Where-Object FullName -like "BOOT-INF/lib/$pattern")
+        if ($drivers.Count -ne 1) { throw "$($monitor.Name) 监控包应包含一个匹配 $pattern 的驱动" }
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($drivers[0], "$libs/$($drivers[0].Name)")
+    } finally {
+        $jar.Dispose()
+    }
 }
 @'
 import io.github.lbkones.dbaccess.orm.OrmFactory;

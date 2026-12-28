@@ -146,6 +146,8 @@ function Test-Archive([string]$Path, [string]$Name, [string]$Starter) {
         if ($unexpected) { throw "$Name 意外引入 $($unexpected -join ', ')" }
         $mysql = $Name -like 'ej-rpc-monitor-mysql-*'
         if ($mysql -ne [bool]($names -like 'mysql-connector-j-*')) { throw "$Name 的 MySQL 驱动与模板不符" }
+        $postgresql = $Name -like 'ej-rpc-monitor-pg-*'
+        if ($postgresql -ne [bool]($names -like 'postgresql-*.jar')) { throw "$Name 的 PostgreSQL 驱动与模板不符" }
         $jdbc = $Starter -in 'ej-spring-boot-starter','jpa-spring-boot-starter','dubbo3-spring-boot-starter','sca-spring-boot-starter'
         if (($jdbc -and $storage) -ne [bool]($names -like 'ej-sauth-admin-*')) { throw "$Name 身份管理模块选择与模板不符" }
         if ($jdbc -ne [bool]($names -like 'h2-*')) { throw "$Name 的 H2 驱动与模板不符" }
