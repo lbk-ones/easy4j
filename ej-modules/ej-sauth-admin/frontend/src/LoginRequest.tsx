@@ -2,24 +2,24 @@ import {useEffect, useState} from 'react';
 import {Alert, AutoComplete, Button, Input, Segmented, Select, Space, Spin} from 'antd';
 import {PlayCircleOutlined, ReloadOutlined} from '@ant-design/icons';
 import type {Snapshot} from './main';
+import {sauthUrl} from './adminApi';
 
 type Options = {identifiers:string[]; passwordRule:string; passwordMaxDays:number;
   emailCode:boolean;captcha:boolean;slider:boolean;resendSeconds:number};
 type Challenge = {challengeId:string;captchaImage?:string;sliderImage?:string};
 const labels:Record<string,string>={username:'账号',email:'邮箱',phone:'手机号',idCard:'身份证号'};
-const url = (name:string) => new URL('../../../../sauth/'+name,location.href);
-
-async function request(path:string,body?:object) {
-  const response = await fetch(url(path), {method:body?'POST':'GET',credentials:'omit',cache:'no-store',
-    redirect:'error', headers:body?{'Content-Type':'application/json'}:{}, body:body?JSON.stringify(body):undefined});
-  return {status:response.status, result:await response.json()};
-}
 
 /** 读取本服务公开的登录要求，绝不把登录密码、证件号或一次性代码拼进调试示例。 */
 export function LoginRequest({data,busy,setBusy,setToken,setOutput}:{
   data?:Snapshot;busy:boolean;setBusy:(value:boolean)=>void;
   setToken:(value:string)=>void;setOutput:(value:string)=>void;
 }) {
+  const url = (name:string) => sauthUrl(name, data?.apiPrefix);
+  async function request(path:string,body?:object) {
+    const response = await fetch(url(path), {method:body?'POST':'GET',credentials:'omit',cache:'no-store',
+      redirect:'error', headers:body?{'Content-Type':'application/json'}:{}, body:body?JSON.stringify(body):undefined});
+    return {status:response.status, result:await response.json()};
+  }
   const [options,setOptions]=useState<Options>();
   const [challenge,setChallenge]=useState<Challenge>();
   const [error,setError]=useState('');

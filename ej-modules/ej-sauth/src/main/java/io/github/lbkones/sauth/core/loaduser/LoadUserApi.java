@@ -14,106 +14,49 @@
  */
 package io.github.lbkones.sauth.core.loaduser;
 
-import io.github.lbkones.pure.math.RandomUtil;
-import io.github.lbkones.pure.text.StrUtil;
-import io.github.lbkones.pure.spring.SpringUtil;
-import io.github.lbkones.pure.collection.MapUtil;
-import io.github.lbkones.base.starter.env.Easy4j;
 import io.github.lbkones.common.exception.EasyException;
+import io.github.lbkones.pure.spring.SpringUtil;
 import io.github.lbkones.sauth.domain.ISecurityEasy4jUser;
-import io.github.lbkones.sauth.domain.SecurityUser;
-import io.github.lbkones.sauth.encryption.IPwdEncryptionService;
-
-import java.util.Date;
 
 /**
- * 查询用户信息的入口
+ * 根据应用当前的账号加载器查询用户。由 Spring 容器管理加载器生命周期，避免跨容器复用旧账号。
  *
  * @author bokun.li
  * @date 2025-07-26
  */
 public final class LoadUserApi {
 
-    private static LoadUserByDb loadUserByDb;
-    private static LoadUserByRpc loadUserByRpc;
-
-
-    private static LoadUserByDb getLoadUserByDb() {
-        if (loadUserByDb == null) {
-            loadUserByDb = SpringUtil.getBean(LoadUserByDb.class);
+    /**
+     * 本地服务优先使用所选的用户来源，远程客户端交由 RPC 查询。
+     *
+     * @param userName 包含待查询账号的身份对象
+     * @return 请求专用的用户信息，未命中时为空
+     * @throws EasyException 没有可用的用户加载策略
+     */
+    public static ISecurityEasy4jUser getByUserName(ISecurityEasy4jUser userName) {
+        var local = SpringUtil.getBean(LoadUserByDb.class);
+        if (local.select()) {
+            return local.loadUserByUserName(userName);
         }
-        if (!loadUserByDb.select()) {
-            //Easy4j.error("not select load user rule ! please check");
-            return null;
-        }
-        return loadUserByDb;
-    }
-
-    private static LoadUserByRpc getLoadUserByRpc() {
-        if (loadUserByRpc == null) {
-            loadUserByRpc = SpringUtil.getBean(LoadUserByRpc.class);
-        }
-        if (!loadUserByRpc.select()) {
-            Easy4j.error("not select load user rpc rule ! please check");
-            return null;
-        }
-        return loadUserByRpc;
-    }
-
-    // 是否应该调用RPC去查询
-    // 如果手动配置了直接查询数据库那就查询数据库（easy4j.direct-query-user-db=true）
-    // 如果表示了是服务端那么就查询数据库
-    // 如果没有手动配置直接查数据库
-    // 返回true代表查询数据库
-    private static LoadUserBy loadUserBy() {
-        LoadUserBy loadUserByDb1 = getLoadUserByDb();
-        if (loadUserByDb1 != null) return loadUserByDb1;
-        LoadUserByRpc loadUserByRpc1 = getLoadUserByRpc();
-        if (null == loadUserByRpc1) {
+        var remote = SpringUtil.getBean(LoadUserByRpc.class);
+        if (!remote.select()) {
             throw new EasyException("not determine user load rule please check!");
         }
-        return loadUserByRpc1;
-    }
-
-    public static ISecurityEasy4jUser getByUserName(ISecurityEasy4jUser userName) {
-        LoadUserBy loadUserBy = loadUserBy();
-        return loadUserBy.loadUserByUserName(userName);
+        return remote.loadUserByUserName(userName);
     }
 
     public static ISecurityEasy4jUser getUserByUserId(long userId) {
         return null;
     }
 
-
-    public static ISecurityEasy4jUser getSimpleUser() {
-        var settings = Easy4j.getEjSysProperties().getSauth();
-        String username = settings.getUsername();
-        String password = settings.getPassword();
-        if (StrUtil.isAllNotBlank(username, password)) {
-            // from env
-            if (password.startsWith("$")) {
-                password = System.getenv(password.substring(1));
-                if (StrUtil.isBlank(password)) {
-                    return null;
-                }
-            }
-            String username_CN = settings.getUsernameCn();
-            SecurityUser securityUserInfo = new SecurityUser();
-            securityUserInfo.setUsername(username);
-            String salt = RandomUtil.randomString(4);
-            securityUserInfo.setPwdSalt(salt);
-            securityUserInfo.setCreateTime(new Date());
-            securityUserInfo.setUsernameCn(username_CN);
-            securityUserInfo.setAccountNonExpired(true);
-            securityUserInfo.setAccountNonLocked(true);
-            securityUserInfo.setCredentialsNonExpired(true);
-            securityUserInfo.setEnabled(true);
-            securityUserInfo.setExtMap(MapUtil.newHashMap());
-            IPwdEncryptionService iPwdEncryptionService = SpringUtil.getBean(IPwdEncryptionService.class);
-            String encrypt = iPwdEncryptionService.encrypt(password, securityUserInfo);
-            securityUserInfo.setPassword(encrypt);
-            return securityUserInfo;
-        }
-        return null;
+    /**
+     * 为 Simple 认证按请求登录名查找固定账号，不向数据库或远程账号源回退。
+     *
+     * @param request 待登录的请求，缺少登录名时拒绝
+     * @return 命中的固定账号副本，没有匹配项时为空
+     */
+    public static ISecurityEasy4jUser getSimpleUser(ISecurityEasy4jUser request) {
+        var loader = SpringUtil.getBean(LoadUserByDb.class);
+        return loader instanceof FixedAccounts accounts ? accounts.loadUserByUserName(request) : null;
     }
 }

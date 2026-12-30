@@ -164,6 +164,16 @@ class ConsoleDatabaseTest {
             assertEquals("数据库会话", sessions.get("scope").asString());
             assertTrue(sessions.toString().contains("alice"));
             assertFalse(sessions.toString().contains("secret-token"));
+
+            /*
+             * 切换为固定账号和内存会话后，旧表仍存在也不能把其中的记录当成当前数据。
+             */
+            modules.when(() -> ManagementController.hasBean("io.github.lbkones.sauth.session.JvmMemorySessionStrategy"))
+                    .thenReturn(true);
+            modules.when(() -> ManagementController.hasBean("io.github.lbkones.sauth.core.loaduser.FixedAccounts"))
+                    .thenReturn(true);
+            assertTrue(json(request).get("message").asString().contains("JVM"));
+            assertTrue(json(request("GET", "/api/security")).get("message").asString().contains("固定账号"));
         }
     }
 

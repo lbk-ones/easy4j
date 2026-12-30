@@ -1,5 +1,6 @@
 package io.github.lbkones.sauth.rpc;
 
+import io.github.lbkones.base.starter.env.Easy4j;
 import io.github.lbkones.common.exception.EasyException;
 import io.github.lbkones.common.header.EasyResult;
 import io.github.lbkones.pure.core.BusCode;
@@ -23,14 +24,17 @@ import java.util.Map;
  */
 final class NacosSauthRpc implements SauthRpc {
     private final Easy4jContext context;
+    private final String apiPrefix;
 
     /**
-     * 保留当前应用上下文，等首次调用时再获取已注册的服务发现组件。
+     * 固定当前客户端的业务接口前缀，首次调用时再获取已注册的服务发现组件。
+     * 仅登录和退出经过业务控制器，远程身份校验与续期保持内部地址。
      *
      * @param context 启用了 Nacos 服务发现的应用上下文
      */
     NacosSauthRpc(Easy4jContext context) {
         this.context = context;
+        this.apiPrefix = Easy4j.getEjSysProperties().getSauth().getApiPrefix();
     }
 
     /**
@@ -50,7 +54,7 @@ final class NacosSauthRpc implements SauthRpc {
         if (StrUtil.isNotBlank(deviceId)) headers.set("X-Device-Id", deviceId);
         if (StrUtil.isNotBlank(userAgent)) headers.set(HttpHeaders.USER_AGENT, userAgent);
         var input = new IdentityController.Login(username, password, tenantId);
-        var result = post("/sauth/login", headers, input, null);
+        var result = post(apiPrefix + "/sauth/login", headers, input, null);
         var identity = read(result);
         if (identity.getErrorCode() != null) return identity;
         return verify(identity.getToken(), false);
@@ -77,7 +81,7 @@ final class NacosSauthRpc implements SauthRpc {
     @Override
     public boolean revoke(String token) {
         if (StrUtil.isBlank(token)) return false;
-        var result = post("/sauth/logout", headers(token, false), null, null);
+        var result = post(apiPrefix + "/sauth/logout", headers(token, false), null, null);
         return result != null && result.isSuccess() && Boolean.TRUE.equals(result.getData());
     }
 

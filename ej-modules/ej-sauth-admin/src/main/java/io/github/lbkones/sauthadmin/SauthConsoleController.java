@@ -46,9 +46,10 @@ public class SauthConsoleController {
      * @param oauth2Enabled 当前认证端是否开启单点登录
      * @param iconsEnabled 当前上下文是否存在托管文件服务
      * @param passwordRule 创建和重置账号密码时生效的合并要求
+     * @param apiPrefix 业务身份和租户接口在应用上下文内的前缀，默认空串
      */
     private record ConsoleSnapshot(@JsonUnwrapped AccessManagement.Snapshot data,
-                                   boolean oauth2Enabled, boolean iconsEnabled, String passwordRule) {
+                                   boolean oauth2Enabled, boolean iconsEnabled, String passwordRule, String apiPrefix) {
     }
 
     /**
@@ -75,9 +76,10 @@ public class SauthConsoleController {
             /*
              * 存储模块可单独启用对象操作。只有已注册的文件接口才支持图标上传。
              */
-            return new ConsoleSnapshot(service.snapshot(tenantId),
-                    Easy4j.getEjSysProperties().getSauth().getOauth2().isServerEnabled(),
-                    !Easy4j.getContext().getMapOfType(FileStorage.class).isEmpty(), LoginPolicy.passwordRule());
+            var settings = Easy4j.getEjSysProperties().getSauth();
+            return new ConsoleSnapshot(service.snapshot(tenantId), settings.getOauth2().isServerEnabled(),
+                    !Easy4j.getContext().getMapOfType(FileStorage.class).isEmpty(),
+                    LoginPolicy.passwordRule(), settings.getApiPrefix());
         } catch (EasyException | NumberFormatException failure) {
             response.setStatus(400);
             return Map.of("message", "请检查用户存储配置或租户编号");

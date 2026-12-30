@@ -19,6 +19,8 @@ import io.github.lbkones.dbaccess.OrmInternal;
 import io.github.lbkones.dbaccess.SqlFileEnums;
 import io.github.lbkones.dbaccess.orm.OrmFactory;
 import io.github.lbkones.flyway.Easy4jFlywayMigrationStrategy;
+import io.github.lbkones.sauth.session.DbSessionStrategy;
+import io.github.lbkones.sauth.session.JvmMemorySessionStrategy;
 import io.github.lbkones.sauth.session.RedisSessionStrategy;
 import io.github.lbkones.pure.system.SysConstant;
 import org.flywaydb.core.Flyway;
@@ -90,8 +92,12 @@ class SauthSchemaMigrationTest {
         try (var ignored = Easy4j.useEnvironment(env)) {
             assertTrue(spi.collect().isEmpty());
             env.setProperty("easy4j.sauth.enabled", "true");
+            env.setProperty("easy4j.sauth.session-storage-type", "jvm-memory");
             assertTrue(spi.collect().isEmpty());
+            assertInstanceOf(DbSessionStrategy.class, new Config().sessionStrategy());
             env.setProperty("easy4j.sauth.server", "true");
+            assertEquals(List.of(DB_AUTH_USER), spi.collect());
+            assertInstanceOf(JvmMemorySessionStrategy.class, new Config().sessionStrategy());
             env.setProperty("easy4j.sauth.session-storage-type", "redis");
             assertEquals(List.of(DB_AUTH_USER, DB_AUTH_USER_SESSION), spi.collect());
             env.setProperty("easy4j.redis-enable", "true");

@@ -65,7 +65,7 @@ export type Row = {
 export type Snapshot = Record<Page, Row[]> & {
   appLinks: Row[];
   tenantId: number; userRoles: Row[]; rolePermissions: Row[]; databaseSessions: boolean;
-  oauth2Enabled: boolean; iconsEnabled: boolean; passwordRule: string;
+  oauth2Enabled: boolean; iconsEnabled: boolean; passwordRule: string; apiPrefix?: string;
 };
 const actions: Record<string, string> = {
   saveOrganization: '保存机构', deleteOrganization: '删除机构', batchOrganizations: '批量维护机构',

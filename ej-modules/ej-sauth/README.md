@@ -6,7 +6,7 @@
 
 | 需求 | 选择 | 还要准备什么 |
 | --- | --- | --- |
-| 本机验证登录、查询身份和退出 | [固定账号](#固定账号登录) | 环境变量中的密码 |
+| 在配置中维护一个或多个账号，每个账号使用自己的密码 | [固定账号](#固定账号登录) | 各账号的密码 |
 | 用 `sys_sec_user` 登录，沿用业务角色和权限 | [内置账号与业务权限](#内置账号与业务权限) | 已有账号、`LoadAuthorityByDb` |
 | 账号和授权都由业务系统维护 | [自有用户和权限](#复用应用已有用户和权限) | `LoadUserByDb`、`LoadAuthorityByDb` |
 | 同一个账号加入多个租户，各租户独立授权 | [内置租户 RBAC](#内置租户-rbac) | 租户、成员、角色、资源 |
@@ -20,7 +20,7 @@
 
 ## 接入前准备
 
-示例基于 Easy4j 3.0.1、Java 17、Servlet MVC 和已配置主数据源的 Easy4j Starter。各模块使用同一版本。将所选场景的配置写入 `application.properties`，启动前注入 `${...}` 对应的环境变量。标有「追加」的片段需要与指定的基础配置一起使用。
+示例基于 Easy4j 3.0.1 源码、Java 17、Servlet MVC 和已配置主数据源的 Easy4j Starter。各模块使用同一版本。将所选场景的配置写入 `application.properties`，启动前注入 `${...}` 对应的环境变量。标有「追加」的片段需要与指定的基础配置一起使用。
 
 ```xml
 <dependency>
@@ -30,42 +30,126 @@
 </dependency>
 ```
 
-- **本地认证**使用 `enabled=true` 和 `server=true`。单体应用也属于服务端，设 `register-to-nacos=false` 关闭传统内部 HTTP 接口和服务注册。
-- **远程客户端**使用 `enabled=true` 和 `server=false`。只配置 `enabled=true` 会默认选择 Nacos 客户端。客户端不建认证表，也不提供业务登录路由。
-- **密钥**使用独立的强随机值 `SAUTH_JWT_SECRET`，同一认证集群的实例保持一致。JWT 密钥、会话时长和续期窗口均放在 `easy4j.sauth` 下，旧顶层键已失效。通过 `Easy4j.getEjSysProperties().getSauth()` 读取 [SauthProperties](../ej-base/src/main/java/io/github/lbkones/base/properties/SauthProperties.java)。
+是否配置 `easy4j.sauth.accounts` 决定以下六项的默认值。显式配置逐项生效。例如固定账号只覆盖 `session-storage-type=db` 时，重复登录策略仍为 `new`。
+
+| `easy4j.sauth` 下的配置 | 配置 `accounts` | 省略 `accounts` |
+| --- | --- | --- |
+| `enabled` | `true` | `false` |
+| `server` | `true` | `false` |
+| `register-to-nacos` | `false` | `true` |
+| `session-storage-type` | `jvm-memory` | `db` |
+| `session-repeat-strategy` | `new` | `default` |
+| `jwt-secret` | 当前应用的 Spring `Environment` 内生成随机密钥 | 沿用框架默认密钥 |
+
+- **本地认证**使用 `enabled=true` 和 `server=true`。单体应用也属于服务端，设 `register-to-nacos=false` 关闭传统内部 HTTP 接口和服务注册。[固定账号](#固定账号登录)默认采用这一组合。
+- **关闭认证**时设置 `enabled=false`。即使配置了账号列表，框架也不会启用认证。
+- **远程客户端**使用 `enabled=true` 和 `server=false`。客户端不使用本地账号列表，不建认证表，也不提供业务登录路由。省略 `accounts` 且仅设置 `enabled=true` 时默认选择 Nacos 客户端。
+- **配置读取**通过 `Easy4j.getEjSysProperties().getSauth()` 获取 [SauthProperties](../ej-base/src/main/java/io/github/lbkones/base/properties/SauthProperties.java)。JWT 密钥、会话时长和续期窗口均放在 `easy4j.sauth` 下，旧顶层键已失效。需要显式指定密钥时，用 `easy4j.sauth.jwt-secret=${SAUTH_JWT_SECRET}` 注入独立的强随机值。
+
+## 业务接口前缀
+
+默认路径是 `/sauth/...`。如果应用约定业务接口使用 `/api/v1`，在认证端添加下面的配置并重启。无需在应用中注册 `WebMvcConfigurer`。
+
+```properties
+easy4j.sauth.api-prefix=/api/v1
+```
+
+| 接口 | 默认路径 | 配置后路径 |
+| --- | --- | --- |
+| 登录 | `POST /sauth/login` | `POST /api/v1/sauth/login` |
+| 当前身份 | `GET /sauth/me` | `GET /api/v1/sauth/me` |
+| 退出 | `POST /sauth/logout` | `POST /api/v1/sauth/logout` |
+| 租户菜单（启用 RBAC 时） | `GET /sauth/menus` | `GET /api/v1/sauth/menus` |
+
+前缀作用于 `IdentityController` 和 `RbacController` 的全部业务接口，包括登录选项、验证码和挑战。设置后只注册带前缀的路径。应用自有控制器、OAuth2、运维控制台和 Nacos 内部接口不受影响。若应用有 Servlet 上下文路径，实际地址先拼上下文，再拼前缀和 `/sauth/...`。
+
+省略、留空或设置为 `/` 均沿用默认路径。`api/v1/` 与 `/api/v1` 等价。每段可用英文字母、数字、点、下划线、连字符和波浪号，不能是 `.` 或 `..`。重复斜杠、通配符、路径变量和完整 URL 会导致绑定失败。
+
+使用 [Nacos HTTP 客户端](#通过-nacos-使用内部-http-接口)时，两端配置相同前缀。客户端按前缀访问登录和退出，内部身份校验与续期仍使用 `/sauth/remote/identity`。下文示例使用默认路径，配置前缀后请在业务请求的 `$base` 中包含前缀。
 
 ## 固定账号登录
 
-适合本机联调。已有主库可直接使用以下配置。临时体验时可额外引入运行时依赖 `com.h2database:h2`，设置 `easy4j.data-source-url=jdbc:h2:mem:sauth_demo;DB_CLOSE_DELAY=-1@sa:demo` 和 `easy4j.druid-enable=false`，重启后数据清空。
+### 配置一个或多个账号
+
+配置 `easy4j.sauth.accounts` 后默认启用本地固定账号登录。列表不能为空，使用默认用户加载器（`user-impl-type=default`），关闭内置 RBAC（`rbac-enabled=false`）。请勿额外注册 `LoadUserByDb`。若需要验证码、失败锁定或定期改密等[增强登录策略](LOGIN.md)，请使用[内置用户池](#内置账号与业务权限)。
+
+只有一个账号时填写 `accounts[0]`，增加账号时依次填写 `accounts[1]`、`accounts[2]`。下例在单个实例中配置 `viewer` 和 `operator`，使用 [JVM 内存会话](#会话与-cookie)，同一账号的多个终端可独立登录和退出。启动前分别设置 `VIEWER_PASSWORD` 和 `OPERATOR_PASSWORD`。
 
 ```properties
-easy4j.sauth.enabled=true
-easy4j.sauth.server=true
-easy4j.sauth.register-to-nacos=false
-easy4j.sauth.jwt-secret=${SAUTH_JWT_SECRET}
-easy4j.sauth.username=standalone
-easy4j.sauth.username-cn=Local Demo
-easy4j.sauth.password=${SAUTH_PASSWORD}
+easy4j.sauth.accounts[0].username=viewer
+easy4j.sauth.accounts[0].password=${VIEWER_PASSWORD:}
+easy4j.sauth.accounts[1].username=operator
+easy4j.sauth.accounts[1].password=${OPERATOR_PASSWORD:}
 ```
 
-启动前设置 `SAUTH_PASSWORD` 和 `SAUTH_JWT_SECRET`。固定账号无需插入数据库。默认仍建 `sys_sec_user` 和 `sys_sec_session`，其他登录名会继续查用户表。没有权限加载器时角色和权限为空。切换到用户池时移除 `username`、`username-cn`、`password`。
+- 下标从 `0` 开始连续编号。每项只需填写 `username` 和 `password`。配置中的用户名去掉首尾空白后不能为空或重复，登录时按大小写精确匹配。
+- 仅当省略 `username-cn` 时，显示名才默认使用该账号去掉首尾空白的登录名。显式值原样保留，包括空字符串和纯空格。例如 `${DISPLAY_NAME:}` 在变量缺失时会得到空显示名。
+- 追加 `easy4j.sauth.accounts[0].username-cn=看板用户` 可将 `viewer` 的显示名改为「看板用户」，`operator` 的显示名仍为 `operator`。登录时继续使用 `username`。
+- 在同一配置源中列出全部账号。配置中心覆盖本地列表时也要从 `[0]` 开始，不能只追加 `[1]`。框架在启动时创建账号索引，修改配置后重启服务。若会话存储可跨重启保留，改密时应另行撤销已有会话。
+- 密码通过 Spring 占位符注入，保留解析结果中的首尾空格和美元符号。`${VIEWER_PASSWORD:}` 在变量缺失时得到空串，启动校验会拒绝空白密码。用户名或密码解析后仍包含 `${` 时按未解析占位符处理，启动失败。
+- **仅列表内账号可登录**。用户名未命中或密码错误时直接拒绝。框架不读取或创建 `sys_sec_user`，也不会删除已有表。账号名称不授予权限，未配置 `LoadAuthorityByDb` 时角色和权限为空。
+- **每次登录默认新建会话**。若需同一账号复用已有有效会话，显式设置 `easy4j.sauth.session-repeat-strategy=default` 或 `public`。
 
-用 PowerShell 验证，按实际端口及上下文调整 `$base`。查询身份应返回 `standalone`，退出后原令牌失效。
+上述配置使用默认的 JVM 内存会话，`ej-sauth` 不创建认证表。追加 `easy4j.sauth.session-storage-type=db` 后，账号仍从列表加载，主库只需会话表 `sys_sec_session`。关闭[自动建表](#数据与迁移)时请预建此表。临时体验数据库会话可引入运行时依赖 `com.h2database:h2`，设置 `easy4j.data-source-url=jdbc:h2:mem:sauth_demo;DB_CLOSE_DELAY=-1@sa:demo` 和 `easy4j.druid-enable=false`，重启后数据清空。
+
+### 判断固定账号配置
+
+通过 `Easy4j.getEjSysProperties().getSauth()` 取得 `SauthProperties` 后，按用途选择方法。
+
+| 方法 | 返回 `true` 的条件 |
+| --- | --- |
+| `hasFixedAccounts()` | 配置了 `accounts`（`accounts != null`），包括显式空列表 |
+| `useFixedAccounts()` | 启用本地认证且配置了列表，即 `isEnabled() && isServer() && hasFixedAccounts()` |
+
+这两个方法只判断配置条件。关闭认证或使用远程客户端时，即使配置了列表，`useFixedAccounts()` 也返回 `false`。本地认证端配置空列表时，两个方法都返回 `true`，随后启动校验会拒绝空列表。
+
+### JWT 签名密钥与会话
+
+配置 `accounts` 并省略 `jwt-secret` 时，框架为当前应用的 Spring `Environment` 生成一次随机签名密钥。重复读取配置、签发和验证 JWT 都使用这把密钥。显式配置的密钥优先。本地固定账号模式下，显式填入空白值、未解析的占位符或框架原有的公共默认密钥会导致启动失败。
+
+自动生成的密钥会在应用重启后更换，新密钥无法验证此前签发的 JWT。需要跨重启或跨实例验签时，请用 `easy4j.sauth.jwt-secret=${SAUTH_JWT_SECRET}` 注入同一个密钥。
+
+`POST /sauth/login` 返回的 `data.token` 是用于查询会话的访问摘要，通过 `X-Access-Token` 传递。JVM 内存会话在应用重启后丢失。使用数据库会话时，更换 JWT 密钥不会自动撤销 `sys_sec_session` 中的记录。需要让已登录的终端退出时，应单独撤销相应会话。
+
+### 验证登录和退出
+
+登录请求只传 `username` 和 `password`，无需传列表下标或租户编号。用 PowerShell 分别验证两个账号，按实际端口及上下文调整 `$base`。
 
 ```powershell
 $base = 'http://127.0.0.1:9091'
-$body = @{ username = 'standalone'; password = $env:SAUTH_PASSWORD } | ConvertTo-Json
-$login = Invoke-RestMethod "$base/sauth/login" -Method Post -ContentType 'application/json' -Body $body
-if (-not $login.data.token) { throw $login.message }
-$headers = @{ 'X-Access-Token' = $login.data.token }
-try {
-    $me = Invoke-RestMethod "$base/sauth/me" -Headers $headers
-    if ($me.data.username -ne 'standalone') { throw $me.message }
-    $me.data
-} finally {
-    Invoke-RestMethod "$base/sauth/logout" -Method Post -Headers $headers
+$accounts = @(
+    @{ username = 'viewer'; password = $env:VIEWER_PASSWORD }
+    @{ username = 'operator'; password = $env:OPERATOR_PASSWORD }
+)
+foreach ($account in $accounts) {
+    $body = $account | ConvertTo-Json
+    $login = Invoke-RestMethod "$base/sauth/login" -Method Post -ContentType 'application/json; charset=utf-8' -Body $body
+    if (-not $login.data.token) { throw $login.message }
+    $headers = @{ 'X-Access-Token' = $login.data.token }
+    try {
+        $me = Invoke-RestMethod "$base/sauth/me" -Headers $headers
+        if ($me.data.username -cne $account.username) { throw '返回的账号与登录账号不一致' }
+        $me.data.username
+    } finally {
+        $logout = Invoke-RestMethod "$base/sauth/logout" -Method Post -Headers $headers
+        if (-not $logout.data) { throw '注销失败' }
+    }
 }
 ```
+
+预期依次输出 `viewer`、`operator`。可通过 `$me.data.name` 核对各账号的显示名。两个密码不同时，交换密码应无法登录。列表外的用户名即使存在于用户表中也应被拒绝。注销后用原令牌请求 `GET /sauth/me` 应失败。
+
+### 迁移与账号来源
+
+已有固定账号的部署需将账号和密码迁入 `accounts[0]`，在同一列表中补齐其余账号后重启。切换到用户池或业务用户加载器时，删除整个 `accounts` 配置，并显式设置 `enabled=true`、`server=true`。单体应用还应设置 `register-to-nacos=false`。本地认证端显式设置 `accounts: []` 会导致启动失败，不会回退到用户表。
+
+| 本地认证端配置 | 用户名密码登录的账号来源 | `sys_sec_user` |
+| --- | --- | --- |
+| 配置 `accounts`，包括只有一项 | 仅列表中的账号 | 不建表、不查询 |
+| 省略 `accounts`，使用 `user-impl-type=default` | [内置用户池](#内置账号与业务权限) | 默认建表 |
+| 省略 `accounts`，使用 `user-impl-type=extra` | 应用提供的 [LoadUserByDb](#复用应用已有用户和权限) | 框架不建表 |
+
+显式选择 `Simple` 认证时，框架只按请求中的登录名匹配 `accounts`。未配置列表或登录名不匹配时认证失败，不会查询用户表或业务用户加载器。
 
 ## 内置账号与业务权限
 
@@ -146,7 +230,7 @@ easy4j.sauth.session-refresh-time-remaining=600
 easy4j.sauth.token-use-cookie=false
 ```
 
-首次建两张认证表和十四张授权表。普通启动不会创建租户、管理员或业务账号，固定账号配置在此模式下不生效。已有数据可直接[验证权限](#从登录到接口鉴权)，空库可按下一节初始化。
+首次建两张认证表和十四张授权表。普通启动不会创建租户、管理员或业务账号。启用 RBAC 前应移除 `accounts` 列表。已有数据可直接[验证权限](#从登录到接口鉴权)，空库可按下一节初始化。
 
 ## 管理控制台
 
@@ -205,7 +289,8 @@ public boolean orderAccess() {
 }
 ```
 
-- 默认扫描启动类所在包。控制器分散在多个包时设置 `easy4j.sauth.scan-package-prefix=com.example.orders,com.example.reports`。公开接口用 `@NoLogin`，明确声明的角色和权限限制在扫描范围外也会生效。
+- 业务控制器默认扫描启动类所在包。控制器分散在多个包时设置 `easy4j.sauth.scan-package-prefix=com.example.orders,com.example.reports`。内置身份、租户和远程会话控制器始终纳入认证范围，无需追加框架包。`/sauth/login` 等标有 `@NoLogin` 的入口可匿名访问，`/sauth/me` 和 `/sauth/logout` 需要登录。
+- 显式角色和权限限制优先于 `@NoLogin`，在业务扫描范围外也会生效。
 - 同类注解优先使用方法的非空规则，再取类上的规则。角色和权限同时出现时均须通过。单个注解内默认满足一项即可，`and = true` 要求全部满足，`@HasPermission(group = "order")` 按权限组匹配。
 - 资源路径用于展示和显式匹配。仍需给业务接口加注解，并按可信身份中的租户编号过滤业务数据。Java 调用可用 `Easy4jAuth.login(username, password, tenantId)`、`getUser()` 和 `getOnlineUser()`。更多请求、错误码与脚本见[业务接入 API](API.md)。
 
@@ -252,9 +337,22 @@ easy4j.sauth.login.resend-seconds=60
 
 ## 会话与 Cookie
 
-**数据库会话**为默认值 `easy4j.sauth.session-storage-type=db`。会话有效期 `session-expire-time-seconds` 默认 10800 秒，令牌校验时剩余时间不超过 `session-refresh-time-remaining`（默认 600 秒）触发续期。需要在管理页枚举和撤销在线会话时使用该模式。
+通过 `easy4j.sauth.session-storage-type` 选择会话存储。会话有效期 `session-expire-time-seconds` 默认 10800 秒，令牌校验时剩余时间不超过 `session-refresh-time-remaining`（默认 600 秒）触发续期。
 
-**Redis 会话**需要同时启用 Redis 并将会话存储改为 `redis`。下例使用本机单节点，替换现有的 `session-storage-type`。
+**数据库会话**在省略 `accounts` 时默认启用，使用 `sys_sec_session`。需要在管理页枚举和撤销在线会话时使用该模式。
+
+**JVM 内存会话**适合单实例认证服务端，是固定账号模式的默认存储。其他本地认证端可追加以下配置，`jvm-memory` 不区分大小写，对应 `SecuritySessionType.JVM_MEMORY`。
+
+```properties
+easy4j.sauth.session-storage-type=jvm-memory
+easy4j.sauth.session-memory-max-size=1024
+```
+
+`JvmMemorySessionStrategy` 在当前实例中最多保存 1024 条会话（默认值），达到容量上限时按最近最少使用原则淘汰。容量和有效期必须为正整数，续期窗口不能为负。会话被淘汰或应用重启后，原令牌失效。多实例部署建议使用共享数据库或 Redis。
+
+内存会话不创建 `sys_sec_session`。用户池、租户授权和验证码等功能仍按需用表，详见[数据与迁移](#数据与迁移)。
+
+**Redis 会话**需要启用 Redis、选择 `redis` 存储，并提供名为 `redisCacheManager` 的缓存管理器。`ej-spring-boot-starter` 已包含 `ej-redis` 和 `ej-scache`。单独引入 `ej-sauth` 时，另加 `ej-scache` 可使用[内置缓存管理器](../ej-scache/src/main/java/io/github/lbkones/scache/Config.java)。下例使用本机单节点。
 
 ```properties
 easy4j.redis-enable=true
@@ -263,9 +361,11 @@ easy4j.redis-server-url=127.0.0.1:6379
 easy4j.sauth.session-storage-type=redis
 ```
 
-只开启 Redis 仍使用数据库会话。只指定 `redis` 而未启用 Redis 组件也会选用数据库。用户、授权和验证码数据仍按需使用主库。Redis 和自定义会话由相应存储负责枚举和撤销。
+仅开启 Redis 组件不会改变会话存储的默认值。指定 `redis` 但未启用 Redis 组件时回退到数据库。Redis 会话不建 `sys_sec_session`，用户池、授权和验证码仍按需使用主库。固定账号使用 Redis 会话时无需认证表。
 
-**重复登录**由 `easy4j.sauth.session-repeat-strategy` 控制，适用于非 RBAC 且能按用户名查询旧会话的场景。默认 `default` 与 `public` 复用有效会话，`new` 新建，`reject` 拒绝重复登录，`kick` 撤销旧会话后新建。
+内置 [RedisSessionStrategy](src/main/java/io/github/lbkones/sauth/session/RedisSessionStrategy.java) 按会话令牌读写，登录后用 `X-Access-Token` 请求业务接口。每次登录产生独立会话，退出只删除当前令牌对应的记录。此策略不按用户名查询会话，因此不能依赖按用户名复用、拒绝重复或踢出旧会话的策略。默认键前缀为 `easy4j:session:`，不同应用应隔离会话数据。
+
+**重复登录**由 `easy4j.sauth.session-repeat-strategy` 控制，适用于非 RBAC 且能按用户名查询旧会话的场景，包括 JVM 内存会话。配置 `accounts` 时默认使用 `new`，每次登录创建独立会话。省略 `accounts` 时默认使用 `default`，复用已有有效会话。显式设置的策略始终优先，`default` 和 `public` 均可复用会话，`reject` 拒绝重复登录，`kick` 撤销旧会话后新建。
 
 **浏览器 Cookie**适用于 HTTPS 业务站点。将 `token-use-cookie` 改为 `true` 后，普通登录写入 `X-Access-Token` Cookie，后续使用同一浏览器会话。应用须配置 CSRF 防护。此项与 OAuth2 登录页的 SSO Cookie 独立。
 
@@ -436,7 +536,7 @@ easy4j.sauth.client-transport=nacos
 
 | 初始化项 | 自动选择条件 | 内容 |
 |---|---|---|
-| `DB_AUTH_USER` | 默认用户实现 | `sys_sec_user` |
+| `DB_AUTH_USER` | 默认用户实现且未配置 `accounts` 列表 | `sys_sec_user` |
 | `DB_AUTH_LOGIN` | 使用内置用户池，且普通登录或已启用的 SSO 登录需要图形、滑块、邮箱验证码中的任一项 | `sys_sec_login_proof` |
 | `DB_AUTH_USER_SESSION` | 数据库会话，含 Redis 组件未启用时的回退 | `sys_sec_session` |
 | `DB_AUTH_RBAC` | `easy4j.sauth.rbac-enabled=true` | 下面的十四张租户授权表 |
@@ -518,6 +618,10 @@ OrmInternal.initDb(SqlFileEnums.DB_AUTH_OAUTH);
 | 现象 | 优先检查 |
 | --- | --- |
 | `/sauth/login` 没有路由 | 请求是否发到 `enabled=true`、`server=true` 的认证端，是否使用 POST 和 JSON，地址是否包含应用上下文 |
+| 配置列表后启动失败 | 检查默认加载器、内置 RBAC 和增强登录策略。确认已注入每项密码，列表从 0 连续编号且用户名非空、唯一。检查显式配置的 [`jwt-secret`](#jwt-签名密钥与会话) 是否有效 |
+| 固定账号无法登录 | 检查运行时 `ej-base` 和 `ej-sauth` 是否均支持 `accounts`，核对生效配置来源、列表下标和用户名大小写。单个账号也须写入 `accounts[0]` |
+| 固定账号仍在建认证表 | 建 `sys_sec_session` 时检查是否指定了 `db`，或指定了 `redis` 却未启用 Redis 组件。建 `sys_sec_user` 时检查是否加载了 `accounts` 列表 |
+| 内存会话提前失效 | 检查服务是否重启、会话数是否超过 `session-memory-max-size`，以及请求是否落到其他实例 |
 | 能登录但没有权限 | 非 RBAC 检查 `LoadAuthorityByDb` 和每项的 `enabled`。RBAC 检查租户、成员、部门链、角色与资源是否都有效 |
 | 控制台看不到「身份与访问管理」 | 同一应用是否包含 `ej-console`、`ej-sauth-admin`，已启用控制台、本地默认用户和内置 RBAC |
 | 配置邮箱后没有发码入口 | 检查对应入口的 `email-code`、发送器和 `login-options`。仅在 `identifiers` 加入 `email` 只允许邮箱加密码 |

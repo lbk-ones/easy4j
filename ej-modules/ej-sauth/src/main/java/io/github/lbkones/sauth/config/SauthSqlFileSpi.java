@@ -45,24 +45,29 @@ public final class SauthSqlFileSpi implements SqlFileSpi {
      * 只为认证服务端收集当前配置要求的表，远程客户端无需在本地创建认证表。
      *
      * @return 用户、会话和租户授权实体组，未启用时为空
+     * @throws IllegalStateException 固定账号配置无效时阻止认证表迁移
      */
     @Override
     public List<SqlFileEnums> collect() {
         var properties = Easy4j.getEjSysProperties();
         var settings = properties.getSauth();
+        Config.validateFixedAccounts(settings);
         if (!settings.isEnabled() || !settings.isServer()) return List.of();
         return entries(settings, databaseSessions(properties));
     }
 
     /**
-     * 注册和实际创建会话策略时共用存储判定，未启用 Redis 组件时仍使用数据库。
+     * 迁移和实际装配共用存储判定。内存限本地认证服务端，避免远程客户端将中心会话保存在本机。
      *
      * @param properties 当前应用绑定的配置
-     * @return 内置会话策略是否使用 Redis
+     * @return 实际使用的内置策略，未启用 Redis 组件或未识别配置时沿用数据库策略
      */
-    static boolean redisSessions(EjSysProperties properties) {
-        return properties.isRedisEnable() && SecuritySessionType.REDIS.name()
-                .equalsIgnoreCase(properties.getSauth().getSessionStorageType());
+    static SecuritySessionType sessionType(EjSysProperties properties) {
+        var settings = properties.getSauth();
+        var type = SecuritySessionType.get(settings.getSessionStorageType());
+        if (type == SecuritySessionType.JVM_MEMORY && settings.isServer()) return type;
+        if (type == SecuritySessionType.REDIS && properties.isRedisEnable()) return type;
+        return SecuritySessionType.DB;
     }
 
     /**
@@ -88,7 +93,7 @@ public final class SauthSqlFileSpi implements SqlFileSpi {
                 }
             }
         }
-        return !redisSessions(properties);
+        return sessionType(properties) == SecuritySessionType.DB;
     }
 
     /**
@@ -100,14 +105,18 @@ public final class SauthSqlFileSpi implements SqlFileSpi {
      */
     static List<SqlFileEnums> entries(SauthProperties settings, boolean databaseSessions) {
         List<SqlFileEnums> items = new ArrayList<>();
-        if ("default".equals(settings.getUserImplType())) items.add(SqlFileEnums.DB_AUTH_USER);
-        if ("default".equals(settings.getUserImplType()) && (new LoginPolicy(settings, false).needsProof()
+        /*
+         * 固定账号列表完全替代账号表，会话存储独立选择。
+         */
+        boolean userTable = "default".equals(settings.getUserImplType()) && !settings.hasFixedAccounts();
+        if (userTable) items.add(SqlFileEnums.DB_AUTH_USER);
+        if (userTable && (new LoginPolicy(settings, false).needsProof()
                 || settings.getOauth2().isServerEnabled() && new LoginPolicy(settings, true).needsProof())) {
             items.add(SqlFileEnums.DB_AUTH_LOGIN);
         }
         if (databaseSessions) items.add(SqlFileEnums.DB_AUTH_USER_SESSION);
         if (settings.isRbacEnabled()) items.add(SqlFileEnums.DB_AUTH_RBAC);
-        if (settings.isRbacEnabled() && "default".equals(settings.getUserImplType())
+        if (settings.isRbacEnabled() && userTable
                 && settings.getOauth2().isServerEnabled()) {
             items.add(SqlFileEnums.DB_AUTH_OAUTH);
         }

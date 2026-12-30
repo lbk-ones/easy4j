@@ -17,10 +17,12 @@ package io.github.lbkones.sauth.controller;
 import io.github.lbkones.base.properties.SauthProperties;
 import io.github.lbkones.base.starter.env.Easy4j;
 import io.github.lbkones.common.exception.EasyException;
+import io.github.lbkones.common.i18n.I18nUtils;
 import io.github.lbkones.pure.core.BusCode;
 import io.github.lbkones.context.Config;
 import io.github.lbkones.context.Easy4jContext;
 import io.github.lbkones.dbaccess.dll.op.DynamicDDL;
+import io.github.lbkones.dbaccess.orm.IDBAccess;
 import io.github.lbkones.dbaccess.orm.OrmFactory;
 import io.github.lbkones.dbaccess.orm.conditions.WhereBuild;
 import io.github.lbkones.webmvc.Easy4JWebMvcHandler;
@@ -31,6 +33,7 @@ import io.github.lbkones.sauth.annotations.NoLogin;
 import io.github.lbkones.sauth.authentication.OAuth2IdentityProvider;
 import io.github.lbkones.sauth.authorization.DefaultAuthorizationStrategy;
 import io.github.lbkones.sauth.core.Easy4jAuth;
+import io.github.lbkones.sauth.core.SecurityService;
 import io.github.lbkones.sauth.domain.OnlineUserInfo;
 import io.github.lbkones.sauth.domain.SecurityUser;
 import io.github.lbkones.sauth.filter.Easy4jSecurityFilterInterceptor;
@@ -81,7 +84,10 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * 经 MVC 分发和框架 SPI 拦截器验证账号、租户和授权边界。
@@ -148,6 +154,47 @@ class SauthMvcBoundaryTest {
     }
 
     /**
+     * 应用只扫描自己的包时，内置身份、退出、租户和远程会话接口仍须经过认证。
+     * 保留登录入口的免登录注解，包外的其他控制器仅在显式声明授权规则时受限。
+     *
+     * @throws Exception 请求分发失败时抛出
+     */
+    @Test
+    void protectsBuiltInControllersOutsideApplicationPackage() throws Exception {
+        application.getEnvironment().getPropertySources().addFirst(new MockPropertySource("business-only")
+                .withProperty("easy4j.sauth.scan-package-prefix", "cn.myapp"));
+        var service = mock(SecurityService.class);
+        mvc = MockMvcBuilders.standaloneSetup(new IdentityController(service), new SAuthController(),
+                        new RbacController(mock(IDBAccess.class), mock(RbacService.class)),
+                        new Orders(), new ExternalController())
+                .addInterceptors(new PerRequestInterceptor()).build();
+
+        mvc.perform(get("/external")).andExpect(content().string("public"));
+        assertEquals(BusCode.A00029, denied(get("/orders")));
+        assertEquals(BusCode.A00029, denied(get("/sauth/me")));
+        assertEquals(BusCode.A00029, denied(post("/sauth/logout")));
+        verify(service, never()).logout();
+        assertEquals(BusCode.A00029, denied(get("/sauth/profile")));
+        assertEquals(BusCode.A00029, denied(post("/sauth/remote/identity")));
+
+        /*
+         * 替代会话查询和结果消息来源，确认公开入口无需令牌，受保护入口能取得拦截器绑定的身份。
+         */
+        var online = new OnlineUserInfo(SecurityUser.of(7L, "lin", "林"));
+        online.setAuthorityList(Set.of());
+        try (var messages = mockStatic(I18nUtils.class); var auth = mockStatic(Easy4jAuth.class)) {
+            messages.when(I18nUtils::getOperateSuccessStr).thenReturn("操作成功");
+            mvc.perform(get("/sauth/login-options")).andExpect(status().isOk());
+            auth.when(() -> Easy4jAuth.authentication(any(SecurityUser.class))).thenReturn(online);
+            mvc.perform(get("/sauth/me").header(SysConstant.X_ACCESS_TOKEN, "test-session"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.username").value("lin"));
+            mvc.perform(post("/sauth/logout").header(SysConstant.X_ACCESS_TOKEN, "test-session"))
+                    .andExpect(status().isOk());
+            verify(service).logout();
+        }
+    }
+
+    /**
      * 关闭认证的普通查询只读取开关，后续开启认证的请求仍须通过权限校验。
      * 同一环境内的配置更新应当立即生效，不能复用上次请求的认证结论。
      *
@@ -167,6 +214,31 @@ class SauthMvcBoundaryTest {
         verify(source, never()).getProperty("easy4j.server-port");
         source.setProperty(SysConstant.EASY4J_SAUTH_ENABLE, "true");
         assertEquals(BusCode.A00029, denied(get("/orders")));
+    }
+
+    /**
+     * 只配置账号时普通业务请求仍须鉴权。低优先级配置源的显式开关也应覆盖列表默认值，
+     * 请求判断不重复读取账号密码。
+     *
+     * @throws Exception 请求分发失败
+     */
+    @Test
+    void protectsBusinessRequestsWhenOnlyAccountsAreConfigured() throws Exception {
+        var env = new MockEnvironment();
+        var accounts = spy(new MockPropertySource("fixed-accounts")
+                .withProperty("easy4j.sauth.accounts[0].username", "viewer")
+                .withProperty("easy4j.sauth.accounts[0].password", "test-only"));
+        env.getPropertySources().addFirst(accounts);
+        var interceptor = new Easy4jSecurityFilterInterceptor();
+        var handler = new HandlerMethod(new Orders(), "orders");
+        var request = new MockHttpServletRequest("GET", "/orders");
+        var response = new MockHttpServletResponse();
+        try (var ignored = Easy4j.useEnvironment(env)) {
+            assertThrows(EasyException.class, () -> interceptor.preHandle(request, response, handler));
+            verify(accounts, never()).getProperty("easy4j.sauth.accounts[0].password");
+            env.setProperty("easy4j.sauth.enabled", "false");
+            assertTrue(interceptor.preHandle(request, response, handler));
+        }
     }
 
     /**
@@ -429,6 +501,22 @@ class SauthMvcBoundaryTest {
             return assertInstanceOf(EasyException.class, error.getCause()).getCode();
         } finally {
             RequestContextHolder.setRequestAttributes(previous);
+        }
+    }
+
+    /**
+     * 模拟没有认证注解且不在应用扫描范围内的其他控制器。
+     */
+    @RestController
+    static class ExternalController {
+        /**
+         * 返回固定标记以确认请求到达处理方法。
+         *
+         * @return 公开访问标记
+         */
+        @GetMapping("/external")
+        public String external() {
+            return "public";
         }
     }
 

@@ -32,7 +32,7 @@ public final class LoginAuthentication extends UserNamePasswordAuthentication {
         var user = guard.authenticate(context.getReqUser());
         context.setDbUser(user);
         var session = super.querySession(context);
-        if (session != null && !LoginGuard.sessionCurrent(user, session)) {
+        if (!LoginGuard.sessionCurrent(user, session)) {
             context.setDbSession(null);
             return null;
         }

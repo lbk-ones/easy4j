@@ -89,7 +89,7 @@ public class Easy4jSecurityFilterInterceptor extends AbstractEasy4JWebMvcHandler
     }
 
     /**
-     * 仅绑定本次判断使用的认证开关，保留 Spring Boot 的宽松绑定及类型转换规则。
+     * 仅读取当前请求需要的开关。未指定认证开关时，沿用账号列表决定的默认值。
      *
      * @param key 认证配置的规范键名
      * @param option 从默认配置或应用直接提供的配置对象中读取同一开关
@@ -118,12 +118,16 @@ public class Easy4jSecurityFilterInterceptor extends AbstractEasy4JWebMvcHandler
          * 未配置开关的请求无需创建 Binder。用 Boot 的配置源查找规范键以兼容
          * 环境变量和驼峰写法，实际值仍由 Binder 处理占位符及布尔转换。
          */
-        for (var source : ConfigurationPropertySources.get(environment)) {
+        var sources = ConfigurationPropertySources.get(environment);
+        for (var source : sources) {
             if (source.getConfigurationProperty(key) != null) {
                 return Binder.get(environment).bind(key, SWITCH_TYPE).orElse(option.test(DEFAULTS));
             }
         }
-        return option.test(DEFAULTS);
+        /*
+         * 所有配置源的显式开关优先，只有省略认证开关时才按固定账号列表推导默认值。
+         */
+        return key.equals(ENABLED) ? SauthProperties.hasFixedAccounts(sources) : option.test(DEFAULTS);
     }
 
     /**

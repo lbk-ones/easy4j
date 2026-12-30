@@ -204,7 +204,7 @@ public class ManagementController {
     }
 
     /**
-     * 查询认证模块的用户或数据库会话，映射页面允许查看的字段。
+     * 仅在认证模块使用对应数据表时查询用户或会话，避免展示切换存储前的历史记录。
      *
      * @param kind 为 sessions 时查询会话，其余取值查询用户
      * @return 权限模块列表快照或不可用原因
@@ -216,6 +216,12 @@ public class ManagementController {
                 return unavailable("认证模块未启用");
             }
             boolean sessions = "sessions".equals(kind);
+            if (!sessions && hasBean("io.github.lbkones.sauth.core.loaduser.FixedAccounts")) {
+                return unavailable("当前使用固定账号列表，未使用数据库用户表");
+            }
+            if (sessions && hasBean("io.github.lbkones.sauth.session.JvmMemorySessionStrategy")) {
+                return unavailable("当前使用 JVM 内存会话，暂不支持会话列表");
+            }
             if (sessions && hasBean("io.github.lbkones.sauth.session.RedisSessionStrategy")) {
                 return unavailable("当前使用 Redis 会话存储，暂不支持会话列表");
             }

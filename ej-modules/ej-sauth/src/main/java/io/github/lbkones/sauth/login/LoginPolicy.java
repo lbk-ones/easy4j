@@ -1,11 +1,12 @@
 package io.github.lbkones.sauth.login;
 
-import io.github.lbkones.common.exception.EasyException;
-
 import io.github.lbkones.base.properties.SauthProperties;
 import io.github.lbkones.base.properties.SauthProperties.Login;
 import io.github.lbkones.base.starter.env.Easy4j;
+import io.github.lbkones.common.exception.EasyException;
 import io.github.lbkones.common.header.CheckUtils;
+import io.github.lbkones.pure.core.ObjectUtil;
+import io.github.lbkones.pure.text.SP;
 import io.github.lbkones.pure.text.StrUtil;
 
 import java.util.List;
@@ -14,13 +15,17 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * 合并普通和单点登录策略。默认沿用账号密码和管理员设置密码时的长度要求。
  * 实例只保存不可变配置与已编译表达式，可在同一应用的请求之间共享。
  */
 public final class LoginPolicy {
-    private static final Set<String> SUPPORTED = Set.of("username", "email", "phone", "idCard");
+    private static final List<String> DEFAULT_IDENTIFIERS = List.of("username");
+    private static final Set<String> SUPPORTED_IDENTIFIERS =
+            Set.of("username", "email", "phone", "idCard");
+
     final List<String> identifiers;
     final boolean emailCode;
     final boolean captcha;
@@ -33,8 +38,16 @@ public final class LoginPolicy {
     final int emailSeconds;
     final int resend;
     final String mailFrom;
-    private final Pattern password;
-    private final String rule;
+    private final PasswordRule passwordRule;
+
+    /**
+     * 将新密码的校验表达式和公开提示配对保存，提示不暴露自定义正则。
+     *
+     * @param pattern 已编译的规则
+     * @param hint 用户可见的要求
+     */
+    private record PasswordRule(Pattern pattern, String hint) {
+    }
 
     /**
      * 解析入口专属设置并在启动时检查边界，防止错误配置导致静默放宽验证。
@@ -45,73 +58,96 @@ public final class LoginPolicy {
      */
     public LoginPolicy(SauthProperties settings, boolean oauth) {
         Login base = settings.getLogin();
-        Login override = oauth ? settings.getOauth2().getLogin() : base;
-        identifiers = read(base, override, Login::getIdentifiers, List.of("username")).stream()
-                .map(value -> "id-card".equals(value) || "id_card".equals(value) ? "idCard" : value)
-                .distinct().toList();
-        if (identifiers.isEmpty() || !SUPPORTED.containsAll(identifiers)) {
-            throw new IllegalArgumentException("登录标识仅支持 username、email、phone、idCard");
-        }
-        emailCode = read(base, override, Login::getEmailCode, false);
-        captcha = read(base, override, Login::getCaptcha, false);
-        slider = read(base, override, Login::getSlider, false);
-        maxFailures = range(read(base, override, Login::getMaxFailures, 0), 0, 1000, "max-failures");
-        count = maxFailures > 0 || read(base, override, Login::getCountFailures, false);
-        lockSeconds = range(read(base, override, Login::getLockSeconds, 900), 1, 604800, "lock-seconds");
-        maxDays = range(read(base, override, Login::getPasswordMaxDays, 0), 0, 36500, "password-max-days");
-        challengeSeconds = range(read(base, override, Login::getChallengeSeconds, 120), 10, 600, "challenge-seconds");
-        emailSeconds = range(read(base, override, Login::getEmailCodeSeconds, 300), 30, 900, "email-code-seconds");
-        resend = range(read(base, override, Login::getResendSeconds, 60), 10, 900, "resend-seconds");
-        mailFrom = read(base, override, Login::getMailFrom, "");
-        String template = read(base, override, Login::getPasswordTemplate, "standard").toLowerCase(Locale.ROOT);
-        String regex = read(base, override, Login::getPasswordRegex, "");
-        if (override.getPasswordTemplate() == null && (StrUtil.isNotBlank(override.getPasswordRegex())
-                || base.getPasswordTemplate() == null && StrUtil.isNotBlank(regex))) {
-            template = "custom";
-        }
+        Login entry = oauth ? settings.getOauth2().getLogin() : base;
+        identifiers = normalizeIdentifiers(read(base, entry, Login::getIdentifiers, DEFAULT_IDENTIFIERS));
+        emailCode = read(base, entry, Login::getEmailCode, false);
+        captcha = read(base, entry, Login::getCaptcha, false);
+        slider = read(base, entry, Login::getSlider, false);
+
+        maxFailures = range(read(base, entry, Login::getMaxFailures, 0), 0, 1000, "max-failures");
+        count = maxFailures > 0 || read(base, entry, Login::getCountFailures, false);
+        lockSeconds = range(read(base, entry, Login::getLockSeconds, 900), 1, 604_800, "lock-seconds");
+        maxDays = range(read(base, entry, Login::getPasswordMaxDays, 0), 0, 36_500, "password-max-days");
+
+        challengeSeconds = range(read(base, entry, Login::getChallengeSeconds, 120), 10, 600, "challenge-seconds");
+        emailSeconds = range(read(base, entry, Login::getEmailCodeSeconds, 300), 30, 900, "email-code-seconds");
+        resend = range(read(base, entry, Login::getResendSeconds, 60), 10, 900, "resend-seconds");
+        mailFrom = read(base, entry, Login::getMailFrom, SP.EMPTY);
+
         /*
-         * 只对设置和更换密码执行复杂度检查。旧密码仍需先通过摘要校验，不能在登录时按明文模板过滤。
+         * 复杂度只约束新密码。已有密码在登录时仍按摘要校验。
          */
-        switch (template) {
-            case "basic" -> {
-                password = Pattern.compile(".{8,128}");
-                rule = "8～128 位";
-            }
-            case "standard" -> {
-                password = Pattern.compile(".{12,128}");
-                rule = "12～128 位";
-            }
-            case "strong" -> {
-                password = Pattern.compile("(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9]).{12,128}");
-                rule = "12～128 位，含大小写英文字母和数字";
-            }
-            case "strict" -> {
-                password = Pattern.compile("(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[\\p{P}\\p{S}]).{14,128}");
-                rule = "14～128 位，含大小写英文字母、数字和符号";
-            }
+        String regex = read(base, entry, Login::getPasswordRegex, SP.EMPTY);
+        String template = passwordTemplate(base, entry, regex);
+        passwordRule = switch (template) {
+            case "basic" -> new PasswordRule(Pattern.compile(".{8,128}"), "8～128 位");
+            case "standard" -> new PasswordRule(Pattern.compile(".{12,128}"), "12～128 位");
+            case "strong" -> new PasswordRule(
+                    Pattern.compile("(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9]).{12,128}"),
+                    "12～128 位，含大小写英文字母和数字");
+            case "strict" -> new PasswordRule(
+                    Pattern.compile("(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[\\p{P}\\p{S}]).{14,128}"),
+                    "14～128 位，含大小写英文字母、数字和符号");
             case "custom" -> {
-                if (StrUtil.isBlank(regex)) throw new IllegalArgumentException("自定义密码规则需要 password-regex");
-                password = Pattern.compile(regex);
-                rule = "符合应用自定义规则，最长 128 位";
+                if (StrUtil.isBlank(regex)) {
+                    throw new IllegalArgumentException("自定义密码规则需要 password-regex");
+                }
+                yield new PasswordRule(Pattern.compile(regex), "符合应用自定义规则，最长 128 位");
             }
             default -> throw new IllegalArgumentException("未知密码模板 " + template);
+        };
+    }
+
+    /**
+     * 统一身份证号标识的兼容写法，按首次出现顺序保留登录标识。
+     *
+     * @param configured 当前入口的标识列表
+     * @return 去重后的只读列表
+     * @throws IllegalArgumentException 列表为空或包含不支持的标识
+     */
+    private static List<String> normalizeIdentifiers(List<String> configured) {
+        List<String> identifiers = configured.stream()
+                .map(value -> "id-card".equals(value) || "id_card".equals(value) ? "idCard" : value)
+                .distinct()
+                .toList();
+        if (identifiers.isEmpty() || !SUPPORTED_IDENTIFIERS.containsAll(identifiers)) {
+            throw new IllegalArgumentException("登录标识仅支持 username、email、phone、idCard");
         }
+        return identifiers;
+    }
+
+    /**
+     * 解析当前入口的新密码模板。显式的空白模板仍交由模板校验拒绝。
+     *
+     * @param base 普通登录策略
+     * @param entry 当前入口策略
+     * @param regex 逐项继承后的正则表达式
+     * @return 小写模板名
+     */
+    private static String passwordTemplate(Login base, Login entry, String regex) {
+        /*
+         * 入口只指定非空正则时，优先于普通登录的模板。两端都未指定模板时再按生效正则选默认值。
+         */
+        if (entry.getPasswordTemplate() == null && StrUtil.isNotBlank(entry.getPasswordRegex())) {
+            return "custom";
+        }
+        String fallback = StrUtil.isNotBlank(regex) ? "custom" : "standard";
+        return read(base, entry, Login::getPasswordTemplate, fallback).toLowerCase(Locale.ROOT);
     }
 
     /**
      * 未配置字段逐级回退，显式 false 和 0 不能被默认值覆盖。
      *
      * @param base 普通策略
-     * @param override 入口策略
+     * @param entry 入口策略
      * @param field 字段读取器
      * @param fallback 内置默认值
      * @param <T> 配置类型
      * @return 优先级最高的非空值
      */
-    private static <T> T read(Login base, Login override, Function<Login, T> field, T fallback) {
-        T value = field.apply(override);
-        if (value == null) value = field.apply(base);
-        return value == null ? fallback : value;
+    private static <T> T read(Login base, Login entry, Function<Login, T> field, T fallback) {
+        T value = field.apply(entry);
+        return value != null ? value : ObjectUtil.defaultIfNull(field.apply(base), fallback);
     }
 
     /**
@@ -125,7 +161,9 @@ public final class LoginPolicy {
      * @throws IllegalArgumentException 超出范围
      */
     private static int range(int value, int min, int max, String name) {
-        if (value < min || value > max) throw new IllegalArgumentException(name + " 超出范围 " + min + "～" + max);
+        if (value < min || value > max) {
+            throw new IllegalArgumentException(name + " 超出范围 " + min + "～" + max);
+        }
         return value;
     }
 
@@ -153,18 +191,22 @@ public final class LoginPolicy {
      * @return 只配置写入规则时仍沿用默认认证器
      */
     public boolean enabled() {
-        return needsProof() || count || maxDays > 0 || !identifiers.equals(List.of("username"));
+        return needsProof() || count || maxDays > 0 || !identifiers.equals(DEFAULT_IDENTIFIERS);
     }
 
     /**
      * 收集所有生效的密码写入约束，账号跨入口共享，管理员重置也必须同时满足。
      *
-     * @return 当前应用生效策略
+     * @param settings 当前应用的认证配置
+     * @return 普通登录策略在前，启用统一登录时追加对应策略
+     * @throws IllegalArgumentException 任一生效入口的配置无效
      */
-    private static List<LoginPolicy> active() {
-        var settings = Easy4j.getEjSysProperties().getSauth();
+    static List<LoginPolicy> active(SauthProperties settings) {
         var local = new LoginPolicy(settings, false);
-        return settings.getOauth2().isServerEnabled() ? List.of(local, new LoginPolicy(settings, true)) : List.of(local);
+        if (!settings.getOauth2().isServerEnabled()) {
+            return List.of(local);
+        }
+        return List.of(local, new LoginPolicy(settings, true));
     }
 
     /**
@@ -173,7 +215,8 @@ public final class LoginPolicy {
      * @return 合并并去重后的要求
      */
     public static String passwordRule() {
-        return describe(active());
+        var settings = Easy4j.getEjSysProperties().getSauth();
+        return describe(active(settings));
     }
 
     /**
@@ -183,7 +226,10 @@ public final class LoginPolicy {
      * @return 去重的密码要求
      */
     static String describe(List<LoginPolicy> rules) {
-        return String.join("，同时满足 ", rules.stream().map(p -> p.rule).distinct().toList());
+        return rules.stream()
+                .map(policy -> policy.passwordRule.hint())
+                .distinct()
+                .collect(Collectors.joining("，同时满足 "));
     }
 
     /**
@@ -193,7 +239,8 @@ public final class LoginPolicy {
      * @throws EasyException 为空、过长或任一策略不通过
      */
     public static void validatePassword(String password) {
-        validate(active(), password);
+        var settings = Easy4j.getEjSysProperties().getSauth();
+        validate(active(settings), password);
     }
 
     /**
@@ -204,9 +251,10 @@ public final class LoginPolicy {
      * @throws EasyException 密码不符合策略
      */
     static void validate(List<LoginPolicy> rules, String password) {
+        boolean blankOrTooLong = StrUtil.isBlank(password) || password.length() > 128;
         for (LoginPolicy policy : rules) {
-            CheckUtils.checkTrue(StrUtil.isBlank(password) || password.length() > 128
-                    || !policy.password.matcher(password).matches(), "密码要求 " + policy.rule);
+            boolean rejected = blankOrTooLong || !policy.passwordRule.pattern().matcher(password).matches();
+            CheckUtils.checkTrue(rejected, "密码要求 " + policy.passwordRule.hint());
         }
     }
 
@@ -217,7 +265,13 @@ public final class LoginPolicy {
      * @return 页面展示参数
      */
     Map<String, Object> options(String requirements) {
-        return Map.of("identifiers", identifiers, "emailCode", emailCode, "captcha", captcha, "slider", slider,
-                "passwordRule", requirements, "resendSeconds", resend, "passwordMaxDays", maxDays);
+        return Map.of(
+                "identifiers", identifiers,
+                "emailCode", emailCode,
+                "captcha", captcha,
+                "slider", slider,
+                "passwordRule", requirements,
+                "resendSeconds", resend,
+                "passwordMaxDays", maxDays);
     }
 }

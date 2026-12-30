@@ -6,6 +6,7 @@ import type { Snapshot } from './main';
 import { options } from './Enterprise';
 import { AdminRequest, adminEndpoints } from './AdminRequest';
 import { CredentialReceipt } from './ApplicationAccess';
+import { prefixedOpenApi, sauthUrl } from './adminApi';
 
 const endpoints = [
   ['login', '用户登录', 'POST', '通过 GET /sauth/login-options 获取登录方式，按需获取 /sauth/challenge。成功后自动填入会话令牌。'],
@@ -23,7 +24,7 @@ const endpoints = [
 
 /** 业务、管理和 OAuth2 凭据分开使用。仅管理端点允许发送浏览器已有的控制台认证。 */
 export function ApiWorkbench({data,reload}: {data?: Snapshot;reload:()=>Promise<void>}) {
-  const {modal} = App.useApp();
+  const {modal,message} = App.useApp();
   const [client,setClient] = useState<string>();
   const [secret,setSecret] = useState('');
   const [access,setAccess] = useState('');
@@ -48,8 +49,10 @@ export function ApiWorkbench({data,reload}: {data?: Snapshot;reload:()=>Promise<
     : id === 'settings' ? data?.settings.filter(s => Number(s.published) && Number(s.active))
         .map(s => ({label:s.displayName + ' · ' + s.settingCode,value:s.settingCode}))
     : id === 'check' ? options(data,'permission') : undefined;
-  const url = new URL(admin ? '../../api/sauth/' + id.slice(6) :
-    inspect ? '../../../../oauth2/introspect' : '../../../../sauth/' + id, location.href);
+  const prefix = data?.apiPrefix ?? '';
+  const url = admin || inspect
+    ? new URL(admin ? '../../api/sauth/' + id.slice(6) : '../../../../oauth2/introspect', location.href)
+    : sauthUrl(id, prefix);
   if (scoped && app) url.searchParams.set('appCode',app);
   if (choices && value) url.searchParams.set(id === 'check' ? 'permission' : 'code',value);
   const example = inspect ? 'Authorization: Basic <客户端凭据>\n\ntoken=<access_token>' : 'X-Access-Token: <data.token>';
@@ -84,7 +87,19 @@ export function ApiWorkbench({data,reload}: {data?: Snapshot;reload:()=>Promise<
   }
   return <section className="panel api-lab">
     <div className="api-list">
-      <a href="./sauth-openapi.json" download="sauth-openapi.json">下载 OpenAPI 3.0</a>
+      <a href="./sauth-openapi.json" download="sauth-openapi.json" onClick={async event => {
+        if (!prefix) return;
+        event.preventDefault();
+        try {
+          const link = document.createElement('a');
+          link.download = 'sauth-openapi.json';
+          link.href = URL.createObjectURL(await prefixedOpenApi(prefix));
+          link.click();
+          window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        } catch {
+          message.error('下载接口文档失败，请重试。');
+        }
+      }}>下载 OpenAPI 3.0</a>
       {endpoints.map(([key,label,verb],i) => <div key={key}>
       {['login','admin/applications','introspect'].includes(key) &&
         <small className="api-category">{key === 'login' ? '业务身份' : key === 'introspect' ? 'OAuth2' : '管理接口'}</small>}
@@ -93,9 +108,9 @@ export function ApiWorkbench({data,reload}: {data?: Snapshot;reload:()=>Promise<
       }}><Tag color={verb === 'POST' ? 'purple' : 'cyan'}>{verb}</Tag>{label}</button></div>)}</div>
     <div className="api-request">
       <h2>{title}</h2><code>{method} {url.pathname}{url.search}</code>
-      <p>{description}</p>
+      <p>{login ? description.replaceAll('/sauth/', prefix + '/sauth/') : description}</p>
       {inspect && !data?.oauth2Enabled ? <Alert type="info" title="请先启用 easy4j.sauth.oauth2.server-enabled"/> :
-        login ? <LoginRequest key={data?.tenantId} data={data} busy={busy} setBusy={setBusy} setToken={setToken} setOutput={setOutput}/> :
+        login ? <LoginRequest key={data?.tenantId + '/' + prefix} data={data} busy={busy} setBusy={setBusy} setToken={setToken} setOutput={setOutput}/> :
         admin ? data?.tenantId ? <AdminRequest key={id} data={data} id={id} busy={busy} send={send}/>
         : <Alert type="info" title="请先创建并选择租户"/> : <Space orientation="vertical" className="full">
         {inspect ? <>

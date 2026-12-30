@@ -19,7 +19,7 @@ import io.github.lbkones.sauth.core.loaduser.LoadUserApi;
 import io.github.lbkones.sauth.domain.ISecurityEasy4jUser;
 
 /**
- * 用户名和密码的认证方式
+ * 仅使用固定账号的用户名和密码进行认证，不接受用户表中的其他账号。
  *
  * @author bokun.li
  * @date 2025-07-27
@@ -32,15 +32,21 @@ public class SimpleUserAuthentication extends UserNamePasswordAuthentication {
         return AuthenticationType.Simple.name();
     }
 
+    /**
+     * 按请求中的账号选择固定用户，将匹配结果写入本次认证上下文。
+     *
+     * @param context 本次用户名和密码认证的上下文
+     * @return 对应的固定账号，未命中时记录认证错误并返回空
+     */
     @Override
     public ISecurityEasy4jUser queryUser(AuthenticationContext context) {
-        ISecurityEasy4jUser simpleUser = LoadUserApi.getSimpleUser();
+        ISecurityEasy4jUser simpleUser = LoadUserApi.getSimpleUser(context.getReqUser());
         if (null == simpleUser) {
             context.setErrorCode(BusCode.A00037);
             return null;
         }
         context.setDbUser(simpleUser);
-        syncReqUser(context,simpleUser);
+        syncReqUser(context, simpleUser);
         return simpleUser;
     }
 

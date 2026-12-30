@@ -200,14 +200,10 @@ public class SysConstant {
     public static final String EASY4J_SIMPLE_AUTH_ENABLE = EASY4J_SAUTH_ENABLE;
     public static final String EASY4J_SIMPLE_AUTH_IS_SERVER = EASY4J_SAUTH_IS_SERVER;
     public static final String EASY4J_SIMPLE_AUTH_SCAN_PACKAGE_PREFIX = PARAM_PREFIX + SP.DOT + "sauth.scan-package-prefix";
-    public static final String EASY4J_SIMPLE_AUTH_USERNAME = PARAM_PREFIX + SP.DOT + "sauth.username";
-    public static final String EASY4J_SIMPLE_AUTH_USERNAME_CN = PARAM_PREFIX + SP.DOT + "sauth.username-cn";
-
     public static final String EASY4J_SIMPLE_AUTH_USER_IMPL_TYPE = PARAM_PREFIX + SP.DOT + "sauth.user-impl-type";
     public static final String EASY4J_SIMPLE_AUTH_REGIST_TO_NACOS = PARAM_PREFIX + SP.DOT + "sauth.register-to-nacos";
     public static final String EASY4J_SIMPLE_AUTH_IS_CACHE_AUTHORITY = PARAM_PREFIX + SP.DOT + "sauth.cache-authority";
 
-    public static final String EASY4J_SIMPLE_AUTH_PASSWORD = PARAM_PREFIX + SP.DOT + "sauth.password";
     public static final String EASY4J_SIMPLE_AUTH_SESSION_REPEAT_STRATEGY = PARAM_PREFIX + SP.DOT + "sauth.session-repeat-strategy";
     public static final String EASY4J_ENABLE_DB_REQUEST_LOG = PARAM_PREFIX + SP.DOT + "db-request-log-enable";
     public static final String EASY4J_ENABLE_OPERATE_LOG = PARAM_PREFIX + SP.DOT + "operate-log-enable";

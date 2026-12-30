@@ -53,8 +53,6 @@ public class OnlineUserInfo {
 
     ISecurityEasy4jUser user;
 
-    private static SecurityContext context;
-
     Set<SecurityAuthority> authorityList;
 
     @JsonIgnore
@@ -104,9 +102,7 @@ public class OnlineUserInfo {
         if (ListTs.isNotEmpty(this.authorityList)) {
             return;
         }
-        if (context == null) {
-            context = SpringUtil.getBean(SecurityContext.class);
-        }
+        SecurityContext context = handler.getSecurityContext();
         Set<SecurityAuthority> authority = context.getAuthority(username);
         if (null != authority) {
             this.authorityList = authority;
@@ -221,47 +217,35 @@ public class OnlineUserInfo {
 
 
     /**
-     * 内部类进行处理
-     * 如果当前是客户端，且用户信息应该在服务端查询
-     * 如果当前就是服务端那就应该是直接查询数据库，这一次查询出来的用户信息缓存到当前线程去
+     * 按调用时的容器加载会话和账号，静态入口不持有应用级会话或上下文。
      */
     public static class Handler {
 
-        private volatile SessionStrategy sessionStrategy;
-        private volatile SecurityContext securityContext;
-        private volatile LoadUserBy loadUserByUserName;
-
+        /**
+         * 在访问会话时解析实际的存储。
+         *
+         * @return 当前应用的会话策略
+         */
         public SessionStrategy getSessionStrategy() {
-            if (sessionStrategy == null) {
-                synchronized (Handler.class) {
-                    if (sessionStrategy == null) {
-                        sessionStrategy = SpringUtil.getBean(SessionStrategy.class);
-                    }
-                }
-            }
-            return sessionStrategy;
+            return SpringUtil.getBean(SessionStrategy.class);
         }
 
+        /**
+         * 查询当前应用用于隔离请求身份的上下文。
+         *
+         * @return 当前应用的安全上下文
+         */
         public SecurityContext getSecurityContext() {
-            if (securityContext == null) {
-                synchronized (Handler.class) {
-                    if (securityContext == null) {
-                        securityContext = SpringUtil.getBean(SecurityContext.class);
-                    }
-                }
-            }
-            return securityContext;
+            return SpringUtil.getBean(SecurityContext.class);
         }
 
+        /**
+         * 从当前容器按类型获取账号加载器。
+         *
+         * @return 应用选择的账号加载器
+         */
         public LoadUserBy getLoadUserByUserName() {
-            if (loadUserByUserName == null) {
-                synchronized (Handler.class) {
-                    if (loadUserByUserName == null) {
-                        loadUserByUserName = SpringUtil.getBean(LoadUserBy.class);
-                    }
-                }
-            }
-            return loadUserByUserName;
+            return SpringUtil.getBean(LoadUserBy.class);
         }
 
         /**

@@ -77,7 +77,7 @@ public enum AuthenticationType {
     Jwt,
 
     /**
-     * 简单认证 配置中固定用户名和密码
+     * 仅按固定账号列表中的登录名和密码进行认证。
      * @see SimpleUserAuthentication
      */
     Simple,

@@ -25,6 +25,8 @@ import lombok.Data;
 import lombok.ToString;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.NestedConfigurationProperty;
+import org.springframework.context.EnvironmentAware;
+import org.springframework.core.env.Environment;
 
 import java.lang.reflect.Field;
 import java.util.List;
@@ -55,7 +57,7 @@ import java.util.Map;
  * @date 2025-05
  */
 @Data
-public class EjSysProperties {
+public class EjSysProperties implements EnvironmentAware {
 
     /**
      * 是否是开发环境，如果是开发环境那么有些参数会降低提升应用启动速度
@@ -697,6 +699,16 @@ public class EjSysProperties {
      */
     @NestedConfigurationProperty
     private SauthProperties sauth = new SauthProperties();
+
+    /**
+     * 让 Spring 管理的配置与手动绑定的配置使用同一应用环境下的固定账号签名密钥。
+     *
+     * @param environment 当前配置所属的应用环境
+     */
+    @Override
+    public void setEnvironment(Environment environment) {
+        sauth.setEnvironment(environment);
+    }
 
     /**
      * Redis 实例采样和应用缓存统计设置。

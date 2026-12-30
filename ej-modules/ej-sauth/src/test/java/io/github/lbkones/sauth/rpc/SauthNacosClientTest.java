@@ -14,6 +14,7 @@
  */
 package io.github.lbkones.sauth.rpc;
 
+import io.github.lbkones.base.starter.env.Easy4j;
 import io.github.lbkones.common.exception.EasyException;
 import io.github.lbkones.common.i18n.I18nUtils;
 import io.github.lbkones.common.utils.json.JacksonUtil;
@@ -35,11 +36,13 @@ import io.github.lbkones.pure.system.SysConstant;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpHeaders;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.core.type.TypeReference;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -134,6 +137,35 @@ class SauthNacosClientTest {
             assertEquals("issued", next.getHttpHeaders().getFirst(SysConstant.X_ACCESS_TOKEN));
             assertEquals("X-Access-Token=issued", next.getHttpHeaders().getFirst(HttpHeaders.COOKIE));
             verifyNoMoreInteractions(http);
+        }
+    }
+
+    /**
+     * 配置前缀后，登录与退出调用业务路径，身份校验和续期仍走原有的内部服务路径。
+     */
+    @Test
+    void prefixesOnlyBusinessEndpoints() {
+        var env = new MockEnvironment().withProperty("easy4j.sauth.api-prefix", "gateway/v2/");
+        var context = mock(Easy4jContext.class);
+        var http = mock(Easy4jNacosInvokerApi.class);
+        when(context.get(Easy4jNacosInvokerApi.class)).thenReturn(http);
+        try (var ignored = Easy4j.useEnvironment(env); var messages = mockStatic(I18nUtils.class)) {
+            messages.when(I18nUtils::getOperateSuccessStr).thenReturn("操作成功");
+            String result = """
+                    {"code":"0","data":{"username":"lin","token":"issued","expiresAt":"4102444800000"}}
+                    """;
+            when(http.post(any())).thenReturn(result, result, result, """
+                    {"code":"0","data":true}
+                    """);
+            var client = new NacosSauthRpc(context);
+            assertEquals("issued", client.login("lin", "test-only", null, null, null, null).getToken());
+            assertEquals(4102444800000L, client.refresh("issued", 30));
+            assertTrue(client.revoke("issued"));
+            var calls = ArgumentCaptor.forClass(NacosInvokeDto.class);
+            verify(http, times(4)).post(calls.capture());
+            var paths = calls.getAllValues().stream().map(NacosInvokeDto::getPath).toList();
+            assertEquals(List.of("/gateway/v2/sauth/login", "/sauth/remote/identity",
+                    "/sauth/remote/identity", "/gateway/v2/sauth/logout"), paths);
         }
     }
 

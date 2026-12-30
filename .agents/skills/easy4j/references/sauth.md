@@ -1,11 +1,11 @@
 # 身份认证与授权
 
-适用 Easy4j 3.0.1（`SauthProperties`、`ej-sauth-admin`）。旧版先核对依赖、自动配置和用户表再选配置键。
+示例基于 Easy4j 3.0.1 源码（`SauthProperties`、`ej-sauth-admin`）。先核对应用实际加载的依赖、自动配置和用户表再选配置键。
 
 ## 模块和配置选择
 
-- 引入 `io.github.lbk-ones:ej-sauth`。本地开启 `easy4j.sauth.enabled` 和 `easy4j.sauth.server`，单体关闭 `easy4j.sauth.register-to-nacos`。会话默认 `db`（`sys_sec_session`），用户默认 `default`（`sys_sec_user`）。
-- 用 `Easy4j.getEjSysProperties().getSauth()` 读取 `SauthProperties`。`easy4j.sauth.session-expire-time-seconds` 默认 10800 秒，续期窗口 `easy4j.sauth.session-refresh-time-remaining` 默认 600 秒。用环境变量注入签验密钥 `easy4j.sauth.jwt-secret`。
+- 引入 `io.github.lbk-ones:ej-sauth`。省略 `easy4j.sauth.accounts` 时，`enabled`、`server` 默认关闭，`register-to-nacos` 默认开启，会话默认 `db`（`sys_sec_session`）。使用内置用户表或外部用户加载器的单体应用要显式开启前两项、关闭注册。
+- 用 `Easy4j.getEjSysProperties().getSauth()` 读取 `SauthProperties`。`easy4j.sauth.session-expire-time-seconds` 默认 10800 秒，续期窗口 `easy4j.sauth.session-refresh-time-remaining` 默认 600 秒。未配置 `accounts` 时 `easy4j.sauth.jwt-secret` 沿用框架默认值，可通过环境变量显式注入。
 - `easy4j.sauth.rbac-enabled` 默认关闭。外部账号用 `easy4j.sauth.user-impl-type=extra` 并提供 `LoadUserByDb` Bean。外部授权提供 `LoadAuthorityByDb`，有效条目要设置 `enabled=true`。应用可注册线程安全的 `AuthenticationCore` Bean，按 `getName()` 选择，优先于同名内置和 SPI 实现。
 - 仅本地服务端支持内置租户授权。管理页另需 `ej-sauth-admin`、`ej-console`，启用默认用户、内置 RBAC 和 `easy4j.console.enabled`。显式配置运维凭据，入口拥有全局权限。「加入已有账号」排除本租户所有成员（含停用者）。权限按组筛选，全选仅作用于可见项。
 - 仅服务端建表。`SauthSqlFileSpi` 选 `DB_AUTH_USER`、`DB_AUTH_USER_SESSION` 和 `DB_AUTH_RBAC`。主库 Flyway 迁移前 `OrmInternal.exeAll` 执行 `DynamicDDL.autoDDLByJavaClass(true)`，无 Flyway 时单例回调执行 `OrmInternal.initDb`。关闭全局自动 DDL 或迁移前核对字段长度、自增和索引。十四张 RBAC 表见[模块说明](../../../../ej-modules/ej-sauth/README.md)。
@@ -15,6 +15,33 @@
 
 - 机构统一社会信用代码全库唯一，其他编码和成员任职按租户隔离。上级部门限同一机构。机构或部门链停用时，相关成员在该租户鉴权失败。应用按成员、角色、机构、部门及上级部门开放，权限取成员权限与应用资源的交集。
 - 十四张 RBAC 表均含 `extra_json`。管理端 `extraJson` 仅收单个 JSON 对象文本，压缩后限 4096 个 UTF-8 字节。更新省略保留，传 `"{}"` 清空。关系未变时保留扩展信息。系统配置默认仅管理端可见，启用并发布后租户登录用户可按键读取。
+
+## 业务接口前缀
+
+确认实际构件已包含 `SauthProperties.getApiPrefix()`。设置 [`easy4j.sauth.api-prefix=/api/v1`](../../../../ej-modules/ej-sauth/README.md#业务接口前缀) 后，身份及租户查询使用 `/api/v1/sauth/...`，无需另外注册 MVC 前缀。默认留空。Nacos HTTP 客户端和服务端用相同值，内部身份查询、控制台与 OAuth2 路径不变。
+
+## 固定账号登录
+
+配置 `easy4j.sauth.accounts` 后，默认使用 `enabled=true`、`server=true`、`register-to-nacos=false`、`session-storage-type=jvm-memory` 和 `session-repeat-strategy=new`，并自动生成 `jwt-secret`。显式值逐项覆盖默认值。`enabled=false` 关闭认证。认证开启且 `server=false` 时作为远程客户端，不使用本地列表。
+
+以下示例要求 `ej-base` 和 `ej-sauth` 支持上述[六项默认值](../../../../ej-modules/ej-sauth/README.md#接入前准备)。本地固定账号使用默认加载器（`user-impl-type=default`），关闭内置 RBAC 和增强登录策略。
+
+```properties
+easy4j.sauth.accounts[0].username=viewer
+easy4j.sauth.accounts[0].password=${VIEWER_PASSWORD:}
+easy4j.sauth.accounts[1].username=operator
+easy4j.sauth.accounts[1].password=${OPERATOR_PASSWORD:}
+```
+
+- [判断固定账号配置](../../../../ej-modules/ej-sauth/README.md#判断固定账号配置)时，`SauthProperties` 的 `hasFixedAccounts()` 判断是否配置列表（含显式空列表），`useFixedAccounts()` 等价于 `isEnabled() && isServer() && hasFixedAccounts()`。两者均不校验列表内容。
+- 单个账号写入 `accounts[0]`，多个账号从 0 连续编号。用户名去掉首尾空白，区分大小写。本地认证端拒绝空列表、缺失或重复的用户名、空白密码和未解析的占位符，启动失败时不会回退到用户表。
+- 省略 `username-cn` 时，登录和 `/sauth/me` 返回的 `data.name` 默认使用该账号的登录名。追加 `easy4j.sauth.accounts[0].username-cn=看板用户` 只覆盖 `viewer` 的显示名，`operator` 仍显示自己的登录名。
+- 使用 Spring 占位符注入密码，保留密码中的首尾空格和美元符号。将完整列表写在同一配置源，修改后重启服务。
+- 省略 `jwt-secret` 时，同一 Spring `Environment` 复用一把随机密钥，重启后新密钥无法验证旧 JWT。跨实例或跨重启验签时用 `easy4j.sauth.jwt-secret=${SAUTH_JWT_SECRET}` 注入相同密钥。显式填入空白值、未解析的占位符或框架公共默认密钥会导致本地固定账号模式启动失败。
+- 固定账号配合 JVM 内存会话不建认证表。显式选择 `session-storage-type=db` 时只需 `sys_sec_session`，更换 JWT 密钥不会自动撤销[数据库会话](../../../../ej-modules/ej-sauth/README.md#jwt-签名密钥与会话)。省略列表时，常规用户名密码登录按 `user-impl-type` 使用内置用户表或外部加载器。`Simple` 认证只匹配列表，省略列表时认证失败。
+- 固定账号默认每次登录都创建独立会话，多个终端可分别退出。显式指定 `session-repeat-strategy=default` 或 `public` 可复用有效会话。省略 `accounts` 时重复登录策略默认为 `default`。
+- [JVM 内存会话](../../../../ej-modules/ej-sauth/README.md#会话与-cookie)仅在 `server=true` 时生效。`session-memory-max-size` 默认 1024 条，容量和有效期必须为正整数，续期窗口不能为负。按 LRU 淘汰，重启或淘汰后需要重新登录。多实例建议共用数据库或 Redis，指定 `redis` 但未启用 Redis 组件会回退到 `db`。
+- 登录沿用 `POST /sauth/login` 的 `username` 和 `password`。逐个登录核对 `/sauth/me`，验证错配密码及列表外账号被拒绝、注销后原令牌失效。见[完整示例和迁移步骤](../../../../ej-modules/ej-sauth/README.md#固定账号登录)。
 
 ## 分体部署
 
@@ -36,7 +63,9 @@
 2. `GET /sauth/me` 的 `data` 含用户编号、姓名及当前租户的任职机构、部门链、应用和有效权限。无内置目录时相关列表为空。
 3. `POST /sauth/logout` 的 `data` 表示本地会话是否撤销。
 
-用 `@HasPermission("order:read")`、`@HasRole` 限制控制器访问。业务查询须按可信的当前租户过滤。严禁向浏览器返回密码、盐、内部用户和会话实体。
+业务控制器默认扫描启动类所在包，按需用 `easy4j.sauth.scan-package-prefix` 指定多个逗号分隔的包前缀。内置身份、租户和远程会话接口无需额外配置框架包。登录入口用 `@NoLogin` 公开，查询身份和注销要求认证。
+
+用 `@HasPermission("order:read")`、`@HasRole` 限制控制器访问，显式授权规则优先于扫描范围和 `@NoLogin`。业务查询须按可信的当前租户过滤。严禁向浏览器返回密码、盐、内部用户和会话实体。
 
 内置 RBAC 另提供 `GET /sauth/profile`、`/sauth/applications`、`/sauth/menus`、`/sauth/check`、`/sauth/dictionaries` 和 `/sauth/settings`。租户取自认证上下文，菜单和权限检查可用 `appCode` 缩小范围。菜单 `parent_code` 仅引用同租户菜单，导航按父项优先返回，用 `parentCode` 和 `sortOrder` 组树，层级不自动授权。管理端「接入调试」可实测并下载 OpenAPI，参数、响应和 PowerShell 示例见[业务接入 API](../../../../ej-modules/ej-sauth/API.md)。
 

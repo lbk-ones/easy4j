@@ -2,6 +2,10 @@
 
 Easy4j 3.0.1 · Java 17。用于 `ej-sauth` 本地认证服务端的 `sys_sec_user` 账号。[用户池](../ej-sauth-admin/README.md)负责维护账号、邮箱和身份证号，成员关系决定可登录的租户。[登录页定制](PORTAL.md)支持替换品牌、样式、界面和表单。
 
+配置 `easy4j.sauth.accounts` 后默认启用本地[固定账号登录](README.md#固定账号登录)，单个账号也写入 `accounts[0]`。默认用户加载器只校验列表中的用户名和密码，省略 `jwt-secret` 时框架自动生成 [JWT 签名密钥](README.md#jwt-签名密钥与会话)。列表不能为空，也不能与内置 RBAC 或下文的增强登录策略同时启用。使用内置用户池时请省略整个列表，并显式启用本地认证。
+
+下文的 `/sauth/...` 为默认路径。设置[业务接口前缀](README.md#业务接口前缀)后，登录选项、挑战、邮箱验证码和登录请求都需要加上该前缀。`/oauth2/...` 路径保持原样。
+
 ## 配置
 
 普通入口使用 `easy4j.sauth.login`。启用[单点登录](OAUTH2.md)后，`easy4j.sauth.oauth2.login` 逐项继承，显式指定的 `false`、`0` 和标识列表覆盖普通入口。重启后生效。

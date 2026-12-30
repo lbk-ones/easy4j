@@ -28,21 +28,19 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * static security impl
+ * 当前应用的静态认证入口，认证服务及其会话由所属容器管理。
  *
  * @author bokun.li
  * @date 2025/6/5
  */
 public class Easy4jAuth {
-    private static SecurityService bean;
-
+    /**
+     * 按调用时的容器获取认证服务，避免应用重建后继续访问已经销毁的内存会话。
+     *
+     * @return 当前应用装配的认证服务
+     */
     private static Optional<SecurityService> get() {
-        if (bean == null) {
-            synchronized (Easy4jAuth.class) {
-                bean = SpringUtil.getBean(SecurityService.class);
-            }
-        }
-        return Optional.ofNullable(bean);
+        return Optional.ofNullable(SpringUtil.getBean(SecurityService.class));
     }
 
     public static OnlineUserInfo getOnlineUser() {

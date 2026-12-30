@@ -4,6 +4,8 @@
 
 启用[多标识、邮箱验证码或安全挑战](LOGIN.md)时，先查询 `GET /sauth/login-options` 并根据开关构建表单。
 
+本文示例使用默认业务路径。若设置 [`easy4j.sauth.api-prefix=/api/v1`](README.md#业务接口前缀)，请把示例的 `$base` 改为 `http://127.0.0.1:9091/api/v1`。此时登录地址为 `POST /api/v1/sauth/login`。静态 OpenAPI 文件保留默认路径，接入调试页下载的文件按当前应用前缀生成。
+
 ## 先跑通一次登录
 
 以下 PowerShell 示例使用本机 H2 演示数据。改为 `1002` 再执行，订单读取权限会从 `true` 变为 `false`，每页条数从 `20` 变为 `50`。接入实际服务时替换地址和演示凭据。
@@ -39,7 +41,7 @@ try {
 
 ## 身份与返回约定
 
-设置 `easy4j.sauth.enabled=true`、`easy4j.sauth.server=true`，路径相对应用上下文。登录发 JSON，后续带 `X-Access-Token`，换租户须重新登录。[OAuth2 内省](README.md#oauth2-访问令牌)改用 `Authorization: Bearer <access_token>`，按需带 `X-Tenant-Id`。外部令牌由签发方注销。
+本地认证端需启用 `easy4j.sauth.enabled` 和 `easy4j.sauth.server`，配置[固定账号列表](README.md#固定账号登录)时这两项默认开启。路径相对应用上下文。登录发 JSON，后续带 `X-Access-Token`，换租户须重新登录。[OAuth2 内省](README.md#oauth2-访问令牌)改用 `Authorization: Bearer <access_token>`，按需带 `X-Tenant-Id`。外部令牌由签发方注销。
 
 | 请求 | 输入 | 成功时的 `data` |
 | --- | --- | --- |
@@ -49,6 +51,8 @@ try {
 | `POST /sauth/login` | `username` 加 `password` 或 `emailCode`，多租户时指定 `tenantId`，按需传标识和挑战 | 当前身份和 `token` |
 | `GET /sauth/me` | 无 | `userId`、`username`、`name`、`tenantId`、`roles`、`permissions`、`staffNo`、`jobTitle`、`organizations`、`departments` 和 `applications` |
 | `POST /sauth/logout` | 无 | 本地会话是否已撤销 |
+
+[固定账号](README.md#固定账号登录)登录及查询当前身份时，`data.username` 是登录名，`data.name` 是显示名。省略该账号的 `username-cn` 时，`data.name` 默认等于 `data.username`。
 
 登录可带 `X-Device-Id`，仅展示，最多 128 个字符。`/sauth/me` 不回传令牌。机构最多一项，部门从直属到上级，应用范围同 `/sauth/applications`。每项包含 `code`、`name`、`entryUrl`、`description`、`iconUrl`、`clientId` 和 `permissions`，无客户端密钥。未接入内置目录时三项均为空列表。
 

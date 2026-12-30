@@ -14,7 +14,6 @@
  */
 package io.github.lbkones.sauth.authorization;
 
-import io.github.lbkones.pure.collection.ListTs;
 import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.base.starter.env.Easy4j;
 import io.github.lbkones.common.exception.EasyException;
@@ -27,6 +26,9 @@ import io.github.lbkones.sauth.annotations.HasPermission;
 import io.github.lbkones.sauth.annotations.HasRole;
 import io.github.lbkones.sauth.annotations.NoLogin;
 import io.github.lbkones.sauth.annotations.OpenApi;
+import io.github.lbkones.sauth.controller.IdentityController;
+import io.github.lbkones.sauth.controller.RbacController;
+import io.github.lbkones.sauth.controller.SAuthController;
 import io.github.lbkones.sauth.domain.ISecurityEasy4jUser;
 import io.github.lbkones.sauth.domain.OnlineUserInfo;
 import io.github.lbkones.sauth.domain.SecurityAuthority;
@@ -160,7 +162,7 @@ public abstract class AbstractAuthorizationStrategy implements SecurityAuthoriza
     }
 
     /**
-     * 先执行显式授权规则，再依据包范围和免登录注解判断是否认证。
+     * 先执行显式授权规则，再对内置认证控制器和业务扫描范围内的处理方法检查免登录注解。
      *
      * @param handlerMethod MVC 处理方法
      * @param httpServerRequest 当前请求
@@ -168,9 +170,8 @@ public abstract class AbstractAuthorizationStrategy implements SecurityAuthoriza
      * @return 需要认证时为真
      */
     @Override
-    public boolean isNeedLogin(HandlerMethod handlerMethod, HttpServletRequest httpServerRequest, HttpServletResponse httpServerResponse) {
-
-
+    public boolean isNeedLogin(HandlerMethod handlerMethod, HttpServletRequest httpServerRequest,
+                               HttpServletResponse httpServerResponse) {
         Method method = handlerMethod.getMethod();
         Class<?> beanType = handlerMethod.getBeanType();
 
@@ -180,12 +181,20 @@ public abstract class AbstractAuthorizationStrategy implements SecurityAuthoriza
         if (getHasRole(method, beanType) != null || getHasPermissionAnnotation(method, beanType) != null) {
             return true;
         }
-        String packageNme = Easy4j.getEjSysProperties().getSauth().getScanPackagePrefix();
-        packageNme = StrUtil.isBlank(packageNme) ? Easy4j.mainClassPath : packageNme;
-        String name = beanType.getName();
-
-        if (ListTs.asList(packageNme.split(SP.COMMA)).stream().noneMatch(name::startsWith) && !StrUtil.startWith(name, SysConstant.PACKAGE_PREFIX + SP.DOT))
-            return false;
+        /*
+         * 内置身份、租户和远程会话接口依赖拦截器绑定的用户，业务扫描包通常不包含这些控制器。
+         * 按类型识别它们及其代理子类，避免扩大到其他框架入口。公开的登录入口仍由下方注解决定。
+         */
+        boolean builtIn = IdentityController.class.isAssignableFrom(beanType)
+                || RbacController.class.isAssignableFrom(beanType)
+                || SAuthController.class.isAssignableFrom(beanType);
+        if (!builtIn) {
+            String configured = Easy4j.getEjSysProperties().getSauth().getScanPackagePrefix();
+            String packages = StrUtil.blankToDefault(configured, Easy4j.mainClassPath);
+            if (Arrays.stream(packages.split(SP.COMMA)).noneMatch(beanType.getName()::startsWith)) {
+                return false;
+            }
+        }
 
         boolean classRpcNoLogin = beanType.isAnnotationPresent(NoLogin.class) && beanType.getAnnotation(NoLogin.class).rpcNoLogin();
         boolean methodRpcNoLogin = method.isAnnotationPresent(NoLogin.class) && method.getAnnotation(NoLogin.class).rpcNoLogin();

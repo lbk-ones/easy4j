@@ -646,7 +646,7 @@ public class Easy4j implements ApplicationContextAware {
     }
 
     /**
-     * 使用指定环境绑定 Easy4j 配置，并在缺少环境或配置时使用默认值。
+     * 使用指定环境绑定 Easy4j 配置，手动绑定时同步传递所属环境，缺少环境或配置时使用默认值。
      *
      * @param env 传入的属性环境
      * @return 绑定得到的配置对象或默认对象
@@ -654,7 +654,10 @@ public class Easy4j implements ApplicationContextAware {
     public static EjSysProperties getEjSysPropertiesFromEnv(Environment env) {
         if (env == null) env = currentEnvironment();
         if (env == null) return new EjSysProperties();
-        return Binder.get(env).bind(SysConstant.PARAM_PREFIX, EjSysProperties.class).orElseGet(EjSysProperties::new);
+        EjSysProperties properties = Binder.get(env).bind(SysConstant.PARAM_PREFIX, EjSysProperties.class)
+                .orElseGet(EjSysProperties::new);
+        properties.setEnvironment(env);
+        return properties;
     }
 
 

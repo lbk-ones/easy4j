@@ -145,9 +145,14 @@ Mapper XML 放在 `classpath:mappers/{数据库名}/**/*.xml`，`namespace` 使�
 
 | 前缀 | 子键和默认行为 |
 | --- | --- |
-| `easy4j.sauth.` | `enabled=false`、`server=false`。服务端按需启用，`register-to-nacos=true`，`scan-package-prefix` 默认启动类所在包 |
-| 同上 | 固定账号用 `username`、`username-cn`、`password`。密钥和口令用 `jwt-secret`、`access-tokens`。用户实现 `user-impl-type` 可选 `default` 或 `extra`，`cache-authority=false` |
-| 同上 | `session-storage-type=db`，选 `redis` 还需启用 Redis。有效期 `session-expire-time-seconds=10800`，续期窗口 `session-refresh-time-remaining=600`，单位秒 |
+| `easy4j.sauth.` | 省略 `accounts` 时默认 `enabled=false`、`server=false`、`register-to-nacos=true`、`session-storage-type=db`、`session-repeat-strategy=default`。`scan-package-prefix` 默认启动类所在包 |
+| 同上 | 配置 `accounts` 后默认 `enabled=true`、`server=true`、`register-to-nacos=false`、`session-storage-type=jvm-memory`、`session-repeat-strategy=new`。显式值逐项优先。`enabled=false` 关闭认证，启用认证且 `server=false` 时作为客户端，不使用本地列表 |
+| 同上 | 本地[固定账号](../../ej-modules/ej-sauth/README.md#固定账号登录)使用默认用户加载器，关闭内置 RBAC。从 `accounts[0]` 连续编号，每项填写 `username`、`password`。省略 `username-cn` 时，显示名默认使用该账号的 `username`。空列表会导致启动失败 |
+| 同上 | [业务接口前缀](../../ej-modules/ej-sauth/README.md#业务接口前缀)用 `api-prefix`，默认空。指定 `/api/v1` 时登录地址为 `/api/v1/sauth/login` |
+| 同上 | 配置 `accounts` 并省略 `jwt-secret` 时，自动生成当前应用的 [JWT 签名密钥](../../ej-modules/ej-sauth/README.md#jwt-签名密钥与会话)。重启后更换，多实例或需跨重启验签时应显式配置相同密钥 |
+| 同上 | 口令用 `access-tokens`。省略 `accounts` 时，`jwt-secret` 沿用框架默认值，用户实现 `user-impl-type` 可选 `default` 或 `extra`，`cache-authority=false` |
+| 同上 | [会话存储](../../ej-modules/ej-sauth/README.md#会话与-cookie)选 `redis` 还需启用 Redis，否则回退到 `db`。有效期 `session-expire-time-seconds=10800`，续期窗口 `session-refresh-time-remaining=600`，单位秒 |
+| 同上 | 单实例认证端可用 `session-storage-type=jvm-memory`，不建会话表。`session-memory-max-size` 默认 1024，须为正整数。被淘汰或重启后需重新登录 |
 | 同上 | `session-repeat-strategy` 取 `default` 或 `public` 共用会话，`new` 新建，`reject` 拒绝，`kick` 踢出旧会话 |
 | 同上 | `token-use-cookie`、`token-use-cookie-httponly`、`token-use-cookie-secure` 默认关闭。`token-use-cookie-domain` 默认空，`token-use-cookie-path=/`，`token-use-cookie-same-site=Lax` |
 | `easy4j.redis-` | `enable=false`，`server-url` 格式为 `host:port@[username:]password`。`connection-type` 默认 `Single`，可选 `Sentinel`、`Cluster`。连接池 `min-ide-size=30`、`connection-pool-size=500` |

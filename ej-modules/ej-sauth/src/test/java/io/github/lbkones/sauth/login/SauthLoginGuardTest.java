@@ -120,6 +120,67 @@ class SauthLoginGuardTest {
     }
 
     /**
+     * 直接调用服务时没有附加登录字段，仍使用本地策略。启用验证码后不能通过同一路径跳过挑战。
+     */
+    @Test
+    void appliesLocalPolicyToPlainUsers() {
+        settings.getOauth2().setServerEnabled(false);
+        var guard = guard();
+        assertSame(guard.policy(false), guard.policy(true));
+        var plain = SecurityUser.of(null, EMAIL, null);
+        plain.setPassword(PASSWORD);
+        assertEquals("lin", guard.authenticate(plain).getUsername());
+        assertEquals("lin", plain.getUsername());
+        assertEquals(stored().getUserId(), plain.getUserId());
+
+        settings.getLogin().setCaptcha(true);
+        var protectedGuard = guard();
+        var denied = assertThrows(LoginDenied.class, () -> protectedGuard.authenticate(plain));
+        assertEquals("invalid_challenge", denied.getCode());
+        assertEquals(400, denied.getStatus());
+    }
+
+    /**
+     * 组合凭据或选择错误标识时应在消费邮箱口令之前拒绝，且不能累计为密码错误。
+     */
+    @Test
+    void rejectsMixedCredentialsBeforeConsumingEmailCode() {
+        settings.getLogin().setEmailCode(true);
+        settings.getLogin().setCountFailures(true);
+        var guard = guard();
+        guard.send(request(EMAIL, null, false, null));
+        var mixed = request(EMAIL, PASSWORD, false, delivered);
+        var wrongField = new LoginAccount(false, "phone", delivered, null, null, null, null);
+        var changing = new LoginAccount(false, "email", delivered, null, null, null, "New-Pass-2026");
+        for (var attempt : List.of(mixed, wrongField, changing)) {
+            attempt.setUsername(EMAIL);
+            var denied = assertThrows(LoginDenied.class, () -> guard.authenticate(attempt));
+            assertEquals("invalid_credentials", denied.getCode());
+            assertEquals(401, denied.getStatus());
+        }
+        assertEquals(0L, stored().getPwdFailureTotal());
+        assertEquals("lin", guard.authenticate(request(EMAIL, null, false, delivered)).getUsername());
+    }
+
+    /**
+     * 同一邮箱的已删除账号不能参与歧义判断，显式选择标识时不能再尝试其他列。
+     */
+    @Test
+    void restrictsAliasLookupToActiveAccountsAndSelectedField() {
+        var deleted = SecurityUser.of(null, "deleted", "已删除");
+        deleted.setEmail(EMAIL);
+        deleted.setIsDeleted(1);
+        orm.save(deleted, SecurityUser.class);
+
+        var guard = guard();
+        assertEquals("lin", guard.authenticate(request(EMAIL, PASSWORD, false, null)).getUsername());
+        var input = new LoginAccount(false, "username", null, null, null, null, null);
+        input.setUsername(EMAIL);
+        input.setPassword(PASSWORD);
+        assertEquals("invalid_credentials", assertThrows(LoginDenied.class, () -> guard.authenticate(input)).getCode());
+    }
+
+    /**
      * 普通入口支持多个标识，统一登录显式限定邮箱后不得接受用户名。重复地址拒绝自动识别。
      */
     @Test

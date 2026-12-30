@@ -20,17 +20,18 @@ import io.github.lbkones.sauth.domain.ISecurityEasy4jUser;
 import io.github.lbkones.sauth.domain.SecuritySession;
 import io.github.lbkones.sauth.session.SessionStrategy;
 
-public abstract class AbstractRepeatAuthenticationStrategy implements RepeatAuthenticationStrategy{
+/**
+ * 重复登录策略由认证工厂共享，每次操作只使用当前容器的会话存储。
+ */
+public abstract class AbstractRepeatAuthenticationStrategy implements RepeatAuthenticationStrategy {
 
-
-    private SessionStrategy sessionStrategy;
-
-
+    /**
+     * 应用重建后原内存会话已销毁，共享策略不能缓存上一次使用的存储。
+     *
+     * @return 当前应用装配的会话策略
+     */
     protected SessionStrategy getSessionStrategy() {
-        if(null==sessionStrategy){
-            sessionStrategy = SpringUtil.getBean(SessionStrategy.class);
-        }
-        return sessionStrategy;
+        return SpringUtil.getBean(SessionStrategy.class);
     }
 
     protected void saveSession(SecuritySession securitySession){

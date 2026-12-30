@@ -1,44 +1,48 @@
 package io.github.lbkones.sauth.login;
 
-import io.github.lbkones.pure.crypto.SecureUtil;
-
-import io.github.lbkones.sauth.domain.ISecurityEasy4jSession;
-
 import io.github.lbkones.base.properties.SauthProperties;
 import io.github.lbkones.common.exception.EasyException;
 import io.github.lbkones.dbaccess.orm.IDBAccess;
 import io.github.lbkones.dbaccess.orm.OrmFactory;
 import io.github.lbkones.dbaccess.orm.conditions.UpdateBuild;
 import io.github.lbkones.dbaccess.orm.conditions.WhereBuild;
+import io.github.lbkones.pure.core.ObjectUtil;
+import io.github.lbkones.pure.crypto.SecureUtil;
+import io.github.lbkones.pure.text.StrUtil;
+import io.github.lbkones.pure.time.SystemClock;
 import io.github.lbkones.sauth.controller.RbacIdentity;
+import io.github.lbkones.sauth.domain.ISecurityEasy4jSession;
 import io.github.lbkones.sauth.domain.ISecurityEasy4jUser;
 import io.github.lbkones.sauth.domain.SecuritySession;
 import io.github.lbkones.sauth.domain.SecurityUser;
 import io.github.lbkones.sauth.encryption.IPwdEncryptionService;
 import io.github.lbkones.sauth.encryption.PwdEncryptionService;
 import io.github.lbkones.sauth.rbac.RbacService;
-import io.github.lbkones.pure.text.StrUtil;
-import io.github.lbkones.pure.time.SystemClock;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 /**
  * 负责内置用户池在两个入口的身份定位、挑战、错误统计和到期改密。
  * 每个应用独立装配。由主库按全局账号串行化错误统计，策略和发送器可并发复用。
  */
 public final class LoginGuard {
-    private final LoginPolicy local;
-    private final LoginPolicy oauth;
+    private static final List<String> EMAIL_ONLY = List.of("email");
+    private static final Pattern EMAIL_ADDRESS = Pattern.compile("[^@\\s,;<>]+@[^@\\s,;<>]+\\.[^@\\s,;<>]+");
+    private static final int MAX_IDENTIFIER_LENGTH = 254;
+
+    private final List<LoginPolicy> policies;
+    private final boolean enabled;
     private final IPwdEncryptionService passwords;
     private final boolean databaseSessions;
     private final IDBAccess orm;
@@ -58,24 +62,24 @@ public final class LoginGuard {
      */
     public LoginGuard(SauthProperties settings, DataSource source, IPwdEncryptionService passwords,
                       LoginMailSender mail, boolean databaseSessions) {
-        local = new LoginPolicy(settings, false);
-        oauth = settings.getOauth2().isServerEnabled() ? new LoginPolicy(settings, true) : local;
-        if (enabled() && (!"default".equals(settings.getUserImplType())
-                || !settings.isRbacEnabled() && StrUtil.isNotBlank(settings.getUsername()))) {
-            throw new IllegalStateException("增强登录策略需要内置用户池，请关闭固定账号或使用自定义认证器");
-        }
-        if ((local.emailCode || oauth.emailCode) && mail == null) {
-            throw new IllegalStateException("邮箱验证码需要 LoginMailSender 或已配置的 Spring MailSender");
-        }
-        this.databaseSessions = databaseSessions;
         this.passwords = passwords;
-        if (!enabled()) {
+        this.databaseSessions = databaseSessions;
+        policies = LoginPolicy.active(settings);
+        enabled = policies.stream().anyMatch(LoginPolicy::enabled);
+        if (!enabled) {
             orm = null;
             tx = null;
             proofs = null;
             rbac = null;
             return;
         }
+        if (settings.hasFixedAccounts() || !"default".equals(settings.getUserImplType())) {
+            throw new IllegalStateException("增强登录策略需要内置用户池，请关闭固定账号或使用自定义认证器");
+        }
+        if (mail == null && policies.stream().anyMatch(LoginPolicy::usesMail)) {
+            throw new IllegalStateException("邮箱验证码需要 LoginMailSender 或已配置的 Spring MailSender");
+        }
+
         orm = OrmFactory.getInternal(source, config -> config.setInTransaction(true).setPrintSqlIs(false));
         tx = new TransactionTemplate(new DataSourceTransactionManager(source));
         tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -89,17 +93,17 @@ public final class LoginGuard {
      * @return 任一入口配置了额外登录要求时为真
      */
     public boolean enabled() {
-        return local.enabled() || oauth.enabled();
+        return enabled;
     }
 
     /**
-     * 返回入口对应的只读策略。
+     * 普通策略位于首项，只有启用统一登录时才有第二项。
      *
      * @param portal 是否为统一登录
      * @return 合并后的策略
      */
     public LoginPolicy policy(boolean portal) {
-        return portal ? oauth : local;
+        return portal && policies.size() > 1 ? policies.get(1) : policies.get(0);
     }
 
     /**
@@ -109,7 +113,7 @@ public final class LoginGuard {
      * @return 当前服务启动时生效的登录选项
      */
     public Map<String, Object> options(boolean portal) {
-        return policy(portal).options(LoginPolicy.describe(List.of(local, oauth)));
+        return policy(portal).options(LoginPolicy.describe(policies));
     }
 
     /**
@@ -121,7 +125,7 @@ public final class LoginGuard {
      * @throws LoginDenied 请求过于频繁
      */
     public Map<String, Object> challenge(boolean portal, String ip) {
-        return enabled() ? proofs.challenge(policy(portal), portal, ip) : Map.of();
+        return enabled ? proofs.challenge(policy(portal), portal, ip) : Map.of();
     }
 
     /**
@@ -132,17 +136,20 @@ public final class LoginGuard {
      */
     public void send(LoginAccount account) {
         var policy = policy(account.isPortal());
-        if (!policy.emailCode) throw new LoginDenied("email_unavailable", 400);
+        if (!policy.emailCode) {
+            throw new LoginDenied("email_unavailable", 400);
+        }
         proofs.verify(policy, account);
         String address = account.getUsername();
-        if (address == null || address.length() > 254 || !address.matches("[^@\\s,;<>]+@[^@\\s,;<>]+\\.[^@\\s,;<>]+")) {
+        if (StrUtil.isBlank(address) || address.length() > MAX_IDENTIFIER_LENGTH
+                || !EMAIL_ADDRESS.matcher(address).matches()) {
             throw new LoginDenied("invalid_credentials", 400);
         }
-        SecurityUser user = resolve(List.of("email"), address);
-        if (!RbacIdentity.enabled(user) || locked(user, SystemClock.now()) || !tenant(user, account.getTenantId())) {
-            user = null;
-        }
-        proofs.send(policy, account, user);
+
+        var user = resolve(EMAIL_ONLY, address);
+        boolean canLogin = RbacIdentity.enabled(user) && !locked(user, SystemClock.now())
+                && hasTenantAccess(user, account.getTenantId());
+        proofs.send(policy, account, canLogin ? user : null);
     }
 
     /**
@@ -153,49 +160,121 @@ public final class LoginGuard {
      * @throws LoginDenied 挑战、账号、凭据或密码有效期不符合要求
      */
     SecurityUser authenticate(ISecurityEasy4jUser request) {
-        LoginAccount input = request instanceof LoginAccount account ? account : null;
-        var policy = policy(input != null && input.isPortal());
-        proofs.verify(policy, input);
-        boolean email = input != null && StrUtil.isNotBlank(input.getEmailCode());
-        String identifier = input == null ? null : input.getIdentifier();
+        LoginAccount extra = request instanceof LoginAccount login ? login : new LoginAccount();
+        LoginPolicy policy = policy(extra.isPortal());
+        proofs.verify(policy, extra);
+
         String password = request.getPassword();
-        if (email && (!policy.emailCode || StrUtil.isNotBlank(password) || StrUtil.isNotBlank(input.getNewPassword())
-                || StrUtil.isNotBlank(identifier) && !"email".equals(identifier))
-                || !email && (StrUtil.isBlank(password) || password.length() > 256
-                || StrUtil.isNotBlank(identifier) && !policy.identifiers.contains(identifier))) {
-            throw new LoginDenied("invalid_credentials", 401);
-        }
-        var fields = email ? List.of("email") : StrUtil.isBlank(identifier) ? policy.identifiers : List.of(identifier);
-        SecurityUser user = resolve(fields, request.getUsername());
-        if (!RbacIdentity.enabled(user)) throw new LoginDenied("invalid_credentials", 401);
+        boolean byEmail = StrUtil.isNotBlank(extra.getEmailCode());
+        var fields = loginFields(policy, extra, password, byEmail);
+        var user = resolve(fields, request.getUsername());
+        requireCredentials(RbacIdentity.enabled(user));
         long now = SystemClock.now();
-        if (locked(user, now)) throw new LoginDenied("too_many_attempts", 429);
-        boolean valid = email ? proofs.email(input, user) : matches(user, password);
-        if (!valid) {
-            if (!email && policy.count) failure(user, policy);
-            throw new LoginDenied("invalid_credentials", 401);
+        if (locked(user, now)) {
+            throw new LoginDenied("too_many_attempts", 429);
         }
-        if (!tenant(user, request.getTenantId())) throw new LoginDenied("invalid_credentials", 401);
-        String replacement = input == null ? null : input.getNewPassword();
-        Date changed = user.getPwdChangedAt() == null ? user.getCreateTime() : user.getPwdChangedAt();
-        boolean expired = policy.maxDays > 0 && (changed == null || changed.getTime() + policy.maxDays * 86_400_000L <= now);
-        if (expired && (email || StrUtil.isBlank(replacement))) throw new LoginDenied("password_expired", 403);
-        if (!expired && StrUtil.isNotBlank(replacement)) throw new LoginDenied("password_policy", 400);
+
+        /*
+         * 验证码由凭据表一次性消费，只有密码错误才累计到账号锁定计数。
+         */
+        boolean valid = byEmail ? proofs.email(extra, user) : matchesPassword(user, password);
+        if (!valid && !byEmail && policy.count) {
+            recordFailure(user, policy);
+        }
+        requireCredentials(valid && hasTenantAccess(user, request.getTenantId()));
+
+        String replacement = extra.getNewPassword();
+        boolean expired = passwordExpired(user, policy.maxDays, now);
         if (expired) {
-            if (replacement.equals(password)) throw new LoginDenied("password_policy", 400);
-            try {
-                LoginPolicy.validate(List.of(local, oauth), replacement);
-            } catch (EasyException invalid) {
-                throw new LoginDenied("password_policy", 400);
-            }
+            validateReplacement(password, replacement);
+        } else if (StrUtil.isNotBlank(replacement)) {
+            throw new LoginDenied("password_policy", 400);
         }
         if (expired || policy.count || user.getPwdLockedUntil() != null) {
-            success(user, expired ? replacement : null);
+            recordSuccess(user, expired ? replacement : null);
         }
+
         request.setUsername(user.getUsername());
         request.setUsernameCn(user.getUsernameCn());
-        if (request instanceof SecurityUser securityUser) securityUser.setUserId(user.getUserId());
+        if (request instanceof SecurityUser securityUser) {
+            securityUser.setUserId(user.getUserId());
+        }
         return user;
+    }
+
+    /**
+     * 邮箱验证码与密码互斥。显式标识只能缩小当前凭据允许的查找范围。
+     *
+     * @param policy 当前入口策略
+     * @param extra 附加登录字段
+     * @param password 请求密码，邮箱登录时应为空
+     * @param byEmail 是否使用邮箱验证码
+     * @return 查询账号时允许使用的标识
+     * @throws LoginDenied 凭据组合无效或标识不受支持
+     */
+    private static List<String> loginFields(LoginPolicy policy, LoginAccount extra, String password, boolean byEmail) {
+        if (byEmail) {
+            requireCredentials(policy.emailCode && StrUtil.isBlank(password)
+                    && StrUtil.isBlank(extra.getNewPassword()));
+        } else {
+            requireCredentials(StrUtil.isNotBlank(password) && password.length() <= 256);
+        }
+        var allowed = byEmail ? EMAIL_ONLY : policy.identifiers;
+        String field = extra.getIdentifier();
+        if (StrUtil.isBlank(field)) {
+            return allowed;
+        }
+        requireCredentials(allowed.contains(field));
+        return List.of(field);
+    }
+
+    /**
+     * 登录失败时统一拒绝原因，避免暴露账号是否存在、已启用或属于某个租户。
+     *
+     * @param valid 当前登录条件是否满足
+     * @throws LoginDenied 条件不满足时返回相同的凭据错误
+     */
+    private static void requireCredentials(boolean valid) {
+        if (!valid) {
+            throw new LoginDenied("invalid_credentials", 401);
+        }
+    }
+
+    /**
+     * 未改过密码时从建号时间起算。启用有效期但没有时间记录的账号须先改密。
+     *
+     * @param user 当前账号
+     * @param maxDays 有效天数，零表示不限期
+     * @param now 校验时的毫秒时间戳
+     * @return 当前密码是否已过期
+     */
+    private static boolean passwordExpired(SecurityUser user, int maxDays, long now) {
+        if (maxDays == 0) {
+            return false;
+        }
+        Date changed = ObjectUtil.defaultIfNull(user.getPwdChangedAt(), user.getCreateTime());
+        return changed == null || changed.getTime() + TimeUnit.DAYS.toMillis(maxDays) <= now;
+    }
+
+    /**
+     * 到期后必须改用符合所有入口规则的新密码，邮箱验证码登录无法同时提交新密码。
+     *
+     * @param password 原密码
+     * @param replacement 申请的新密码
+     * @throws LoginDenied 未提交新密码、复用旧密码或不符合密码策略
+     */
+    private void validateReplacement(String password, String replacement) {
+        if (StrUtil.isBlank(replacement)) {
+            throw new LoginDenied("password_expired", 403);
+        }
+        if (replacement.equals(password)) {
+            throw new LoginDenied("password_policy", 400);
+        }
+        try {
+            LoginPolicy.validate(policies, replacement);
+        } catch (EasyException invalid) {
+            throw new LoginDenied("password_policy", 400);
+        }
     }
 
     /**
@@ -206,27 +285,22 @@ public final class LoginGuard {
      * @return 唯一未删除账号，无匹配或有歧义时返回空
      */
     private SecurityUser resolve(List<String> fields, String value) {
-        if (StrUtil.isBlank(value) || value.length() > 254) return null;
-        var sql = new ArrayList<String>();
-        var args = new ArrayList<String>();
-        for (String field : fields) {
-            switch (field) {
-                case "email" -> {
-                    sql.add("lower(email) = ?");
-                    args.add(value.toLowerCase(Locale.ROOT));
-                }
-                case "idCard" -> {
-                    sql.add("upper(id_card) = ?");
-                    args.add(value.toUpperCase(Locale.ROOT));
-                }
-                case "phone", "username" -> {
-                    sql.add(field + " = ?");
-                    args.add(value);
-                }
-                default -> throw new LoginDenied("invalid_credentials", 401);
-            }
+        if (fields.isEmpty() || StrUtil.isBlank(value) || value.length() > MAX_IDENTIFIER_LENGTH) {
+            return null;
         }
-        var where = WhereBuild.get().eq("is_deleted", 0).sql("(" + String.join(" OR ", sql) + ")", args.toArray());
+        /*
+         * 删除标记约束整组标识。组内按 OR 匹配，所有输入值仍作为查询参数传入。
+         */
+        var where = WhereBuild.get().eq("is_deleted", 0).or(group -> {
+            for (String field : fields) {
+                switch (field) {
+                    case "email" -> group.sql("lower(email) = ?", value.toLowerCase(Locale.ROOT));
+                    case "idCard" -> group.sql("upper(id_card) = ?", value.toUpperCase(Locale.ROOT));
+                    case "phone", "username" -> group.eq(field, value);
+                    default -> throw new LoginDenied("invalid_credentials", 401);
+                }
+            }
+        });
         var users = orm.query(where, SecurityUser.class);
         return users.size() == 1 ? users.get(0) : null;
     }
@@ -238,8 +312,10 @@ public final class LoginGuard {
      * @param tenantId 申请的租户，允许为空
      * @return 是否具有唯一且有效的租户身份
      */
-    private boolean tenant(SecurityUser user, Long tenantId) {
-        if (rbac == null) return true;
+    private boolean hasTenantAccess(SecurityUser user, Long tenantId) {
+        if (rbac == null) {
+            return true;
+        }
         try {
             rbac.resolveTenant(user.getUserId(), tenantId);
             return true;
@@ -255,7 +331,7 @@ public final class LoginGuard {
      * @param password 本次提交的密码
      * @return 摘要是否一致
      */
-    private boolean matches(SecurityUser user, String password) {
+    private boolean matchesPassword(SecurityUser user, String password) {
         return StrUtil.isNotBlank(user.getPassword()) && SecureUtil.constantTimeEquals(
                 passwords.encrypt(password, user).getBytes(StandardCharsets.UTF_8),
                 user.getPassword().getBytes(StandardCharsets.UTF_8));
@@ -269,17 +345,18 @@ public final class LoginGuard {
      * @return 已取得行锁的最新账号
      * @throws LoginDenied 账号状态或密码已变化，或已被其他请求锁定
      */
-    private SecurityUser current(SecurityUser account) {
+    private SecurityUser lockCurrentUser(SecurityUser account) {
         orm.update(new UpdateBuild().setSql(true, "pwd_error_count = pwd_error_count")
                 .eq("user_id", account.getUserId()), SecurityUser.class);
         var current = orm.queryByPrimaryKey(account.getUserId(), SecurityUser.class);
-        if (!RbacIdentity.enabled(current) || !Objects.equals(current.getPassword(), account.getPassword())
-                || !Objects.equals(current.getEmail(), account.getEmail())
-                || !Objects.equals(current.getPhone(), account.getPhone())
-                || !Objects.equals(current.getIdCard(), account.getIdCard())) {
-            throw new LoginDenied("invalid_credentials", 401);
+        requireCredentials(RbacIdentity.enabled(current)
+                && Objects.equals(current.getPassword(), account.getPassword())
+                && Objects.equals(current.getEmail(), account.getEmail())
+                && Objects.equals(current.getPhone(), account.getPhone())
+                && Objects.equals(current.getIdCard(), account.getIdCard()));
+        if (locked(current, SystemClock.now())) {
+            throw new LoginDenied("too_many_attempts", 429);
         }
-        if (locked(current, SystemClock.now())) throw new LoginDenied("too_many_attempts", 429);
         return current;
     }
 
@@ -291,8 +368,11 @@ public final class LoginGuard {
      * @return 是否仍属于当前密码版本
      */
     public static boolean sessionCurrent(ISecurityEasy4jUser account, ISecurityEasy4jSession session) {
-        if (!(account instanceof SecurityUser user) || user.getPwdChangedAt() == null || session == null) return true;
-        return session instanceof SecuritySession stored && stored.getCreateTime() != null
+        if (session == null || !(account instanceof SecurityUser user) || user.getPwdChangedAt() == null) {
+            return true;
+        }
+        return session instanceof SecuritySession stored
+                && stored.getCreateTime() != null
                 && !stored.getCreateTime().before(user.getPwdChangedAt());
     }
 
@@ -303,8 +383,9 @@ public final class LoginGuard {
      * @param now  当前毫秒时间戳
      * @return 尚未到解锁时间时为真
      */
-    private boolean locked(SecurityUser user, long now) {
-        return user.getPwdLockedUntil() != null && user.getPwdLockedUntil().getTime() > now;
+    private static boolean locked(SecurityUser user, long now) {
+        Date until = user.getPwdLockedUntil();
+        return until != null && until.getTime() > now;
     }
 
     /**
@@ -313,14 +394,17 @@ public final class LoginGuard {
      * @param account 已核对的账号
      * @param policy  当前入口锁定规则
      */
-    private void failure(SecurityUser account, LoginPolicy policy) {
+    private void recordFailure(SecurityUser account, LoginPolicy policy) {
         tx.executeWithoutResult(status -> {
-            SecurityUser user = current(account);
-            int errors = user.getPwdLockedUntil() != null || user.getPwdErrorCount() == null ? 1 : user.getPwdErrorCount() + 1;
+            var user = lockCurrentUser(account);
+            int errors = user.getPwdLockedUntil() == null
+                    ? ObjectUtil.defaultIfNull(user.getPwdErrorCount(), 0) + 1 : 1;
             boolean lock = policy.maxFailures > 0 && errors >= policy.maxFailures;
-            orm.update(new UpdateBuild().set(true, "pwd_error_count", errors)
+            Date until = lock ? new Date(SystemClock.now() + TimeUnit.SECONDS.toMillis(policy.lockSeconds)) : null;
+            orm.update(new UpdateBuild()
+                    .set(true, "pwd_error_count", errors)
                     .setSql(true, "pwd_failure_total = coalesce(pwd_failure_total, 0) + 1")
-                    .set(true, "pwd_locked_until", lock ? new Date(SystemClock.now() + policy.lockSeconds * 1000L) : null)
+                    .set(true, "pwd_locked_until", until)
                     .eq("user_id", user.getUserId()), SecurityUser.class);
         });
     }
@@ -331,19 +415,22 @@ public final class LoginGuard {
      * @param account  已核对的账号
      * @param password 可选新密码
      */
-    private void success(SecurityUser account, String password) {
+    private void recordSuccess(SecurityUser account, String password) {
         tx.executeWithoutResult(status -> {
-            var user = current(account);
+            var user = lockCurrentUser(account);
             boolean change = password != null;
             if (change) {
                 user.setPwdSalt(PwdEncryptionService.newSalt());
                 user.setPassword(passwords.encrypt(password, user));
                 user.setPwdChangedAt(new Date());
             }
-            orm.update(new UpdateBuild().set(true, "pwd_error_count", 0)
-                    .set(true, "pwd_locked_until", null).set(true, "last_login_time", new Date())
+            orm.update(new UpdateBuild()
+                    .set(true, "pwd_error_count", 0)
+                    .set(true, "pwd_locked_until", null)
+                    .set(true, "last_login_time", new Date())
                     .set(change, "pwd_changed_at", user.getPwdChangedAt())
-                    .set(change, "password", user.getPassword()).set(change, "pwd_salt", user.getPwdSalt())
+                    .set(change, "password", user.getPassword())
+                    .set(change, "pwd_salt", user.getPwdSalt())
                     .eq("user_id", user.getUserId()), SecurityUser.class);
             if (change && databaseSessions) {
                 orm.delete(WhereBuild.get().eq("user_id", user.getUserId()), SecuritySession.class);

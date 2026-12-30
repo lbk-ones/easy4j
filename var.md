@@ -53,19 +53,22 @@
 
 | 配置键 | 用途与默认值 |
 | --- | --- |
-| `easy4j.sauth.enabled`、`easy4j.sauth.server` | 启用认证、作为认证服务端，默认均关闭 |
+| `easy4j.sauth.enabled`、`easy4j.sauth.server` | 配置 `accounts` 时默认均开启，否则默认均关闭。`enabled=false` 关闭认证。启用认证且 `server=false` 时作为客户端，不使用本地列表 |
+| `easy4j.sauth.api-prefix` | [业务接口前缀](ej-modules/ej-sauth/README.md#业务接口前缀)，默认空。配置 `/api/v1` 后登录地址为 `/api/v1/sauth/login`。Nacos HTTP 客户端与认证端配置相同值 |
 | `easy4j.sauth.oauth2.server-enabled`、`code-ttl-seconds`、`access-token-ttl-seconds` | [单点登录与令牌内省](ej-modules/ej-sauth/OAUTH2.md) 默认关闭，授权码 90 秒，访问令牌 3600 秒 |
 | `easy4j.sauth.login.*`、`easy4j.sauth.oauth2.login.*` | [登录标识、密码规则、锁定、改密与挑战](ej-modules/ej-sauth/LOGIN.md)，单点登录按字段继承 |
 | `easy4j.sauth.oauth2.portal-*` | [登录页模板、品牌与样式](ej-modules/ej-sauth/PORTAL.md) |
-| `easy4j.sauth.jwt-secret` | JWT 签名密钥 |
+| `easy4j.sauth.jwt-secret` | 配置 `accounts` 时默认在当前 Spring `Environment` 生成并复用随机 [JWT 签名密钥](ej-modules/ej-sauth/README.md#jwt-签名密钥与会话)，重启后更换。显式值优先。省略 `accounts` 时沿用框架默认值 |
 | `easy4j.sauth.session-expire-time-seconds`、`easy4j.sauth.session-refresh-time-remaining` | 有效期 10800 秒，续期窗口 600 秒 |
-| `easy4j.sauth.session-storage-type` | 默认 `db`，使用 `redis` 还须启用 Redis |
-| `easy4j.sauth.username`、`easy4j.sauth.username-cn`、`easy4j.sauth.password` | 账号、中文名、密码。密码以 `$` 开头时读取环境变量 |
-| `easy4j.sauth.user-impl-type` | `default` 使用内置账号，`extra` 由应用提供加载器 |
+| `easy4j.sauth.session-storage-type` | [会话存储](ej-modules/ej-sauth/README.md#会话与-cookie)在配置 `accounts` 时默认 `jvm-memory`，否则默认 `db`。显式选择 `redis` 需要启用 Redis 组件，否则回退到 `db` |
+| `easy4j.sauth.session-memory-max-size` | JVM 内存会话上限，默认 1024 条，须为正整数。按最近最少使用原则淘汰，重启后全部失效 |
+| `easy4j.sauth.accounts` | 默认启用本地[固定账号登录](ej-modules/ej-sauth/README.md#固定账号登录)，[六项默认值](ej-modules/ej-sauth/README.md#接入前准备)可逐项覆盖。本地固定账号要求默认用户加载器、关闭内置 RBAC 和非空列表，空列表不会回退到用户表 |
+| `easy4j.sauth.accounts[0].username`、`easy4j.sauth.accounts[0].username-cn`、`easy4j.sauth.accounts[0].password` | 从 0 连续编号，每项填写登录名和密码。省略 `username-cn` 时，显示名默认使用该账号的 `username`。仅允许列表内账号登录 |
+| `easy4j.sauth.user-impl-type` | 省略 `accounts` 时，`default` 使用内置用户表，`extra` 由应用提供加载器 |
 | `easy4j.sauth.cache-authority` | 缓存权限列表 |
-| `easy4j.sauth.register-to-nacos` | 服务端向 Nacos 注册，默认开启 |
+| `easy4j.sauth.register-to-nacos` | 服务端向 Nacos 注册并提供内部 HTTP 接口。配置 `accounts` 时默认关闭，否则默认开启 |
 | `easy4j.sauth.scan-package-prefix` | 权限检查包前缀，默认启动类所在包 |
-| `easy4j.sauth.session-repeat-strategy` | `default` / `public` 共用，`new` 新建，`reject` 拒绝重复，`kick` 踢出旧会话 |
+| `easy4j.sauth.session-repeat-strategy` | 配置 `accounts` 时默认 `new`，每次登录新建会话，否则默认 `default`。显式值优先，`default` 和 `public` 复用有效会话，`reject` 拒绝重复登录，`kick` 撤销旧会话后新建 |
 | `easy4j.sauth.access-tokens` | 访问令牌列表。以 `$` 开头时从环境变量取值 |
 | `easy4j.sauth.token-use-cookie` | 改用 Cookie 传递令牌 |
 | `easy4j.sauth.token-use-cookie-httponly`、`easy4j.sauth.token-use-cookie-secure` | HttpOnly 和 Secure 开关，Secure 要求 HTTPS |
