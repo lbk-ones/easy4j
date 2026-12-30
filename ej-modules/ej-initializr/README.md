@@ -1,6 +1,6 @@
 # Easy4j 项目初始化器
 
-生成 Java 17、Spring Boot 4.2.0、Easy4j 3.0.3 的 Maven 工程。可嵌入控制台或运行[独立 Starter](../../ej-starter/ej-initializr-spring-boot-starter/README.md)，页面与模板内置，无需 Node.js。
+生成 Java 17、Spring Boot 4.2.0、Easy4j 3.0.4 的 Maven 工程。可嵌入控制台或运行[独立 Starter](../../ej-starter/ej-initializr-spring-boot-starter/README.md)，页面与模板内置，无需 Node.js。
 
 构建和生成工程使用同一批 Boot 4 构件，Maven 仓库与旧版隔离。[升级与回退](../../.agents/skills/easy4j/references/boot4.md)
 
@@ -15,7 +15,7 @@
 <dependency>
     <groupId>io.github.lbk-ones</groupId>
     <artifactId>ej-initializr</artifactId>
-    <version>3.0.3</version>
+    <version>3.0.4</version>
 </dependency>
 ```
 

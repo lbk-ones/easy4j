@@ -4,7 +4,7 @@ JDK 17、Boot 4.2.0，支持 8 个应用 Starter、17 套模板。生成工程�
 
 ```shell
 mvn -pl :ej-initializr-spring-boot-starter -am package -DskipTests
-java -jar ej-starter/ej-initializr-spring-boot-starter/target/ej-initializr-spring-boot-starter-3.0.3-exec.jar
+java -jar ej-starter/ej-initializr-spring-boot-starter/target/ej-initializr-spring-boot-starter-3.0.4-exec.jar
 ```
 
 访问[本机初始化器](http://127.0.0.1:8080/)，端口冲突加 `--server.port=8090`。也可运行 [InitializrApplication](src/main/java/io/github/lbkones/initializrstarter/InitializrApplication.java)。普通 JAR 供依赖使用，已有应用见[嵌入接入](../../ej-modules/ej-initializr/README.md)。

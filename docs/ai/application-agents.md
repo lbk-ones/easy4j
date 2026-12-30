@@ -26,7 +26,7 @@
 
 - Controller 接收、校验并响应。Service 管业务、权限和事务。Mapper 管持久化与查询。数据库接口放 `mapper`，转换器放 `mapstruct`。
 - HTTP 业务接口返回 `EasyResult<T>`。Service 返回业务结果，Controller 只包装一次 `EasyResult.ok(data)`。无数据用 `EasyResult<Void>` 和 `EasyResult.ok(null)`。文件流与已有外部协议沿用原契约。
-- 增删改同时加 `@WebIdempotent`、`@RequestLog`，核对拦截器、键、存储与日志开关。完成后仍须防重时校验业务唯一键并加唯一约束。Easy4j 3.0.3 关闭自动建表（`easy4j.disabled.db.autoddl=true`）会跳过数据库幂等、请求和操作日志，Redis 幂等仍生效。
+- 增删改同时加 `@WebIdempotent`、`@RequestLog`，核对拦截器、键、存储与日志开关。完成后仍须防重时校验业务唯一键并加唯一约束。Easy4j 3.0.4 关闭自动建表（`easy4j.disabled.db.autoddl=true`）会跳过数据库幂等、请求和操作日志，Redis 幂等仍生效。
 - 启用 Sentinel 时，所有增删改查（含详情、分页）加 `@SentinelResource`。`value` 用接口最终名称，与流控规则一致。
 - `ControllerReq`、实体和返回模型（DTO、VO、分页记录）各用独立文件的顶层 `public class`，禁用 `record` 和内部类。使用 Lombok，优先 `@Getter`、`@Setter`，保留只读和自定义逻辑。类和字段加 OpenAPI 3 的 `@Schema`。
 - `MapperStruct` 用 `@Mapper(uses = {TransferMapper.class})` 复用 `io.github.lbkones.mapstruct.TransferMapper`。MapStruct 无法表达时才用 `BeanUtil`。限制读写字段，区分未传与清空，禁止请求覆盖主键、租户、版本和审计字段。

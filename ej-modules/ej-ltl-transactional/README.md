@@ -4,13 +4,13 @@
 
 ## 接入
 
-模块版本与 Easy4j 对齐，下例使用 `3.0.3`。
+模块版本与 Easy4j 对齐，下例使用 `3.0.4`。
 
 ```xml
 <dependency>
     <groupId>io.github.lbk-ones</groupId>
     <artifactId>ej-ltl-transactional</artifactId>
-    <version>3.0.3</version>
+    <version>3.0.4</version>
 </dependency>
 ```
 

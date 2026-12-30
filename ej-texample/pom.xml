@@ -19,7 +19,7 @@
     </modules>
 
     <properties>
-<!--        <revision>3.0.3</revision>-->
+<!--        <revision>3.0.4</revision>-->
     </properties>
 
     <dependencyManagement>

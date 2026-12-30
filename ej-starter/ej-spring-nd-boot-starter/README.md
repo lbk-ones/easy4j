@@ -6,7 +6,7 @@
 <dependency>
     <groupId>io.github.lbk-ones</groupId>
     <artifactId>ej-spring-nd-boot-starter</artifactId>
-    <version>3.0.3</version>
+    <version>3.0.4</version>
 </dependency>
 ```
 

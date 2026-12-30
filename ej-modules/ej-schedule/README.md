@@ -9,7 +9,7 @@
 
 ## 接入
 
-本仓使用 Easy4j 3.0.3、Java 17、Quartz 2.5.2。确认有 `io.github.lbk-ones:ej-schedule` 和 `org.quartz-scheduler:quartz`，缺哪个补哪个。可用[初始化器](../ej-initializr/README.md#在控制台验证任务分片)生成示例。
+本仓使用 Easy4j 3.0.4、Java 17、Quartz 2.5.2。确认有 `io.github.lbk-ones:ej-schedule` 和 `org.quartz-scheduler:quartz`，缺哪个补哪个。可用[初始化器](../ej-initializr/README.md#在控制台验证任务分片)生成示例。
 
 配置类加 `io.github.lbkones.schedule.EnableEasy4jSchedule` 注解，组件放同包或子包。默认 `CENTER`，无主库地址用内存调度。下例 5 秒后首次触发，之后每分钟一批。
 

@@ -6,11 +6,11 @@ Java 8 + Spring Boot 2.6.4 应用可以直接使用下列依赖。该模块不�
 <dependency>
     <groupId>io.github.lbk-ones</groupId>
     <artifactId>ej-spring-cloud-pure-nacos</artifactId>
-    <version>3.0.3</version>
+    <version>3.0.4</version>
 </dependency>
 ```
 
-Boot 2、3 通过环境准备事件接入，Boot 4 在 Config Data 加载后执行环境处理器。两条入口互斥，无需自行注册。远程属性源追加到已有配置之后。Java 8 兼容范围仅限独立模块，Easy4j 3.0.3 的完整 Starter 仍以 Java 17 和 Boot 4.2 为基线。
+Boot 2、3 通过环境准备事件接入，Boot 4 在 Config Data 加载后执行环境处理器。两条入口互斥，无需自行注册。远程属性源追加到已有配置之后。Java 8 兼容范围仅限独立模块，Easy4j 3.0.4 的完整 Starter 仍以 Java 17 和 Boot 4.2 为基线。
 
 启用 Spring Cloud bootstrap 时，保留原有的 `bootstrap.yml` 和 `spring.cloud.nacos.config.enabled` 开关。启动时模块跳过临时父容器，在主应用挂载父上下文后读取连接参数、加载配置并订阅。推送直接更新主环境，主容器关闭时释放连接。无需按配置文件名切换开关，也无需在 `application.yml` 中重复导入 `bootstrap.yml`。依赖此时机的应用应将日志初始化等更早阶段所需的参数放在本地。
 
