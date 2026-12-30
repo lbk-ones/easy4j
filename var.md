@@ -24,7 +24,8 @@
 | 配置键 | 用途与默认值 |
 | --- | --- |
 | `easy4j.data-source-url` | 数据源，格式为 `JDBC 地址@用户名:密码` |
-| `easy4j.dynamic-data-source` | 动态数据源列表 |
+| `easy4j.dynamic-data-source.enabled` | [动态数据源](ej-modules/ej-datasource/readme.md)默认关闭，忽略 `@DataSource` 并使用主库。开启后严格检查指定库名 |
+| `easy4j.dynamic-data-source.datasource.report.url` | 动态库连接串，`report` 为 `@DataSource("report")` 使用的路由标识 |
 | `easy4j.db-access-not-cache-schema` | 设为 `true` 跳过动态表 schema 缓存，默认缓存 |
 | `easy4j.h2-enable`、`easy4j.h2-url` | 启用 H2 并指定地址，默认关闭 |
 | `easy4j.h2-console-username`、`easy4j.h2-console-password` | H2 控制台账号和密码，默认均为 `easy4j`，仅限本机演示 |

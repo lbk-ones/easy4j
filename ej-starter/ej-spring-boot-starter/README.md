@@ -123,7 +123,8 @@ Mapper XML 放在 `classpath:mappers/{数据库名}/**/*.xml`，`namespace` 使�
 | `easy4j.dev`、`easy4j.env`、`easy4j.default-i18n` | 开发标志、远程配置文件环境后缀、默认语言 `zh_CN` |
 | `easy4j.data-source-url` | 主库，如 `jdbc:postgresql://db:5432/app@user:${DB_PASSWORD}` |
 | `easy4j.h2-enable`、`easy4j.h2-url` | 内置 H2 默认关闭。控制台 `easy4j.h2-console-username` 和 `easy4j.h2-console-password` 默认均为 `easy4j`，勿对外暴露 |
-| `easy4j.dynamic-data-source`、`easy4j.db-access-not-cache-schema` | 动态数据源。后者默认 `false`，缓存表结构 |
+| `easy4j.dynamic-data-source.enabled` | [动态数据源](../../ej-modules/ej-datasource/readme.md)默认关闭，忽略 `@DataSource` 并使用主库。开启后，指定未注册库名的代理调用在业务执行前抛出 `IllegalStateException` |
+| `easy4j.db-access-not-cache-schema` | 默认 `false`，缓存表结构 |
 | `easy4j.enable-print-sys-db-sql`、`easy4j.db-request-log-enable` | 系统 SQL 打印和请求日志入库，默认均开启 |
 | `easy4j.flyway-enable`、`easy4j.flyway-checksum-disabled` | 迁移开关和禁用校验开关，属性默认分别为 `false`、`true`。部署前核对 Linux 环境和独立 Flyway 配置 |
 | `easy4j.seed-ip-segment` | 多网卡时按 IP 前缀（如 `10`）选地址，检查各节点工作 ID 唯一，避免雪花主键冲突 |

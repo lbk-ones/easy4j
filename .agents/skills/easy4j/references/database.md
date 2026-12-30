@@ -213,8 +213,36 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 
 - JPA Starter 下 Hibernate 7、Easy4j ORM 和 MyBatis-Plus 共用数据源和 Spring 事务管理器时共享事务连接。经 Spring 代理调用，数据库校验或业务异常须抛出事务边界，受检异常按需配置 `rollbackFor`。
 - `BaseEntity` 和 `BaseEntityNoId` 的 `createTime`、`lastUpdateTime`、`delTime` 使用 `LocalDateTime`，对应不含时区的时间戳。`ConfigJpaGen.Builder` 默认把日期和审计时间生成为字符串，使用 `setGenDtoDateToString(false)` 保留字段类型。`DtoHelper` 的新增与修改入口接收 `BaseDto`，通过 `ReflectUtil` 处理继承字段和时间转换。
-- 使用 `io.github.lbkones.datasource.dynamic.DataSource` 标注目标库。嵌套代理调用正常返回或异常退出时会恢复外层路由。已绑定的事务连接不会因切换标识而更换。跨库独立提交使用 `REQUIRES_NEW`，各事务独立回滚，不能保证跨库原子性。未配置的标识仍回退到主库。
 - 内部日志与锁使用非事务 ORM。应用重启或多个上下文并存时，以所属应用当前连接池为准，避免复用已关闭的连接池。多应用线程应绑定所属的 Easy4j 上下文。
+
+#### 动态数据源与事务传播
+
+本仓 3.0.4 源码中，启用 `easy4j.dynamic-data-source.enabled=true` 后，默认 ORM 和本地事务管理器共用自动装配的 `DynamicDataSource`。在目标类或公开方法上使用 `io.github.lbkones.datasource.dynamic.DataSource`，通过 Spring 代理调用。同类内部直接调用会绕过拦截器。配置示例见框架仓库的 [ej-datasource 使用说明](https://github.com/lbk-ones/easy4j/blob/master/ej-modules/ej-datasource/readme.md)。
+
+动态数据源默认关闭。单库部署设置 `easy4j.dynamic-data-source.enabled=false` 或省略开关，框架忽略 `@DataSource`，不校验库名，所有方法照常使用主库，`@Transactional` 保持 Spring 原有语义。
+
+开启动态路由并通过 `easy4j.dynamic-data-source.datasource.report.url` 配置独立的报表库后，主库事务可调用标有 `@DataSource("report")` 的报表服务。内层只加切库注解，或同时使用默认的 `@Transactional`，框架都会自动挂起主库事务并在报表库开启独立事务，无需手动指定 `REQUIRES_NEW`。
+
+- 方法和类都未标注 `@DataSource` 时，沿用外层路由。没有外层路由时使用主库。
+- `@DataSource` 和 `@DataSource("")` 明确选择主库。保留标识 `DataSourceContextHolder.DEFAULT_KEY`（`$easy4j_default`）也指向主库。升级时请将原先用未知标识选择主库的注解改为 `@DataSource`。
+- 其他标识须与已注册的动态库名精确匹配。纯空格、未知标识、因缺少必要连接参数而跳过的库名，都会使拦截器在业务方法执行前抛出 `IllegalStateException`。直接调用 `DynamicDataSource.getConnection()` 遇到未知标识也会抛出该异常。
+- MyBatis-Spring、MyBatis-Plus 和 Spring Data JPA 必须使用同一个首选路由数据源和本地事务管理器。推荐在服务方法上声明路由。自行开启会话或直接绑定物理池时无法保证这些行为。
+- 使用 Hibernate 实体管理器工厂时，由 JPA 事务管理器同时挂起和恢复实体管理器与 JDBC 连接。同库 `NESTED` 受管理器限制，JPA 默认不支持。Web 应用建议沿用 `spring.jpa.open-in-view=false`，各库应兼容同一套映射和方言。
+
+框架按路由最终选中的连接池判断是否跨库。**下表仅适用于外层本地事务已绑定连接且内层切换到其他连接池的情况。**
+
+| 跨库调用中内层的事务声明 | 实际行为 |
+| --- | --- |
+| 仅 `@DataSource` | 挂起外层事务，开启独立事务。正常返回时提交，抛出 `RuntimeException` 或 `Error` 时回滚 |
+| `REQUIRED`（`@Transactional` 默认值） | 挂起外层事务，开启独立事务。保留内层声明的事务管理器、超时、隔离级别、只读及异常回滚规则 |
+| `REQUIRES_NEW` | 按 Spring 规则开启一次独立事务 |
+| `SUPPORTS`、`NOT_SUPPORTED` | 挂起外层事务，在目标库以非事务方式执行 |
+| `MANDATORY`、`NESTED` | 无法跨库加入原事务或在其连接上设置保存点，抛出 `IllegalTransactionStateException` |
+| `NEVER` | 已存在外层事务，进入业务前抛出 `IllegalTransactionStateException` |
+
+同库调用或没有外层事务时，`@Transactional` 沿用 Spring 传播规则。单独使用 `@DataSource` 时，同库调用复用外层事务连接，无外层事务时只切换路由。
+
+内层正常返回或异常退出后恢复外层路由和事务。受检异常也要回滚时，可在报表服务上加 `@Transactional(rollbackFor = Exception.class)`。**外层回滚无法撤销内层已提交的写入**，两个本地事务不保证跨库原子性。
 
 ### 字段类型映射
 

@@ -34,7 +34,7 @@ easy4j:
 | --- | --- | --- |
 | 主数据源、Flyway、ORM | `easy4j.data-source-url` | `jdbc:mysql://db:3306/orders?useSSL=true@app:${DB_PASSWORD}` |
 | 内置 H2 | `easy4j.h2-url` | `jdbc:h2:mem:orders;DB_CLOSE_DELAY=-1@sa:` |
-| 动态数据源及迁移 | `easy4j.dynamic-data-source.datasource.report.url` | `jdbc:postgresql://db:5432/report@reader:${READ_PASSWORD}` |
+| [动态数据源](../ej-modules/ej-datasource/readme.md)及迁移 | `easy4j.dynamic-data-source.datasource.report.url` | `jdbc:postgresql://db:5432/report@reader:${READ_PASSWORD}` |
 | Redis 单机、集群 | `easy4j.redis-server-url` | `cache1:6379,cache2:6379@orders:${REDIS_PASSWORD}` |
 | Redis Sentinel | `easy4j.redis-server-url` | `s1:26379,s2:26379@mymaster:${REDIS_PASSWORD}` |
 | Nacos 公共地址 | `easy4j.nacos-url` | `n1:8848,n2:8848@nacos:${NACOS_PASSWORD}` |
@@ -80,6 +80,8 @@ spring:
       connection-timeout: 5000
 ```
 
+- 关闭或省略 `easy4j.dynamic-data-source.enabled` 时，框架忽略 `@DataSource`，单库环境只需配置主库，原有 Spring 事务规则保持生效。
+- 开启动态路由后，`@DataSource("report")` 中的 `report` 须与上例的动态库标识精确匹配。缺少 URL、用户名或密码的条目会跳过，显式空密码（如 `@sa:`）有效。目标库未注册时，代理调用在业务执行前抛出 `IllegalStateException`。切回主库用 `@DataSource` 或 `@DataSource("")`。
 - 动态库 `max-active`、`min-idle`、`max-wait` 分别覆盖 `spring.datasource.hikari` 下的 `maximum-pool-size`、`minimum-idle`、`connection-timeout`。缺省时先取全局配置，再用 HikariCP 默认值。等待时间以毫秒计，正数须满足 HikariCP 下限。
 - `initial-size` 和 `spring.datasource.druid.*` 仅适用于 Druid。驱动识别失败时，主库设 `spring.datasource.driver-class-name`，动态库逐库设 `driver-class-name`。需引入 JDBC 驱动并确认 ORM、自动建表支持该方言。
 

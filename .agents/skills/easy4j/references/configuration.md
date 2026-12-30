@@ -102,6 +102,8 @@ Easy4j 3.0.4 按需引入 `io.github.lbk-ones:ej-storage`。旧工具 `EasyMinio
 
 主库保留 `easy4j.data-source-url` 或原生 Spring 连接配置，池参数使用 `spring.datasource.hikari.*`。动态库仍需 `easy4j.dynamic-data-source.enabled=true`，每个库的 `max-active`、`min-idle`、`max-wait` 分别覆盖 HikariCP 的最大连接数、最小空闲数和连接等待时间（毫秒）。`initial-size` 仅适用于 Druid。切换连接池不会改变 ORM 和建表方言的支持范围。
 
+`easy4j.dynamic-data-source.enabled` 默认为 `false`。单库部署时可保留 `@DataSource("report")`，框架忽略注解和库名，沿用主库事务。开启动态路由后，`report` 必须已注册。缺少必要连接参数的条目会被跳过，调用时与未知标识一样抛出 `IllegalStateException`。详见[动态数据源与事务传播](database.md#动态数据源与事务传播)。
+
 ## 旧版 Spring Boot 应用独立接入 Nacos
 
 Java 8 + Spring Boot 2.6.4 或 2.7.18 可单独引入 `io.github.lbk-ones:ej-spring-cloud-pure-nacos:3.0.4`，该模块不依赖 `ej-pure`。在主类添加 `io.github.lbkones.scpurenacos.EnableNacosConfigCenter`，用 `spring.cloud.nacos.config.enabled` 控制加载。Boot 2、3 通过环境准备事件接入，Boot 4 沿用环境处理器，均无需手工注册。启用 Spring Cloud bootstrap 时仅主应用在挂载父上下文后加载并订阅，无需额外开关或重复导入 `bootstrap.yml`。需要 `@RefreshScope` 时使用宿主版本的 `spring-cloud-context`。Java 17 上验证的 Boot 3、4 组合及接入示例见[独立 Nacos 模块](../../../../ej-modules/ej-spring-cloud/ej-spring-cloud-pure-nacos/readme.md)。完整 Easy4j Starter 仍按 Java 17、Boot 4.2 接入。

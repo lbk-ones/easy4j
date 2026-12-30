@@ -56,6 +56,18 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 
 构造器注入 `PurchaseOrderMapper` 后，可调用 `queryByPrimaryKey(12L)`、`byCustomer(7L)`、`byStatus(7L, "PAID")`、`save(order)`、`updateById(order, true)`。默认 ORM 加入当前 Spring 事务。用 `@Transactional` 包围原子操作，事务管理器与 Mapper 必须使用同一数据源。
 
+### 动态切库
+
+启用 [ej-datasource 动态路由](../ej-datasource/readme.md) 并配置独立报表库后，主库事务可以通过 Spring 代理调用标有 `@DataSource("report")` 的报表服务。内层只加切库注解，或同时使用默认的 `@Transactional`（`REQUIRED`），框架都会自动挂起主库事务并在报表库开启独立事务。内层声明的超时、只读及回滚规则仍生效。报表库已提交的写入不会随主库回滚。
+
+方法和类都未标注 `@DataSource` 时，沿用外层路由，没有外层路由时使用主库。`@DataSource`、`@DataSource("")` 和保留标识 `DataSourceContextHolder.DEFAULT_KEY` 均选择主库。
+
+动态路由开启时，其他标识须与已注册的动态库名精确匹配。库名未知或对应配置被跳过时，指定该动态库的注解会在业务方法执行前触发 `IllegalStateException`。纯空格也按未知标识处理。直接调用 `DynamicDataSource.getConnection()` 遇到未知标识也会抛出该异常。
+
+单库部署可显式设置 `easy4j.dynamic-data-source.enabled=false` 或省略开关。此时忽略 `@DataSource` 及库名，原有报表方法直接使用主库，默认 `REQUIRED` 随外层主库事务一起提交或回滚。
+
+同库调用或没有外层事务时，`@Transactional` 遵循 Spring 传播规则，`@DataSource` 本身不会开启新事务。其他跨库传播方式的行为与限制见[动态数据源与事务传播](../../.agents/skills/easy4j/references/database.md#动态数据源与事务传播)。
+
 ### 通用业务服务
 
 业务接口继承 [IService<T>](src/main/java/io/github/lbkones/dbaccess/orm/base/IService.java)，`@Service` 实现继承 [ServiceImpl<M, T>](src/main/java/io/github/lbkones/dbaccess/orm/base/ServiceImpl.java)。构造器调用 `super(mapper)`，用 `baseMapper` 执行自定义查询。无需扫描服务基类。

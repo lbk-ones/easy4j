@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
@@ -160,7 +161,8 @@ class DataSourceSwitchTest {
     }
 
     /**
-     * 单库使用简写和空密码，关闭开关应覆盖遗留的 Druid 类型配置，同时跳过过滤器及其 JVM 设置。
+     * 单库使用简写和空密码时，关闭 Druid 应跳过过滤器及其 JVM 设置。
+     * 未配置动态路由开关时，保留报表库注解的方法也应正常访问主库。
      *
      * @throws SQLException 无法取得主库连接或读取元数据
      */
@@ -206,6 +208,10 @@ class DataSourceSwitchTest {
             assertThat(main.getThreadFactory()).isNotNull();
             assertThat(main.getUsername()).isEqualTo("sa");
             assertThat(main.getPassword()).isEmpty();
+            /*
+             * 单库部署无需注册报表库，带切库注解的方法仍通过主库连接执行。
+             */
+            assertThat(context.getBean(RouteProbe.class).reportUrl(main)).isEqualTo("jdbc:h2:mem:single");
             assertStandardPage(context.getBean(IDBAccess.class), "SINGLE");
             try (Connection connection = main.getConnection()) {
                 assertThat(connection.getMetaData().getURL()).isEqualTo("jdbc:h2:mem:single");
@@ -242,7 +248,7 @@ class DataSourceSwitchTest {
     }
 
     /**
-     * 使用原生 Spring 主库配置和多个动态库，核对参数继承、独立凭据、事务路由及主库回退。
+     * 使用原生 Spring 主库配置和多个动态库，核对参数继承、独立凭据和严格路由。
      * 缺少密码的动态库沿用跳过规则，容器关闭时同时释放已启动和未借用过连接的池。
      *
      * @throws SQLException 无法取得连接或读取元数据
@@ -292,11 +298,24 @@ class DataSourceSwitchTest {
             assertThat(context.getBean(RouteProbe.class).reportUrl(routing)).isEqualTo("jdbc:h2:mem:report");
             context.getBean(RouteProbe.class).checkReportPage(context.getBean(IDBAccess.class));
             assertThat(DataSourceContextHolder.getDataSourceKey()).isEqualTo(DataSourceContextHolder.DEFAULT_KEY);
-            DataSourceContextHolder.setDataSourceKey("unknown");
+            /*
+             * 手工指定的未知标识和因配置不完整而跳过的库都不能回退到主库。
+             * 清除标识后，默认连接仍由原主库提供。
+             */
+            for (String key : List.of("unknown", "invalid", "report ")) {
+                DataSourceContextHolder.setDataSourceKey(key);
+                try {
+                    assertThatThrownBy(() -> {
+                        try (Connection unexpected = routing.getConnection()) {
+                            throw new AssertionError(unexpected.getMetaData().getURL());
+                        }
+                    }).isInstanceOf(IllegalStateException.class).hasMessageContaining(key);
+                } finally {
+                    DataSourceContextHolder.clearDataSourceKey();
+                }
+            }
             try (Connection connection = routing.getConnection()) {
                 assertThat(connection.getMetaData().getURL()).isEqualTo("jdbc:h2:mem:main");
-            } finally {
-                DataSourceContextHolder.clearDataSourceKey();
             }
         }
         assertThat(main.isClosed()).isTrue();

@@ -68,6 +68,23 @@
             <groupId>io.github.lbk-ones</groupId>
             <artifactId>ej-db-access</artifactId>
         </dependency>
+
+        <!-- 用两套真实的 H2 库验证原生 MyBatis 和 MyBatis-Plus 的 Spring 事务。 -->
+        <dependency>
+            <groupId>io.github.lbk-ones</groupId>
+            <artifactId>ej-datasource</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
 

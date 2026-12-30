@@ -29,8 +29,11 @@ import io.github.lbkones.pure.jdbc.SqlType;
 import io.github.lbkones.pure.net.ConnectionString;
 import io.github.lbkones.pure.system.SysConstant;
 import io.github.lbkones.pure.text.StrUtil;
+import jakarta.persistence.EntityManagerFactory;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.aop.Advisor;
+import org.springframework.beans.factory.ListableBeanFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.config.BeanDefinition;
@@ -39,6 +42,7 @@ import org.springframework.boot.autoconfigure.AutoConfigureBefore;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration;
+import org.springframework.boot.transaction.autoconfigure.TransactionManagerCustomizers;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
@@ -46,6 +50,9 @@ import org.springframework.context.annotation.Role;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.interceptor.TransactionAttributeSource;
+import org.springframework.util.ClassUtils;
+import org.springframework.util.function.SingletonSupplier;
 
 import javax.sql.DataSource;
 import java.util.Map;
@@ -54,21 +61,43 @@ import java.util.Optional;
 /**
  * 在主库自动装配后注册首选的路由数据源，避免 Spring Boot 检测到路由 Bean 后跳过主库。
  * 动态库与主库共用连接池开关，路由负责关闭自行创建的池，主库仍由容器管理。
+ * 路由通知使用所属应用的本地事务管理器，事务状态由 Spring 按线程隔离。
  *
  * @author bokun
  */
 @Configuration
 @ConditionalOnProperty(prefix = SysConstant.PARAM_PREFIX, name = "dynamic-data-source.enabled", havingValue = "true")
 @AutoConfigureAfter({DruidDataSourceAutoConfigure.class, DataSourceAutoConfiguration.class})
-@AutoConfigureBefore(DataSourceTransactionManagerAutoConfiguration.class)
+@AutoConfigureBefore(value = DataSourceTransactionManagerAutoConfiguration.class,
+        name = "org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration")
 @Slf4j
 public class DataSourceConfig {
+
+    private static final String ROUTING_BEAN = "dynamicDataSource";
+
+    @Autowired
+    @Qualifier(ROUTING_BEAN)
+    private ObjectProvider<DataSource> routingDataSources;
+
+    @Autowired
+    @Qualifier("transactionManager")
+    private ObjectProvider<PlatformTransactionManager> transactionManagers;
+
+    @Autowired
+    @Qualifier("transactionAttributeSource")
+    private ObjectProvider<TransactionAttributeSource> transactionAttributes;
 
     @Autowired
     private EjSysProperties settings;
 
     @Autowired
     private Environment environment;
+
+    @Autowired
+    private ListableBeanFactory beanFactory;
+
+    @Autowired
+    private ObjectProvider<TransactionManagerCustomizers> transactionManagerCustomizers;
 
     /**
      * 按当前应用的配置创建独立的延迟初始化连接池。保留主库标识，跳过缺失必要参数的条目，
@@ -181,46 +210,69 @@ public class DataSourceConfig {
     }
 
     /**
-     * 将自动装配的主库作为默认目标，未设置或未命中的路由标识继续回退到主库。
+     * 将自动装配的主库作为默认目标。只有未指定库名或使用主库保留标识时才选择主库。
      *
      * @param dataSource 已由容器管理的主库数据源
      * @return 对业务注入和事务管理优先可见的路由数据源
      */
     @Primary
     @Qualifier("dataSource")
-    @Bean("dynamicDataSource")
+    @Bean(ROUTING_BEAN)
     public DataSource dynamicDataSource(DataSource dataSource) {
         log.info(LogUtil.compact("启用动态数据源"));
         DynamicDataSource routing = new DynamicDataSource();
         routing.setTargetDataSources(createAllDataSources());
         routing.setDefaultTargetDataSource(dataSource);
-        routing.setLenientFallback(true);
         return routing;
     }
 
     /**
-     * 在事务获取连接前按数据源注解设置线程路由标识，由拦截器在调用结束时清理。
+     * 在事务获取连接前按数据源注解切换路由，调用结束时恢复上层路由。
+     * 此时只注册通知，避免创建代理时提前初始化数据源和事务管理器。
      *
      * @return 优先于事务通知执行的路由切面
      */
     @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
     @Bean
     public Advisor dynamicDatasourceAnnotationAdvisor() {
-        DynamicDataSourceAnnotationInterceptor interceptor = new DynamicDataSourceAnnotationInterceptor(true);
+        var routing = SingletonSupplier.of(() -> (DynamicDataSource) routingDataSources.getObject());
+        /*
+         * 按应用延迟获取管理器和声明式事务属性源，避免创建基础设施通知时触发循环依赖。
+         * 使用原属性源可保留占位符、组合注解和应用配置的回滚规则。
+         */
+        var routeInterceptor = new DynamicDataSourceAnnotationInterceptor(true, routing, SingletonSupplier.of(() ->
+                transactionManagers.getObject() instanceof RoutingTransactionSupport.Manager manager
+                        ? new RoutingTransactionSupport(routing.get(), manager,
+                                SingletonSupplier.of(transactionAttributes::getIfAvailable))
+                        : null));
         DynamicDataSourceAnnotationAdvisor advisor = new DynamicDataSourceAnnotationAdvisor(
-                interceptor, io.github.lbkones.datasource.dynamic.DataSource.class);
+                routeInterceptor, io.github.lbkones.datasource.dynamic.DataSource.class);
         advisor.setOrder(Integer.MIN_VALUE);
         return advisor;
     }
 
     /**
-     * 使用首选的路由数据源创建事务管理器，确保事务和业务访问使用同一数据源实例。
+     * 创建本地事务管理器。有实体管理器工厂时让 JPA 管理事务并对 JDBC 暴露同一连接，
+     * 其余动态数据源使用 JDBC 事务。应用另行指定普通数据源时保留其原有行为。
      *
      * @param dataSource 容器中标为首选的路由数据源
      * @return 按路由结果获取并管理事务连接的管理器
      */
     @Bean
     public PlatformTransactionManager transactionManager(DataSource dataSource) {
-        return new DataSourceTransactionManager(dataSource);
+        if (!(dataSource instanceof DynamicDataSource routing)) {
+            return new DataSourceTransactionManager(dataSource);
+        }
+        /*
+         * 仅有 JPA API 或 spring-orm 依赖不代表已启用 JPA。等所有自动配置注册后再检查
+         * 实体管理器工厂定义，避免迫使纯 JDBC 应用加载可选类或提前初始化工厂。
+         */
+        ClassLoader loader = DataSourceConfig.class.getClassLoader();
+        if (ClassUtils.isPresent("jakarta.persistence.EntityManagerFactory", loader)
+                && ClassUtils.isPresent("org.springframework.orm.jpa.JpaTransactionManager", loader)
+                && beanFactory.getBeanNamesForType(EntityManagerFactory.class, true, false).length > 0) {
+            return DynamicJpaTransactionManager.create(routing, transactionManagerCustomizers);
+        }
+        return new DynamicDataSourceTransactionManager(routing);
     }
 }

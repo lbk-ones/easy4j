@@ -36,6 +36,18 @@
             <artifactId>druid-spring-boot-4-starter</artifactId>
         </dependency>
 
+        <!-- 仅在应用启用 JPA 时装配对应的事务管理器，JDBC 应用无需引入 JPA。 -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-orm</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
+            <groupId>jakarta.persistence</groupId>
+            <artifactId>jakarta.persistence-api</artifactId>
+            <optional>true</optional>
+        </dependency>
+
         <!-- 通过真实 ORM 执行 H2 的标准分页语句，验证切换后 SQL 能到达目标库。 -->
         <dependency>
             <groupId>com.h2database</groupId>
