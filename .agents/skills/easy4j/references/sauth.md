@@ -5,7 +5,7 @@
 ## 模块和配置选择
 
 - 引入 `io.github.lbk-ones:ej-sauth`。省略 `easy4j.sauth.accounts` 时，`enabled`、`server` 默认关闭，`register-to-nacos` 默认开启，会话默认 `db`（`sys_sec_session`）。使用内置用户表或外部用户加载器的单体应用要显式开启前两项、关闭注册。
-- 用 `Easy4j.getEjSysProperties().getSauth()` 读取 `SauthProperties`。`easy4j.sauth.session-expire-time-seconds` 默认 10800 秒，续期窗口 `easy4j.sauth.session-refresh-time-remaining` 默认 600 秒。未配置 `accounts` 时 `easy4j.sauth.jwt-secret` 沿用框架默认值，可通过环境变量显式注入。
+- 3.0.2 标签之后的源码支持 `Easy4j.getSauthProperties()`，请求中只绑定当前认证配置。已知应用环境时用 `Easy4j.getSauthPropertiesFromEnv(env)`。早期构件可从已绑定的 `EjSysProperties` 取得 `getSauth()`。`easy4j.sauth.session-expire-time-seconds` 默认 10800 秒，续期窗口 `easy4j.sauth.session-refresh-time-remaining` 默认 600 秒。未配置 `accounts` 时 `easy4j.sauth.jwt-secret` 沿用框架默认值，可通过环境变量显式注入。
 - `easy4j.sauth.rbac-enabled` 默认关闭。外部账号用 `easy4j.sauth.user-impl-type=extra` 并提供 `LoadUserByDb` Bean。外部授权提供 `LoadAuthorityByDb`，有效条目要设置 `enabled=true`。应用可注册线程安全的 `AuthenticationCore` Bean，按 `getName()` 选择，优先于同名内置和 SPI 实现。
 - 仅本地服务端支持内置租户授权。管理页另需 `ej-sauth-admin`、`ej-console`，启用默认用户、内置 RBAC 和 `easy4j.console.enabled`。显式配置运维凭据，入口拥有全局权限。「加入已有账号」排除本租户所有成员（含停用者）。权限按组筛选，全选仅作用于可见项。
 - 仅服务端建表。`SauthSqlFileSpi` 选 `DB_AUTH_USER`、`DB_AUTH_USER_SESSION` 和 `DB_AUTH_RBAC`。主库 Flyway 迁移前 `OrmInternal.exeAll` 执行 `DynamicDDL.autoDDLByJavaClass(true)`，无 Flyway 时单例回调执行 `OrmInternal.initDb`。关闭全局自动 DDL 或迁移前核对字段长度、自增和索引。十四张 RBAC 表见[模块说明](../../../../ej-modules/ej-sauth/README.md)。
@@ -36,7 +36,8 @@ easy4j.sauth.accounts[1].password=${OPERATOR_PASSWORD:}
 - [判断固定账号配置](../../../../ej-modules/ej-sauth/README.md#判断固定账号配置)时，`SauthProperties` 的 `hasFixedAccounts()` 判断是否配置列表（含显式空列表），`useFixedAccounts()` 等价于 `isEnabled() && isServer() && hasFixedAccounts()`。两者均不校验列表内容。
 - 单个账号写入 `accounts[0]`，多个账号从 0 连续编号。用户名去掉首尾空白，区分大小写。本地认证端拒绝空列表、缺失或重复的用户名、空白密码和未解析的占位符，启动失败时不会回退到用户表。
 - 省略 `username-cn` 时，登录和 `/sauth/me` 返回的 `data.name` 默认使用该账号的登录名。追加 `easy4j.sauth.accounts[0].username-cn=看板用户` 只覆盖 `viewer` 的显示名，`operator` 仍显示自己的登录名。
-- 使用 Spring 占位符注入密码，保留密码中的首尾空格和美元符号。将完整列表写在同一配置源，修改后重启服务。
+- 使用 Spring 占位符注入密码，保留密码中的首尾空格和美元符号。将完整列表写在同一配置源，覆盖时从下标 0 开始。
+- [动态更新固定账号](../../../../ej-modules/ej-sauth/README.md#动态更新固定账号)要求实际的 `ej-base` 包含 `FixedAccount.isDisabled()` 且 `ej-sauth` 支持按应用环境刷新。启动时已使用固定账号的认证端在配置写入 Spring `Environment` 后即可识别新增账号。`easy4j.sauth.accounts[0].disabled=true` 仅禁用第一个账号，默认为 `false`。禁用期间登录返回 `A00055`（账号已禁用），已有令牌鉴权也会失败。恢复启用不会撤销原会话。切换账号来源需重启。
 - 省略 `jwt-secret` 时，同一 Spring `Environment` 复用一把随机密钥，重启后新密钥无法验证旧 JWT。跨实例或跨重启验签时用 `easy4j.sauth.jwt-secret=${SAUTH_JWT_SECRET}` 注入相同密钥。显式填入空白值、未解析的占位符或框架公共默认密钥会导致本地固定账号模式启动失败。
 - 固定账号配合 JVM 内存会话不建认证表。显式选择 `session-storage-type=db` 时只需 `sys_sec_session`，更换 JWT 密钥不会自动撤销[数据库会话](../../../../ej-modules/ej-sauth/README.md#jwt-签名密钥与会话)。省略列表时，常规用户名密码登录按 `user-impl-type` 使用内置用户表或外部加载器。`Simple` 认证只匹配列表，省略列表时认证失败。
 - 固定账号默认每次登录都创建独立会话，多个终端可分别退出。显式指定 `session-repeat-strategy=default` 或 `public` 可复用有效会话。省略 `accounts` 时重复登录策略默认为 `default`。

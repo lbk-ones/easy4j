@@ -25,7 +25,15 @@ import io.github.lbkones.pure.text.StrUtil;
 import io.github.lbkones.pure.spring.SpringUtil;
 import io.github.lbkones.pure.collection.MapUtil;
 import io.github.lbkones.base.diagnostics.StartupFailure;
+import io.github.lbkones.base.properties.ApiEncryptionProperties;
+import io.github.lbkones.base.properties.CodeGenProperties;
+import io.github.lbkones.base.properties.ConsoleProperties;
+import io.github.lbkones.base.properties.EjLogProperties;
 import io.github.lbkones.base.properties.EjSysProperties;
+import io.github.lbkones.base.properties.EjSysProperties.DisabledProperties;
+import io.github.lbkones.base.properties.OrmProperties;
+import io.github.lbkones.base.properties.RpcProperties;
+import io.github.lbkones.base.properties.SauthProperties;
 import io.github.lbkones.base.properties.SpringVs;
 import io.github.lbkones.base.starter.Easy4JStarter;
 import io.github.lbkones.base.starter.Easy4JStarterNd;
@@ -47,6 +55,7 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.core.env.SimpleCommandLinePropertySource;
 import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.bind.BindException;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
 import org.springframework.core.env.ConfigurableEnvironment;
@@ -60,9 +69,12 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * 管理各应用的环境和上下文绑定，读取属性时按当前作用域解析别名、默认值和必填项。
+ * 运行期按需绑定模块配置，读取结果由本次调用使用，避免跨请求保留刷新前的值。
  *
  * @author bokun.li
  * @date 2023/10/30
@@ -658,6 +670,149 @@ public class Easy4j implements ApplicationContextAware {
                 .orElseGet(EjSysProperties::new);
         properties.setEnvironment(env);
         return properties;
+    }
+
+    /**
+     * 读取当前应用的认证和登录策略，保留固定账号推导的默认开关。
+     *
+     * @return 当前认证配置，无环境时使用默认值
+     * @throws BindException 认证配置无法绑定
+     */
+    public static SauthProperties getSauthProperties() {
+        return getSauthPropertiesFromEnv(currentEnvironment());
+    }
+
+    /**
+     * 读取指定应用的认证配置。与完整绑定共用该环境的缺省签名密钥，切换应用时独立取值。
+     *
+     * @param env 所属应用环境，为空时沿用当前环境
+     * @return 本次读取的认证配置，无环境时使用默认值
+     * @throws BindException 认证配置无法绑定
+     */
+    public static SauthProperties getSauthPropertiesFromEnv(Environment env) {
+        Environment current = env == null ? currentEnvironment() : env;
+        var settings = bindSection(current, "easy4j.sauth", SauthProperties.class,
+                SauthProperties::new, EjSysProperties::getSauth);
+        if (current != null) {
+            settings.setEnvironment(current);
+        }
+        return settings;
+    }
+
+    /**
+     * 按当前应用读取控制台展示和分页选项，配置刷新后下次查询生效。
+     *
+     * @return 控制台配置，缺省时使用模块默认值
+     * @throws BindException 控制台配置无法绑定
+     */
+    public static ConsoleProperties getConsoleProperties() {
+        return bindSection(currentEnvironment(), "easy4j.console", ConsoleProperties.class,
+                ConsoleProperties::new, EjSysProperties::getConsole);
+    }
+
+    /**
+     * 按当前应用读取代码生成页面的访问控制选项。
+     *
+     * @return 代码生成配置，缺省时使用模块默认值
+     * @throws BindException 代码生成配置无法绑定
+     */
+    public static CodeGenProperties getCodeGenProperties() {
+        return bindSection(currentEnvironment(), "easy4j.code-gen", CodeGenProperties.class,
+                CodeGenProperties::new, EjSysProperties::getCodeGen);
+    }
+
+    /**
+     * 按当前应用读取日志采集、写入和清理配置，独立的全局日志开关仍按原键读取。
+     *
+     * @return 请求日志配置，缺省时使用模块默认值
+     * @throws BindException 请求日志配置无法绑定
+     */
+    public static EjLogProperties getRequestLogProperties() {
+        return bindSection(currentEnvironment(), "easy4j.request-log", EjLogProperties.class,
+                EjLogProperties::new, EjSysProperties::getRequestLog);
+    }
+
+    /**
+     * 查询当前应用的 ORM 覆盖项，未指定时继续由数据库操作决定默认行为。
+     *
+     * @return 当前 ORM 覆盖项，无环境或未配置时返回 null
+     * @throws BindException ORM 配置无法绑定
+     */
+    public static OrmProperties getOrmProperties() {
+        return bindSection(currentEnvironment(), OrmProperties.PREFIX, OrmProperties.class,
+                () -> null, EjSysProperties::getOrm);
+    }
+
+    /**
+     * 读取指定应用的接口加解密选项，密钥随环境重新解析。
+     *
+     * @param env 所属应用环境，为空时沿用当前环境
+     * @return 加解密配置，缺省时使用模块默认值
+     * @throws BindException 加解密配置无法绑定
+     */
+    public static ApiEncryptionProperties getEncryptionPropertiesFromEnv(Environment env) {
+        return bindSection(env, ApiEncryptionProperties.PREFIX, ApiEncryptionProperties.class,
+                ApiEncryptionProperties::new, EjSysProperties::getEncryption);
+    }
+
+    /**
+     * 从调用方所属应用读取 RPC 配置，不保留客户端或注册中心的连接状态。
+     *
+     * @param env 所属应用环境，为空时沿用当前环境
+     * @return RPC 配置，缺省时使用模块默认值
+     * @throws BindException RPC 配置无法绑定
+     */
+    public static RpcProperties getRpcPropertiesFromEnv(Environment env) {
+        return bindSection(env, RpcProperties.PREFIX, RpcProperties.class, RpcProperties::new, EjSysProperties::getRpc);
+    }
+
+    /**
+     * 读取当前应用的功能禁用选项，兼容直接提供配置对象的属性源。
+     *
+     * @param env 所属应用环境，为空时沿用当前环境
+     * @return 禁用选项，缺省时使用模块默认值
+     * @throws BindException 禁用选项无法绑定
+     */
+    public static DisabledProperties getDisabledPropertiesFromEnv(Environment env) {
+        return bindSection(env, "easy4j.disabled", DisabledProperties.class,
+                DisabledProperties::new, EjSysProperties::getDisabled);
+    }
+
+    /**
+     * 查询框架数据源简写，供注册方式判断使用。原生 Spring 数据源由调用方单独检查。
+     *
+     * @param env 所属应用环境，为空时沿用当前环境
+     * @return 数据源简写，未指定时返回 null
+     * @throws BindException 数据源简写无法绑定
+     */
+    public static String getDataSourceUrlFromEnv(Environment env) {
+        return bindSection(env, SysConstant.DB_URL_STR_NEW, String.class, () -> null, EjSysProperties::getDataSourceUrl);
+    }
+
+    /**
+     * 只绑定调用方需要的配置项，保留 Spring 的宽松命名、占位符、属性源顺序及绑定异常。
+     *
+     * @param env 所属应用环境，为空时沿用当前环境
+     * @param key 以 easy4j 开头的规范配置键
+     * @param type 配置项类型
+     * @param defaults 无环境或未配置时提供原有默认值
+     * @param fromRoot 属性源直接提供根配置对象时读取对应字段
+     * @param <T> 本次读取的配置类型
+     * @return 当前值或模块默认值
+     * @throws BindException 指定配置项无法绑定
+     */
+    private static <T> T bindSection(Environment env, String key, Class<T> type, Supplier<T> defaults,
+                                     Function<EjSysProperties, T> fromRoot) {
+        if (env == null) env = currentEnvironment();
+        if (env == null) return defaults.get();
+        /*
+         * 编程式属性源可直接提供根对象。此时 Binder 优先使用该实例，即使另有显式子键。
+         * 常规配置按子键从本次环境绑定，属性源的新增、替换和移除无需额外的失效通知。
+         */
+        if (env.getProperty(SysConstant.PARAM_PREFIX, Object.class) instanceof EjSysProperties root) {
+            return fromRoot.apply(root);
+        }
+        return Binder.get(env).bind(key, type).orElseGet(defaults);
     }
 
 

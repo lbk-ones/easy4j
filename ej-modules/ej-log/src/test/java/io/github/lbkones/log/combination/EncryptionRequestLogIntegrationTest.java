@@ -16,7 +16,7 @@ package io.github.lbkones.log.combination;
 
 import io.github.lbkones.pure.concurrent.Easy4jThreads;
 import io.github.lbkones.base.starter.env.Easy4j;
-import io.github.lbkones.base.properties.EjSysProperties;
+import io.github.lbkones.base.properties.EjLogProperties;
 import io.github.lbkones.dbaccess.domain.SysLogRecord;
 import io.github.lbkones.log.DbLog;
 import io.github.lbkones.log.LogInterceptor;
@@ -355,14 +355,14 @@ class EncryptionRequestLogIntegrationTest {
         executor.initialize();
         Easy4jContext context = mock(Easy4jContext.class);
         when(context.getThreadHashValue(anyString(), anyString())).thenReturn(Optional.of("test-trace"));
-        EjSysProperties sysProperties = Easy4j.getEjSysProperties();
+        EjLogProperties requestLog = Easy4j.getRequestLogProperties();
         try (MockedStatic<Easy4jContextFactory> contexts = mockStatic(Easy4jContextFactory.class);
              MockedStatic<Easy4j> easy4j = mockStatic(Easy4j.class);
              MockedStatic<ThreadPoolUtils> pools = mockStatic(ThreadPoolUtils.class);
              MockedConstruction<DbOperate> repositories = mockConstruction(DbOperate.class)) {
             contexts.when(Easy4jContextFactory::getContext).thenReturn(context);
             easy4j.when(Easy4j::getContext).thenReturn(context);
-            easy4j.when(Easy4j::getEjSysProperties).thenReturn(sysProperties);
+            easy4j.when(Easy4j::getRequestLogProperties).thenReturn(requestLog);
             easy4j.when(() -> Easy4j.getProperty("easy4j.operate-log-enable", Boolean.class)).thenReturn(true);
             pools.when(() -> ThreadPoolUtils.getThreadPoolTaskExecutor(anyString(), anyInt(), anyInt(), anyInt()))
                     .thenReturn(executor);

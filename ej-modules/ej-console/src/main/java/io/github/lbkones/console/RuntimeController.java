@@ -171,7 +171,7 @@ public class RuntimeController {
         Object jdbc = factory.getMethod("getRegistryJdbc").invoke(null);
         Class<?> type = jdbc.getClass();
         List<RegistryEntry> records = new ArrayList<>();
-        int limit = Math.min(200, Math.max(1, Easy4j.getEjSysProperties().getConsole().getMaxPageSize()));
+        int limit = Math.min(200, Math.max(1, Easy4j.getConsoleProperties().getMaxPageSize()));
         Connection connection = (Connection) type.getMethod("getConnection").invoke(jdbc);
         try (Statement statement = connection.createStatement()) {
             statement.setMaxRows(limit + 1);

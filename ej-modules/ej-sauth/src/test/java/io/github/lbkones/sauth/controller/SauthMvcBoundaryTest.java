@@ -14,7 +14,7 @@
  */
 package io.github.lbkones.sauth.controller;
 
-import io.github.lbkones.base.properties.SauthProperties;
+import io.github.lbkones.base.properties.EjSysProperties;
 import io.github.lbkones.base.starter.env.Easy4j;
 import io.github.lbkones.common.exception.EasyException;
 import io.github.lbkones.common.i18n.I18nUtils;
@@ -54,6 +54,8 @@ import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.MDC;
 import org.springframework.boot.context.properties.bind.BindException;
 import org.springframework.context.support.GenericApplicationContext;
@@ -270,20 +272,31 @@ class SauthMvcBoundaryTest {
     }
 
     /**
-     * 应用可直接把完整认证对象放入属性源。缺少扁平子键时仍要按对象中的配置取令牌。
+     * 应用可直接把根配置或完整认证对象放入属性源。缺少扁平子键时仍要按对象中的配置取令牌，
+     * 原地修改开关应对下一次请求生效，且不需要绑定无关配置。
+     *
+     * @param supplyRoot 为真时提供根对象，否则只提供认证配置对象
      */
-    @Test
-    void honorsProgrammaticAuthenticationProperties() {
-        var options = new SauthProperties();
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void honorsProgrammaticAuthenticationProperties(boolean supplyRoot) {
+        var root = new EjSysProperties();
+        var options = root.getSauth();
         options.setTokenUseCookie(true);
         var environment = new MockEnvironment();
-        environment.getPropertySources().addFirst(new MockPropertySource("object-settings")
-                .withProperty("easy4j.sauth", options));
+        var source = spy(new MockPropertySource("object-settings")
+                .withProperty("easy4j.server-port", "8080")
+                .withProperty(supplyRoot ? "easy4j" : "easy4j.sauth", supplyRoot ? root : options));
+        environment.getPropertySources().addFirst(source);
         var request = new MockHttpServletRequest();
+        request.addHeader(SysConstant.X_ACCESS_TOKEN, "header-value");
         request.setCookies(new Cookie(SysConstant.X_ACCESS_TOKEN, "cookie-value"));
         try (var ignored = Easy4j.useEnvironment(environment)) {
-            assertTrue(Easy4j.getEjSysProperties().getSauth().isTokenUseCookie());
-            assertEquals("cookie-value", new Easy4jSecurityFilterInterceptor().getToken(request));
+            var interceptor = new Easy4jSecurityFilterInterceptor();
+            assertEquals("cookie-value", interceptor.getToken(request));
+            options.setTokenUseCookie(false);
+            assertEquals("header-value", interceptor.getToken(request));
+            verify(source, never()).getProperty("easy4j.server-port");
         }
     }
 

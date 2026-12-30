@@ -26,10 +26,8 @@
             <artifactId>ej-db-access</artifactId>
             <!-- 无数据源的应用仍能使用底层存储接口。元数据装配按主库和 Spring JDBC 条件启用。 -->
             <exclusions>
-                <exclusion><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId></exclusion>
                 <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
-                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>

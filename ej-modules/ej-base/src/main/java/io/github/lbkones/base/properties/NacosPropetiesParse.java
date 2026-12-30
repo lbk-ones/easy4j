@@ -29,9 +29,10 @@ import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.env.Environment;
 
 import java.util.List;
+import java.util.function.Function;
 
 /**
- * 按启动环境解析 Nacos 公共、配置和发现连接。各调用方按自身的分组约定生成订阅清单，
+ * 解析 Nacos 公共、配置和发现连接。启动时生成订阅清单，运行时按需读取注册连接，
  * 每次构建独立结果，不缓存应用环境和认证信息。
  */
 @EqualsAndHashCode(callSuper = true)
@@ -42,6 +43,7 @@ public class NacosPropetiesParse extends StandAbstractEasy4jResolve {
      * Nacos 公共缺省组。业务模块在没有指定发现组或公共业务组时保留自己的分组。
      */
     static final String DEFAULT_GROUP = "DEFAULT_GROUP";
+    static final String DEFAULT_NAMESPACE = "public";
 
     private String nacosUrl;
     private String nacosUsername;
@@ -122,14 +124,63 @@ public class NacosPropetiesParse extends StandAbstractEasy4jResolve {
      * @throws IllegalArgumentException 连接简写只包含认证信息而缺少地址
      */
     public static RpcProperties.Nacos forRegistry(EjSysProperties settings, RpcProperties.Nacos overrides) {
-        var startup = parse(settings, List.of(), settings.getNacosGroup(), false);
+        return mergeRegistry(connections(settings), overrides);
+    }
+
+    /**
+     * 运行时只读取注册连接涉及的分项，保留公共连接、配置中心和发现服务之间的继承关系。
+     *
+     * @param environment 所属应用环境，为空时使用当前环境
+     * @param overrides 模块的注册连接及超时配置，非空
+     * @return 本次解析的注册配置，不持有属性源
+     * @throws IllegalArgumentException 连接简写只有认证信息而缺少地址
+     */
+    public static RpcProperties.Nacos forRegistryFromEnv(Environment environment, RpcProperties.Nacos overrides) {
+        var env = environment == null ? Easy4j.currentEnvironment() : environment;
+        if (env != null && env.getProperty(SysConstant.PARAM_PREFIX, Object.class) instanceof EjSysProperties root) {
+            return forRegistry(root, overrides);
+        }
+        /*
+         * 三组连接是根配置下的扁平键。共用本次读取的 Binder，避免绑定订阅清单和其他模块。
+         */
+        var binder = env == null ? new Binder() : Binder.get(env);
+        var string = Bindable.of(String.class);
+        Function<String, String> value = key -> binder.bind(key, string).orElse(null);
+        var common = new Endpoint(value.apply(SysConstant.EASY4J_SCA_NACOS_URL),
+                value.apply(SysConstant.EASY4J_SCA_NACOS_USERNAME),
+                value.apply(SysConstant.EASY4J_SCA_NACOS_PASSWORD),
+                binder.bind(SysConstant.EASY4J_NACOS_NAMESPACE, string).orElse(DEFAULT_NAMESPACE),
+                binder.bind(SysConstant.EASY4J_NACOS_GROUP, string).orElse(DEFAULT_GROUP));
+        var config = new Endpoint(value.apply(SysConstant.EASY4J_SCA_NACOS_CONFIG_URL),
+                value.apply(SysConstant.EASY4J_SCA_NACOS_CONFIG_USERNAME),
+                value.apply(SysConstant.EASY4J_SCA_NACOS_CONFIG_PASSWORD),
+                value.apply(SysConstant.EASY4J_SCA_NACOS_CONFIG_NAMESPACE),
+                value.apply(SysConstant.EASY4J_SCA_NACOS_CONFIG_GOURP));
+        var discovery = new Endpoint(value.apply(SysConstant.EASY4J_SCA_NACOS_DISCOVERY_URL),
+                value.apply(SysConstant.EASY4J_SCA_NACOS_DISCOVERY_USERNAME),
+                value.apply(SysConstant.EASY4J_SCA_NACOS_DISCOVERY_PASSWORD),
+                value.apply(SysConstant.EASY4J_SCA_NACOS_DISCOVERY_NAMESPACE),
+                value.apply(SysConstant.EASY4J_SCA_NACOS_DISCOVERY_GROUP));
+        return mergeRegistry(new Connections(common, config, discovery), overrides);
+    }
+
+    /**
+     * 合并注册覆盖项。只有显式的专用组或非缺省公共组才能覆盖模块自己的默认组。
+     *
+     * @param settings 尚未继承公共值的三组连接
+     * @param overrides 模块提供的注册配置
+     * @return 独立的注册客户端参数
+     * @throws IllegalArgumentException 连接简写只有认证信息而缺少地址
+     */
+    private static RpcProperties.Nacos mergeRegistry(Connections settings, RpcProperties.Nacos overrides) {
+        var startup = resolveConnections(settings);
         boolean configOnly = StrUtil.isBlank(startup.getNacosDiscoveryUrl())
                 && StrUtil.isNotBlank(startup.getNacosConfigUrl());
         String address = configOnly ? startup.getNacosConfigUrl() : startup.getNacosDiscoveryUrl();
         String namespace = configOnly ? startup.getNacosConfigNameSpace() : startup.getNacosDiscoveryNameSpace();
-        String group = configOnly ? settings.getNacosConfigGroup() : settings.getNacosDiscoveryGroup();
-        if (StrUtil.isBlank(group) && !DEFAULT_GROUP.equals(settings.getNacosGroup())) {
-            group = settings.getNacosGroup();
+        String group = configOnly ? settings.config.group : settings.discovery.group;
+        if (StrUtil.isBlank(group) && !DEFAULT_GROUP.equals(settings.common.group)) {
+            group = settings.common.group;
         }
 
         /*
@@ -157,35 +208,69 @@ public class NacosPropetiesParse extends StandAbstractEasy4jResolve {
     }
 
     /**
-     * 逐字段合并简写、专用分项和公共分项，按声明顺序解析带分组的订阅项。
+     * 本次解析使用的单组原始分项，仅在合并期间持有，不输出凭据。
      *
-     * @param ejSysProperties 当前环境已绑定的统一配置
-     * @param dataIds 各客户端读取的文档清单
-     * @param defaultGroup 未指定查询参数时使用的分组
-     * @param checkConfigUrl 仅配置中心必需校验地址和文档清单
-     * @return 新的 Nacos 运行参数
-     * @throws IllegalStateException 必需的配置中心参数不完整
+     * @param url 连接简写
+     * @param username 分项用户名
+     * @param password 分项密码
+     * @param namespace 命名空间
+     * @param group 显式分组
+     */
+    private record Endpoint(String url, String username, String password, String namespace, String group) {
+    }
+
+    /**
+     * 同一次解析的原始连接，保留尚未继承的分组供模块选择默认值。
+     *
+     * @param common 公共连接
+     * @param config 配置中心连接
+     * @param discovery 发现服务连接
+     */
+    private record Connections(Endpoint common, Endpoint config, Endpoint discovery) {
+    }
+
+    /**
+     * 复用启动时已经绑定的连接，避免再次读取环境。
+     *
+     * @param settings 启动配置或直接提供的配置对象
+     * @return 保留显式分组的原始连接
+     */
+    private static Connections connections(EjSysProperties settings) {
+        return new Connections(
+                new Endpoint(settings.getNacosUrl(), settings.getNacosUsername(), settings.getNacosPassword(),
+                        settings.getNacosNameSpace(), settings.getNacosGroup()),
+                new Endpoint(settings.getNacosConfigUrl(), settings.getNacosConfigUsername(),
+                        settings.getNacosConfigPassword(), settings.getNacosConfigNamespace(), settings.getNacosConfigGroup()),
+                new Endpoint(settings.getNacosDiscoveryUrl(), settings.getNacosDiscoveryUsername(),
+                        settings.getNacosDiscoveryPassword(), settings.getNacosDiscoveryNamespace(),
+                        settings.getNacosDiscoveryGroup()));
+    }
+
+    /**
+     * 启动和运行时按相同顺序合并简写、专用分项和公共分项。
+     *
+     * @param settings 尚未合并的连接分项
+     * @return 合并后的连接，尚未解析订阅清单
      * @throws IllegalArgumentException 任一连接简写只有认证信息而缺少地址
      */
-    private static NacosPropetiesParse parse(EjSysProperties ejSysProperties, List<String> dataIds,
-                                             String defaultGroup, boolean checkConfigUrl) {
-        ConnectionString common = parseConnection(SysConstant.EASY4J_SCA_NACOS_URL, ejSysProperties.getNacosUrl())
-                .withDefaults(ejSysProperties.getNacosUsername(), ejSysProperties.getNacosPassword());
+    private static NacosPropetiesParse resolveConnections(Connections settings) {
+        ConnectionString common = parseConnection(SysConstant.EASY4J_SCA_NACOS_URL, settings.common.url)
+                .withDefaults(settings.common.username, settings.common.password);
         ConnectionString config = parseConnection(SysConstant.EASY4J_SCA_NACOS_CONFIG_URL,
-                ejSysProperties.getNacosConfigUrl())
+                settings.config.url)
                 .withDefaults(
-                        StrUtil.blankToDefault(ejSysProperties.getNacosConfigUsername(), common.username()),
-                        StrUtil.blankToDefault(ejSysProperties.getNacosConfigPassword(), common.password()));
+                        StrUtil.blankToDefault(settings.config.username, common.username()),
+                        StrUtil.blankToDefault(settings.config.password, common.password()));
         ConnectionString discovery = parseConnection(SysConstant.EASY4J_SCA_NACOS_DISCOVERY_URL,
-                ejSysProperties.getNacosDiscoveryUrl())
+                settings.discovery.url)
                 .withDefaults(
-                        StrUtil.blankToDefault(ejSysProperties.getNacosDiscoveryUsername(), common.username()),
-                        StrUtil.blankToDefault(ejSysProperties.getNacosDiscoveryPassword(), common.password()));
+                        StrUtil.blankToDefault(settings.discovery.username, common.username()),
+                        StrUtil.blankToDefault(settings.discovery.password, common.password()));
 
-        String commonGroup = ejSysProperties.getNacosGroup();
-        String nacosNameSpace = ejSysProperties.getNacosNameSpace();
-        String configGroup = ejSysProperties.getNacosConfigGroup();
-        String discoveryGroup = ejSysProperties.getNacosDiscoveryGroup();
+        String commonGroup = settings.common.group;
+        String nacosNameSpace = settings.common.namespace;
+        String configGroup = settings.config.group;
+        String discoveryGroup = settings.discovery.group;
         NacosPropetiesParse result = new NacosPropetiesParse();
         result.setNacosUrl(common.url());
         result.setNacosUsername(common.username());
@@ -197,15 +282,32 @@ public class NacosPropetiesParse extends StandAbstractEasy4jResolve {
         result.setNacosConfigPassword(config.password());
         result.setNacosConfigUrl(StrUtil.blankToDefault(config.url(), common.url()));
         result.setNacosConfigNameSpace(
-                StrUtil.blankToDefault(ejSysProperties.getNacosConfigNamespace(), nacosNameSpace));
+                StrUtil.blankToDefault(settings.config.namespace, nacosNameSpace));
         result.setNacosConfigGroup(StrUtil.blankToDefault(configGroup, commonGroup));
 
         result.setNacosDiscoveryUsername(discovery.username());
         result.setNacosDiscoveryPassword(discovery.password());
         result.setNacosDiscoveryUrl(StrUtil.blankToDefault(discovery.url(), common.url()));
         result.setNacosDiscoveryNameSpace(
-                StrUtil.blankToDefault(ejSysProperties.getNacosDiscoveryNamespace(), nacosNameSpace));
+                StrUtil.blankToDefault(settings.discovery.namespace, nacosNameSpace));
         result.setNacosDiscoveryGroup(StrUtil.blankToDefault(discoveryGroup, commonGroup));
+        return result;
+    }
+
+    /**
+     * 使用已合并的连接，按声明顺序解析带分组的订阅项。
+     *
+     * @param ejSysProperties 当前环境已绑定的统一配置
+     * @param dataIds 各客户端读取的文档清单
+     * @param defaultGroup 未指定查询参数时使用的分组
+     * @param checkConfigUrl 仅配置中心必需校验地址和文档清单
+     * @return 新的 Nacos 运行参数
+     * @throws IllegalStateException 必需的配置中心参数不完整
+     * @throws IllegalArgumentException 任一连接简写只有认证信息而缺少地址
+     */
+    private static NacosPropetiesParse parse(EjSysProperties ejSysProperties, List<String> dataIds,
+                                             String defaultGroup, boolean checkConfigUrl) {
+        NacosPropetiesParse result = resolveConnections(connections(ejSysProperties));
         result.setNacosConfigFileExtension(ejSysProperties.getNacosConfigFileExtension());
         List<NacosDataId> dataIdsList = ListTs.mutableListOf();
         for (String entry : dataIds) {

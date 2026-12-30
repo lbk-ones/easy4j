@@ -42,6 +42,18 @@
             <optional>true</optional>
         </dependency>
 
+        <!-- H2 方言和 PostgreSQL 参数适配需要驱动类型，应用只引入实际使用的驱动。 -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <optional>true</optional>
+        </dependency>
+
 <!--        <dependency>-->
 <!--            <groupId>com.baomidou</groupId>-->
 <!--            <artifactId>mybatis-plus-spring-boot4-starter</artifactId>-->

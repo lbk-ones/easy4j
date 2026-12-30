@@ -4,7 +4,7 @@
 
 ## 构建并验证
 
-示例父 POM 和独立 SCA 工程优先导入 [ej-bom-slim](../ej-modules/ej-bom-slim/pom.xml)。控制台显式引入 MySQL 与 H2，RPC 显式引入 H2。更换驱动或启用 Excel 见[精简依赖](../.agents/skills/easy4j/references/boot4.md#精简-spring-boot-4-应用的运行依赖)。
+各应用在自己的 POM 中声明 JDBC 驱动。控制台使用 MySQL 和 H2，RPC、本地消息及 SCA 的认证、订单、账户、库存服务使用 H2。独立 SCA 工程通过 `ej-bom-springboot` 管理 Cloud 版本。更换驱动或启用 Excel 见[按需添加运行依赖](../.agents/skills/easy4j/references/boot4.md#精简-spring-boot-4-应用的运行依赖)。
 
 Windows 使用 Maven 3.9、PowerShell 7.4+，`JAVA_HOME` 与 `java` 均指向 JDK 17。在仓库根目录执行以下命令。
 

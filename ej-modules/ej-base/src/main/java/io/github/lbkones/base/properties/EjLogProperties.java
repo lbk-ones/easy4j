@@ -24,7 +24,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 请求日志的采集、写入和清理配置。
+ * 请求日志的采集、写入和清理配置。运行时按当前应用读取，调用方只在本次处理期间复用。
  */
 @Data
 public class EjLogProperties {
@@ -113,15 +113,12 @@ public class EjLogProperties {
     }
 
     /**
-     * 从当前绑定的 Easy4j 环境读取请求日志配置。
+     * 单独绑定当前应用的请求日志配置，后续读取可见属性源的刷新。
      *
      * @return 本次环境对应的请求日志配置
      */
     public static EjLogProperties current() {
-        if (Easy4j.currentEnvironment() == null) {
-            return new EjLogProperties();
-        }
-        return Easy4j.getEjSysProperties().getRequestLog();
+        return Easy4j.getRequestLogProperties();
     }
 
     /**

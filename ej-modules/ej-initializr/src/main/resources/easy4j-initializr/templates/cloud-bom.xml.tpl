@@ -1,3 +1,5 @@
+    <dependencyManagement>
+        <dependencies>
             <dependency>
                 <groupId>io.github.lbk-ones</groupId>
                 <artifactId>ej-bom-springboot</artifactId>
@@ -5,3 +7,5 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
+        </dependencies>
+    </dependencyManagement>

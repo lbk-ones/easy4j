@@ -45,6 +45,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.concurrent.ThreadLocalRandom;
 
+/**
+ * 在 MVC 请求开始和完成时分别读取所属应用的日志规则，按注解和配置选择输出方式。
+ * 派发之间只通过请求属性传递日志状态，完成时清理，配置不跨请求缓存。
+ */
 @Slf4j
 public class LogInterceptor extends AbstractEasy4JWebMvcHandler {
     private static final String CONTEXT = LogInterceptor.class.getName() + ".context";
@@ -99,20 +103,27 @@ public class LogInterceptor extends AbstractEasy4JWebMvcHandler {
         if (request.getAttribute(CONTEXT) != null) {
             return true;
         }
-        String mode = resolveMode(request, annotation);
+        /*
+         * 路径规则、写入方式和采样使用同一份配置，避免每次判断都重新绑定和匹配路径。
+         */
+        EjLogProperties properties = EjLogProperties.current();
+        Map<String, String> rule = matchingRule(request, properties);
+        String mode = resolveMode(rule, annotation);
         if ("OFF".equals(mode)) {
             return true;
         }
         boolean database = "DB".equals(mode);
-        String writeMode = EjLogProperties.current().getWriteMode();
+        String writeMode = properties.getWriteMode();
         if (!"sync".equalsIgnoreCase(writeMode) && !"async".equalsIgnoreCase(writeMode)) {
             log.error("请求日志写入模式无效：{}，使用 sync", writeMode);
             writeMode = "sync";
         }
         boolean async = database && "async".equalsIgnoreCase(writeMode);
-        // 同步写库和打印需要在请求开始前采样，避免未命中的请求产生写入。
+        /*
+         * 同步写库和打印需要在请求开始前采样，避免未命中的请求产生写入。
+         */
         if (annotation == null && !async
-                && ThreadLocalRandom.current().nextDouble() >= samplingRate(request, EjLogProperties.current())) {
+                && ThreadLocalRandom.current().nextDouble() >= samplingRate(rule, properties)) {
             SAMPLED_OUT.increment();
             return true;
         }
@@ -135,15 +146,25 @@ public class LogInterceptor extends AbstractEasy4JWebMvcHandler {
         return true;
     }
 
-    private String resolveMode(HttpServletRequest request, RequestLog annotation) {
-        Map<String, String> rule = matchingRule(request);
-        // 仅显式启用的路径可以采集未标注的接口。
+    /**
+     * 合并路径规则、方法注解和数据库日志开关，确定本次请求的输出方式。
+     *
+     * @param rule 请求命中的首条路径规则，未命中时为空映射
+     * @param annotation 方法上的日志注解，可为空
+     * @return 打印、写库或关闭模式，未知值按关闭处理
+     */
+    private String resolveMode(Map<String, String> rule, RequestLog annotation) {
+        /*
+         * 仅显式启用的路径可以采集未标注的接口。
+         */
         if (annotation == null && !Boolean.parseBoolean(rule.get("include-unannotated"))) {
             return "OFF";
         }
         String mode = annotation == null || annotation.writeToDb() ? "DB" : "PRINT";
         mode = rule.getOrDefault("mode", mode).toUpperCase(Locale.ROOT);
-        // YAML 中未加引号的 OFF 可能被解析成布尔值。
+        /*
+         * YAML 中未加引号的 OFF 可能被解析成布尔值。
+         */
         if ("FALSE".equals(mode)) {
             mode = "OFF";
         }
@@ -156,9 +177,18 @@ public class LogInterceptor extends AbstractEasy4JWebMvcHandler {
         return Set.of("OFF", "PRINT", "DB").contains(mode) ? mode : "OFF";
     }
 
-    private Map<String, String> matchingRule(HttpServletRequest request) {
-        // 配置顺序决定匹配优先级，具体路径应放在通配规则前。
-        List<Map<String, String>> rules = EjLogProperties.current().getRules();
+    /**
+     * 按配置顺序匹配当前请求的相对路径和 HTTP 方法，先匹配到的规则优先。
+     *
+     * @param request 当前请求
+     * @param properties 当前处理阶段读取的请求日志配置
+     * @return 首条匹配的规则，没有匹配时返回空映射
+     */
+    private Map<String, String> matchingRule(HttpServletRequest request, EjLogProperties properties) {
+        List<Map<String, String>> rules = properties.getRules();
+        if (rules.isEmpty()) {
+            return Collections.emptyMap();
+        }
         String path = request.getRequestURI().substring(request.getContextPath().length());
         for (Map<String, String> rule : rules) {
             String pattern = rule.get("path");
@@ -219,10 +249,15 @@ public class LogInterceptor extends AbstractEasy4JWebMvcHandler {
         if (!(value instanceof RequestContext context)) {
             return;
         }
-        // 先移除标记，避免异步派发重复完成同一条日志。
+        /*
+         * 先移除标记，避免异步派发重复完成同一条日志。
+         * 完成时重新读取配置，参数上限和异步采样都能感知请求执行期间的刷新。
+         */
         request.removeAttribute(CONTEXT);
+        EjLogProperties properties = null;
         try {
-            String collected = collectParameters(request, response);
+            properties = EjLogProperties.current();
+            String collected = collectParameters(request, response, properties.getMaxParameterBytes());
             String extra = context.record().getParams();
             context.record().setParams(StrUtil.isBlank(extra) ? collected : collected + "\n" + extra);
         } catch (Exception e) {
@@ -239,11 +274,18 @@ public class LogInterceptor extends AbstractEasy4JWebMvcHandler {
         }
         if (context.database()) {
             if (context.async()) {
-                EjLogProperties properties = EjLogProperties.current();
-                double rate = samplingRate(request, properties);
+                /*
+                 * 参数采集阶段若因配置绑定失败而跳过，仍按原有流程在异步采样前重试。
+                 */
+                if (properties == null) {
+                    properties = EjLogProperties.current();
+                }
+                double rate = samplingRate(matchingRule(request, properties), properties);
                 long slowMillis = properties.getSlowMillis();
                 long elapsed = Long.parseLong(snapshot.getProcessTime());
-                // 异常和慢请求始终保留，普通成功请求按比例采样。
+                /*
+                 * 异常和慢请求始终保留，普通成功请求按比例采样。
+                 */
                 if (shouldSampleOut(snapshot, elapsed, slowMillis, rate, ThreadLocalRandom.current().nextDouble())) {
                     SAMPLED_OUT.increment();
                     return;
@@ -255,7 +297,9 @@ public class LogInterceptor extends AbstractEasy4JWebMvcHandler {
                 return;
             }
             try {
-                // 异步执行时线程会改变，提交前记录所属应用，写入时重新绑定。
+                /*
+                 * 异步执行时线程会改变，提交前记录所属应用，写入时重新绑定。
+                 */
                 var owner = Easy4j.currentApplicationContext();
                 owner.getBean("requestLogExecutor", ThreadPoolTaskExecutor.class).execute(() -> {
                     try (var scope = Easy4j.useApplicationContext(owner)) {
@@ -272,9 +316,16 @@ public class LogInterceptor extends AbstractEasy4JWebMvcHandler {
         }
     }
 
-    private double samplingRate(HttpServletRequest request, EjLogProperties properties) {
+    /**
+     * 优先使用命中规则的采样比例，缺失或无法解析时沿用当前配置的默认值。
+     *
+     * @param rule 请求命中的路径规则，未命中时为空映射
+     * @param properties 当前处理阶段的请求日志配置
+     * @return 限制在 0 至 1 之间的保留比例
+     */
+    private double samplingRate(Map<String, String> rule, EjLogProperties properties) {
         double rate = properties.getSampleRate();
-        String routeRate = matchingRule(request).get("sample-rate");
+        String routeRate = rule.get("sample-rate");
         if (StrUtil.isNotBlank(routeRate)) {
             try {
                 rate = Double.parseDouble(routeRate);
@@ -293,7 +344,15 @@ public class LogInterceptor extends AbstractEasy4JWebMvcHandler {
                 && random >= Math.max(0, Math.min(1, rate));
     }
 
-    private String collectParameters(HttpServletRequest request, HttpServletResponse response) {
+    /**
+     * 采集请求参数和响应状态，隐藏敏感字段，仅处理应用已经读取的请求体。
+     *
+     * @param request 待记录的请求
+     * @param response 对应的响应
+     * @param maxParameterBytes 序列化参数的字节上限，最小为 1024
+     * @return 供日志使用的 JSON，超限时仅保留摘要
+     */
+    private String collectParameters(HttpServletRequest request, HttpServletResponse response, int maxParameterBytes) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("method", request.getMethod());
         result.put("route", request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
@@ -335,7 +394,9 @@ public class LogInterceptor extends AbstractEasy4JWebMvcHandler {
                     try {
                         result.put("body", mask(JacksonUtil.getMapper().readValue(body, Object.class)));
                     } catch (Exception e) {
-                        // 不输出无法解析的原文，避免泄露敏感字段。
+                        /*
+                         * 不输出无法解析的原文，避免泄露敏感字段。
+                         */
                         result.put("bodyStatus", "invalid-or-truncated");
                     }
                 }
@@ -344,9 +405,11 @@ public class LogInterceptor extends AbstractEasy4JWebMvcHandler {
             result.put("contentLength", request.getContentLengthLong());
         }
         String json = JacksonUtil.toJson(result);
-        int maxBytes = Math.max(1024, EjLogProperties.current().getMaxParameterBytes());
+        int maxBytes = Math.max(1024, maxParameterBytes);
         if (json.getBytes(StandardCharsets.UTF_8).length > maxBytes) {
-            // 超限时保留摘要，避免写入超过数据库字段容量或截断 JSON。
+            /*
+             * 超限时保留摘要，避免写入超过数据库字段容量或截断 JSON。
+             */
             result.remove("query");
             result.remove("form");
             result.remove("body");

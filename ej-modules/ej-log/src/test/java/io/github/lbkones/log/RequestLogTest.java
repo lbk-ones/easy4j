@@ -22,6 +22,7 @@ import io.github.lbkones.log.operate.OperateLogAutoConfiguration;
 import io.github.lbkones.log.operate.OperationLogAspect;
 import io.github.lbkones.webmvc.filter.RequestWrapperFilter;
 import io.github.lbkones.dbaccess.domain.SysLogRecord;
+import jakarta.servlet.http.HttpServletRequest;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -38,13 +39,14 @@ import org.springframework.web.method.HandlerMethod;
 import org.springframework.context.ApplicationContext;
 import org.mockito.MockedStatic;
 
-import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+/**
+ * 通过请求拦截器和写入入口验证日志配置、路径匹配、采样和脱敏，每个用例结束后还原应用环境。
+ */
 class RequestLogTest {
     /**
      * 全局禁用自动建表后，即使开启日志和清理，也不创建日志线程、清理任务或操作日志切面。
@@ -135,14 +137,23 @@ class RequestLogTest {
 
     public void unannotated() { }
 
-    @Test
-    void asyncUnannotatedFailureIsKeptWhenSamplingRateIsZero() throws Exception {
-        Easy4j.environment = new MockEnvironment()
+    /**
+     * 完成回调应读取请求处理中刷新的采样率，复用同一份配置采集参数并采样，失败请求始终保留。
+     *
+     * @param status 模拟的 HTTP 响应状态
+     * @throws Exception 测试处理方法解析失败
+     */
+    @ParameterizedTest
+    @CsvSource({"200", "500"})
+    void asyncSamplingUsesRefreshedRateAndKeepsFailures(int status) throws Exception {
+        var environment = new MockEnvironment()
+                .withProperty("easy4j.server-port", "invalid")
                 .withProperty("easy4j.db-request-log-enable", "true")
                 .withProperty("easy4j.request-log.write-mode", "async")
                 .withProperty("easy4j.request-log.rules[0].path", "/temporary/**")
                 .withProperty("easy4j.request-log.rules[0].include-unannotated", "true")
-                .withProperty("easy4j.request-log.rules[0].sample-rate", "0");
+                .withProperty("easy4j.request-log.rules[0].sample-rate", "1");
+        Easy4j.environment = environment;
         ApplicationContext applicationContext = mock(ApplicationContext.class);
         RequestLogBatchWriter writer = mock(RequestLogBatchWriter.class);
         Easy4j.applicationContext = applicationContext;
@@ -152,7 +163,8 @@ class RequestLogTest {
         SysLogRecord snapshot = new SysLogRecord();
         snapshot.setProcessTime("10");
         snapshot.setStatus("1");
-        try (MockedStatic<DbLog> dbLog = mockStatic(DbLog.class)) {
+        try (MockedStatic<DbLog> dbLog = mockStatic(DbLog.class);
+             var settings = mockStatic(EjLogProperties.class, CALLS_REAL_METHODS)) {
             dbLog.when(() -> DbLog.beginRequest(anyString(), anyString(), eq(false))).thenReturn(record);
             dbLog.when(() -> DbLog.finishRequest(eq(record), isNull(), anyLong())).thenReturn(snapshot);
             MockHttpServletRequest request = new MockHttpServletRequest("GET", "/temporary/test");
@@ -160,34 +172,65 @@ class RequestLogTest {
             HandlerMethod handler = new HandlerMethod(this, getClass().getMethod("unannotated"));
             LogInterceptor interceptor = new LogInterceptor();
             assertTrue(interceptor.preHandle(request, response, handler));
-            response.setStatus(500);
+            settings.verify(EjLogProperties::current, times(1));
+            environment.setProperty("easy4j.request-log.rules[0].sample-rate", "0");
+            response.setStatus(status);
             interceptor.afterCompletion(request, response, null, handler);
-            assertEquals("0", snapshot.getStatus());
-            verify(writer).submit(snapshot);
+            settings.verify(EjLogProperties::current, times(2));
+            if (status == 500) {
+                assertEquals("0", snapshot.getStatus());
+                verify(writer).submit(snapshot);
+            } else {
+                verify(writer, never()).submit(any());
+            }
         }
     }
 
+    /**
+     * 同一拦截器在后续请求中应读取最新的路径规则与写库开关。
+     *
+     * @throws Exception 测试处理方法解析失败
+     */
     @Test
     void unannotatedRequestsRequireExplicitPathOptIn() throws Exception {
         MockEnvironment environment = new MockEnvironment()
                 .withProperty("easy4j.db-request-log-enable", "true")
+                .withProperty("easy4j.request-log.write-mode", "sync")
                 .withProperty("easy4j.request-log.rules[0].path", "/temporary/**")
                 .withProperty("easy4j.request-log.rules[0].mode", "PRINT");
         Easy4j.environment = environment;
         LogInterceptor interceptor = new LogInterceptor();
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/temporary/test");
-        Method resolve = LogInterceptor.class.getDeclaredMethod("resolveMode", jakarta.servlet.http.HttpServletRequest.class, RequestLog.class);
-        resolve.setAccessible(true);
-        assertEquals("OFF", resolve.invoke(interceptor, request, null));
+        var handler = new HandlerMethod(this, getClass().getMethod("unannotated"));
+        assertRequestMode(interceptor, "/temporary/test", handler, "OFF");
         environment.setProperty("easy4j.request-log.rules[0].include-unannotated", "true");
-        assertEquals("PRINT", resolve.invoke(interceptor, request, null));
-        request.setRequestURI("/other");
-        assertEquals("OFF", resolve.invoke(interceptor, request, null));
-        request.setRequestURI("/temporary/test");
+        assertRequestMode(interceptor, "/temporary/test", handler, "PRINT");
+        assertRequestMode(interceptor, "/other", handler, "OFF");
         environment.setProperty("easy4j.request-log.rules[0].mode", "DB");
-        assertEquals("DB", resolve.invoke(interceptor, request, null));
+        assertRequestMode(interceptor, "/temporary/test", handler, "DB");
         environment.setProperty("easy4j.db-request-log-enable", "false");
-        assertEquals("OFF", resolve.invoke(interceptor, request, null));
+        assertRequestMode(interceptor, "/temporary/test", handler, "OFF");
+    }
+
+    /**
+     * 在同步模式下核对是否开始记录及是否写库，确保同次请求开始时只读取一份日志配置。
+     *
+     * @param interceptor 待验证的拦截器
+     * @param path 请求路径
+     * @param handler 对应的处理方法
+     * @param mode 预期输出方式，取 OFF、PRINT 或 DB
+     */
+    private void assertRequestMode(LogInterceptor interceptor, String path, HandlerMethod handler, String mode) {
+        try (var logs = mockStatic(DbLog.class);
+             var settings = mockStatic(EjLogProperties.class, CALLS_REAL_METHODS)) {
+            var request = new MockHttpServletRequest("POST", path);
+            assertTrue(interceptor.preHandle(request, new MockHttpServletResponse(), handler));
+            settings.verify(EjLogProperties::current, times(1));
+            if ("OFF".equals(mode)) {
+                logs.verifyNoInteractions();
+            } else {
+                logs.verify(() -> DbLog.beginRequest(anyString(), anyString(), eq("DB".equals(mode))));
+            }
+        }
     }
 
     @Test
@@ -256,28 +299,33 @@ class RequestLogTest {
         assertFalse(LogInterceptor.shouldSampleOut(record, 10, 1000, 0, 0.5));
     }
 
+    /**
+     * 优先使用第一条匹配规则，打印注解不升级为写库，未标注接口遵循路径采样率。
+     *
+     * @throws Exception 测试处理方法解析失败
+     */
     @Test
     void pathRulesAndAnnotationControlOutput() throws Exception {
-        Easy4j.environment = new MockEnvironment()
+        var environment = new MockEnvironment()
                 .withProperty("easy4j.db-request-log-enable", "true")
+                .withProperty("easy4j.request-log.write-mode", "sync")
                 .withProperty("easy4j.request-log.rules[0].path", "/orders/private/**")
                 .withProperty("easy4j.request-log.rules[0].mode", "OFF")
                 .withProperty("easy4j.request-log.rules[1].path", "/orders/**")
                 .withProperty("easy4j.request-log.rules[1].mode", "DB")
-                .withProperty("easy4j.request-log.rules[1].sample-rate", "0.2");
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/orders/private/1");
-        Method resolve = LogInterceptor.class.getDeclaredMethod("resolveMode", jakarta.servlet.http.HttpServletRequest.class, RequestLog.class);
-        resolve.setAccessible(true);
+                .withProperty("easy4j.request-log.rules[1].include-unannotated", "true")
+                .withProperty("easy4j.request-log.rules[1].sample-rate", "0");
+        Easy4j.environment = environment;
         LogInterceptor interceptor = new LogInterceptor();
-        RequestLog database = getClass().getMethod("writeDatabase").getAnnotation(RequestLog.class);
-        RequestLog print = getClass().getMethod("printOnly").getAnnotation(RequestLog.class);
-        assertEquals("OFF", resolve.invoke(interceptor, request, database));
-        request.setRequestURI("/orders/1");
-        assertEquals("DB", resolve.invoke(interceptor, request, database));
-        assertEquals("PRINT", resolve.invoke(interceptor, request, print));
-        Method matchingRule = LogInterceptor.class.getDeclaredMethod("matchingRule", jakarta.servlet.http.HttpServletRequest.class);
-        matchingRule.setAccessible(true);
-        assertEquals("0.2", ((Map<?, ?>) matchingRule.invoke(interceptor, request)).get("sample-rate"));
+        var database = new HandlerMethod(this, getClass().getMethod("writeDatabase"));
+        var print = new HandlerMethod(this, getClass().getMethod("printOnly"));
+        var unannotated = new HandlerMethod(this, getClass().getMethod("unannotated"));
+        assertRequestMode(interceptor, "/orders/private/1", database, "OFF");
+        assertRequestMode(interceptor, "/orders/1", database, "DB");
+        assertRequestMode(interceptor, "/orders/1", print, "PRINT");
+        assertRequestMode(interceptor, "/orders/1", unannotated, "OFF");
+        environment.setProperty("easy4j.request-log.rules[1].sample-rate", "1");
+        assertRequestMode(interceptor, "/orders/1", unannotated, "DB");
     }
 
     @Test
@@ -296,6 +344,11 @@ class RequestLogTest {
         });
     }
 
+    /**
+     * 确认表单和查询参数均被记录，并隐藏编码后的敏感键对应的值。
+     *
+     * @throws Exception 测试处理方法解析失败
+     */
     @Test
     void formAndQueryParametersAreRecordedAndMasked() throws Exception {
         Easy4j.environment = new MockEnvironment().withProperty("easy4j.request-log.max-parameter-bytes", "16384");
@@ -304,15 +357,18 @@ class RequestLogTest {
         request.setQueryString("name=alice&%70assword=secret");
         request.addParameter("name", "alice");
         request.addParameter("password", "secret");
-        Method collect = LogInterceptor.class.getDeclaredMethod("collectParameters", jakarta.servlet.http.HttpServletRequest.class, jakarta.servlet.http.HttpServletResponse.class);
-        collect.setAccessible(true);
-        String result = (String) collect.invoke(new LogInterceptor(), request, new MockHttpServletResponse());
+        String result = loggedParameters(request);
         assertTrue(result.contains("form"));
         assertTrue(result.contains("query"));
         assertTrue(result.contains("alice"));
         assertFalse(result.contains("secret"));
     }
 
+    /**
+     * 验证完成请求时从缓存中采集并脱敏业务已经读取的 JSON。
+     *
+     * @throws Exception 读取请求体或测试处理方法解析失败
+     */
     @Test
     void jsonIsCollectedOnlyAfterApplicationReadsIt() throws Exception {
         Easy4j.environment = new MockEnvironment().withProperty("easy4j.request-log.max-parameter-bytes", "16384");
@@ -321,10 +377,29 @@ class RequestLogTest {
         request.setContent("{\"name\":\"alice\",\"password\":\"secret\"}".getBytes(StandardCharsets.UTF_8));
         ContentCachingRequestWrapper cached = new ContentCachingRequestWrapper(request, 1024);
         cached.getInputStream().readAllBytes();
-        Method collect = LogInterceptor.class.getDeclaredMethod("collectParameters", jakarta.servlet.http.HttpServletRequest.class, jakarta.servlet.http.HttpServletResponse.class);
-        collect.setAccessible(true);
-        String result = (String) collect.invoke(new LogInterceptor(), cached, new MockHttpServletResponse());
+        String result = loggedParameters(cached);
         assertTrue(result.contains("alice"));
         assertFalse(result.contains("secret"));
+    }
+
+    /**
+     * 通过打印模式的开始和完成回调读取实际记录的参数，不连接数据库。
+     *
+     * @param request 已设置参数或缓存请求体的请求
+     * @return 完成回调采集到的参数 JSON
+     * @throws Exception 测试处理方法解析失败
+     */
+    private String loggedParameters(HttpServletRequest request) throws Exception {
+        var interceptor = new LogInterceptor();
+        var response = new MockHttpServletResponse();
+        var handler = new HandlerMethod(this, getClass().getMethod("printOnly"));
+        var record = new SysLogRecord();
+        try (var logs = mockStatic(DbLog.class)) {
+            logs.when(() -> DbLog.beginRequest(anyString(), anyString(), eq(false))).thenReturn(record);
+            logs.when(() -> DbLog.finishRequest(eq(record), isNull(), anyLong())).thenReturn(record);
+            assertTrue(interceptor.preHandle(request, response, handler));
+            interceptor.afterCompletion(request, response, null, handler);
+            return record.getParams();
+        }
     }
 }

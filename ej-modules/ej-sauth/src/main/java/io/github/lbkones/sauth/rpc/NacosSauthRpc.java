@@ -34,7 +34,7 @@ final class NacosSauthRpc implements SauthRpc {
      */
     NacosSauthRpc(Easy4jContext context) {
         this.context = context;
-        this.apiPrefix = Easy4j.getEjSysProperties().getSauth().getApiPrefix();
+        this.apiPrefix = Easy4j.getSauthProperties().getApiPrefix();
     }
 
     /**

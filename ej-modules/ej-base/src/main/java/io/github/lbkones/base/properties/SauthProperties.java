@@ -24,6 +24,7 @@ import lombok.Setter;
 import org.springframework.boot.context.properties.source.ConfigurationPropertyName;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySource;
 import org.springframework.boot.context.properties.source.ConfigurationPropertyState;
+import org.springframework.context.EnvironmentAware;
 import org.springframework.core.env.Environment;
 
 import java.util.List;
@@ -33,10 +34,11 @@ import java.util.regex.Pattern;
 /**
  * 统一绑定 easy4j.sauth 下的认证、登录策略和授权选项。单点登录按字段继承普通登录策略。
  * 固定账号的默认值在读取时根据列表推导，保留显式值且与属性绑定顺序无关。密钥不参与字符串输出。
+ * 绑定时关联所属应用，缺省签名密钥随该环境回收，手动创建的实例独立持有密钥。
  */
 @Getter
 @Setter
-public class SauthProperties {
+public class SauthProperties implements EnvironmentAware {
     private static final String DEFAULT_JWT_SECRET = "31a9gquinkaywjlxuhtlailg7sa56h5a856adf7i38";
     private static final ConfigurationPropertyName ACCOUNTS_KEY =
             ConfigurationPropertyName.of("easy4j.sauth.accounts");
@@ -170,11 +172,20 @@ public class SauthProperties {
     private static final Map<Object, String> GENERATED_JWT_SECRETS = MapUtil.weakKeyMap();
 
     /**
-     * 由根配置传递所属环境，避免跨应用读取时误用当前线程所在的环境。
+     * 保存绑定时的所属环境，避免跨应用读取时误用当前线程所在的环境。
      */
     @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.PACKAGE)
     private transient Environment environment;
+
+    /**
+     * 完整绑定和单独绑定认证配置时都使用应用环境作为缺省签名密钥的作用域。
+     *
+     * @param environment 配置所属应用的环境，绑定完成后在读取密钥前设置
+     */
+    @Override
+    public void setEnvironment(Environment environment) {
+        this.environment = environment;
+    }
 
     /**
      * JWT 签名和验签密钥。配置 accounts 后，省略此项会按应用环境生成随机密钥，重启后更换。
@@ -259,8 +270,8 @@ public class SauthProperties {
     }
 
     /**
-     * 固定登录凭据，显示名默认取本账号的登录名。启动时交由认证模块生成密码摘要。
-     * 禁止在日志中输出配置内容。
+     * 固定登录凭据和启停状态，显示名默认取本账号的登录名。认证端按所属环境的当前列表查询，
+     * 密码仅供生成账号摘要，禁止在日志中输出配置内容。
      */
     @Getter
     @Setter
@@ -297,6 +308,12 @@ public class SauthProperties {
          * 由 Spring 解析占位符，保留密码中的空格与美元符号。
          */
         private String password;
+
+        /**
+         * 仅禁用当前账号。默认允许登录，禁用期间已有令牌也不能通过身份校验。
+         */
+        @SpringVs(desc = "是否禁用此固定账号，默认 false。配置刷新后下次认证生效。")
+        private boolean disabled;
     }
 
     /**

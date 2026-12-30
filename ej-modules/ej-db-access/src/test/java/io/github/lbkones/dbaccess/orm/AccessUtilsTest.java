@@ -17,6 +17,7 @@ package io.github.lbkones.dbaccess.orm;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
+import io.github.lbkones.base.starter.env.Easy4j;
 import io.github.lbkones.pure.bean.ReflectUtil;
 import java.lang.reflect.Field;
 import java.sql.JDBCType;
@@ -35,17 +36,23 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.StandardEnvironment;
 
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+/**
+ * 验证数据库访问工具的字段映射、连接和配置行为，每个用例独立创建访问实例并清理线程状态。
+ */
 class AccessUtilsTest {
     private AccessConfig config;
     private AccessUtils utils;
@@ -67,6 +74,28 @@ class AccessUtilsTest {
     @AfterEach
     void tearDown() {
         ContextHolder.remove();
+    }
+
+    /**
+     * 未设置时不产生覆盖项，配置异常可回退，修复后同一个访问实例应读取到最新值。
+     */
+    @Test
+    void reloadsOnlyOrmOverrides() {
+        var environment = new StandardEnvironment();
+        var sources = environment.getPropertySources();
+        try (var ignored = Easy4j.useEnvironment(environment)) {
+            assertNull(utils.getSpringOrmProperties());
+            sources.addFirst(new MapPropertySource("orm", Map.of("easy4j.orm.slow-sql-time", "invalid")));
+            assertNull(utils.getSpringOrmProperties());
+            /*
+             * 故意保留不合法的无关配置，确保 ORM 不触发全局绑定。
+             */
+            sources.replace("orm", new MapPropertySource("orm", Map.of(
+                    "easy4j.orm.slow-sql-time", 25, "easy4j.server-port", "invalid")));
+            assertEquals(25L, utils.getSpringOrmProperties().getSlowSqlTime());
+            sources.remove("orm");
+            assertNull(utils.getSpringOrmProperties());
+        }
     }
 
     /**

@@ -147,7 +147,7 @@ final class ProjectGenerator {
     }
 
     /**
-     * 合并 Starter、模板和可选功能。依赖管理先应用精简规则，再按需导入 Cloud 版本。
+     * 合并 Starter、模板和可选功能。按模板声明数据库驱动，仅在使用 Cloud 组件时生成依赖管理。
      * 预览与下载均调用此方法，目录条目用末尾斜线标记。启用身份服务时为示例请求附带会话认证。
      *
      * @param request 一个项目的完整选项
@@ -276,7 +276,7 @@ final class ProjectGenerator {
          */
         boolean usesCloud = Stream.concat(starter.includes.stream(), dependencies.stream())
                 .anyMatch(id -> id.startsWith("ej-spring-cloud-"));
-        values.put("{{cloudBom}}", usesCloud ? "\n" + templates.get("cloud-bom.xml").stripTrailing() : "");
+        values.put("{{cloudBom}}", usesCloud ? "\n\n" + templates.get("cloud-bom.xml").stripTrailing() : "");
         values.put("{{dependencies}}", pom.toString().stripTrailing());
         if (request.features().contains("crud")) {
             bindCrud(values, starter, dependencies, config, request.packageName());

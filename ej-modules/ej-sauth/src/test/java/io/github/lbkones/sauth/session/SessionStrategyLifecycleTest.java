@@ -1,7 +1,11 @@
 package io.github.lbkones.sauth.session;
 
-import io.github.lbkones.sauth.context.Easy4jSecurityContext;
+import io.github.lbkones.base.starter.env.Easy4j;
 import io.github.lbkones.pure.system.SysConstant;
+import io.github.lbkones.pure.time.SystemClock;
+import io.github.lbkones.sauth.context.Easy4jSecurityContext;
+import io.github.lbkones.sauth.domain.SecuritySession;
+import io.github.lbkones.sauth.domain.SecurityUser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -9,17 +13,21 @@ import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.mock.env.MockPropertySource;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 
 /**
- * 以会话接口注册策略，不安装注解后处理器，复现 AOT 未生成实现类字段注入的场景。
+ * 验证以会话接口注册策略时的依赖注入，以及会话存续期间认证配置的动态读取。
  * 每个用例单独创建并关闭容器，无需外部数据库或 Redis。
  */
 class SessionStrategyLifecycleTest {
@@ -74,6 +82,34 @@ class SessionStrategyLifecycleTest {
             var strategy = assertInstanceOf(RedisSessionStrategy.class, context.getBean(SessionStrategy.class));
             assertSame(cache, strategy.cacheManager);
             assertNull(strategy.getSession("missing"));
+        }
+    }
+
+    /**
+     * 在同一个缓存策略中调大续期窗口并修改有效期。下一次续期应同时使用两项新值，
+     * 创建和续期都不能触发应用根配置绑定。
+     */
+    @Test
+    void renewsCachedSessionsWithCurrentAuthenticationSettings() {
+        var environment = new MockEnvironment();
+        var source = spy(new MockPropertySource("session")
+                .withProperty("easy4j.server-port", "8080")
+                .withProperty("easy4j.sauth.session-expire-time-seconds", "60")
+                .withProperty("easy4j.sauth.session-refresh-time-remaining", "10"));
+        environment.getPropertySources().addFirst(source);
+        var strategy = new RedisSessionStrategy();
+        strategy.cacheManager = new ConcurrentMapCacheManager();
+        long now = SystemClock.now();
+        try (var ignored = Easy4j.useEnvironment(environment); var clock = mockStatic(SystemClock.class)) {
+            clock.when(SystemClock::now).thenReturn(now);
+            var session = new SecuritySession().init(SecurityUser.of(1L, "viewer", null));
+            var token = strategy.saveSession(session).getShaToken();
+            assertEquals(now + 60_000L, strategy.refreshSession(token, null, null).getExpireTimeSeconds());
+            source.setProperty("easy4j.sauth.session-refresh-time-remaining", "60");
+            source.setProperty("easy4j.sauth.session-expire-time-seconds", "120");
+            strategy.refreshSession(token, null, null);
+            assertEquals(now + 120_000L, strategy.getSession(token).getExpireTimeSeconds());
+            verify(source, never()).getProperty("easy4j.server-port");
         }
     }
 

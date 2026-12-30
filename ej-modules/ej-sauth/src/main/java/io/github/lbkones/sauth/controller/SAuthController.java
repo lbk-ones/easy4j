@@ -71,7 +71,7 @@ public class SAuthController {
         }
         var identity = SauthRpcProvider.snapshot(online);
         if (seconds != null) {
-            int limit = Easy4j.getEjSysProperties().getSauth().getSessionExpireTimeSeconds();
+            int limit = Easy4j.getSauthProperties().getSessionExpireTimeSeconds();
             if (seconds < 1) throw new EasyException(BusCode.A00035);
             var session = sessionStrategy.refreshSession(identity.getToken(), Math.min(limit, seconds), TimeUnit.SECONDS);
             if (session == null || !session.isValid()) throw new EasyException(BusCode.A00035);
@@ -155,7 +155,7 @@ public class SAuthController {
      */
     @GetMapping("refreshSession/{token}")
     public EasyResult<SecuritySession> refreshSession(@PathVariable String token) {
-        int seconds = Easy4j.getEjSysProperties().getSauth().getSessionExpireTimeSeconds();
+        int seconds = Easy4j.getSauthProperties().getSessionExpireTimeSeconds();
         return EasyResult.ok(sessionStrategy.refreshSession(token, seconds, TimeUnit.SECONDS));
     }
 

@@ -64,6 +64,7 @@
 | `easy4j.sauth.session-memory-max-size` | JVM 内存会话上限，默认 1024 条，须为正整数。按最近最少使用原则淘汰，重启后全部失效 |
 | `easy4j.sauth.accounts` | 默认启用本地[固定账号登录](ej-modules/ej-sauth/README.md#固定账号登录)，[六项默认值](ej-modules/ej-sauth/README.md#接入前准备)可逐项覆盖。本地固定账号要求默认用户加载器、关闭内置 RBAC 和非空列表，空列表不会回退到用户表 |
 | `easy4j.sauth.accounts[0].username`、`easy4j.sauth.accounts[0].username-cn`、`easy4j.sauth.accounts[0].password` | 从 0 连续编号，每项填写登录名和密码。省略 `username-cn` 时，显示名默认使用该账号的 `username`。仅允许列表内账号登录 |
+| `easy4j.sauth.accounts[0].disabled` | 默认 `false`。设为 `true` 时只禁用该账号，登录提示“账号已禁用”（`A00055`）。应用环境[刷新账号列表](ej-modules/ej-sauth/README.md#动态更新固定账号)后，新增和禁用在下次认证时生效 |
 | `easy4j.sauth.user-impl-type` | 省略 `accounts` 时，`default` 使用内置用户表，`extra` 由应用提供加载器 |
 | `easy4j.sauth.cache-authority` | 缓存权限列表 |
 | `easy4j.sauth.register-to-nacos` | 服务端向 Nacos 注册并提供内部 HTTP 接口。配置 `accounts` 时默认关闭，否则默认开启 |

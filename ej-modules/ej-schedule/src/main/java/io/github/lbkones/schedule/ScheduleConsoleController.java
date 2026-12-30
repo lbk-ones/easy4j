@@ -190,7 +190,7 @@ public class ScheduleConsoleController {
     }
 
     /**
-     * 分页查询当前中心的执行流水，只读取列表展示需要的元数据。
+     * 分页查询当前中心的执行流水，按本次查询的控制台上限限制每页记录数。
      *
      * @param jobId 完整任务键，可空
      * @param handler 处理器名称，可空
@@ -217,7 +217,10 @@ public class ScheduleConsoleController {
             return failure(response, SC_BAD_REQUEST, "页码必须为正数，开始时间必须早于结束时间");
         }
         return readHistory(response, history -> {
-            int limit = Easy4j.getEjSysProperties().getConsole().getMaxPageSize();
+            /*
+             * 仅查询执行流水时读取控制台配置，下一次翻页即可使用刷新后的限制。
+             */
+            int limit = Easy4j.getConsoleProperties().getMaxPageSize();
             int size = Math.max(1, Math.min(HISTORY_PAGE_SIZE, limit));
             var result = history.page(jobId, handler, workerId, status, from, to,
                     page == null ? 1 : page, size, batchId);

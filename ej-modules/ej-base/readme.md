@@ -20,11 +20,29 @@ easy4j:
 | 场景 | 推荐入口 | 读取行为 |
 | --- | --- | --- |
 | Spring 组件读取一组参数、嵌套对象或集合 | 注入 `EjSysProperties` | 使用容器已绑定的对象和字段默认值 |
-| 启动期尚无 Bean，或需要按指定环境重新绑定 | `getEjSysPropertiesFromEnv(env)` | 通过 Binder 绑定当时可见的 `easy4j.*`，每次返回新对象 |
+| 启动期尚无 Bean，或需要完整配置 | `getEjSysPropertiesFromEnv(env)` | 通过 Binder 绑定当时可见的 `easy4j.*`，属性源直接提供根对象时沿用该实例 |
+| 请求中读取当前模块的配置 | [按模块读取](#按模块读取运行时配置) | 只绑定所需的配置，下一次调用读取更新后的环境 |
 | 已有环境，只取一个值 | `getEnvProperty(key, Integer.class, env)` | 可选值可能为 `null`，需要兜底时在 `env` 前传默认值 |
 | 缺值必须中止 | `getRequiredEnvProperty(key, String.class, env)` | 框架回退后仍为空才抛出 `EasyException` |
 | 没有显式环境且当前应用明确 | `getEjSysProperties()`、`getProperty(key, Integer.class)`、`getRequiredProperty(key)` | 使用当前环境，省略类型的单键方法返回字符串 |
 | 只查 Spring 环境中已存在的键 | `env.getProperty(key, Integer.class)` | 不额外执行 Easy4j 的别名和字段默认值回退 |
+
+## 按模块读取运行时配置
+
+以下入口适用于 3.0.2 标签之后的源码。除特别标注外均为 `Easy4j` 的静态方法。`env` 为所属应用的 Spring `Environment`，传入 `null` 时使用当前环境。
+
+| 配置范围 | 读取入口 |
+| --- | --- |
+| 认证、登录、固定账号 | `getSauthProperties()`、`getSauthPropertiesFromEnv(env)` |
+| 控制台和代码生成 | `getConsoleProperties()`、`getCodeGenProperties()` |
+| 请求日志 | `getRequestLogProperties()` 或 `EjLogProperties.current()` |
+| 接口加解密 | `getEncryptionPropertiesFromEnv(env)` |
+| ORM 覆盖项 | `getOrmProperties()`，未设置时返回 `null` |
+| RPC、功能禁用项、主库地址 | `getRpcPropertiesFromEnv(env)`、`getDisabledPropertiesFromEnv(env)`、`getDataSourceUrlFromEnv(env)` |
+
+同一次查询或鉴权可把结果保存在局部变量中。后续调用重新读取应用环境，保留 Spring 的属性源顺序、宽松命名和占位符解析。直接提供配置对象时沿用该对象的优先级，调用方应只读使用。绑定失败时，模块读取入口抛出绑定异常。读取其他模块不会触发本模块的绑定和校验。
+
+刷新生效的前提是配置已经写入应用环境。读取入口不订阅配置中心，启动时创建的组件和已建立的连接仍由各模块管理。RPC 运行时通过 `NacosPropetiesParse.forRegistryFromEnv(env, overrides)` 合并注册连接，沿用启动时的分组和凭据继承规则。
 
 ## 回退与隔离
 

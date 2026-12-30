@@ -81,8 +81,10 @@ class ConsoleServletTest {
 
                 /*
                  * 保留一个缺省字段并显式清空副标题，区分未配置与主动隐藏。
+                 * 同时加入无法绑定的其他模块配置，验证请求只绑定控制台子树。
                  */
                 context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("console-appearance", Map.of(
+                        "easy4j.server-port", "invalid",
                         "easy4j.console.appearance.brand-name", "订单平台",
                         "easy4j.console.appearance.brand-subtitle", "",
                         "easy4j.console.appearance.home-title", "运维中心",

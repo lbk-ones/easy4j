@@ -269,10 +269,14 @@ public class SecuritySession implements ISecurityEasy4jSession {
     public SecuritySession init(ISecurityEasy4jUser reqUser) {
         String username = reqUser.getUsername();
         String usernameCn = reqUser.getUsernameCn();
-        long duration = Easy4j.getEjSysProperties().getSauth().getSessionExpireTimeSeconds() * 1000L;
+        /*
+         * 会话时长和签名密钥取自同一次配置读取，签发令牌时无需再查询环境。
+         */
+        var settings = Easy4j.getSauthProperties();
+        long duration = settings.getSessionExpireTimeSeconds() * 1000L;
         long expireTimeMilli = SystemClock.now() + duration;
         this.shaTokenType = reqUser instanceof LoginAccount input && input.isPortal() ? PORTAL_TOKEN : null;
-        this.realToken = JWTUtils.genJwtToken(username, usernameCn, expireTimeMilli, null);
+        this.realToken = JWTUtils.genJwtToken(username, usernameCn, expireTimeMilli, settings.getJwtSecret());
         this.shaTokenSalt = genSalt();
         this.shaToken = genShaToken();
         this.isInvalid = 0;

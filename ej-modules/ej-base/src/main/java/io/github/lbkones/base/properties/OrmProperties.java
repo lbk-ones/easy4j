@@ -23,7 +23,7 @@ import java.util.List;
  */
 @Data
 public class OrmProperties {
-
+    public static final String PREFIX = "easy4j.orm";
 
     /**
      * 是否加入spring当前事务,默认 true

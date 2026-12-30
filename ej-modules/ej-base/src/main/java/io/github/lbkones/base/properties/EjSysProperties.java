@@ -356,7 +356,7 @@ public class EjSysProperties implements EnvironmentAware {
     @SpringVs(
             desc = "nacos配置中心namespace，如果设置了这个 则配置中心和注册中心可以不用填namespace"
     )
-    private String nacosNamespace = "public";
+    private String nacosNamespace = NacosPropetiesParse.DEFAULT_NAMESPACE;
 
     /**
      * 单服务简单链路追踪，默认未开启，true为开启

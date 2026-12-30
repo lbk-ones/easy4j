@@ -102,51 +102,65 @@ public class EncryptionUtil {
     }
 
     /**
-     * 自动根据全局配置来判断是否应该加密
+     * 根据当前应用的开关先脱敏，再判断是否加密响应，同一次判断使用同一份配置。
+     *
+     * @param object 待处理的响应对象，可为空
+     * @param request 用于查找控制器和跳过规则的请求
+     * @return 按配置处理后的响应对象，输入为空时返回空
+     * @throws RuntimeException 序列化或加密失败时抛出
      */
     public static Object autoEncrypt(Object object, HttpServletRequest request) {
-        if (object == null) return object;
+        if (object == null) return null;
         EncryptionProperties encryptionProperties = SUtils.getEncryptProperties();
         EncryptionProvider provider = EncryptionProviderFactory.get(encryptionProperties.getEncryptionType());
-        // 如果这个字段为false 那么禁用字段脱敏，禁用接口加解密
+        /*
+         * 总开关同时控制脱敏和接口加解密。单独关闭接口加解密时，仍保留脱敏结果。
+         */
         if (!encryptionProperties.isEnabled()) {
             return object;
         }
-        // 先进行字段脱敏
         object = MaskingUtil.maskFields(object);
-        // 如果禁用了 接口加解密 那么只保留响应字段脱敏功能
         if (encryptionProperties.isDisabledApiEnc()) {
             return object;
         }
-        if (needEncrypt(request) && provider != null) {
-            // 然后进行加密
+        if (needEncrypt(request, encryptionProperties) && provider != null) {
             return EncryptionUtil.encryptObject(object, provider, false);
-        } else {
-            return object;
         }
-
+        return object;
     }
 
     /**
-     * 判断这个请求是否应该加密
+     * 独立判断请求是否应加密，在需要匹配排除包时读取最新配置。
      *
-     * @param request 请求request
-     * @return boolean
+     * @param request 当前请求
+     * @return 需要加密时返回真，解析处理器失败时沿用跳过规则
      */
     public static boolean needEncrypt(HttpServletRequest request) {
+        return needEncrypt(request, null);
+    }
+
+    /**
+     * 依次检查方法注解、包名前缀和类注解，复用调用方为本次响应读取的配置。
+     *
+     * @param request 当前请求
+     * @param properties 已读取的加密配置，独立调用时为空
+     * @return 需要加密时返回真，处理器不可用或命中排除规则时返回假
+     */
+    private static boolean needEncrypt(HttpServletRequest request, EncryptionProperties properties) {
         try {
             Object mappingHandlerMapping = SUtils.getBean("requestMappingHandlerMapping");
             if (mappingHandlerMapping instanceof RequestMappingHandlerMapping requestMappingHandlerMapping) {
                 Object handler = Objects.requireNonNull(requestMappingHandlerMapping.getHandler(request)).getHandler();
                 if (handler instanceof HandlerMethod handlerMethod) {
-                    // 检查方法上的 @NoEncrypt
                     NoEncrypt methodAnnotation = handlerMethod.getMethodAnnotation(NoEncrypt.class);
                     if (methodAnnotation != null) {
                         return false;
                     }
-                    EncryptionProperties encryptionProperties = SUtils.getEncryptProperties();
+                    if (properties == null) {
+                        properties = SUtils.getEncryptProperties();
+                    }
                     Class<?> beanType = handlerMethod.getBeanType();
-                    String skipList = encryptionProperties.getSkipList();
+                    String skipList = properties.getSkipList();
                     List<String> split = StrUtil.splitFields(skipList, SP.COMMA);
                     String name = beanType.getName();
                     for (String s : split) {
@@ -154,7 +168,6 @@ public class EncryptionUtil {
                             return false;
                         }
                     }
-                    // 检查类上的 @NoEncrypt
                     NoEncrypt classAnnotation = beanType.getAnnotation(NoEncrypt.class);
                     return classAnnotation == null;
                 }
@@ -163,7 +176,9 @@ public class EncryptionUtil {
             return false;
 
         } catch (Exception e) {
-            // 如果获取 handler 失败，就不解密了
+            /*
+             * 沿用处理器解析失败时跳过加密的行为。
+             */
             return false;
         }
     }

@@ -40,7 +40,7 @@ public final class StorageConsoleController {
         if (store == null) store = manager.defaultStore();
         String name = request.getParameter("name");
         String page = request.getParameter("page");
-        int size = Math.min(20, Math.max(1, Easy4j.getEjSysProperties().getConsole().getMaxPageSize()));
+        int size = Math.min(20, Math.max(1, Easy4j.getConsoleProperties().getMaxPageSize()));
         try {
             int number = page == null ? 1 : Integer.parseInt(page);
             CheckUtils.checkTrue(number < 1 || number > Integer.MAX_VALUE / size

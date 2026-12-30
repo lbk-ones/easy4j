@@ -37,9 +37,14 @@ public class LoadUserByRpcDefault implements LoadUserByRpc, InitializingBean {
     public static final String LOAD_USER_BY_USER_ID = "/sauth/loadUserByUserId";
 
 
+    /**
+     * 每次选择用户来源时重新判断本应用的认证角色。
+     *
+     * @return 认证已启用且本应用为客户端时为真
+     */
     @Override
     public boolean select() {
-        var settings = Easy4j.getEjSysProperties().getSauth();
+        var settings = Easy4j.getSauthProperties();
         return settings.isEnabled() && !settings.isServer();
     }
 
@@ -49,10 +54,14 @@ public class LoadUserByRpcDefault implements LoadUserByRpc, InitializingBean {
     String serverName;
 
 
+    /**
+     * 在容器初始化时为认证客户端保存远程服务名，服务端无需远程调用。
+     *
+     * @throws Exception 认证配置读取失败时由容器中止初始化
+     */
     @Override
     public void afterPropertiesSet() throws Exception {
-
-        if (!Easy4j.getEjSysProperties().getSauth().isServer()) {
+        if (!Easy4j.getSauthProperties().isServer()) {
             serverName = Config.AUTH_SERVER_NAME;
         }
     }

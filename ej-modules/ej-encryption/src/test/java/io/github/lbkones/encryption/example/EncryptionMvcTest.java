@@ -16,6 +16,7 @@ import io.github.lbkones.encryption.provider.EncryptionProvider;
 import io.github.lbkones.encryption.provider.EncryptionProviderFactory;
 import io.github.lbkones.encryption.provider.RsaPubEncryptionProvider;
 import io.github.lbkones.encryption.util.RsaKeyGenerator;
+import io.github.lbkones.encryption.util.SUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
@@ -23,6 +24,7 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.mock.env.MockPropertySource;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -52,6 +54,28 @@ class EncryptionMvcTest {
         EncryptionProviderFactory.remove("rsa-private");
         EncryptionProviderFactory.remove("rsa-public");
         existing.forEach(EncryptionProviderFactory::register);
+    }
+
+    /**
+     * 启动后添加、修改和撤销加密配置时，运行时入口应读取最新值，且不受无关配置绑定失败影响。
+     */
+    @Test
+    void readsOnlyEncryptionSettingsAfterRefresh() {
+        new WebApplicationContextRunner().withUserConfiguration(TestApplication.class)
+                .withPropertyValues("easy4j.encryption.enabled=true")
+                .run(context -> {
+                    var sources = context.getEnvironment().getPropertySources();
+                    var refresh = new MockPropertySource("runtime-encryption")
+                            .withProperty("easy4j.server-port", "invalid")
+                            .withProperty("easy4j.encryption.skip-list", "app.orders");
+                    sources.addFirst(refresh);
+                    assertTrue(SUtils.getEncryptProperties().getSkipList().contains("app.orders"));
+                    refresh.setProperty("easy4j.encryption.skip-list", "app.customers");
+                    assertTrue(SUtils.getEncryptProperties().getSkipList().contains("app.customers"));
+                    sources.remove(refresh.getName());
+                    assertFalse(SUtils.getEncryptProperties().getSkipList().contains("app.customers"));
+                    assertTrue(SUtils.getEncryptProperties().isEnabled());
+                });
     }
 
     /**

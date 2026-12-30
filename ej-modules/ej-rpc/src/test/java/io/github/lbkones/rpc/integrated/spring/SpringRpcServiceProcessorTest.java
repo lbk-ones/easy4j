@@ -30,6 +30,7 @@ import io.github.lbkones.rpc.utils.Host;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.boot.context.properties.bind.BindException;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
@@ -56,6 +57,53 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 网络用例申请临时端口，避免占用运行中的业务端口。
  */
 class SpringRpcServiceProcessorTest {
+    /**
+     * 在同一应用中多次读取请求使用的 RPC 配置，验证替换配置源后能读到新的直连、注册和建表设置。
+     * 无关的全局开关故意填入非法值，只有 RPC 自身的错误才应阻止本次读取。
+     */
+    @Test
+    void readsOnlyCurrentRpcAndRegistrationSettingsAtRuntime() {
+        try (var context = new AnnotationConfigApplicationContext(SpringE4jRpcConfig.class)) {
+            var config = context.getBean(SpringE4jRpcConfig.class);
+            var sources = context.getEnvironment().getPropertySources();
+            sources.addFirst(new MapPropertySource("unrelated", Map.of("easy4j.dev", "invalid")));
+            sources.addFirst(new MapPropertySource("rpc", Map.of(
+                    "easy4j.data-source-url", "jdbc:h2:mem:rpc",
+                    "easy4j.rpc.client.host", "localhost",
+                    "easy4j.rpc.client.port", "8801")));
+            var first = config.getConfig();
+            assertEquals(RegisterType.JDBC, first.getRegisterType());
+            assertEquals("localhost:8801", first.referenceUrl("orders", true));
+
+            /*
+             * 显式关闭建表后 JDBC 退回直连，同时使用新的端口，已返回的配置不受影响。
+             */
+            sources.replace("rpc", new MapPropertySource("rpc", Map.of(
+                    "easy4j.rpc.register-type", "jdbc",
+                    "easy4j.disabled.db.autoddl", "true",
+                    "easy4j.rpc.client.host", "localhost",
+                    "easy4j.rpc.client.port", "8802")));
+            var second = config.getConfig();
+            assertEquals(RegisterType.NONE, second.getRegisterType());
+            assertEquals("localhost:8802", second.referenceUrl("orders", true));
+            assertEquals("localhost:8801", first.referenceUrl("orders", true));
+
+            /*
+             * 切换注册配置时仍要合并公共地址和 RPC 专用组，不启动实际的注册客户端。
+             */
+            sources.replace("rpc", new MapPropertySource("rpc", Map.of(
+                    "easy4j.rpc.register-type", "nacos",
+                    "easy4j.nacos-url", "localhost:8848",
+                    "easy4j.rpc.registry-nacos.group", "orders")));
+            var nacos = config.getConfig().getRegistryNacos();
+            assertEquals("localhost:8848", nacos.getServerAddr());
+            assertEquals("orders", nacos.getGroup());
+
+            sources.replace("rpc", new MapPropertySource("rpc", Map.of("easy4j.rpc.client.port", "invalid")));
+            assertThrows(BindException.class, config::getConfig);
+        }
+    }
+
     /**
      * 没有数据源且没有声明注册类型时可直接启动。使用系统分配的监听端口，
      * 避免和开发机上已启动的默认 RPC 服务冲突。

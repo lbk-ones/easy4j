@@ -48,6 +48,12 @@ public class BasicAuthAuthentication extends AbstractAuthenticationCore {
         return context.getDbSession();
     }
 
+    /**
+     * 解析 Basic 凭据并加载用户。在非租户模式下补查现有会话，供重复登录策略使用。
+     *
+     * @param context 当前认证上下文，凭据格式错误时写入错误码
+     * @return 匹配的用户，凭据无效或用户不存在时返回空
+     */
     @Override
     public ISecurityEasy4jUser queryUser(AuthenticationContext context) {
         ISecurityEasy4jUser reqUser = context.getReqUser();
@@ -79,7 +85,7 @@ public class BasicAuthAuthentication extends AbstractAuthenticationCore {
         context.setDbUser(byUserName);
 
         ISecurityEasy4jSession dbSession = context.getDbSession();
-        if (dbSession == null && !Easy4j.getEjSysProperties().getSauth().isRbacEnabled()) {
+        if (dbSession == null && !Easy4j.getSauthProperties().isRbacEnabled()) {
             SessionStrategy sessionStrategy = getSessionStrategy();
             SecuritySession session = sessionStrategy.getSessionByUserName(username);
             context.setDbSession(session);

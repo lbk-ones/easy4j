@@ -28,13 +28,15 @@ import io.github.lbkones.sauth.domain.ISecurityEasy4jUser;
 import io.github.lbkones.sauth.domain.OnlineUserInfo;
 import io.github.lbkones.sauth.domain.SecuritySession;
 import io.github.lbkones.sauth.session.SessionStrategy;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * AbstractSecurityService
+ * 提供会话查询、续期和注销的通用实现。认证子类提供会话存储与当前请求的安全上下文。
  *
  * @author bokun.li
  * @date 2025-05
@@ -103,6 +105,11 @@ public abstract class AbstractSecurityService extends StandardResolve implements
         return null;
     }
 
+    /**
+     * 注销当前用户的会话并移除请求内的身份缓存，启用 Cookie 时同步清除浏览器凭据。
+     *
+     * @return 注销前的在线信息，未登录时返回空
+     */
     @Override
     public OnlineUserInfo logout() {
         OnlineUserInfo onlineUser = getOnlineUser();
@@ -116,16 +123,15 @@ public abstract class AbstractSecurityService extends StandardResolve implements
                 getSecurityContext().removeSession();
                 getSecurityContext().removeSessionByToken(shaToken);
                 onlineUser.clearAuthorityList(username);
-                var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
-                if (attributes instanceof org.springframework.web.context.request.ServletRequestAttributes servlet) {
+                var attributes = RequestContextHolder.getRequestAttributes();
+                if (attributes instanceof ServletRequestAttributes servlet) {
                     servlet.getRequest().removeAttribute(OnlineUserInfo.class.getName());
                     servlet.getRequest().removeAttribute(SysConstant.SESSION_USER);
                 }
             }
 
-            boolean useCookies = Easy4j.getEjSysProperties().getSauth().isTokenUseCookie();
-            if(useCookies){
-                CookieUtil.removeCookie(WebContextUtil.getResponse(),SysConstant.X_ACCESS_TOKEN);
+            if (Easy4j.getSauthProperties().isTokenUseCookie()) {
+                CookieUtil.removeCookie(WebContextUtil.getResponse(), SysConstant.X_ACCESS_TOKEN);
             }
         }
         return onlineUser;

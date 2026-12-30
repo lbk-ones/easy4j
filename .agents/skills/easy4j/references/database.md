@@ -218,7 +218,7 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 
 ### 字段类型映射
 
-使用 PostgreSQL 的工程需确保运行时包含 `org.postgresql:postgresql`，见[精简 BOM 的驱动选择](boot4.md#精简-spring-boot-4-应用的运行依赖)。`PGHelper.wrap("jsonb", value)` 仅在主库为 PostgreSQL 时包装非空值，保留已有 JSON 文本。自定义 JDBC 绑定已有文本时可用 `io.github.lbkones.dbaccess.helper.PgObjectSupport.create("jsonb", text)`，它独立于主库配置，缺驱动时抛出 `SQLFeatureNotSupportedException`。`PgObjectSupport.unwrap(value)` 仅用于提取日志文本，绑定时应保留原参数的类型。
+使用 PostgreSQL 的工程需显式声明 `org.postgresql:postgresql`，见[JDBC 驱动选择](boot4.md#精简-spring-boot-4-应用的运行依赖)。`PGHelper.wrap("jsonb", value)` 仅在主库为 PostgreSQL 时包装非空值，保留已有 JSON 文本。自定义 JDBC 绑定已有文本时可用 `io.github.lbkones.dbaccess.helper.PgObjectSupport.create("jsonb", text)`，它独立于主库配置，缺驱动时抛出 `SQLFeatureNotSupportedException`。`PgObjectSupport.unwrap(value)` 仅用于提取日志文本，绑定时应保留原参数的类型。
 
 当目标构件包含 `io.github.lbkones.dbaccess.dll.FieldType` 时，用产品枚举的 `getFromDataType(String)` 或 `getByClass(Class<?>)` 选取类型，先处理未命中时的 `null`。跨产品读取 SQL 名称、模板、只读 Java 类型列表和首选类型，分别使用 `getFieldType()`、`sqlTemplate()`、`javaTypes()` 和 `preferredJavaType()`。各枚举原有 `getJavaTypes()` 的返回值有数组和列表两种形式。涉及列宽的 JDBC 元数据交给对应方言处理，详见[字段类型映射](../../../../ej-modules/ej-db-access/readme.md#字段类型映射)。
 

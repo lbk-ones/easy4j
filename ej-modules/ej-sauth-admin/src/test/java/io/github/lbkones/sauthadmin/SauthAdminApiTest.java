@@ -29,6 +29,7 @@ import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.mock.env.MockPropertySource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -43,6 +44,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -218,6 +220,7 @@ class SauthAdminApiTest {
     /**
      * 在没有成员关系的账号上通过 HTTP 管理入口验证脱敏、查询、编辑和全局审计的隔离。
      * 不允许把租户命令、用户表内部属性或跨站写请求交给用户池。
+     * 审计使用写入时的操作人，普通查询不读取控制台账号。
      */
     @Test
     void managesGlobalAccountsWithoutCreatingMembers() {
@@ -237,9 +240,17 @@ class SauthAdminApiTest {
                 assertEquals(200, response.getStatus(), receipt.toString());
                 String id = (String) receipt.get("userId");
                 assertNotNull(id);
+                /*
+                 * 模拟控制台账号在创建和编辑之间更新。额外的端口配置用于发现整棵配置的重复绑定。
+                 */
+                var changed = spy(new MockPropertySource("operator-change")
+                        .withProperty("easy4j.console.username", "auditor")
+                        .withProperty("easy4j.server-port", "8080"));
+                app.getEnvironment().getPropertySources().addFirst(changed);
                 var page = assertInstanceOf(PageRes.class, controller.pool(request(Map.of(
                         "keyword", "READER@", "enabled", true, "pageSize", 1)), response));
                 assertEquals(1, page.getTotal());
+                verify(changed, never()).getProperty("easy4j.console.username");
                 var json = JacksonUtil.toJson(page);
                 for (String secret : List.of("Reader-pass-2026", "reader@example.org", "13900001234",
                         "98765432109876543", "example-user-01", "pwdSalt", "password")) {
@@ -261,8 +272,11 @@ class SauthAdminApiTest {
                 assertEquals("98765432109876543X", user.getIdCard());
                 assertNotNull(user.getPwdChangedAt());
                 assertTrue(user.isEnabled());
-                var logs = assertInstanceOf(List.class, controller.poolAudit(request(Map.of("userId", id)), response));
+                List<?> logs = assertInstanceOf(List.class, controller.poolAudit(request(Map.of("userId", id)), response));
                 assertEquals(2, logs.size());
+                assertEquals(Set.of("operator", "auditor"), logs.stream().map(RbacTables.Audit.class::cast)
+                        .map(RbacTables.Audit::getOperatorName).collect(Collectors.toSet()));
+                verify(changed, never()).getProperty("easy4j.server-port");
                 assertFalse(JacksonUtil.toJson(logs).contains(user.getPhone()));
                 assertEquals(1, service.snapshot(1L).audit().size());
                 for (var invalid : List.of(Map.of("action", "create", "username", "bad", "displayName", "弱密码",

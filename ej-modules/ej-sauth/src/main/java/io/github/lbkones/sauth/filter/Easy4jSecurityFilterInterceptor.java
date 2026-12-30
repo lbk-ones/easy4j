@@ -108,11 +108,11 @@ public class Easy4jSecurityFilterInterceptor extends AbstractEasy4JWebMvcHandler
         }
         /*
          * 编程式配置源可直接提供整个配置对象。此时单独查找子键可能遗漏启用状态，
-         * 须沿用完整绑定，保留对象与显式子键的覆盖顺序。
+         * 由框架提取认证配置，保留对象与显式子键的覆盖顺序。
          */
         if (environment.containsProperty(SysConstant.PARAM_PREFIX)
                 || environment.containsProperty("easy4j.sauth")) {
-            return option.test(Easy4j.getEjSysPropertiesFromEnv(environment).getSauth());
+            return option.test(Easy4j.getSauthPropertiesFromEnv(environment));
         }
         /*
          * 未配置开关的请求无需创建 Binder。用 Boot 的配置源查找规范键以兼容

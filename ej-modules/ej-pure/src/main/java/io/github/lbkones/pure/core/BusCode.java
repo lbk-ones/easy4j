@@ -170,7 +170,7 @@ public class BusCode {
     @Desc("密钥已过期")
     public static final String A00054 = "A00054";
 
-    @Desc("用户未启用")
+    @Desc("账号已禁用")
     public static final String A00055 = "A00055";
 
     @Desc("【检查失败】-此参数【{0}】为必填项；它不能为空")

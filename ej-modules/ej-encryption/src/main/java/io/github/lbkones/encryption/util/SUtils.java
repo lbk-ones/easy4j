@@ -43,11 +43,19 @@ public class SUtils implements ApplicationContextAware {
         SUtils.context = applicationContext;
     }
 
-    public static EncryptionProperties getEncryptProperties(){
-        try{
+    /**
+     * 按当前应用环境读取接口加密配置，后续调用可感知配置刷新。
+     *
+     * @return 模块使用的加密配置，应用上下文未就绪或绑定失败时沿用模块默认值
+     */
+    public static EncryptionProperties getEncryptProperties() {
+        if (context == null) {
+            return new EncryptionProperties();
+        }
+        try {
             Environment environment = context.getEnvironment();
-            return new EncryptionProperties(Easy4j.getEjSysPropertiesFromEnv(environment).getEncryption());
-        }catch (Exception e){
+            return new EncryptionProperties(Easy4j.getEncryptionPropertiesFromEnv(environment));
+        } catch (Exception e) {
             return new EncryptionProperties();
         }
     }

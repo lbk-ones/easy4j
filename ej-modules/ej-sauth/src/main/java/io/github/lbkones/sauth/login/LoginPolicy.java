@@ -215,7 +215,7 @@ public final class LoginPolicy {
      * @return 合并并去重后的要求
      */
     public static String passwordRule() {
-        var settings = Easy4j.getEjSysProperties().getSauth();
+        var settings = Easy4j.getSauthProperties();
         return describe(active(settings));
     }
 
@@ -239,7 +239,7 @@ public final class LoginPolicy {
      * @throws EasyException 为空、过长或任一策略不通过
      */
     public static void validatePassword(String password) {
-        var settings = Easy4j.getEjSysProperties().getSauth();
+        var settings = Easy4j.getSauthProperties();
         validate(active(settings), password);
     }
 

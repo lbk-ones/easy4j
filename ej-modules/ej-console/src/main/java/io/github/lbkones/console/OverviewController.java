@@ -37,7 +37,7 @@ public class OverviewController {
      */
     @UMapping(url = "/api/appearance", method = MethodType.GET)
     public Appearance appearance(HttpServletResponse response) {
-        var appearance = Easy4j.getEjSysProperties().getConsole().getAppearance();
+        var appearance = Easy4j.getConsoleProperties().getAppearance();
         response.setHeader("Cache-Control", "no-store");
         return new Appearance(
                 appearance.getBrandName(),

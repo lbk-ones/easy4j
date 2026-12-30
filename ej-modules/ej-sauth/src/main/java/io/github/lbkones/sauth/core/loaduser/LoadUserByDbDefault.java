@@ -43,7 +43,7 @@ public class LoadUserByDbDefault implements LoadUserByDb {
      */
     @Override
     public boolean select() {
-        var settings = Easy4j.getEjSysProperties().getSauth();
+        var settings = Easy4j.getSauthProperties();
         return settings.isEnabled() && settings.isServer()
                 && SP.DEFAULT.equals(settings.getUserImplType()) && !settings.hasFixedAccounts();
     }

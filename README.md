@@ -65,9 +65,9 @@ java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.
 
 ### 引入 Starter
 
-在仓库根目录安装 `mvn -pl :ej-spring-boot-starter,:ej-bom-slim -am -DskipTests "-Dmaven.repo.local=target/phase2-repo" install`。业务项目用 `-Dmaven.repo.local` 指向同一仓库的绝对路径。
+在仓库根目录安装 `mvn -pl :ej-spring-boot-starter -am -DskipTests "-Dmaven.repo.local=target/phase2-repo" install`。业务项目用 `-Dmaven.repo.local` 指向同一仓库的绝对路径。
 
-已有 Boot 4.2.0 项目添加 `io.github.lbk-ones:ej-spring-boot-starter:3.0.2`。从零开始可用下面的 POM。
+已有 Boot 4.2.0 项目添加 `io.github.lbk-ones:ej-spring-boot-starter:3.0.2` 和实际使用的 JDBC 驱动。从零开始可用下面的 POM。
 
 <details>
 <summary>从空目录创建项目时，展开查看完整 pom.xml</summary>
@@ -93,6 +93,11 @@ java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.
         <artifactId>ej-spring-boot-starter</artifactId>
         <version>3.0.2</version>
     </dependency>
+    <dependency>
+        <groupId>com.h2database</groupId>
+        <artifactId>h2</artifactId>
+        <scope>runtime</scope>
+    </dependency>
   </dependencies>
   <build>
     <plugins>
@@ -107,9 +112,9 @@ java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.
 
 </details>
 
-### 按需精简运行包
+### 按需添加运行依赖
 
-初始化器默认先导入 [ej-bom-slim](ej-modules/ej-bom-slim/pom.xml)。手动导入时放在其他 Easy4j BOM 前，并显式添加 JDBC 驱动及所需 Excel 依赖。下面的示例在精简模式下需 `com.h2database:h2`。[兼容说明](.agents/skills/easy4j/references/boot4.md#精简-spring-boot-4-应用的运行依赖)
+从 3.0.2 标签之后的源码构建时，应用自行声明 JDBC 驱动和所需的 Excel 依赖。升级已有项目时，删除原先用于排除这些依赖的 BOM 导入，按[迁移说明](.agents/skills/easy4j/references/boot4.md#精简-spring-boot-4-应用的运行依赖)补齐依赖。下面的示例使用上述 POM 中的 H2。
 
 <details>
 <summary>运行一个返回服务名的接口</summary>
@@ -165,7 +170,7 @@ java -jar target/orders-1.0.0.jar --server.address=127.0.0.1
 
 ## 连接配置
 
-切换业务库时移除 `enableH2 = true`，添加驱动，配置 `application.yml`。只用数据库时仅保留 `data-source-url`。
+切换业务库时移除 `enableH2 = true`，将 POM 中的 H2 换成对应驱动，并配置 `application.yml`。下例使用 `org.postgresql:postgresql`。只用数据库时仅保留 `data-source-url`。
 
 ```yaml
 easy4j:

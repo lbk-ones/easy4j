@@ -5,6 +5,8 @@
 - 配置改动测试实际绑定、缺省值和文件或环境覆盖，涉及配置中心时确认是否支持运行时刷新。密钥和凭证使用应用已配置的秘密来源。
 - Servlet 应用使用 `ej-webmvc` 时，`easy4j.default-i18n` 默认值为 `zh_CN`。应用模板默认只维护 `zh_CN`、`en_US` 两套文案，语言选择和资源文件见[中英文国际化](application.md#中英文国际化)。
 
+请求中需要读取刷新后的配置时，先核对目标 `ej-base` 是否提供[按模块读取的入口](../../../../ej-modules/ej-base/readme.md#按模块读取运行时配置)（3.0.2 标签之后的源码）。当前应用可以调用 `Easy4j.getSauthProperties()`、`Easy4j.getConsoleProperties()` 或 `EjLogProperties.current()`。多应用共用 JVM 时，认证可以显式调用 `Easy4j.getSauthPropertiesFromEnv(env)`。只在本次操作中复用读取结果，后续操作从所属应用的环境重新读取。启动时决定的 Bean 注册、路由和会话存储类型仍遵循各模块的初始化时机。
+
 `@Easy4jSchedule(allowConcurrent = false)` 串行触发同一 Quartz `JobKey`，适用于单节点及共享 JDBC JobStore 的同名集群。默认 `true` 沿用 Quartz 策略。持久化任务通过默认 `restartRefresh` 在重启时同步。
 
 在提供分片能力的参考源码中，注解和动态处理器的 `shardCount` 默认 1，最多 16,777,216。动态处理器可设 `JobInfo.setAllowConcurrent(false)` 串行执行同键批次。中心的 `easy4j.schedule.shard-max-in-flight` 默认 128，`shard-retry-limit` 默认 3，`shard-retry-delay-millis` 默认 100，`shard-failure-threshold` 默认 32，`shard-history-sample` 默认 1。后四项也使用 `easy4j.schedule.` 前缀。请按目标构件确认支持的上限和配置，参见[分片调度与单片补跑](../../job/SKILL.md#分片调度与单片补跑)。

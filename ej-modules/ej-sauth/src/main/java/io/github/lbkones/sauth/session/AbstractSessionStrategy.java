@@ -24,7 +24,8 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
- * AbstractSessionStrategy
+ * 为会话存储实现提供续期和过期清理逻辑。策略实例持有本地会话列表，
+ * 续期窗口和默认时长按当前请求所属应用读取。
  *
  * @author bokun.li
  * @date 2025-05
@@ -49,7 +50,7 @@ public abstract class AbstractSessionStrategy implements SessionStrategy {
         if (session == null) {
             return null;
         }
-        var settings = Easy4j.getEjSysProperties().getSauth();
+        var settings = Easy4j.getSauthProperties();
         long now = SystemClock.now();
         long expiresAt = session.getExpireTimeSeconds();
         if (expiresAt > 0 && expiresAt <= now + settings.getSessionRefreshTimeRemaining() * 1000L) {

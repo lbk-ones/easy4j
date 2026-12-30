@@ -14,6 +14,8 @@
  */
 package io.github.lbkones.sauth.authorization;
 
+import io.github.lbkones.base.properties.SauthProperties;
+import io.github.lbkones.base.starter.env.Easy4j;
 import io.github.lbkones.common.exception.EasyException;
 import io.github.lbkones.sauth.annotations.HasPermission;
 import io.github.lbkones.sauth.annotations.HasRole;
@@ -26,6 +28,8 @@ import org.springframework.web.method.HandlerMethod;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
 
 /**
  * 直接使用 MVC 方法元数据验证角色、权限和组的组合逻辑。
@@ -72,6 +76,36 @@ class SauthAuthorizationTest {
         assertDoesNotThrow(() -> strategy.authorization(request, online, handler));
         read.setRoleCode("visitor");
         assertThrows(EasyException.class, () -> strategy.authorization(request, online, handler));
+    }
+
+    /**
+     * 角色编码兼作权限时，一次授权只读取一次租户开关。
+     * 下一次请求开启租户模式后，同样的角色编码不能再作为权限放行。
+     *
+     * @throws NoSuchMethodException 测试方法名与夹具不一致时抛出
+     */
+    @Test
+    void readsRoleFallbackOncePerAuthorization() throws NoSuchMethodException {
+        var handler = new HandlerMethod(this, "exportOrders");
+        var online = new OnlineUserInfo();
+        var operator = new SecurityAuthority();
+        operator.setEnabled(true);
+        operator.setRoleCode("operator");
+        var read = new SecurityAuthority();
+        read.setEnabled(true);
+        read.setRoleCode("read");
+        var export = new SecurityAuthority();
+        export.setEnabled(true);
+        export.setRoleCode("export");
+        online.setAuthorityList(Set.of(operator, read, export));
+        var tenantMode = new SauthProperties();
+        tenantMode.setRbacEnabled(true);
+        try (var framework = mockStatic(Easy4j.class)) {
+            framework.when(Easy4j::getSauthProperties).thenReturn(new SauthProperties(), tenantMode);
+            assertDoesNotThrow(() -> strategy.authorization(request, online, handler));
+            assertThrows(EasyException.class, () -> strategy.authorization(request, online, handler));
+            framework.verify(Easy4j::getSauthProperties, times(2));
+        }
     }
 
     /**

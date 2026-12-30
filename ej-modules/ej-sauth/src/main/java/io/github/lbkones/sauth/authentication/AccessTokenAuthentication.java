@@ -20,7 +20,6 @@ import io.github.lbkones.pure.crypto.DigestUtil;
 import io.github.lbkones.pure.spring.SpringUtil;
 import io.github.lbkones.pure.collection.MapUtil;
 import io.github.lbkones.base.properties.AccessToken;
-import io.github.lbkones.base.properties.EjSysProperties;
 import io.github.lbkones.base.starter.env.Easy4j;
 import io.github.lbkones.pure.core.BusCode;
 import io.github.lbkones.pure.collection.ListTs;
@@ -37,9 +36,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * AccessToken访问的方式
- * 以口令来鉴权
- * 后台要配置token 对应的用户名，用户中文名  格式 AccessToken.username.usernameCn
+ * 以预配置的访问口令认证用户，格式为 AccessToken.username.usernameCn。
+ * 进程内的用户索引由各认证实例共享，口令未命中时从当前应用补充配置。
  *
  * @author bokun.li
  * @date 2025-11-14
@@ -54,13 +52,18 @@ public class AccessTokenAuthentication extends UserNamePasswordAuthentication {
         return AuthenticationType.AccessToken.name();
     }
 
+    /**
+     * 查询口令对应的用户。索引缺失时在类锁内复查，再加载当前环境的口令列表。
+     *
+     * @param accessToken 待匹配的非空访问口令
+     * @return 索引中的用户，未配置时为空
+     */
     public ISecurityEasy4jUser getUserByAccessToken(String accessToken) {
         ISecurityEasy4jUser iSecurityEasy4jUser = USER_MAP.get(accessToken);
         if (null == iSecurityEasy4jUser) {
             synchronized (AccessTokenAuthentication.class) {
                 if (USER_MAP.get(accessToken) == null) {
-                    EjSysProperties ejSysProperties = Easy4j.getEjSysProperties();
-                    List<AccessToken> configuredTokens = ejSysProperties.getSauth().getAccessTokens();
+                    List<AccessToken> configuredTokens = Easy4j.getSauthProperties().getAccessTokens();
                     for (AccessToken configuredToken : configuredTokens) {
                         String token = configuredToken.getToken();
                         withToken(token);

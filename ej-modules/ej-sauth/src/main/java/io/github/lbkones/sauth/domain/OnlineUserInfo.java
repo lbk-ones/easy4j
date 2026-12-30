@@ -37,7 +37,8 @@ import java.util.Set;
 import io.github.lbkones.sauth.rbac.RbacService;
 
 /**
- * 在线信息、用户信息、权限信息组合
+ * 组合当前请求的用户、会话和授权信息。每个实例保存已加载的权限，
+ * 租户模式下重新校验成员关系，普通模式下可复用请求和 Redis 中的授权记录。
  *
  * @author bokun.li
  * @date 2025-07-26
@@ -94,7 +95,11 @@ public class OnlineUserInfo {
      * @param username 经过身份验证的用户名
      */
     public synchronized void handlerAuthorityList(String username) {
-        if (Easy4j.getEjSysProperties().getSauth().isRbacEnabled()) {
+        /*
+         * 租户授权和缓存判断共用本次查询的认证配置，避免配置刷新时混用两种策略。
+         */
+        var settings = Easy4j.getSauthProperties();
+        if (settings.isRbacEnabled()) {
             var rbac = Easy4j.currentApplicationContext().getBean(RbacService.class);
             this.authorityList = rbac.authorities(user.getUserId(), user.getTenantId());
             return;
@@ -108,11 +113,9 @@ public class OnlineUserInfo {
             this.authorityList = authority;
             return;
         }
-        // 权限可以缓存一下
         username = getUsername(username);
         boolean redisEnable = Easy4j.getProperty(SysConstant.EASY4J_REDIS_ENABLE, boolean.class);
-        boolean isCache = Easy4j.getEjSysProperties().getSauth().isCacheAuthority();
-        if (redisEnable && isCache) {
+        if (redisEnable && settings.isCacheAuthority()) {
             try {
                 Object bean = SpringUtil.getBean(SysConstant.REDIS_TEMPLATE_BEAN);
                 if (bean != null) {
@@ -121,8 +124,10 @@ public class OnlineUserInfo {
                     Object o1 = hp.get(REDIS_KEY_PREFIX_AUTHORITY_KEY, username);
                     if (null != o1) {
                         this.authorityList = JacksonUtil.toSet(JacksonUtil.toJson(o1), SecurityAuthority.class);
-                        // 这里还是刷一下吧
-                        if(ListTs.isEmpty(this.authorityList)){
+                        /*
+                         * 空的缓存记录沿用未命中时的重新加载规则，允许授权变更及时生效。
+                         */
+                        if (ListTs.isEmpty(this.authorityList)) {
                             Set<SecurityAuthority> authorityList1 = LoadAuthorityApi.getAuthorityList(username);
                             hp.put(REDIS_KEY_PREFIX_AUTHORITY_KEY, username, authorityList1);
                             this.authorityList = authorityList1;
@@ -137,7 +142,9 @@ public class OnlineUserInfo {
                 if (log.isErrorEnabled()) {
                     log.error(LogUtil.compact(REDIS_KEY_PREFIX_AUTHORITY_KEY + " redis is error " + e.getMessage() + " so now use degrade methods!"));
                 }
-                // degrade
+                /*
+                 * 保留 Redis 不可用时直接从原有授权来源读取的降级路径。
+                 */
                 this.authorityList = LoadAuthorityApi.getAuthorityList(username);
             }
         } else {
@@ -147,12 +154,11 @@ public class OnlineUserInfo {
     }
 
     /**
-     * 清除所有权限缓存
+     * 开启 Redis 权限缓存时清除所有用户的缓存，清理失败仅记录日志。
      */
     public void clearAllAuthorityList() {
         boolean redisEnable = Easy4j.getProperty(SysConstant.EASY4J_REDIS_ENABLE, boolean.class);
-        boolean isCache = Easy4j.getEjSysProperties().getSauth().isCacheAuthority();
-        if (redisEnable && isCache) {
+        if (redisEnable && Easy4j.getSauthProperties().isCacheAuthority()) {
             try {
                 Object bean = SpringUtil.getBean(SysConstant.REDIS_TEMPLATE_BEAN);
                 if (bean != null) {
@@ -168,11 +174,15 @@ public class OnlineUserInfo {
         }
     }
 
+    /**
+     * 开启 Redis 权限缓存时清除指定用户的缓存，清理失败仅记录日志。
+     *
+     * @param key 权限缓存中的用户标识，为空白时跳过清理
+     */
     public void clearAuthorityList(String key) {
-        if(StrUtil.isBlank(key)) return;
+        if (StrUtil.isBlank(key)) return;
         boolean redisEnable = Easy4j.getProperty(SysConstant.EASY4J_REDIS_ENABLE, boolean.class);
-        boolean isCache = Easy4j.getEjSysProperties().getSauth().isCacheAuthority();
-        if (redisEnable && isCache) {
+        if (redisEnable && Easy4j.getSauthProperties().isCacheAuthority()) {
             try {
                 Object bean = SpringUtil.getBean(SysConstant.REDIS_TEMPLATE_BEAN);
                 if (bean != null) {

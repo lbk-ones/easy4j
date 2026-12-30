@@ -256,6 +256,10 @@ public class ManagementController {
             Class<?> service = ClassUtils.resolveClassName("org.flywaydb.core.api.MigrationInfoService", getClass().getClassLoader());
             Class<?> info = ClassUtils.resolveClassName("org.flywaydb.core.api.MigrationInfo", getClass().getClassLoader());
             List<Migration> rows = new ArrayList<>();
+            /*
+             * 同一快照中的所有迁移记录使用同一上限，下一次查询重新读取配置。
+             */
+            int limit = limit();
             for (Object flyway : Easy4j.currentApplicationContext().getBeansOfType(type).values()) {
                 Object infos = service.getMethod("all").invoke(type.getMethod("info").invoke(flyway));
                 int length = Array.getLength(infos);
@@ -268,11 +272,11 @@ public class ManagementController {
                             (String) info.getMethod("getScript").invoke(migration),
                             (Date) info.getMethod("getInstalledOn").invoke(migration),
                             (Number) info.getMethod("getExecutionTime").invoke(migration)));
-                    if (rows.size() > limit()) break;
+                    if (rows.size() > limit) break;
                 }
-                if (rows.size() > limit()) break;
+                if (rows.size() > limit) break;
             }
-            return snapshot("当前 Flyway 迁移记录", rows, limit());
+            return snapshot("当前 Flyway 迁移记录", rows, limit);
         } catch (Exception e) {
             return failed("Flyway", e);
         }
@@ -303,8 +307,13 @@ public class ManagementController {
         return snapshot(scope, rows, limit);
     }
 
+    /**
+     * 读取当前应用的控制台查询上限。
+     *
+     * @return 限制在 1 至 200 之间的每页条数
+     */
     private int limit() {
-        return Math.min(200, Math.max(1, Easy4j.getEjSysProperties().getConsole().getMaxPageSize()));
+        return Math.min(200, Math.max(1, Easy4j.getConsoleProperties().getMaxPageSize()));
     }
 
     /**

@@ -28,7 +28,7 @@
     </dependencyManagement>
     <!--
         无数据源应用与标准 Starter 使用同一组功能模块，省略 ej-datasource。
-        Maven 排除项只沿当前依赖路径生效，各入口都必须阻断 JDBC 和 H2 驱动。
+        Maven 排除项只沿当前依赖路径生效，各入口分别排除 Spring JDBC 组件。
     -->
     <dependencies>
         <dependency>
@@ -36,13 +36,8 @@
             <artifactId>ej-base</artifactId>
             <version>${revision}</version>
             <exclusions>
-                <!--
-                    公共模块仍传递 PostgreSQL 与 H2，其他预置驱动仅由 ej-datasource 引入。
-                -->
-                <exclusion><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId></exclusion>
                 <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
-                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
@@ -53,7 +48,6 @@
             <exclusions>
                 <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
-                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
@@ -64,7 +58,6 @@
             <exclusions>
                 <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
-                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
@@ -75,7 +68,6 @@
             <exclusions>
                 <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
-                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
@@ -86,7 +78,6 @@
             <exclusions>
                 <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
-                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
@@ -97,7 +88,6 @@
             <exclusions>
                 <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
-                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
@@ -108,7 +98,6 @@
             <exclusions>
                 <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
-                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
@@ -119,7 +108,6 @@
             <exclusions>
                 <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
-                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
@@ -130,7 +118,6 @@
             <exclusions>
                 <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
-                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
@@ -141,7 +128,6 @@
             <exclusions>
                 <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
-                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
@@ -152,7 +138,6 @@
             <exclusions>
                 <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
-                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
@@ -163,7 +148,6 @@
             <exclusions>
                 <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
-                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
@@ -174,7 +158,6 @@
             <exclusions>
                 <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
-                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
@@ -185,7 +168,6 @@
             <exclusions>
                 <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
-                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
@@ -196,7 +178,6 @@
             <exclusions>
                 <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
-                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
@@ -207,7 +188,6 @@
             <exclusions>
                 <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
-                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
@@ -218,7 +198,6 @@
             <exclusions>
                 <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
-                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
@@ -229,7 +208,6 @@
             <exclusions>
                 <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
-                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
@@ -240,7 +218,6 @@
             <exclusions>
                 <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
-                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
@@ -251,7 +228,6 @@
             <exclusions>
                 <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
-                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>
@@ -262,7 +238,6 @@
             <exclusions>
                 <exclusion><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-jdbc</artifactId></exclusion>
-                <exclusion><groupId>com.h2database</groupId><artifactId>h2</artifactId></exclusion>
                 <exclusion><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></exclusion>
             </exclusions>
         </dependency>

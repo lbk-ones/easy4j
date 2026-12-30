@@ -119,7 +119,7 @@ public class DbSessionStrategy extends AbstractSessionStrategy
         if (source != null) {
             dbAccess = OrmFactory.getInternal(source, config -> config.setInTransaction(false).setPrintSqlIs(false));
         }
-        var settings = Easy4j.getEjSysPropertiesFromEnv(environment).getSauth();
+        var settings = Easy4j.getSauthPropertiesFromEnv(environment);
         sAuthEnable = settings.isEnabled();
         isServer = settings.isServer();
         if (!isServer && sAuthEnable) {
@@ -333,6 +333,15 @@ public class DbSessionStrategy extends AbstractSessionStrategy
         }
     }
 
+    /**
+     * 客户端委托认证端续期，服务端按当前配置的续期窗口更新未过期且有效的会话。
+     *
+     * @param token 当前会话令牌
+     * @param expireTime 服务端续期时长，未指定或缺少单位时使用当前配置
+     * @param timeUnit 服务端续期时长单位，可为空
+     * @return 当前会话，已失效或被并发撤销时返回空
+     * @throws EasyException 客户端未启用认证时拒绝远程续期
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SecuritySession refreshSession(String token, Integer expireTime, TimeUnit timeUnit) {
@@ -359,7 +368,7 @@ public class DbSessionStrategy extends AbstractSessionStrategy
              */
             SecuritySession current = getSession(token);
             if (current == null || !current.isValid()) return null;
-            var settings = Easy4j.getEjSysProperties().getSauth();
+            var settings = Easy4j.getSauthProperties();
             long now = SystemClock.now();
             if (current.getExpireTimeSeconds() <= now + settings.getSessionRefreshTimeRemaining() * 1000L) {
                 long duration = expireTime != null && timeUnit != null

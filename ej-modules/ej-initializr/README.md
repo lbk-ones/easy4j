@@ -50,7 +50,7 @@ easy4j.console.password=${CONSOLE_PASSWORD}
 
 - 入口为根包的 `AppApplication`。按 `requests.http` 验证笔记增删改查和分页。持久化示例含 `config/NoteOrmConfig` 与 `mapper/NoteMapper`。MapStruct 输出在 `target/generated-sources/annotations`。
 - ZIP 内含 `.agents/` 和由[应用约定](../../docs/ai/application-agents.md)生成的 `AGENTS.md`。凭据从环境变量提供，不读取宿主凭据。
-- POM 继承 `spring-boot-starter-parent`，配置 Lombok、MapStruct 与 Boot 注解处理器。先导入 `ej-bom-slim`，选用 Cloud 时再导入 `ej-bom-springboot`（Cloud 2026.0.0、Alibaba 2025.1.0.0）。保留兼容性校验，按[精简依赖说明](../../.agents/skills/easy4j/references/boot4.md#精简-spring-boot-4-应用的运行依赖)补充 JDBC 驱动和 Excel。
+- POM 继承 `spring-boot-starter-parent`，配置 Lombok、MapStruct 与 Boot 注解处理器。仅使用 Cloud 组件时导入 `ej-bom-springboot`（Cloud 2026.0.0、Alibaba 2025.1.0.0），保留兼容性校验。模板按所选数据库显式声明 JDBC 驱动，换库或使用 Excel 时按[依赖说明](../../.agents/skills/easy4j/references/boot4.md#精简-spring-boot-4-应用的运行依赖)调整。
 - Boot 4.2.0 可移除 Commons Lang 3.18.0 覆盖，使用父 POM 的 3.21.0。排除数据源自动配置时使用 `org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration`。
 
 ### 按场景准备依赖

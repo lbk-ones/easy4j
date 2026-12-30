@@ -33,11 +33,17 @@ import io.github.lbkones.sauth.filter.Easy4jSecurityFilterInterceptor;
 import io.github.lbkones.sauth.session.SessionStrategy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
+/**
+ * 为各认证方式提供会话绑定、凭据检查及身份构造逻辑。
+ * 请求状态由调用方的认证上下文持有，跨请求复用认证器时重新读取应用配置。
+ */
 public abstract class AbstractAuthenticationCore implements AuthenticationCore {
 
     private final Logger logger = LoggerFactory.getLogger(this.getClass());
@@ -64,6 +70,11 @@ public abstract class AbstractAuthenticationCore implements AuthenticationCore {
         return true;
     }
 
+    /**
+     * 将认证结果绑定到当前请求。仅普通 HTTP 登录按当前应用配置写入令牌 Cookie。
+     *
+     * @param context 已完成身份核验并装入会话的认证上下文
+     */
     @Override
     public void bindSessionToCtx(AuthenticationContext context) {
         bindCtx(context.getDbSession());
@@ -71,21 +82,17 @@ public abstract class AbstractAuthenticationCore implements AuthenticationCore {
         if (dbUser != null) {
             Easy4jSecurityFilterInterceptor.bindUserCtx(dbUser);
 
-            // 使用cookie
             if (context.getReqUser() != null) {
                 ISecurityEasy4jUser reqUser = context.getReqUser();
                 Boolean openApiAuthenticationIs = reqUser.getOpenApiAuthenticationIs();
-                // 认证并且不是openApi的逻辑则写入Cookie
-                if (reqUser.getScope() == AuthenticationScopeType.Authentication && !openApiAuthenticationIs) {
-                    /*
-                     * 统一读取当前应用的令牌设置，Cookie 的默认值由认证配置对象提供。
-                     */
-                    var auth = Easy4j.getEjSysProperties().getSauth();
-                    /*
-                     * RPC 工作线程没有浏览器响应，Cookie 只能由实际处理 HTTP 的应用写入。
-                     */
-                    if (auth.isTokenUseCookie() && org.springframework.web.context.request.RequestContextHolder
-                            .getRequestAttributes() instanceof org.springframework.web.context.request.ServletRequestAttributes) {
+                /*
+                 * RPC 工作线程没有浏览器响应，拦截器验证和开放接口也不写登录凭据。
+                 * 仅在可能写入 Cookie 时绑定一次令牌设置。
+                 */
+                if (reqUser.getScope() == AuthenticationScopeType.Authentication && !openApiAuthenticationIs
+                        && RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes) {
+                    var auth = Easy4j.getSauthProperties();
+                    if (auth.isTokenUseCookie()) {
                         ISecurityEasy4jSession dbSession = context.getDbSession();
                         String token = StrUtil.blankToDefault(dbSession.getShaToken(), dbUser.getShaToken());
                         if (StrUtil.isNotBlank(token)) {
@@ -96,7 +103,6 @@ public abstract class AbstractAuthenticationCore implements AuthenticationCore {
                         } else {
                             logger.error("No token generation detected, skipping cookie writing");
                         }
-                        // TODO refreshToken write
                     }
                 }
             }

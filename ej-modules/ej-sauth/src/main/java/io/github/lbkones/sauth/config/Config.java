@@ -489,7 +489,7 @@ public class Config extends StandAbstractEasy4jResolve implements CommandLineRun
     }
 
     /**
-     * 启动时按账号列表是否配置选择加载器，固定账号不依赖数据库用户加载器。
+     * 启动时按账号列表选择加载器。固定账号使用所属应用的环境读取后续配置，避免跨容器取错账号。
      *
      * @param passwords 应用实际使用的密码摘要服务
      * @return 当前应用专属的账号加载器
@@ -500,12 +500,13 @@ public class Config extends StandAbstractEasy4jResolve implements CommandLineRun
     @ConditionalOnMissingBean(LoadUserByDb.class)
     @Conditional({Enabled.class, LocalOrNacos.class})
     public LoadUserByDb loadUserByDbDefault(IPwdEncryptionService passwords) {
-        var settings = Easy4j.getEjSysProperties().getSauth();
+        var environment = Easy4j.currentEnvironment();
+        var settings = Easy4j.getEjSysPropertiesFromEnv(environment).getSauth();
         if (!settings.useFixedAccounts()) {
             return new LoadUserByDbDefault();
         }
         validateFixedAccounts(settings);
-        return new FixedAccounts(settings.getAccounts(), passwords);
+        return new FixedAccounts(settings.getAccounts(), passwords, environment);
     }
 
     @Bean

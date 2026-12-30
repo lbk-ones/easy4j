@@ -76,7 +76,7 @@ public class SauthConsoleController {
             /*
              * 存储模块可单独启用对象操作。只有已注册的文件接口才支持图标上传。
              */
-            var settings = Easy4j.getEjSysProperties().getSauth();
+            var settings = Easy4j.getSauthProperties();
             return new ConsoleSnapshot(service.snapshot(tenantId), settings.getOauth2().isServerEnabled(),
                     !Easy4j.getContext().getMapOfType(FileStorage.class).isEmpty(),
                     LoginPolicy.passwordRule(), settings.getApiPrefix());
@@ -241,10 +241,9 @@ public class SauthConsoleController {
                 response.setStatus(413);
                 return Map.of("message", icon ? "图标超过 512 KiB" : "请求超过 64 KiB");
             }
-            String operator = Easy4j.getEjSysProperties().getConsole().getUsername();
             if (icon) {
                 return service.uploadIcon(Long.valueOf(request.getParameter("tenantId")),
-                        request.getParameter("code"), bytes, operator);
+                        request.getParameter("code"), bytes, Easy4j.getConsoleProperties().getUsername());
             }
             var reader = JacksonUtil.getMapper().reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
             /*
@@ -254,15 +253,19 @@ public class SauthConsoleController {
             if (operation == Operation.POOL) {
                 return service.pool().list(strict.forType(UserPool.Query.class).readValue(bytes));
             }
-            if (operation == Operation.POOL_CHANGE) {
-                return service.pool().change(strict.forType(UserPool.Change.class).readValue(bytes), operator);
-            }
             if (operation == Operation.POOL_AUDIT) {
                 return service.pool().history(strict.forType(UserPool.History.class).readValue(bytes));
             }
             if (operation == Operation.USERS || operation == Operation.DETAIL) {
                 AdminUsers.Filter filter = strict.forType(AdminUsers.Filter.class).readValue(bytes);
                 return operation == Operation.USERS ? service.users().list(filter) : service.users().detail(filter);
+            }
+            /*
+             * 查询接口不记录操作人。写入前再读取当前控制台账号，以便审计跟随配置刷新。
+             */
+            String operator = Easy4j.getConsoleProperties().getUsername();
+            if (operation == Operation.POOL_CHANGE) {
+                return service.pool().change(strict.forType(UserPool.Change.class).readValue(bytes), operator);
             }
             AccessManagement.Command command = reader.forType(AccessManagement.Command.class).readValue(bytes);
             CheckUtils.notNull(command, "command");

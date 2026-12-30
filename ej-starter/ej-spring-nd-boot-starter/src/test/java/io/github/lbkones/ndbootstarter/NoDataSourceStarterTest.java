@@ -34,21 +34,25 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 使用轻量 Starter 自带的应用入口验证无数据库服务，无需排除配置或外部服务。
+ * 使用轻量 Starter 自带的应用入口验证无数据库服务及按需依赖，无需排除配置或外部服务。
  * 每次测试使用随机端口，结束后关闭容器和所有托管资源。
  */
 class NoDataSourceStarterTest {
 
     /**
-     * 防止新增功能通过传递依赖带回 JDBC、驱动和连接池，或在启动时强制创建数据源。
+     * 防止新增功能通过传递依赖带回 JDBC、驱动、连接池或 Excel 组件，或在启动时强制创建数据源。
      * 同时验证无数据源应用不显式配置文档开关时也能读取标准 OpenAPI 文档。
      *
      * @throws Exception 文档请求失败时保留 MVC 调用上下文
      */
     @Test
     void startsWithoutJdbc() throws Exception {
+        /*
+         * 此测试没有显式引入驱动或 Excel 组件，应直接使用 Starter 的默认类路径。
+         */
         for (String type : new String[]{"org.springframework.jdbc.core.JdbcTemplate", "org.h2.Driver",
                 "com.mysql.cj.jdbc.Driver", "org.postgresql.Driver", "oracle.jdbc.OracleDriver",
+                "com.ibm.db2.jcc.DB2Driver", "com.alibaba.excel.EasyExcel", "org.apache.poi.xssf.usermodel.XSSFWorkbook",
                 "com.microsoft.sqlserver.jdbc.SQLServerDriver", "com.zaxxer.hikari.HikariDataSource",
                 "com.alibaba.druid.pool.DruidDataSource", "io.minio.MinioClient",
                 "io.github.lbkones.storage.minio.EasyMinio"}) {

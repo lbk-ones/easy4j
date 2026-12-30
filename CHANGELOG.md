@@ -2,6 +2,24 @@
 
 [Spring Boot 4 升级与回退](.agents/skills/easy4j/references/boot4.md) · [配置索引](var.md) · [历史版本 1.0.0](#100---2025-11-18)
 
+## 未发布
+
+### 升级说明
+
+- 移除 `ej-bom-slim`。Starter 默认不再传递 H2、PostgreSQL、MySQL、Oracle、SQL Server、DB2 驱动以及 EasyExcel 和 POI。升级时删除旧 BOM 导入，在使用这些功能的模块中[直接声明所需依赖](.agents/skills/easy4j/references/boot4.md#精简-spring-boot-4-应用的运行依赖)。初始化器按模板添加驱动，Cloud 项目继续导入 `ej-bom-springboot`。
+
+### 新增
+
+- 固定账号支持单独设置 [`easy4j.sauth.accounts[0].disabled=true`](ej-modules/ej-sauth/README.md#动态更新固定账号)，默认 `false`。禁用期间登录返回 `A00055`（账号已禁用），已有令牌也无法通过鉴权。
+
+### 修复
+
+- 修复认证端只使用启动时的固定账号列表，导致配置刷新后新增账号无法登录的问题。应用环境更新后，新增、移除、改密和启停在下次认证时生效。
+
+### 性能优化
+
+- 认证与授权、请求日志、接口加解密、控制台分页、代码生成、ORM 和 RPC 在请求中[按模块读取配置](ej-modules/ej-base/readme.md#按模块读取运行时配置)，避免重复绑定完整的 `EjSysProperties`。应用环境刷新后，下次读取即可取得新值。
+
 ## 3.0.2 - 2026-12-30
 
 ### 新增

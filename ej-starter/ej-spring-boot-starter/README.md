@@ -6,20 +6,9 @@
 
 ## Maven 依赖
 
-新项目可用[初始化器](../../ej-modules/ej-initializr/README.md)生成标准 API。已有 Boot 4.2.0 项目设置 `easy4j.version=3.0.2`，按下例导入精简 BOM 并声明所需依赖。H2 仅供本地演示，部署时换成实际 JDBC 驱动。
+新项目可用[初始化器](../../ej-modules/ej-initializr/README.md)生成标准 API。已有 Boot 4.2.0 项目设置 `easy4j.version=3.0.2`，按下例声明 Starter 和 JDBC 驱动。H2 仅供本地演示，部署时换成实际驱动。升级时请核对[数据库驱动和 Excel 依赖](../../.agents/skills/easy4j/references/boot4.md#精简-spring-boot-4-应用的运行依赖)。
 
 ```xml
-<dependencyManagement>
-    <dependencies>
-        <dependency>
-            <groupId>io.github.lbk-ones</groupId>
-            <artifactId>ej-bom-slim</artifactId>
-            <version>${easy4j.version}</version>
-            <type>pom</type>
-            <scope>import</scope>
-        </dependency>
-    </dependencies>
-</dependencyManagement>
 <dependencies>
     <dependency>
         <groupId>io.github.lbk-ones</groupId>
@@ -148,6 +137,7 @@ Mapper XML 放在 `classpath:mappers/{数据库名}/**/*.xml`，`namespace` 使�
 | `easy4j.sauth.` | 省略 `accounts` 时默认 `enabled=false`、`server=false`、`register-to-nacos=true`、`session-storage-type=db`、`session-repeat-strategy=default`。`scan-package-prefix` 默认启动类所在包 |
 | 同上 | 配置 `accounts` 后默认 `enabled=true`、`server=true`、`register-to-nacos=false`、`session-storage-type=jvm-memory`、`session-repeat-strategy=new`。显式值逐项优先。`enabled=false` 关闭认证，启用认证且 `server=false` 时作为客户端，不使用本地列表 |
 | 同上 | 本地[固定账号](../../ej-modules/ej-sauth/README.md#固定账号登录)使用默认用户加载器，关闭内置 RBAC。从 `accounts[0]` 连续编号，每项填写 `username`、`password`。省略 `username-cn` 时，显示名默认使用该账号的 `username`。空列表会导致启动失败 |
+| 同上 | `accounts[0].disabled=true` 仅禁用第一个账号，默认 `false`。应用环境[刷新固定账号列表](../../ej-modules/ej-sauth/README.md#动态更新固定账号)后，新增和禁用在下次认证时生效 |
 | 同上 | [业务接口前缀](../../ej-modules/ej-sauth/README.md#业务接口前缀)用 `api-prefix`，默认空。指定 `/api/v1` 时登录地址为 `/api/v1/sauth/login` |
 | 同上 | 配置 `accounts` 并省略 `jwt-secret` 时，自动生成当前应用的 [JWT 签名密钥](../../ej-modules/ej-sauth/README.md#jwt-签名密钥与会话)。重启后更换，多实例或需跨重启验签时应显式配置相同密钥 |
 | 同上 | 口令用 `access-tokens`。省略 `accounts` 时，`jwt-secret` 沿用框架默认值，用户实现 `user-impl-type` 可选 `default` 或 `extra`，`cache-authority=false` |

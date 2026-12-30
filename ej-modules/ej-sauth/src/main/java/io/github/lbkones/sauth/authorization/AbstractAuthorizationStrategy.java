@@ -34,6 +34,7 @@ import io.github.lbkones.sauth.domain.OnlineUserInfo;
 import io.github.lbkones.sauth.domain.SecurityAuthority;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.util.function.SingletonSupplier;
 import org.springframework.web.method.HandlerMethod;
 
 import java.lang.reflect.Method;
@@ -135,12 +136,17 @@ public abstract class AbstractAuthorizationStrategy implements SecurityAuthoriza
     private boolean hasPermission(Set<SecurityAuthority> authorities, Method method, Class<?> aClass) {
         HasPermission rule = getHasPermissionAnnotation(method, aClass);
         if (rule == null) return true;
+        /*
+         * 只有将角色编码作为权限匹配时才需要判断租户模式。
+         * 同一轮匹配使用同一开关值，下次授权再读取当前环境。
+         */
+        var allowRoleCode = SingletonSupplier.of(() -> !Easy4j.getSauthProperties().isRbacEnabled());
         Stream<Boolean> groups = Arrays.stream(rule.group()).filter(StrUtil::isNotBlank)
                 .map(group -> authorities.stream().anyMatch(a -> group.equals(a.getGroup())));
         Stream<Boolean> codes = Arrays.stream(rule.value()).filter(StrUtil::isNotBlank)
                 .map(code -> authorities.stream().anyMatch(a -> code.equals(a.getAuthorityCode())
                         || code.equals(a.getMenuCode()) || code.equals(a.getPath())
-                        || (code.equals(a.getRoleCode()) && !Easy4j.getEjSysProperties().getSauth().isRbacEnabled())));
+                        || (code.equals(a.getRoleCode()) && allowRoleCode.obtain())));
         Stream<Boolean> matches = Stream.concat(groups, codes);
         return rule.and() ? matches.allMatch(Boolean::booleanValue) : matches.anyMatch(Boolean::booleanValue);
     }
@@ -189,7 +195,7 @@ public abstract class AbstractAuthorizationStrategy implements SecurityAuthoriza
                 || RbacController.class.isAssignableFrom(beanType)
                 || SAuthController.class.isAssignableFrom(beanType);
         if (!builtIn) {
-            String configured = Easy4j.getEjSysProperties().getSauth().getScanPackagePrefix();
+            String configured = Easy4j.getSauthProperties().getScanPackagePrefix();
             String packages = StrUtil.blankToDefault(configured, Easy4j.mainClassPath);
             if (Arrays.stream(packages.split(SP.COMMA)).noneMatch(beanType.getName()::startsWith)) {
                 return false;

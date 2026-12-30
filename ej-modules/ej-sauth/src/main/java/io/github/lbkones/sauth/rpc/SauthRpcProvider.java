@@ -46,7 +46,7 @@ public class SauthRpcProvider implements SauthRpc {
      * @param sessions 本地会话存储
      */
     public SauthRpcProvider(SecurityService security, SessionStrategy sessions) {
-        var settings = Easy4j.getEjSysProperties().getSauth();
+        var settings = Easy4j.getSauthProperties();
         CheckUtils.checkTrue(!settings.isEnabled() || !settings.isServer(), "请在认证服务端导出 SauthRpc");
         this.security = security;
         this.sessions = sessions;
@@ -181,7 +181,7 @@ public class SauthRpcProvider implements SauthRpc {
     public Long refresh(String token, int seconds) {
         if (StrUtil.isBlank(token) || seconds <= 0) return null;
         return ThreadEasy4jContext.isolated(() -> {
-            int limit = Easy4j.getEjSysProperties().getSauth().getSessionExpireTimeSeconds();
+            int limit = Easy4j.getSauthProperties().getSessionExpireTimeSeconds();
             var session = sessions.refreshSession(token, Math.min(limit, seconds), TimeUnit.SECONDS);
             return session == null ? null : session.getExpireTimeSeconds();
         });

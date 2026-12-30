@@ -166,7 +166,7 @@ class ProjectGeneratorTest {
     }
 
     /**
-     * 覆盖每个模板的两种配置格式，核对精简规则、驱动选择、依赖版本和升级指南，解压比较预览并验证 Spring 配置。
+     * 覆盖每个模板的两种配置格式，核对 Cloud 版本管理、驱动选择和升级指南，解压比较预览并验证 Spring 配置。
      *
      * @throws Exception 读取模板、解压或配置解析失败
      */
@@ -204,23 +204,22 @@ class ProjectGeneratorTest {
                     assertTrue(pom.contains("<java.version>17</java.version>"));
                     assertTrue(pom.contains("<easy4j.version>" + catalog.version + "</easy4j.version>"));
                     /*
-                     * 同一模块由先导入的 BOM 管理，精简规则必须在 Cloud 版本清单之前生效。
-                     * 所有模板共用一段依赖管理，普通应用无需加载 Cloud。
+                     * 预设工程中仅 SCA 应用和网关依赖 Cloud，其他模板应省略整段依赖管理。
                      */
                     boolean cloud = entry.getKey().startsWith("sca-");
-                    assertEquals(2, StrUtil.splitLiteral(pom, "<dependencyManagement>").length);
-                    assertTrue(pom.contains("<artifactId>ej-bom-slim</artifactId>"));
+                    assertEquals(cloud, pom.contains("<dependencyManagement>"), request.toString());
+                    assertEquals(cloud, pom.contains("<artifactId>ej-bom-springboot</artifactId>"), request.toString());
+                    assertEquals(cloud ? 2 : 1, StrUtil.splitLiteral(pom, "<scope>import</scope>").length);
                     /*
-                     * 精简 BOM 已排除传递驱动，只有 PostgreSQL 监控模板需要单独声明该驱动。
+                     * 主库示例显式添加 H2，监控工程只引入模板选择的驱动，其他工程无需驱动。
                      */
-                    boolean postgres = "ej-rpc-monitor-spring-boot-starter".equals(entry.getKey())
-                            && "pg".equals(template.getKey());
-                    assertEquals(postgres, pom.contains("<artifactId>postgresql</artifactId>"), request.toString());
-                    assertEquals(cloud, pom.contains("<artifactId>ej-bom-springboot</artifactId>"));
-                    assertEquals(cloud ? 3 : 2, StrUtil.splitLiteral(pom, "<scope>import</scope>").length);
-                    if (cloud) {
-                        assertTrue(pom.indexOf("ej-bom-slim") < pom.indexOf("ej-bom-springboot"));
-                    }
+                    boolean monitor = "ej-rpc-monitor-spring-boot-starter".equals(entry.getKey());
+                    assertEquals("jdbc".equals(entry.getValue().variant),
+                            pom.contains("<artifactId>h2</artifactId>"), request.toString());
+                    assertEquals(monitor && "pg".equals(template.getKey()),
+                            pom.contains("<artifactId>postgresql</artifactId>"), request.toString());
+                    assertEquals(monitor && "mysql".equals(template.getKey()),
+                            pom.contains("<artifactId>mysql-connector-j</artifactId>"), request.toString());
                     /*
                      * Boot 4.2 的父 POM 已管理 Commons Lang 3.21.0，保留原来的
                      * 3.18.0 覆盖会让独立工程回退，并阻止后续父 POM 更新生效。

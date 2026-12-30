@@ -21,7 +21,7 @@ import org.springframework.beans.BeanUtils;
  * 保留数据库访问模块原有的 ORM 配置类型，字段统一由基础模块定义。
  */
 public class SpringOrmProperties extends OrmProperties {
-    public static final String ORM_PREFIX = "easy4j.orm";
+    public static final String ORM_PREFIX = OrmProperties.PREFIX;
 
     /**
      * 创建没有全局覆盖项的 ORM 配置。

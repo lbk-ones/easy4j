@@ -65,7 +65,7 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.function.Consumer;
 
 /**
- * 实例仅存放 AccessConfig，实体字段定义采用类级缓存。
+ * 实例仅存放 AccessConfig，实体字段定义采用类级缓存。按调用读取的 ORM 覆盖项不进入缓存。
  */
 @Data
 @Slf4j
@@ -1063,17 +1063,19 @@ public class AccessUtils implements Serializable {
     }
 
     /**
-     * 使用当前绑定的 Easy4j 环境绑定 ORM 配置。
+     * 只读取当前应用的 ORM 覆盖项。未配置或解析失败时沿用操作本身的默认设置。
      *
-     * @return 已绑定或回退的 ORM 配置对象
+     * @return ORM 配置对象，无可用覆盖项时返回 null
      */
     public SpringOrmProperties getSpringOrmProperties() {
         try {
-            var options = Easy4j.getEjSysProperties().getOrm();
+            var options = Easy4j.getOrmProperties();
             return options == null ? null : new SpringOrmProperties(options);
         } catch (Exception ignored) {
-
+            /*
+             * 沿用可选覆盖项的回退规则，下次调用重新读取，避免修复配置后仍使用旧值。
+             */
+            return null;
         }
-        return null;
     }
 }

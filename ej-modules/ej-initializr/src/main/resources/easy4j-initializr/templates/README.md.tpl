@@ -17,7 +17,7 @@ java -jar target/{{artifact}}-{{version}}.jar
 
 ## 运行依赖
 
-POM 优先导入 `ej-bom-slim`。换库需显式添加驱动，如 `com.mysql:mysql-connector-j`。用 `EasyExcelUtils` 时补齐 POI 与 EasyExcel 或移除精简 BOM。[依赖说明](.agents/skills/easy4j/references/boot4.md#精简-spring-boot-4-应用的运行依赖)
+数据库驱动按模板显式声明。换库时请替换为对应驱动，例如 MySQL 使用 `com.mysql:mysql-connector-j`。使用 `EasyExcelUtils` 时请在 POM 中添加 POI 和 EasyExcel。[依赖说明](.agents/skills/easy4j/references/boot4.md#精简-spring-boot-4-应用的运行依赖)
 
 ## 模板与功能
 

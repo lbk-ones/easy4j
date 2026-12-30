@@ -54,6 +54,8 @@ try {
 
 [固定账号](README.md#固定账号登录)登录及查询当前身份时，`data.username` 是登录名，`data.name` 是显示名。省略该账号的 `username-cn` 时，`data.name` 默认等于 `data.username`。
 
+固定账号[被禁用](README.md#动态更新固定账号)后，登录返回 `code="A00055"`、`message="账号已禁用"`，不发放令牌。客户端应按业务码处理，在界面展示当前语言的 `message`。
+
 登录可带 `X-Device-Id`，仅展示，最多 128 个字符。`/sauth/me` 不回传令牌。机构最多一项，部门从直属到上级，应用范围同 `/sauth/applications`。每项包含 `code`、`name`、`entryUrl`、`description`、`iconUrl`、`clientId` 和 `permissions`，无客户端密钥。未接入内置目录时三项均为空列表。
 
 检查 HTTP 状态和 `EasyResult.code`，成功为 `"0"`，权限结果 `false` 表示无权。失败读 `message`，如 `A00029` 缺凭据、`A00051` 访问未发布配置。

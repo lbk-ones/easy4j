@@ -55,7 +55,7 @@ public class JWTUtils {
      */
     public static String genJwtToken(String username, String userNameCn, long expireTime, String signSecret) {
         if (StrUtil.isBlank(signSecret)) {
-            signSecret = Easy4j.getEjSysProperties().getSauth().getJwtSecret();
+            signSecret = Easy4j.getSauthProperties().getJwtSecret();
         }
         Map<String, Object> claims = new HashMap<>();
         claims.put(JWT_USER_NAME_KEY, username);
@@ -105,7 +105,7 @@ public class JWTUtils {
      */
     private static byte[] verifiedPayload(String token, String secret) {
         if (StrUtil.isBlank(secret)) {
-            secret = Easy4j.getEjSysProperties().getSauth().getJwtSecret();
+            secret = Easy4j.getSauthProperties().getJwtSecret();
         }
         return JwtUtil.verifyHs256(token, secret.getBytes(StandardCharsets.UTF_8),
                 header -> JacksonUtil.parseObject(header).path("alg").asString());

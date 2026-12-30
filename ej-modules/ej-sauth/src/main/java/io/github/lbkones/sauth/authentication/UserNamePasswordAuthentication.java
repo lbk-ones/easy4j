@@ -60,11 +60,18 @@ public class UserNamePasswordAuthentication extends AbstractAuthenticationCore {
         return byUserName;
     }
 
+    /**
+     * 非租户模式按用户名查找已有会话并回填认证上下文。
+     * 租户模式由后续流程在核验租户归属后处理会话。
+     *
+     * @param context 当前登录请求的上下文
+     * @return 已有会话，未命中或启用租户模式时返回空
+     */
     @Override
     public ISecurityEasy4jSession querySession(AuthenticationContext context) {
         ISecurityEasy4jUser reqUser = context.getReqUser();
         String username = reqUser.getUsername();
-        if (Easy4j.getEjSysProperties().getSauth().isRbacEnabled()) {
+        if (Easy4j.getSauthProperties().isRbacEnabled()) {
             return null;
         }
         SessionStrategy sessionStrategy = getSessionStrategy();

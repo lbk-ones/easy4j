@@ -94,8 +94,15 @@ public class LogController {
         return OrmInternal.getNoTransactionOrm().queryByPrimaryKey(id, OperationLogs.class);
     }
 
+    /**
+     * 按当前控制台配置构造日志分页，每页最多展示 50 条。
+     *
+     * @param page 从 1 开始的页码，空值或非正数按首页处理
+     * @param <T> 日志记录类型
+     * @return 本次查询的分页条件
+     */
     private <T> Page<T> page(Integer page) {
-        int maxSize = Math.max(1, Easy4j.getEjSysProperties().getConsole().getMaxPageSize());
+        int maxSize = Math.max(1, Easy4j.getConsoleProperties().getMaxPageSize());
         int pageNo = page == null ? 1 : Math.max(1, page);
         return new Page<>(pageNo, Math.min(50, maxSize));
     }

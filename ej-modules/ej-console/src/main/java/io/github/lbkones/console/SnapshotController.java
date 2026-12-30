@@ -45,10 +45,11 @@ public class SnapshotController {
         if (!ClassUtils.isPresent("io.github.lbkones.idempotent.WebIdempotent", getClass().getClassLoader())) {
             return new Snapshot<>(false, "幂等模块未安装", null, null, null, null, null);
         }
-        // 不返回完整业务键，避免在列表中暴露敏感信息。
+        /*
+         * 不返回完整业务键，避免在列表中暴露敏感信息。
+         */
         try {
-            List<Expiration> rows = query("select ide_key, expire_date from sys_key_idempotent order by expire_date", true);
-            return snapshot("DB 当前记录", rows);
+            return query("select ide_key, expire_date from sys_key_idempotent order by expire_date", true);
         } catch (Exception e) {
             log.warn("查询幂等记录失败", e);
             return new Snapshot<>(false, "幂等数据库记录不可用", null, null, null, null, null);
@@ -63,8 +64,7 @@ public class SnapshotController {
     @UMapping(url = "/api/locks", method = MethodType.GET)
     public Snapshot<Expiration> locks() {
         try {
-            List<Expiration> rows = query("select id, create_date, expire_date, remark from sys_lock order by expire_date", false);
-            return snapshot("业务数据库当前记录", rows);
+            return query("select id, create_date, expire_date, remark from sys_lock order by expire_date", false);
         } catch (Exception e) {
             log.warn("查询数据库锁失败", e);
             return new Snapshot<>(false, "数据库锁记录不可用", null, null, null, null, null);
@@ -77,13 +77,17 @@ public class SnapshotController {
      * @param sql 待执行的只读查询语句
      * @param idempotency 是否查询幂等记录，用于确定快照展示范围
      * @return 控制台快照记录
+     * @throws Exception 读取配置或查询数据库失败时抛出，调用方转换为模块不可用提示
      */
-    private List<Expiration> query(String sql, boolean idempotency) throws Exception {
+    private Snapshot<Expiration> query(String sql, boolean idempotency) throws Exception {
         DataSource source = Easy4j.currentApplicationContext().getBean(DataSource.class);
-        int maxRows = maxRows();
+        /*
+         * 查询和判断下一页共用本次读取的上限，避免配置在两步之间刷新导致误判。
+         */
+        int limit = Math.min(200, Math.max(1, Easy4j.getConsoleProperties().getMaxPageSize()));
         List<Expiration> records = new ArrayList<>();
         try (Connection connection = source.getConnection(); Statement statement = connection.createStatement()) {
-            statement.setMaxRows(maxRows + 1);
+            statement.setMaxRows(limit + 1);
             statement.setQueryTimeout(5);
             try (ResultSet result = statement.executeQuery(sql)) {
                 while (result.next()) {
@@ -100,27 +104,12 @@ public class SnapshotController {
                 }
             }
         }
-        return records;
-    }
-
-    /**
-     * 将多读取的一条记录用于判断是否有更多数据。
-     *
-     * @param scope 结果数据范围
-     * @param records 可调整的结果列表
-     * @return 已限制记录数量的快照
-     */
-    private Snapshot<Expiration> snapshot(String scope, List<Expiration> records) {
-        int limit = maxRows();
         boolean hasMore = records.size() > limit;
         if (hasMore) {
             records.remove(records.size() - 1);
         }
+        String scope = idempotency ? "DB 当前记录" : "业务数据库当前记录";
         return new Snapshot<>(true, null, scope, records, limit, hasMore, null);
-    }
-
-    private int maxRows() {
-        return Math.min(200, Math.max(1, Easy4j.getEjSysProperties().getConsole().getMaxPageSize()));
     }
 
     private String mask(String key) {

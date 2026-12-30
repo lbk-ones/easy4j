@@ -24,7 +24,8 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * LoadAuthorityApi
+ * 根据当前应用的认证角色选择本地或远程权限加载器。
+ * 可复用加载器引用，每次查询重新判断启用状态和服务端角色。
  *
  * @author bokun.li
  * @date 2025-07-26
@@ -51,12 +52,17 @@ public class LoadAuthorityApi {
         return null;
     }
 
-    private static LoadAuthorityBy autoGetQuery(){
-        var settings = Easy4j.getEjSysProperties().getSauth();
+    /**
+     * 使用本次查询的认证配置选择权限来源，避免两次读取跨越配置刷新。
+     *
+     * @return 服务端使用本地加载器，客户端使用远程加载器，未启用认证时返回空
+     */
+    private static LoadAuthorityBy autoGetQuery() {
+        var settings = Easy4j.getSauthProperties();
         if (!settings.isEnabled()) return null;
         if (settings.isServer()) {
             return getLoadAuthorityByDb();
-        }else{
+        } else {
             return LoadAuthorityByRpcHolder.loadAuthorityByRpc;
         }
     }

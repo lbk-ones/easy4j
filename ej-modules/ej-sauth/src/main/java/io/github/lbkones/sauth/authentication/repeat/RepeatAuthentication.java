@@ -43,11 +43,14 @@ public class RepeatAuthentication {
     }
 
 
+    /**
+     * 按当前应用的重复登录策略处理已有会话，允许策略续期、撤销或替换会话。
+     *
+     * @param ctx 当前认证上下文，关闭会话检查时始终使用默认策略
+     * @return 策略是否允许继续登录
+     */
     public static boolean check(AuthenticationContext ctx) {
-        String type = Easy4j.getEjSysProperties().getSauth().getSessionRepeatStrategy();
-        if (!ctx.isCheckSession()) {
-            type = "default";
-        }
+        String type = ctx.isCheckSession() ? Easy4j.getSauthProperties().getSessionRepeatStrategy() : "default";
         RepeatAuthenticationStrategy repeatAuthenticationStrategy = authenticationStrategyMap.get(type);
         return repeatAuthenticationStrategy.checkRepeat(ctx);
     }

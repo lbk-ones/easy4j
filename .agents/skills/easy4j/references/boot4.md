@@ -18,27 +18,17 @@ java -jar target/app.jar --server.address=127.0.0.1 --server.port=0
 
 ## 精简 Spring Boot 4 应用的运行依赖
 
-初始化器在 `dependencyManagement.dependencies` 中先导入下列 BOM，再按需导入 `ej-bom-springboot`。现有工程可沿用顺序，选同批 Easy4j 3.0.2 构件。部分构建须安装 `-pl :ej-bom-slim`。它只管理 `ej-common`、`ej-datasource` 传递依赖，保留 Boot 和 Cloud 版本清单。
+3.0.2 标签之后的源码已在 `ej-common`、`ej-datasource` 中取消下列驱动和 Excel 库的默认传递。升级已有应用时，从 `dependencyManagement` 删除原先专门排除这些库的 BOM 导入，并在实际使用它们的模块中直接声明依赖。Cloud 工程保留 `ej-bom-springboot`。
 
-```xml
-<dependency>
-    <groupId>io.github.lbk-ones</groupId>
-    <artifactId>ej-bom-slim</artifactId>
-    <version>${easy4j.version}</version>
-    <type>pom</type>
-    <scope>import</scope>
-</dependency>
-```
-
-- **数据库**　精简 BOM 排除预置 JDBC 驱动。切库时将模板的 `com.h2database:h2` 换成 `org.postgresql:postgresql`、`com.mysql:mysql-connector-j`、`com.oracle.database.jdbc:ojdbc8`、`com.microsoft.sqlserver:mssql-jdbc` 或 `com.ibm.db2:jcc`，版本由 Boot 父 POM 管理。普通 Starter 保留默认驱动，不使用 PostgreSQL 时可单独排除 `org.postgresql:postgresql`。
-- **PostgreSQL**　已有精简工程若依赖传递引入的驱动，升级时需显式声明 `org.postgresql:postgresql`。仅通过 JDBC 或框架绑定参数时可用 `runtime` 作用域。ORM 的 `PGHelper.wrap` 和 MyBatis-Plus 的 `JsonbTypeHandler` 在写入 PostgreSQL 专用参数时使用驱动提供的 `PGobject`。其他数据库的 SQL 日志无需此驱动。
-- **Excel**　精简 BOM 排除 EasyExcel 和 POI。使用 `EasyExcelUtils` 时移除该 BOM，或依次声明 `org.apache.poi:poi-ooxml:5.4.0` 和 `com.alibaba:easyexcel:4.0.3`，确认依赖树中 POI 版本一致。
+- **数据库**　按需引入 `com.h2database:h2`、`org.postgresql:postgresql`、`com.mysql:mysql-connector-j`、`com.oracle.database.jdbc:ojdbc8`、`com.microsoft.sqlserver:mssql-jdbc` 或 `com.ibm.db2:jcc`。Boot 4.2.0 父 POM 管理这些版本。仅通过 JDBC 访问时使用 `runtime`，源码直接引用驱动类时使用默认编译作用域。仅在测试用到的驱动可设为 `test`。
+- **PostgreSQL**　ORM 的 `PGHelper.wrap` 和 MyBatis-Plus 的 `JsonbTypeHandler` 在写入 PostgreSQL 专用参数时使用驱动提供的 `PGobject`，应用仅通过框架绑定参数时可用 `runtime`。其他数据库的 SQL 日志无需此驱动。
+- **Excel**　使用 `EasyExcelUtils` 时在应用 POM 的 `dependencies` 中依次声明 `org.apache.poi:poi-ooxml:5.4.0` 和 `com.alibaba:easyexcel:4.0.3`，确认依赖树中 POI 版本一致。
 - **文件存储**　显式引入 `io.github.lbk-ones:ej-storage:3.0.2`，多实例与固定地址见[文件存储](configuration.md#文件存储)。Servlet 应用配置 `easy4j.minio-url`、`easy4j.minio-access-key`、`easy4j.minio-secret-key` 后注入 `EasyMinio`，容器负责关闭客户端。两项凭据也可写入端点简写。
 - **接口文档**　公共模块保留 Swagger 注解，MVC 自动文档另需 `ej-knife4j`。聚合界面有独立依赖。WebFlux 网关默认不加载 MVC 文档组件。
 - **通信**　Easy4j RPC 使用 Netty HTTP、基础编解码和 Linux epoll，其他平台回退 NIO。Dubbo Starter 不再通过 DNS 引入 HTTP/3 和 QUIC。直接使用时须声明 Netty 模块和平台原生库。网关保留 Reactor Netty 协议依赖。
 - **Jaeger**　`ej-jaeger` 使用 Boot 的 `AutoConfiguration.imports`。`opentracing.jaeger.enabled=true` 启用追踪，默认开启 Servlet 过滤器。仅在需要时设 `opentracing.jaeger.enable-datasource-filter=true` 包装主库。
 
-多 BOM 顺序影响排除项。核对运行依赖树和 `BOOT-INF/lib` 并实测启动。
+核对运行依赖树和 `BOOT-INF/lib`，实际启动应用并验证所选数据库的连接和所需的 Excel 读写功能。
 
 ## 选择一个应用入口
 

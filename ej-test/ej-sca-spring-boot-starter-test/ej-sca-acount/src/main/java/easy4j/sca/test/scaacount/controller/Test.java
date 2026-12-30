@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.ResponseBody;
 
 /**
- * Test
+ * 演示配置查询和页面跳转，只有查询接口需要读取完整的当前配置。
  *
  * @author bokun.li
  * @date 2025-05
@@ -40,9 +40,13 @@ public class Test {
         return EasyResult.ok(JacksonUtil.toJson(ejSysProperties));
     }
 
+    /**
+     * 直接进入示例页面，不依赖应用的配置项。
+     *
+     * @return 首页视图名
+     */
     @GetMapping("index2")
     String httpGet2() {
-        EjSysProperties ejSysProperties = Easy4j.getEjSysProperties();
         return "index";
     }
 }

@@ -65,7 +65,7 @@ public class RedisMonitorController {
     @UMapping(url = "/api/redis/caches", method = MethodType.GET)
     public Object caches(@UParam Integer minutes, @UParam Integer page, @UParam Integer pageSize) {
         return query(minutes, null, report -> {
-            int configured = Easy4j.getEjSysProperties().getConsole().getMaxPageSize();
+            int configured = Easy4j.getConsoleProperties().getMaxPageSize();
             int size = Math.min(Math.max(1, configured), pageSize == null ? 20 : Math.max(1, pageSize));
             int current = page == null ? 1 : Math.max(1, page);
             int from = (int) Math.min((current - 1L) * size, report.caches().size());

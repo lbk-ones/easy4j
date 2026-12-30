@@ -163,7 +163,7 @@ public final class RpcSecurityService implements SecurityService {
         Easy4jSecurityFilterInterceptor.bindUserCtx(online.getUser());
         if (login && RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes web
                 && web.getResponse() != null) {
-            var auth = Easy4j.getEjSysProperties().getSauth();
+            var auth = Easy4j.getSauthProperties();
             if (auth.isTokenUseCookie()) {
                 CookieUtil.setCookie(web.getResponse(), SysConstant.X_ACCESS_TOKEN, result.getToken(),
                         auth.getSessionExpireTimeSeconds(), auth.getTokenUseCookiePath(), auth.getTokenUseCookieDomain(),
@@ -235,8 +235,7 @@ public final class RpcSecurityService implements SecurityService {
             if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes web) {
                 web.getRequest().removeAttribute(OnlineUserInfo.class.getName());
                 web.getRequest().removeAttribute(SysConstant.SESSION_USER);
-                if (web.getResponse() != null && Easy4j.getEjSysProperties()
-                        .getSauth().isTokenUseCookie()) {
+                if (web.getResponse() != null && Easy4j.getSauthProperties().isTokenUseCookie()) {
                     CookieUtil.removeCookie(web.getResponse(), SysConstant.X_ACCESS_TOKEN);
                 }
             }

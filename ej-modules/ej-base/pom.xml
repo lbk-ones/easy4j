@@ -68,6 +68,11 @@
             <optional>true</optional>
         </dependency>
 
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
         <!-- 在测试中使用真实的 Redis 自动配置类型校验排除名单，不传递给应用。 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

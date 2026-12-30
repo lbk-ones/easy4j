@@ -142,7 +142,7 @@ public class Easy4jSecurityService extends AbstractSecurityService {
         /*
          * 本地租户登录时不复用其他租户的会话，令牌访问只信任已持久化的租户。
          */
-        boolean rbac = Easy4j.getEjSysProperties().getSauth().isRbacEnabled();
+        boolean rbac = Easy4j.getSauthProperties().isRbacEnabled();
         if (rbac && securityUser.getScope() == AuthenticationScopeType.Authentication) {
             ctx.setDbSession(null);
         }
