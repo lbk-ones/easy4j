@@ -2,6 +2,23 @@
 
 [Spring Boot 4 升级与回退](.agents/skills/easy4j/references/boot4.md) · [配置索引](var.md) · [历史版本 1.0.0](#100---2025-11-18)
 
+## 3.0.5 - 2026-12-30
+
+### 修复
+
+- 修复[动态数据源](ej-modules/ej-datasource/readme.md)切库后仍可能使用外层事务连接的问题。外层已有事务时，内层仅声明 `@DataSource` 或同时使用默认的 `@Transactional`（`REQUIRED`），同库复用当前事务，跨库挂起外层事务并在目标库开启独立事务。内层声明的超时、隔离级别、只读和回滚规则仍生效。
+- 修复开启动态路由后 JPA 写入缺少活动事务的问题。使用 Hibernate 时，切库会同时挂起和恢复 `EntityManager` 与 JDBC 连接。Easy4j ORM、MyBatis、MyBatis-Plus 和 Spring Data JPA 使用同一路由数据源和本地事务管理器时遵循相同的切库规则。
+
+### 新增
+
+- [常用工具](.agents/skills/easy4j/references/utilities.md#迁移已有工具调用)新增 `StrUtil.equalsAny`、`isBlankText`、`hasBlankText`、`isAllBlank`、`blankTextToDefault`、`trimBlank` 和 `trimBlankToNull`。文本判空与裁剪支持不间断空格和历史数据中的不可见占位符。
+- `BeanUtil.CopyOptions.IGNORE_NULL_VALUES` 支持局部更新，跳过 `null` 值，保留空字符串写入。`HttpUtil.Request.form(name, value)` 可逐项设置表单字段，重复设置同名字段时更新值并保留首次插入顺序。
+
+### 升级说明
+
+- **启用动态路由后，未注册的库名会抛出 `IllegalStateException`。** 原先依赖错误库名回退到主库的代码，请改用 `@DataSource` 或 `@DataSource("")`。单库环境关闭或省略 `easy4j.dynamic-data-source.enabled` 即可忽略切库注解，沿用主库和 Spring 原有事务规则。
+- **跨库事务独立提交和回滚。** 主库 → 报表库 → 主库时，最内层会另借主库连接，最外层回滚无法撤销最内层已提交的写入。请按并发量和嵌套深度核对连接池容量。跨库调用中 `MANDATORY`、`NESTED` 和 `NEVER` 的限制见[事务传播说明](ej-modules/ej-datasource/readme.md#事务传播)。
+
 ## 3.0.4 - 2026-12-30
 
 ### 修复

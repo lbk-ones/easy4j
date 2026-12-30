@@ -10,7 +10,7 @@ Apache Seata 2.5.0 在 `@GlobalTransactional` 线程读取 XID，经 Dubbo 3 附
 <dependency>
     <groupId>io.github.lbk-ones</groupId>
     <artifactId>ej-seata-dubbo3</artifactId>
-    <version>3.0.4</version>
+    <version>3.0.5</version>
 </dependency>
 ```
 

@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Easy4j 身份与访问管理",
-    "version": "3.0.4",
+    "version": "3.0.5",
     "description": "业务登录使用 X-Access-Token。租户管理仅接受控制台管理员与 X-Sauth-Admin 标记。OAuth2 端点需单独启用。服务地址为应用上下文根路径。"
   },
   "servers": [

@@ -1,6 +1,6 @@
 # ej-datasource
 
-本模块为 Easy4j 应用配置主库、动态连接池和本地事务。以下示例对应本仓 Easy4j 3.0.4、Java 17 和 Spring Boot 4.2。
+本模块为 Easy4j 应用配置主库、动态连接池和本地事务。以下示例对应本仓 Easy4j 3.0.5、Java 17 和 Spring Boot 4.2。
 
 同一套业务代码可以部署到双库测试环境和单库生产环境。通过启动配置 `easy4j.dynamic-data-source.enabled` 选择模式，业务方法上的 `@DataSource("report")` 可以保留。
 

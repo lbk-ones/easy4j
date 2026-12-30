@@ -8,7 +8,7 @@
 <dependency>
     <groupId>io.github.lbk-ones</groupId>
     <artifactId>ej-encryption</artifactId>
-    <version>3.0.4</version>
+    <version>3.0.5</version>
 </dependency>
 ```
 

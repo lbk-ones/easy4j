@@ -1,6 +1,6 @@
 # Servlet MVC 全局异常处理与校验
 
-适用 Easy4j 3.0.4、Java 17、Spring Boot 4.2.0、Spring MVC 7.1。按 [Skill 的版本核对步骤](../SKILL.md#先确定可用的-api)确认构件。旧版可能仅支持下划线语言标识、直接拼接中文字段说明或返回堆栈。
+适用 Easy4j 3.0.5、Java 17、Spring Boot 4.2.0、Spring MVC 7.1。按 [Skill 的版本核对步骤](../SKILL.md#先确定可用的-api)确认构件。旧版可能仅支持下划线语言标识、直接拼接中文字段说明或返回堆栈。
 
 ## 先确认接入范围
 

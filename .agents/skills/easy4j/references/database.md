@@ -1,6 +1,6 @@
 # Easy4j ORM 数据库访问
 
-示例用 Easy4j 3.0.4、Java 17、`io.github.lbk-ones:ej-db-access`。核对 JAR 的 `IDBAccessBase`、`orm.mapper.OrmMapperScan` 及所需方法。根包 `com.example.orders`，公开类型单独成文件，供[应用接口模板](application.md)复用。
+示例用 Easy4j 3.0.5、Java 17、`io.github.lbk-ones:ej-db-access`。核对 JAR 的 `IDBAccessBase`、`orm.mapper.OrmMapperScan` 及所需方法。根包 `com.example.orders`，公开类型单独成文件，供[应用接口模板](application.md)复用。
 
 ## 优先接入 Spring Mapper
 
@@ -181,7 +181,7 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 
 ## 通用业务服务
 
-本仓 3.0.4 源码在 `io.github.lbkones.dbaccess.orm.base` 下提供 `IService<T>` 与 `ServiceImpl<M extends IDBAccessBase<T>, T>`。先核对目标 JAR 是否含这两个类。业务接口继承 `IService<PurchaseOrder>`，实现继承 `ServiceImpl<PurchaseOrderMapper, PurchaseOrder>` 并实现业务接口，构造器调用 `super(mapper)`。通过 Spring 注入业务接口。完整示例见[订单业务服务](application.md#业务接口与实现)。
+本仓 3.0.5 源码在 `io.github.lbkones.dbaccess.orm.base` 下提供 `IService<T>` 与 `ServiceImpl<M extends IDBAccessBase<T>, T>`。先核对目标 JAR 是否含这两个类。业务接口继承 `IService<PurchaseOrder>`，实现继承 `ServiceImpl<PurchaseOrderMapper, PurchaseOrder>` 并实现业务接口，构造器调用 `super(mapper)`。通过 Spring 注入业务接口。完整示例见[订单业务服务](application.md#业务接口与实现)。
 
 | 用途 | 服务入口 | 行为 |
 | --- | --- | --- |
@@ -217,7 +217,7 @@ public interface PurchaseOrderMapper extends IDBAccessBase<PurchaseOrder> {
 
 #### 动态数据源与事务传播
 
-本仓 3.0.4 源码中，启用 `easy4j.dynamic-data-source.enabled=true` 后，默认 ORM 和本地事务管理器共用自动装配的 `DynamicDataSource`。在目标类或公开方法上使用 `io.github.lbkones.datasource.dynamic.DataSource`，通过 Spring 代理调用。同类内部直接调用会绕过拦截器。配置示例见框架仓库的 [ej-datasource 使用说明](https://github.com/lbk-ones/easy4j/blob/master/ej-modules/ej-datasource/readme.md)。
+本仓 3.0.5 源码中，启用 `easy4j.dynamic-data-source.enabled=true` 后，默认 ORM 和本地事务管理器共用自动装配的 `DynamicDataSource`。在目标类或公开方法上使用 `io.github.lbkones.datasource.dynamic.DataSource`，通过 Spring 代理调用。同类内部直接调用会绕过拦截器。配置示例见框架仓库的 [ej-datasource 使用说明](https://github.com/lbk-ones/easy4j/blob/master/ej-modules/ej-datasource/readme.md)。
 
 动态数据源默认关闭。单库部署设置 `easy4j.dynamic-data-source.enabled=false` 或省略开关，框架忽略 `@DataSource`，不校验库名，所有方法照常使用主库，`@Transactional` 保持 Spring 原有语义。
 

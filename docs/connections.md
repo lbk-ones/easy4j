@@ -1,6 +1,6 @@
 # 中间件连接简写
 
-Easy4j 3.0.4 支持把地址和凭据写在同一配置项中。各模块仍需单独引入并启用。
+Easy4j 3.0.5 支持把地址和凭据写在同一配置项中。各模块仍需单独引入并启用。
 
 ```yaml
 easy4j:
@@ -91,7 +91,7 @@ spring:
 - **[Redis](../ej-modules/ej-redis/README.md)** 设 `easy4j.redis-enable=true`。`easy4j.redis-connection-type` 可选 `Single`（默认）、`Cluster`、`Sentinel`。前两者支持 ACL。哨兵模式下 `mymaster` 是主节点组名，密码用于数据节点，哨兵密码另设 `easy4j.redis-sentinel-password`。
 - **[Nacos](../ej-modules/ej-spring-cloud/readme.md)** 配置和注册各按本组简写 → 本组分项 → 公共连接补齐。Data ID、分组、命名空间另配。`seata.registry.type=nacos` 时先取独立连接，再取公共连接。仅 `ej-spring-cloud-pure-nacos` 直接解析表中两个 Spring Cloud 原生键。
 - **[RPC](../ej-modules/ej-rpc/readme.md)** 注册库、Nacos、监控读写库均优先使用简写凭据。缺省地址沿用原选库规则。复用整条连接写 `url: "${easy4j.rpc.registry-jdbc-url}"`，不要依赖自动生成的账号密码占位符。
-- **文件存储** 显式引入 `io.github.lbk-ones:ej-storage:3.0.4`。`storage.default-store` 选择默认实例。`storage.stores.<实例名>` 可分项配置端点、桶、区域和凭据。云端简写支持 `minio/oss/cos/qiniu/unicom/ks3`。旧工具 `EasyMinio` 仍识别 `easy4j.minio-access-key` 和 `easy4j.minio-secret-key`。
+- **文件存储** 显式引入 `io.github.lbk-ones:ej-storage:3.0.5`。`storage.default-store` 选择默认实例。`storage.stores.<实例名>` 可分项配置端点、桶、区域和凭据。云端简写支持 `minio/oss/cos/qiniu/unicom/ks3`。旧工具 `EasyMinio` 仍识别 `easy4j.minio-access-key` 和 `easy4j.minio-secret-key`。
 - **其他** XXL-JOB 保留 `easy4j.xxl-job-access-token`，Jaeger 保留 HTTP 账号和令牌分项。`ej-elasticsearch` 映射至 `spring.elasticsearch` 下的 `uris`、`username`、`password`。
 
 ## Java 中直接使用
