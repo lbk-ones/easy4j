@@ -6,6 +6,7 @@ import io.github.lbkones.pure.time.SystemClock;
 import io.github.lbkones.sauth.context.Easy4jSecurityContext;
 import io.github.lbkones.sauth.domain.SecuritySession;
 import io.github.lbkones.sauth.domain.SecurityUser;
+import io.github.lbkones.seed.CommonKey;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -100,7 +101,14 @@ class SessionStrategyLifecycleTest {
         var strategy = new RedisSessionStrategy();
         strategy.cacheManager = new ConcurrentMapCacheManager();
         long now = SystemClock.now();
-        try (var ignored = Easy4j.useEnvironment(environment); var clock = mockStatic(SystemClock.class)) {
+        /*
+         * 单独执行时，首次生成主键会初始化雪花节点并读取启动配置。
+         * 固定本次测试的令牌编号，避免把节点初始化计入会话的配置读取次数。
+         */
+        try (var ignored = Easy4j.useEnvironment(environment);
+             var clock = mockStatic(SystemClock.class);
+             var keys = mockStatic(CommonKey.class)) {
+            keys.when(CommonKey::gennerString).thenReturn("1");
             clock.when(SystemClock::now).thenReturn(now);
             var session = new SecuritySession().init(SecurityUser.of(1L, "viewer", null));
             var token = strategy.saveSession(session).getShaToken();

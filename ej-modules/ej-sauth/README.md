@@ -381,6 +381,17 @@ easy4j.sauth.session-storage-type=redis
 
 内置 [RedisSessionStrategy](src/main/java/io/github/lbkones/sauth/session/RedisSessionStrategy.java) 按会话令牌读写，登录后用 `X-Access-Token` 请求业务接口。每次登录产生独立会话，退出只删除当前令牌对应的记录。此策略不按用户名查询会话，因此不能依赖按用户名复用、拒绝重复或踢出旧会话的策略。默认键前缀为 `easy4j:session:`，不同应用应隔离会话数据。
 
+从 3.0.4 起，内置的 Spring Data `RedisCache` 会话按以下规则续期。请将认证端的 `ej-sauth` 升级到 3.0.4 或更高版本。客户端照常携带 `X-Access-Token` 请求受保护的接口（如 `GET /sauth/me`），续期后继续使用原令牌。
+
+部署时保持应用和 Redis 时钟同步。鉴权需要 `EVAL`、`GET` 和 `PTTL` 权限，续期还需 `TIME` 和 `SET`。使用自定义 `RedisCacheWriter` 时需支持 `execute` 连接回调，框架默认写入器已支持。
+
+- 登录时按会话到期时间设置 Redis 键的生存时间（TTL）。记录中的 `expireTimeSeconds` 是毫秒时间戳，两个时长配置的单位均为秒。
+- 鉴权时取会话剩余时间与键的 TTL 中较短的一项判断是否进入续期窗口。键未设置过期时间（`PTTL` 返回 `-1`）时，只看会话剩余时间。
+- 按默认配置，若会话还剩 2 小时，键的 TTL 只剩 5 分钟，已进入 10 分钟的续期窗口。下次鉴权成功后，记录和键都从本次请求起再保留 3 小时。两者都超过 10 分钟时，原到期时间保持不变。
+- 续期时用单键 Lua 脚本核对原值和有效期，原子更新会话内容和键的 TTL。已过期、已撤销或已删除的会话无法通过续期恢复。需要让某个终端退出时，请注销对应会话，单独缩短键的 TTL 仍可能触发续期。
+
+运行 [RedisSessionStrategyIntegrationTest](src/test/java/io/github/lbkones/sauth/session/RedisSessionStrategyIntegrationTest.java) 时，通过 `-Deasy4j.test.redis.address=redis://127.0.0.1:端口` 指向隔离的 Redis 实例。未指定地址时跳过该组测试。
+
 **重复登录**由 `easy4j.sauth.session-repeat-strategy` 控制，适用于非 RBAC 且能按用户名查询旧会话的场景，包括 JVM 内存会话。配置 `accounts` 时默认使用 `new`，每次登录创建独立会话。省略 `accounts` 时默认使用 `default`，复用已有有效会话。显式设置的策略始终优先，`default` 和 `public` 均可复用会话，`reject` 拒绝重复登录，`kick` 撤销旧会话后新建。
 
 **浏览器 Cookie**适用于 HTTPS 业务站点。将 `token-use-cookie` 改为 `true` 后，普通登录写入 `X-Access-Token` Cookie，后续使用同一浏览器会话。应用须配置 CSRF 防护。此项与 OAuth2 登录页的 SSO Cookie 独立。

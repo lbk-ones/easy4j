@@ -44,6 +44,13 @@ easy4j.sauth.accounts[1].password=${OPERATOR_PASSWORD:}
 - [JVM 内存会话](../../../../ej-modules/ej-sauth/README.md#会话与-cookie)仅在 `server=true` 时生效。`session-memory-max-size` 默认 1024 条，容量和有效期必须为正整数，续期窗口不能为负。按 LRU 淘汰，重启或淘汰后需要重新登录。多实例建议共用数据库或 Redis，指定 `redis` 但未启用 Redis 组件会回退到 `db`。
 - 登录沿用 `POST /sauth/login` 的 `username` 和 `password`。逐个登录核对 `/sauth/me`，验证错配密码及列表外账号被拒绝、注销后原令牌失效。见[完整示例和迁移步骤](../../../../ej-modules/ej-sauth/README.md#固定账号登录)。
 
+## Redis 会话续期
+
+- 从 3.0.4 起，认证端的 `ej-sauth` 在续期时同时检查会话记录的到期时间和 Redis 键的 TTL。升级时确认 Redis 允许执行 `EVAL`、`GET`、`PTTL`、`TIME` 和 `SET`，自定义 `RedisCacheWriter` 需支持 `execute`。
+- 配置 `easy4j.redis-enable=true` 和 `easy4j.sauth.session-storage-type=redis`，确认使用[内置 Redis 会话](../../../../ej-modules/ej-sauth/README.md#会话与-cookie)和 Spring Data `RedisCache`。会话与键任一先进入续期窗口即可触发原子续期。键无过期时间时只看会话。
+- 使用隔离的 Redis 和测试账号，按默认时长登录，携带原 `X-Access-Token` 请求 `GET /sauth/me`。当会话与键的剩余时间都大于 600 秒时，到期时间应保持不变。仅将测试键的 TTL 缩短到 300 秒后再次请求，确认键的 TTL 恢复到约 10800 秒，记录的 `expireTimeSeconds` 同步更新为新的毫秒时间戳。
+- 分别在注销、删除键和会话过期后重试，原令牌应失效且请求不得重建会话。并发执行续期和注销，待两者结束后核对键已删除。
+
 ## 分体部署
 
 - 非租户模式默认使用 `easy4j.sauth.client-transport=nacos`。先升级认证端，开启 `server` 和 `register-to-nacos`，业务端关闭这两项。默认客户端先调用认证端的 `POST /sauth/login`，再用当前令牌请求 `POST /sauth/remote/identity`。只向受信服务开放内部接口。邮箱验证码、滑块和改密从认证端登录，业务端凭令牌校验。
