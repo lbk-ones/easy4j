@@ -761,6 +761,20 @@ public final class HttpUtil {
         }
 
         /**
+         * 设置单个表单字段并替换原始请求体。与批量表单共用插入顺序，重复设置同名字段只更新值。
+         *
+         * @param name 非空字段名
+         * @param value 字段原值，可为空，发送时按当前字符集编码
+         * @return 当前请求
+         * @throws NullPointerException 字段名为 null 时抛出
+         */
+        public Request form(String name, Object value) {
+            form.put(Objects.requireNonNull(name, "表单字段名"), value);
+            body = null;
+            return this;
+        }
+
+        /**
          * 追加以文件为内容的多部分表单项。已有表单字段将作为普通多部分字段发送。
          *
          * @param name 非空字段名称

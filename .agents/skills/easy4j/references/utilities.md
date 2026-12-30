@@ -21,6 +21,16 @@
 
 `concurrent.NamedThreadFactory` 构造时读取 `Easy4jThreads` 的 `-Deasy4j.virtual-threads.enable=true`。启用且 JVM 支持时创建命名虚拟线程，否则按线程组和守护属性创建平台线程。固定平台线程用 `NamedThreadFactory.platform(prefix, group, daemon, handler)`。
 
+## 迁移已有工具调用
+
+以下入口以 Easy4j 3.0.5 为准，使用前核对应用实际加载的 `ej-pure` 版本。
+
+- `StrUtil.equalsAny(value, "0", "1")` 按内容区分大小写。两个空引用相等，候选数组为空时返回 false。
+- `StrUtil.isBlankText`、`hasNonBlankText`、`isAllBlank`、`blankTextToDefault` 沿用文本映射规则，识别不间断空格和历史不可见占位字符。`isBlankText(Object)` 保留数字等非文本值。`hasBlankText` 检查成组必填项，未传参数或任一项为空白均返回 true。原有 `isBlank` 仍按 Java 空白字符判断。
+- `StrUtil.trimBlank` 保留 null 输入，将全空白文本转为空串。`trimBlankToNull` 将两者都转为 null。
+- `BeanUtil.CopyOptions.IGNORE_NULL_VALUES` 用于运行期局部更新，只覆盖非 null 属性，空字符串仍会写入。需要排除字段时应另行指定排除规则。
+- `HttpUtil.createPost(url).form("name", value).form("type", type).execute()` 按字段首次插入顺序发送，传入未编码的值。重复设置同名字段时采用最后一次的值。
+
 ## JDBC 数据库识别
 
 `io.github.lbkones.pure.jdbc.SqlType.resolve(url)` 只需 JDK 和 `ej-pure`，建连接另需驱动。用 `dbType()`、`driverClassName()`、`validationQuery()` 取结果。数据库枚举从 `io.github.lbkones.pure.jdbc.DbType` 导入。

@@ -99,6 +99,20 @@ class HttpUtilTest {
     }
 
     /**
+     * 混用单项和批量表单时应替换原始请求体，按首次插入顺序发送并且只编码一次。
+     */
+    @Test
+    void appendsAndUpdatesFormFieldsInOrder() {
+        HttpUtil.Request request = HttpUtil.createPost(baseUrl + "/echo")
+                .body("original")
+                .form("user", "first")
+                .form(Map.of("field", "a+b &="))
+                .form("user", "last");
+        assertThat(request.execute().body()).endsWith("|user=last&field=a%2Bb+%26%3D");
+        assertThatThrownBy(() -> request.form(null, "value")).isInstanceOf(NullPointerException.class);
+    }
+
+    /**
      * 通过同步和异步入口检查参数转义、扩展动词及默认字符集选择。
      *
      * @throws Exception 异步请求未成功完成时抛出

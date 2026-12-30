@@ -1112,6 +1112,11 @@ public final class BeanUtil {
         public static final CopyOptions DEFAULT = new CopyOptions(false, true, Set.of());
 
         /**
+         * 局部更新时跳过空引用，允许非空值覆盖已有属性。空字符串仍可写入文本属性。
+         */
+        public static final CopyOptions IGNORE_NULL_VALUES = new CopyOptions(true, true, Set.of());
+
+        /**
          * 创建配置并快照化属性名，避免调用者后续修改原集合影响拷贝行为。
          *
          * @param ignoreNullValues  是否忽略空引用值

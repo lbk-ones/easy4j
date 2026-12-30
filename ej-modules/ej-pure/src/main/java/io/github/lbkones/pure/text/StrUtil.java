@@ -85,17 +85,48 @@ public class StrUtil {
      * @return 包含至少一个非空白字符时返回 true
      */
     public static boolean hasNonBlankText(String text) {
+        return !isBlankText(text);
+    }
+
+    /**
+     * 按文本映射规则识别空白，额外兼容不间断空格和历史数据中的不可见占位字符。
+     * 只需 Java 空白字符规则时使用 {@link #isBlank(CharSequence)}。
+     *
+     * @param text 待检查的文本，可为空
+     * @return 空引用、空串或全部由空白和占位字符组成时返回 true
+     */
+    public static boolean isBlankText(CharSequence text) {
         if (text == null) {
-            return false;
+            return true;
         }
         for (int index = 0; index < text.length(); index++) {
-            char character = text.charAt(index);
-            if (!Character.isWhitespace(character) && !Character.isSpaceChar(character)
-                    && "\uFEFF\u202A\0\u3164\u2800\u200C\u180E".indexOf(character) < 0) {
-                return true;
+            if (!isBlankChar(text.charAt(index))) {
+                return false;
             }
         }
-        return false;
+        return true;
+    }
+
+    /**
+     * 统一文本判空与首尾裁剪的字符范围，保留历史数据中的特殊空白规则。
+     *
+     * @param character 待判断的字符
+     * @return 字符为空白、空格分隔符或受支持的不可见占位符时返回 true
+     */
+    private static boolean isBlankChar(char character) {
+        return Character.isWhitespace(character) || Character.isSpaceChar(character)
+                || "\uFEFF\u202A\0\u3164\u2800\u200C\u180E".indexOf(character) >= 0;
+    }
+
+    /**
+     * 按 {@link #isBlankText(CharSequence)} 的规则回退到默认值，非空白文本原样保留。
+     *
+     * @param text 待检查文本，可为空
+     * @param defaultValue 空白时返回的默认值，可为空
+     * @return 非空白文本的字符串表示或默认值
+     */
+    public static String blankTextToDefault(CharSequence text, String defaultValue) {
+        return isBlankText(text) ? defaultValue : text.toString();
     }
 
     /**
@@ -488,6 +519,38 @@ public class StrUtil {
      */
     public static String trim(CharSequence str) {
         return isEmpty(str) ? EMPTY : str.toString().trim();
+    }
+
+    /**
+     * 按文本映射的空白规则去掉首尾占位字符，保留中间内容，并区分未传值和空文本。
+     *
+     * @param text 原始文本，可为空
+     * @return 空引用返回 null，全为空白时返回空串，其余返回裁剪后的文本
+     */
+    public static String trimBlank(CharSequence text) {
+        if (text == null) {
+            return null;
+        }
+        int start = 0;
+        int end = text.length();
+        while (start < end && isBlankChar(text.charAt(start))) {
+            start++;
+        }
+        while (end > start && isBlankChar(text.charAt(end - 1))) {
+            end--;
+        }
+        return text.subSequence(start, end).toString();
+    }
+
+    /**
+     * 清理文本首尾的空白和不可见占位符，将清理后为空的输入视为未提供。
+     *
+     * @param text 原始文本，可为空
+     * @return 裁剪后的非空字符串，未提供或全为空白时返回 null
+     */
+    public static String trimBlankToNull(CharSequence text) {
+        String trimmed = trimBlank(text);
+        return isEmpty(trimmed) ? null : trimmed;
     }
 
     /**
@@ -930,6 +993,34 @@ public class StrUtil {
     }
 
     /**
+     * 对类型不固定的字段按文本映射规则判空。数字和其他非文本对象不做字符串转换。
+     *
+     * @param value 待检查的字段值，可为空
+     * @return 空引用或符合 {@link #isBlankText(CharSequence)} 的文本返回 true，其他值返回 false
+     */
+    public static boolean isBlankText(Object value) {
+        return value == null || value instanceof CharSequence text && isBlankText(text);
+    }
+
+    /**
+     * 校验一组必填文本，缺少整组参数或任一字段为空白时均视为缺失。
+     *
+     * @param values 必填文本，数组和元素均可为空
+     * @return 未提供参数或存在符合 {@link #isBlankText(CharSequence)} 的文本时返回 true
+     */
+    public static boolean hasBlankText(CharSequence... values) {
+        if (values == null || values.length == 0) {
+            return true;
+        }
+        for (CharSequence value : values) {
+            if (isBlankText(value)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * 检查参数中是否至少有一个空白文本。
      *
      * @param values 文本列表，可含空引用
@@ -974,6 +1065,23 @@ public class StrUtil {
     }
 
     /**
+     * 检查所有候选文本是否均为空白，适用于至少需要提供一个有效值的校验。
+     *
+     * @param values 候选文本，数组和元素均可为空
+     * @return 未提供候选项，或每项均符合 {@link #isBlankText(CharSequence)} 时返回 true
+     */
+    public static boolean isAllBlank(CharSequence... values) {
+        if (values != null) {
+            for (CharSequence value : values) {
+                if (!isBlankText(value)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
      * 忽略大小写比较两个文本。
      *
      * @param left 左侧文本，可为空
@@ -982,6 +1090,24 @@ public class StrUtil {
      */
     public static boolean equalsIgnoreCase(CharSequence left, CharSequence right) {
         return left == right || left != null && right != null && left.toString().equalsIgnoreCase(right.toString());
+    }
+
+    /**
+     * 按字符内容逐项匹配，区分大小写，两个空引用视为相等。
+     *
+     * @param value 待检查文本，可为空
+     * @param candidates 候选文本，数组和元素均可为空
+     * @return 存在匹配项时返回 true，未提供候选项时返回 false
+     */
+    public static boolean equalsAny(CharSequence value, CharSequence... candidates) {
+        if (candidates != null) {
+            for (CharSequence candidate : candidates) {
+                if (equals(value, candidate)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
