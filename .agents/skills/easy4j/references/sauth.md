@@ -1,11 +1,11 @@
 # 身份认证与授权
 
-示例基于 Easy4j 3.0.2 源码（`SauthProperties`、`ej-sauth-admin`）。先核对应用实际加载的依赖、自动配置和用户表再选配置键。
+示例基于 Easy4j 3.0.3 源码（`SauthProperties`、`ej-sauth-admin`）。先核对应用实际加载的依赖、自动配置和用户表再选配置键。
 
 ## 模块和配置选择
 
 - 引入 `io.github.lbk-ones:ej-sauth`。省略 `easy4j.sauth.accounts` 时，`enabled`、`server` 默认关闭，`register-to-nacos` 默认开启，会话默认 `db`（`sys_sec_session`）。使用内置用户表或外部用户加载器的单体应用要显式开启前两项、关闭注册。
-- 3.0.2 标签之后的源码支持 `Easy4j.getSauthProperties()`，请求中只绑定当前认证配置。已知应用环境时用 `Easy4j.getSauthPropertiesFromEnv(env)`。早期构件可从已绑定的 `EjSysProperties` 取得 `getSauth()`。`easy4j.sauth.session-expire-time-seconds` 默认 10800 秒，续期窗口 `easy4j.sauth.session-refresh-time-remaining` 默认 600 秒。未配置 `accounts` 时 `easy4j.sauth.jwt-secret` 沿用框架默认值，可通过环境变量显式注入。
+- 自 3.0.3 起可用 `Easy4j.getSauthProperties()`，请求中只绑定当前认证配置。已知应用环境时用 `Easy4j.getSauthPropertiesFromEnv(env)`。早期构件可从已绑定的 `EjSysProperties` 取得 `getSauth()`。`easy4j.sauth.session-expire-time-seconds` 默认 10800 秒，续期窗口 `easy4j.sauth.session-refresh-time-remaining` 默认 600 秒。未配置 `accounts` 时 `easy4j.sauth.jwt-secret` 沿用框架默认值，可通过环境变量显式注入。
 - `easy4j.sauth.rbac-enabled` 默认关闭。外部账号用 `easy4j.sauth.user-impl-type=extra` 并提供 `LoadUserByDb` Bean。外部授权提供 `LoadAuthorityByDb`，有效条目要设置 `enabled=true`。应用可注册线程安全的 `AuthenticationCore` Bean，按 `getName()` 选择，优先于同名内置和 SPI 实现。
 - 仅本地服务端支持内置租户授权。管理页另需 `ej-sauth-admin`、`ej-console`，启用默认用户、内置 RBAC 和 `easy4j.console.enabled`。显式配置运维凭据，入口拥有全局权限。「加入已有账号」排除本租户所有成员（含停用者）。权限按组筛选，全选仅作用于可见项。
 - 仅服务端建表。`SauthSqlFileSpi` 选 `DB_AUTH_USER`、`DB_AUTH_USER_SESSION` 和 `DB_AUTH_RBAC`。主库 Flyway 迁移前 `OrmInternal.exeAll` 执行 `DynamicDDL.autoDDLByJavaClass(true)`，无 Flyway 时单例回调执行 `OrmInternal.initDb`。关闭全局自动 DDL 或迁移前核对字段长度、自增和索引。十四张 RBAC 表见[模块说明](../../../../ej-modules/ej-sauth/README.md)。

@@ -1,6 +1,6 @@
 # 定制 SSO 登录页
 
-适用于 Easy4j 3.0.2。先启用[授权服务](OAUTH2.md)。`/oauth2/login`、`/oauth2/launch` 和 `/oauth2/authorize` 需要登录时使用相同模板，登录后由服务端继续原请求。
+适用于 Easy4j 3.0.3。先启用[授权服务](OAUTH2.md)。`/oauth2/login`、`/oauth2/launch` 和 `/oauth2/authorize` 需要登录时使用相同模板，登录后由服务端继续原请求。
 
 ## 换品牌和配色
 

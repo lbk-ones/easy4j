@@ -5,7 +5,7 @@
 - 配置改动测试实际绑定、缺省值和文件或环境覆盖，涉及配置中心时确认是否支持运行时刷新。密钥和凭证使用应用已配置的秘密来源。
 - Servlet 应用使用 `ej-webmvc` 时，`easy4j.default-i18n` 默认值为 `zh_CN`。应用模板默认只维护 `zh_CN`、`en_US` 两套文案，语言选择和资源文件见[中英文国际化](application.md#中英文国际化)。
 
-请求中需要读取刷新后的配置时，先核对目标 `ej-base` 是否提供[按模块读取的入口](../../../../ej-modules/ej-base/readme.md#按模块读取运行时配置)（3.0.2 标签之后的源码）。当前应用可以调用 `Easy4j.getSauthProperties()`、`Easy4j.getConsoleProperties()` 或 `EjLogProperties.current()`。多应用共用 JVM 时，认证可以显式调用 `Easy4j.getSauthPropertiesFromEnv(env)`。只在本次操作中复用读取结果，后续操作从所属应用的环境重新读取。启动时决定的 Bean 注册、路由和会话存储类型仍遵循各模块的初始化时机。
+请求中需要读取刷新后的配置时，先核对目标 `ej-base` 是否提供[按模块读取的入口](../../../../ej-modules/ej-base/readme.md#按模块读取运行时配置)（3.0.3 起提供）。当前应用可以调用 `Easy4j.getSauthProperties()`、`Easy4j.getConsoleProperties()` 或 `EjLogProperties.current()`。多应用共用 JVM 时，认证可以显式调用 `Easy4j.getSauthPropertiesFromEnv(env)`。只在本次操作中复用读取结果，后续操作从所属应用的环境重新读取。启动时决定的 Bean 注册、路由和会话存储类型仍遵循各模块的初始化时机。
 
 `@Easy4jSchedule(allowConcurrent = false)` 串行触发同一 Quartz `JobKey`，适用于单节点及共享 JDBC JobStore 的同名集群。默认 `true` 沿用 Quartz 策略。持久化任务通过默认 `restartRefresh` 在重启时同步。
 
@@ -17,7 +17,7 @@ Quartz 每个调度器默认由 `Easy4jThreads` 创建 25 个平台线程。用 
 
 ## Logback 日志采集
 
-Easy4j 3.0.2 的 `ej-log` 提供 Logback、请求和操作日志。核对 `io.github.lbkones.log.logback` 和 `EjSysProperties.logback`。Boot 4.2.0 默认控制台和文件均输出文本，关闭数据库自动建表不影响 Logback。
+Easy4j 3.0.3 的 `ej-log` 提供 Logback、请求和操作日志。核对 `io.github.lbkones.log.logback` 和 `EjSysProperties.logback`。Boot 4.2.0 默认控制台和文件均输出文本，关闭数据库自动建表不影响 Logback。
 
 容器只采集标准输出时，下列 Properties 和 YAML 配置任选一种。
 
@@ -82,7 +82,7 @@ SCA 使用默认的 Spring Cloud Config Data 刷新器时，所有环境处理�
 
 ## 中间件连接简写
 
-本仓 Easy4j 3.0.2 源码的连接语法由 `ej-pure` 的 `io.github.lbkones.pure.net.ConnectionString` 统一处理。配置优先写 `地址@用户名:密码`。例如 `easy4j.data-source-url=jdbc:h2:mem:demo@sa:` 表示空密码。只需要密码或令牌且值可能包含冒号时，用 `地址@:密码`。多个节点用逗号分隔，凭据只在末尾写一次。Spring 配置通过 `${变量名}` 引用凭据。直接调用 `ConnectionString.parse(value)` 时传入已解析的值，使用 `url()`、`username()`、`password()` 读取各字段。原始连接串含凭据，不要写入日志。
+本仓 Easy4j 3.0.3 源码的连接语法由 `ej-pure` 的 `io.github.lbkones.pure.net.ConnectionString` 统一处理。配置优先写 `地址@用户名:密码`。例如 `easy4j.data-source-url=jdbc:h2:mem:demo@sa:` 表示空密码。只需要密码或令牌且值可能包含冒号时，用 `地址@:密码`。多个节点用逗号分隔，凭据只在末尾写一次。Spring 配置通过 `${变量名}` 引用凭据。直接调用 `ConnectionString.parse(value)` 时传入已解析的值，使用 `url()`、`username()`、`password()` 读取各字段。原始连接串含凭据，不要写入日志。
 
 Redis 要配置 `easy4j.redis-enable=true`。Nacos 配置中心和注册中心的独立连接优先于公共连接。动态库保留非空分项优先的旧规则。配置迁移时核对[中间件连接简写指南](../../../../docs/connections.md)中的模块、配置键和优先级，原生客户端只接收该客户端支持的地址格式。
 
@@ -90,7 +90,7 @@ Redis 要配置 `easy4j.redis-enable=true`。Nacos 配置中心和注册中心�
 
 启用 `ej-console` 并配置主库和托管文件后，从[文件存储管理](../../../../ej-modules/ej-console/README.md#文件存储管理)切换实例、上传和管理已登记文件。上传默认私有，公开文件可复制固定地址。控制台入口为 `/e4j/console/index.html#/storage`。
 
-Easy4j 3.0.2 按需引入 `io.github.lbk-ones:ej-storage`。旧工具 `EasyMinio` 继续使用 `easy4j.minio-url` 和原凭据。新配置由 `EjSysProperties.storage` 绑定。
+Easy4j 3.0.3 按需引入 `io.github.lbk-ones:ej-storage`。旧工具 `EasyMinio` 继续使用 `easy4j.minio-url` 和原凭据。新配置由 `EjSysProperties.storage` 绑定。
 
 - 单存储 `easy4j.storage.url=local:/srv/files`，多实例用 `easy4j.storage.locations.archive=s3:https://objects.example.org/archive?region=us-east-1@${AK}:${SK}`。目录用 `local` 或已挂载的 `nfs`。S3 兼容端点还支持 `minio/oss/cos/qiniu/unicom/ks3`，可在凭据前配置 `&style=virtual&list=v1`。结构化选项在 `easy4j.storage.stores.<名称>`。多实例需有 `default` 或配置 `easy4j.storage.default-store`。
 - 注入 `io.github.lbkones.storage.StorageManager`，`manager.store(null)` 取默认实例。对象操作用 `put(key, input, size, contentType)`、`open(key)`、`stat(key)`、`list(prefix, after, limit)`、`delete(key)`，跨实例用 `manager.transfer(from, key, to, target, move)`。输入和返回流由调用方关闭，容器负责关闭管理器。
@@ -104,7 +104,7 @@ Easy4j 3.0.2 按需引入 `io.github.lbk-ones:ej-storage`。旧工具 `EasyMinio
 
 ## 旧版 Spring Boot 应用独立接入 Nacos
 
-Java 8 + Spring Boot 2.6.4 或 2.7.18 可单独引入 `io.github.lbk-ones:ej-spring-cloud-pure-nacos:3.0.2`，该模块不依赖 `ej-pure`。在主类添加 `io.github.lbkones.scpurenacos.EnableNacosConfigCenter`，用 `spring.cloud.nacos.config.enabled` 控制加载。Boot 2、3 通过环境准备事件接入，Boot 4 沿用环境处理器，均无需手工注册。启用 Spring Cloud bootstrap 时仅主应用在挂载父上下文后加载并订阅，无需额外开关或重复导入 `bootstrap.yml`。需要 `@RefreshScope` 时使用宿主版本的 `spring-cloud-context`。Java 17 上验证的 Boot 3、4 组合及接入示例见[独立 Nacos 模块](../../../../ej-modules/ej-spring-cloud/ej-spring-cloud-pure-nacos/readme.md)。完整 Easy4j Starter 仍按 Java 17、Boot 4.2 接入。
+Java 8 + Spring Boot 2.6.4 或 2.7.18 可单独引入 `io.github.lbk-ones:ej-spring-cloud-pure-nacos:3.0.3`，该模块不依赖 `ej-pure`。在主类添加 `io.github.lbkones.scpurenacos.EnableNacosConfigCenter`，用 `spring.cloud.nacos.config.enabled` 控制加载。Boot 2、3 通过环境准备事件接入，Boot 4 沿用环境处理器，均无需手工注册。启用 Spring Cloud bootstrap 时仅主应用在挂载父上下文后加载并订阅，无需额外开关或重复导入 `bootstrap.yml`。需要 `@RefreshScope` 时使用宿主版本的 `spring-cloud-context`。Java 17 上验证的 Boot 3、4 组合及接入示例见[独立 Nacos 模块](../../../../ej-modules/ej-spring-cloud/ej-spring-cloud-pure-nacos/readme.md)。完整 Easy4j Starter 仍按 Java 17、Boot 4.2 接入。
 
 Java 8 + Boot 2.6.4 连接 Nacos Server 2.2.3、2.3.2、2.4.3 或 2.5.2 时，沿用模块传递的 Nacos Client 3.2.2，无需单独声明客户端版本。默认空间可省略 `spring.cloud.nacos.config.namespace` 或填 `public`。首次连接正常且默认空间下所有配置均未找到时，模块会自动以旧版空租户重试并沿用该连接订阅。自定义空间填写实际命名空间 ID，不会切换到默认空间。详见[服务端兼容示例](../../../../ej-modules/ej-spring-cloud/ej-spring-cloud-pure-nacos/readme.md#连接-nacos-server-2x)。
 

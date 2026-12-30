@@ -20,13 +20,13 @@
 
 ## 接入前准备
 
-示例基于 Easy4j 3.0.2 源码、Java 17、Servlet MVC 和已配置主数据源的 Easy4j Starter。各模块使用同一版本。将所选场景的配置写入 `application.properties`，启动前注入 `${...}` 对应的环境变量。标有「追加」的片段需要与指定的基础配置一起使用。
+示例基于 Easy4j 3.0.3 源码、Java 17、Servlet MVC 和已配置主数据源的 Easy4j Starter。各模块使用同一版本。将所选场景的配置写入 `application.properties`，启动前注入 `${...}` 对应的环境变量。标有「追加」的片段需要与指定的基础配置一起使用。
 
 ```xml
 <dependency>
     <groupId>io.github.lbk-ones</groupId>
     <artifactId>ej-sauth</artifactId>
-    <version>3.0.2</version>
+    <version>3.0.3</version>
 </dependency>
 ```
 
@@ -44,7 +44,7 @@
 - **本地认证**使用 `enabled=true` 和 `server=true`。单体应用也属于服务端，设 `register-to-nacos=false` 关闭传统内部 HTTP 接口和服务注册。[固定账号](#固定账号登录)默认采用这一组合。
 - **关闭认证**时设置 `enabled=false`。即使配置了账号列表，框架也不会启用认证。
 - **远程客户端**使用 `enabled=true` 和 `server=false`。客户端不使用本地账号列表，不建认证表，也不提供业务登录路由。省略 `accounts` 且仅设置 `enabled=true` 时默认选择 Nacos 客户端。
-- **配置读取**通过 `Easy4j.getSauthProperties()` 获取当前应用的 [SauthProperties](../ej-base/src/main/java/io/github/lbkones/base/properties/SauthProperties.java)。指定应用时使用 `Easy4j.getSauthPropertiesFromEnv(env)`。这两个入口在 3.0.2 标签之后新增，每次只读取认证配置。JWT 密钥、会话时长和续期窗口均放在 `easy4j.sauth` 下，旧顶层键已失效。需要显式指定密钥时，用 `easy4j.sauth.jwt-secret=${SAUTH_JWT_SECRET}` 注入独立的强随机值。
+- **配置读取**通过 `Easy4j.getSauthProperties()` 获取当前应用的 [SauthProperties](../ej-base/src/main/java/io/github/lbkones/base/properties/SauthProperties.java)。指定应用时使用 `Easy4j.getSauthPropertiesFromEnv(env)`。这两个入口从 3.0.3 起提供，每次只读取认证配置。JWT 密钥、会话时长和续期窗口均放在 `easy4j.sauth` 下，旧顶层键已失效。需要显式指定密钥时，用 `easy4j.sauth.jwt-secret=${SAUTH_JWT_SECRET}` 注入独立的强随机值。
 
 ## 业务接口前缀
 
@@ -94,7 +94,7 @@ easy4j.sauth.accounts[1].password=${OPERATOR_PASSWORD:}
 
 ### 动态更新固定账号
 
-此功能在 `3.0.2` 标签之后加入，需同时更新 `ej-base`、`ej-sauth` 和提供提示文案的 `ej-common`。适用于启动时已使用固定账号的认证端。
+此功能从 `3.0.3` 起提供，需同时更新 `ej-base`、`ej-sauth` 和提供提示文案的 `ej-common`。适用于启动时已使用固定账号的认证端。
 
 应用的配置组件将变更写入当前 Spring `Environment` 后，下一次登录或令牌鉴权会读取更新后的列表。认证模块通过 Easy4j 读取配置，无需单独连接配置中心。仅修改本地文件且应用没有刷新环境时，仍需重启。首次切换账号来源或会话存储方式也需要重启。
 

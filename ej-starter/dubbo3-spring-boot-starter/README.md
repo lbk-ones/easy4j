@@ -10,7 +10,7 @@
 <dependency>
     <groupId>io.github.lbk-ones</groupId>
     <artifactId>dubbo3-spring-boot-starter</artifactId>
-    <version>3.0.2</version>
+    <version>3.0.3</version>
 </dependency>
 <dependency>
     <groupId>com.h2database</groupId>
@@ -111,7 +111,7 @@ mvn -pl :dubbo3-spring-boot-starter -am test "-Dtest=DnsIntegrationTest" "-Ddns.
 
 ### Spring Boot 新旧进程互通
 
-以下为切换 Jackson 3 之前的历史验证。Easy4j 3.0.2 不承诺跨版本互通，请同步升级两端。
+以下为切换 Jackson 3 之前的历史验证。Easy4j 3.0.3 不承诺跨版本互通，请同步升级两端。
 
 测试另用 `@EnableEasy4jRpc`、`@RpcService`、`@RpcProxy` 验证独立的 Easy4j RPC。仅用 Dubbo 无需这些注解。两端核对 Boot 版本、中文标记、大整数 ID 和异常后配置更新，覆盖 Kryo、Jackson 二进制与 HTTP。
 

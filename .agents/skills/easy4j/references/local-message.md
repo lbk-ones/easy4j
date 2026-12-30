@@ -1,6 +1,6 @@
 # 本地消息表
 
-用 Easy4j `3.0.2` 的 `ej-ltl-transactional` 将出站消息与 JDBC 业务一起提交。确认 JAR 含下列 API，设置 `easy4j.ltl.enable=true`。
+用 Easy4j `3.0.3` 的 `ej-ltl-transactional` 将出站消息与 JDBC 业务一起提交。确认 JAR 含下列 API，设置 `easy4j.ltl.enable=true`。
 
 1. 在 Spring `@Transactional` 方法内先用[业务 Mapper](database.md)写业务记录，再调用 `LtlTransactionService.publish(topic, businessKey, payload)`。`IDBAccess` 必须加入同一事务，发件与业务共用数据源 Bean 和物理库。投递走默认路由。主题区分大小写，负载自动转 JSON。
 

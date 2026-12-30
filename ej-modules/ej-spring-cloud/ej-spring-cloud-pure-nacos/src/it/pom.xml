@@ -14,7 +14,7 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>8</maven.compiler.release>
-        <easy4j.version>3.0.2</easy4j.version>
+        <easy4j.version>3.0.3</easy4j.version>
         <boot.version>2.6.4</boot.version>
         <cloud.context.version>3.1.1</cloud.context.version>
     </properties>

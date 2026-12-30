@@ -4,7 +4,7 @@
 
 ## 工具包
 
-3.0.2 仅提供 `io.github.lbkones.pure` 下的工具。泛型提取直接使用 `bean.Convert`，正则转义使用 `text.StrUtil.escapeRegex`。
+3.0.3 仅提供 `io.github.lbkones.pure` 下的工具。泛型提取直接使用 `bean.Convert`，正则转义使用 `text.StrUtil.escapeRegex`。
 
 | 子包 | 常用工具 |
 | --- | --- |

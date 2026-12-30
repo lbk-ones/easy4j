@@ -2,7 +2,7 @@
 
 [Spring Boot 4 升级与回退](.agents/skills/easy4j/references/boot4.md) · [配置索引](var.md) · [历史版本 1.0.0](#100---2025-11-18)
 
-## 未发布
+## 3.0.3 - 2026-12-30
 
 ### 升级说明
 
