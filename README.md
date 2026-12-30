@@ -5,7 +5,7 @@
 <p align="center"><strong>内置代码生成、租户权限和运维控制台的 Spring Boot 4 开发框架</strong></p>
 
 <p align="center">
-  <a href="pom.xml">源码 3.0.1</a> · Java 17 · Spring Boot 4.2.0 ·
+  <a href="pom.xml">源码 3.0.2</a> · Java 17 · Spring Boot 4.2.0 ·
   <a href="ej-modules/pom.xml">42 个一级模块</a> · <a href="ej-starter/pom.xml">9 个 Starter</a> ·
   <a href="LICENSE">Apache 2.0</a>
 </p>
@@ -61,13 +61,13 @@ java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.
 
 ## 接入自己的应用
 
-从 Easy4j 2.x 升级到 3.0.1 涉及 Jackson 3 和 RestClient 等不兼容变更，请重新编译调用方。[项目初始化器](ej-modules/ej-initializr/README.md)
+从 Easy4j 2.x 升级到 3.0.2 涉及 Jackson 3 和 RestClient 等不兼容变更，请重新编译调用方。[项目初始化器](ej-modules/ej-initializr/README.md)
 
 ### 引入 Starter
 
 在仓库根目录安装 `mvn -pl :ej-spring-boot-starter,:ej-bom-slim -am -DskipTests "-Dmaven.repo.local=target/phase2-repo" install`。业务项目用 `-Dmaven.repo.local` 指向同一仓库的绝对路径。
 
-已有 Boot 4.2.0 项目添加 `io.github.lbk-ones:ej-spring-boot-starter:3.0.1`。从零开始可用下面的 POM。
+已有 Boot 4.2.0 项目添加 `io.github.lbk-ones:ej-spring-boot-starter:3.0.2`。从零开始可用下面的 POM。
 
 <details>
 <summary>从空目录创建项目时，展开查看完整 pom.xml</summary>
@@ -91,7 +91,7 @@ java -jar ej-texample/ej-console-example/target/ej-console-example.jar --spring.
     <dependency>
         <groupId>io.github.lbk-ones</groupId>
         <artifactId>ej-spring-boot-starter</artifactId>
-        <version>3.0.1</version>
+        <version>3.0.2</version>
     </dependency>
   </dependencies>
   <build>
@@ -211,7 +211,7 @@ easy4j:
 
 ## Java 包名
 
-3.0.1 按 Maven 坐标确定模块根包。去掉 `groupId` 中的短横杠，再拼接去掉开头 `ej-` 和所有短横杠的 `artifactId`，统一使用小写。例如 `io.github.lbk-ones:ej-db-access` 对应 `io.github.lbkones.dbaccess`。模块内保留职责子包。
+3.0.2 按 Maven 坐标确定模块根包。去掉 `groupId` 中的短横杠，再拼接去掉开头 `ej-` 和所有短横杠的 `artifactId`，统一使用小写。例如 `io.github.lbk-ones:ej-db-access` 对应 `io.github.lbkones.dbaccess`。模块内保留职责子包。
 
 | 模块 | `io.github.lbkones` 下的包名 |
 | --- | --- |

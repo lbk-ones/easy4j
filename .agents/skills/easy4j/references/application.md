@@ -4,7 +4,7 @@
 
 ## 文件放在哪里
 
-订单示例使用 Easy4j 3.0.1 ORM，以 [AppApplication 启动类](startup.md)所在包为根包。已有项目沿用相邻功能的包和类型。
+订单示例使用 Easy4j 3.0.2 ORM，以 [AppApplication 启动类](startup.md)所在包为根包。已有项目沿用相邻功能的包和类型。
 
 ```text
 src/main/java/<应用根包>/

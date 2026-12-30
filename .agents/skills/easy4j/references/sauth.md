@@ -1,6 +1,6 @@
 # 身份认证与授权
 
-示例基于 Easy4j 3.0.1 源码（`SauthProperties`、`ej-sauth-admin`）。先核对应用实际加载的依赖、自动配置和用户表再选配置键。
+示例基于 Easy4j 3.0.2 源码（`SauthProperties`、`ej-sauth-admin`）。先核对应用实际加载的依赖、自动配置和用户表再选配置键。
 
 ## 模块和配置选择
 

@@ -4,7 +4,7 @@
 
 ```powershell
 mvn -P rpc-example -pl :ej-rpc-example-main -am "-DskipTests" package
-java -jar ej-texample/ej-rpc-example/ej-rpc-example-main/target/ej-rpc-example-main-3.0.1.jar
+java -jar ej-texample/ej-rpc-example/ej-rpc-example-main/target/ej-rpc-example-main-3.0.2.jar
 ```
 
 以 `demo` / `rpc-demo` 登录[控制台](http://127.0.0.1:9096/e4j/console/index.html)，打开「微服务 RPC 监控」。启动时建表，每 15 秒封窗，首次上报前数据为空。

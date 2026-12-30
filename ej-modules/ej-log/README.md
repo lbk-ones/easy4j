@@ -25,7 +25,7 @@ Logback 已并入 `io.github.lbkones.log.logback`，保留 `ej-log` 即可，配
 
 ## Logback 应用日志
 
-Easy4j 3.0.1 使用 Java 17、Spring Boot 4.2.0、Logback 1.6.6。应用用 SLF4J 或 `@Slf4j`，采集器负责转发、缓冲和重试。修改格式后重启。
+Easy4j 3.0.2 使用 Java 17、Spring Boot 4.2.0、Logback 1.6.6。应用用 SLF4J 或 `@Slf4j`，采集器负责转发、缓冲和重试。修改格式后重启。
 
 | 配置键 | 默认值 | 作用 |
 | --- | --- | --- |

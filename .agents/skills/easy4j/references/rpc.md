@@ -4,7 +4,7 @@ Dubbo 3 共享接口用 `@DubboService`、`@DubboReference`，见 [DNS 模块](.
 
 - Spring 应用引入 `ej-rpc` 并启用 `@EnableEasy4jRpc`。两端核对服务名、接口签名、契约版本、协议和序列化。契约版本独立于 Maven 版本，旧版须核对注解签名和配置。
 - `timeOut` 单位为毫秒。沿用原有超时和重试策略，写请求按幂等契约重试。测试服务导出、代理注入、不可用、超时和错误映射。
-- 3.0.1 的 HTTP 与 Jackson 二进制协议使用 Jackson 3，`byte[]` 按 Base64 编码。两端一起升级，验证任意字节和大整数。Seata TCC、AT 见[启动配置](startup.md)。
+- 3.0.2 的 HTTP 与 Jackson 二进制协议使用 Jackson 3，`byte[]` 按 Base64 编码。两端一起升级，验证任意字节和大整数。Seata TCC、AT 见[启动配置](startup.md)。
 
 ## Dubbo 全局事务
 
@@ -96,7 +96,7 @@ class OrderStatusClient {
 
 ## 跨模块节点发现
 
-3.0.1 依赖链为 `ej-schedule → ej-rpc → ej-registry`。[ej-registry](../../../../ej-modules/ej-registry/README.md) 提供路径订阅、JDBC、Nacos Naming 和治理。路径和业务名共用 `Registry` 生命周期。
+3.0.2 依赖链为 `ej-schedule → ej-rpc → ej-registry`。[ej-registry](../../../../ej-modules/ej-registry/README.md) 提供路径订阅、JDBC、Nacos Naming 和治理。路径和业务名共用 `Registry` 生命周期。
 
 - 独立应用用 `io.github.lbkones.registry.RegistryConfig` 和 `RegistryFactory` 创建客户端，调用 `start()` 后使用，退出时释放工厂。RPC 宿主复用并管理 `IntegratedFactory.getRegistry()` 和 `IntegratedFactory.getServiceControl()`。
 - 仅按业务名发现时，用 `ej-registry` 的 `RegistryFactory.createNodeRegistry(config, dataSource, namespace, ttlMillis)` 创建客户端，通过 `RegistryNode` 发布，启动后定期续租，关闭时注销本会话。
@@ -106,6 +106,6 @@ class OrderStatusClient {
 
 ## RPC 监控
 
-3.0.1 的 `easy4j.rpc.registry-jdbc-url`、`easy4j.rpc.registry-nacos.server-addr`、`easy4j.rpc.monitor.storage.url`、`easy4j.rpc-monitor.query.datasource.url` 支持 `地址@用户名:密码`，同组分项补齐凭据。把旧 `easy4j.rpc.monitor.jdbc-url` 和凭据迁到 `easy4j.rpc.monitor.storage.url`。独立查询设 `easy4j.rpc-monitor.query.enabled` 和 `easy4j.rpc-monitor.query.datasource`，读写共用监控库和环境标识。
+3.0.2 的 `easy4j.rpc.registry-jdbc-url`、`easy4j.rpc.registry-nacos.server-addr`、`easy4j.rpc.monitor.storage.url`、`easy4j.rpc-monitor.query.datasource.url` 支持 `地址@用户名:密码`，同组分项补齐凭据。把旧 `easy4j.rpc.monitor.jdbc-url` 和凭据迁到 `easy4j.rpc.monitor.storage.url`。独立查询设 `easy4j.rpc-monitor.query.enabled` 和 `easy4j.rpc-monitor.query.datasource`，读写共用监控库和环境标识。
 
 新建 `rpc_monitor_instance` 时 CPU、内存、磁盘使用率列用 `DECIMAL(24,18)`。旧浮点列可保留，改类型须单独迁移。

@@ -2,7 +2,29 @@
 
 [Spring Boot 4 升级与回退](.agents/skills/easy4j/references/boot4.md) · [配置索引](var.md) · [历史版本 1.0.0](#100---2025-11-18)
 
-## 未发布
+## 3.0.2 - 2026-12-30
+
+### 新增
+
+- `ej-sauth` 支持通过 [`easy4j.sauth.accounts`](ej-modules/ej-sauth/README.md#固定账号登录) 配置一个或多个固定账号。配置列表后默认启用本地认证、关闭 Nacos 注册，每次登录创建独立会话，各终端可分别退出。
+- 新增 [JVM 内存会话](ej-modules/ej-sauth/README.md#会话与-cookie)（`session-storage-type=jvm-memory`）。固定账号默认使用此方式，无需创建认证表。每个实例默认最多保留 1024 条会话，可用 `session-memory-max-size` 调整。达到上限时淘汰最近最少使用的会话，重启后需重新登录。
+- [`easy4j.sauth.api-prefix`](ej-modules/ej-sauth/README.md#业务接口前缀) 可为身份和租户接口添加路径前缀。管理端调试和下载的 OpenAPI 文档同步使用新路径。默认仍为 `/sauth/...`，OAuth2、控制台和内部接口路径不变。
+
+### 修复
+
+- [独立 Nacos 配置客户端](ej-modules/ej-spring-cloud/ej-spring-cloud-pure-nacos/readme.md) 在启用 Spring Cloud bootstrap 时跳过临时父容器，等主应用挂载父上下文后再加载配置和订阅。推送更新主应用环境，主容器关闭时释放连接。
+- 内置身份、租户和远程会话接口按控制器类型执行登录检查，不再受业务扫描包范围影响。直接调用登录服务时也会执行已启用的安全挑战。
+- 邮箱验证码与密码混用时，在消耗验证码或累计密码错误前拒绝请求。按指定标识登录时只匹配对应字段，已删除账号不再干扰匹配。
+- 运维控制台在使用固定账号或 JVM 内存会话时跳过对应的数据库表，避免展示切换存储前的历史记录。
+
+### 升级说明
+
+- **原单账号配置需要迁移。** 将 `easy4j.sauth` 下的 `username`、`username-cn`、`password` 移到 `accounts[0]` 下，环境变量写法由 `$PASSWORD` 改为 `${PASSWORD}`。调用 `LoadUserApi.getSimpleUser()` 的代码需传入包含登录名的 `ISecurityEasy4jUser`。详见[迁移与账号来源](ej-modules/ej-sauth/README.md#迁移与账号来源)。
+- 本地固定账号模式拒绝空列表，不能与内置 RBAC、增强登录策略或自定义用户加载器同时启用。使用用户池或外部加载器时请省略整个 `accounts` 列表，原有默认值保持不变。
+- 固定账号未指定 `jwt-secret` 时，框架按应用环境生成随机密钥。跨实例或跨重启验签需[显式配置相同密钥](ej-modules/ej-sauth/README.md#jwt-签名密钥与会话)。多实例共享会话还需选用数据库或 Redis。
+- 启用接口前缀后，仅注册带前缀的业务路径。请同步更新调用地址，并为 Nacos HTTP 客户端和认证端配置相同前缀。
+
+## 3.0.1 - 2026-12-28
 
 ### 新增
 
@@ -11,17 +33,22 @@
 - `ej-pure` 新增 `Lists`、`Maps`、`Sets`，提供 Guava 风格的常用工厂、集合运算、筛选和转换入口。
 - 新增 `TreeUtil`，支持从扁平数据建树、遍历、查找、筛选、按深度截断和映射输出。构建时检测重复标识和父子环。
 - 新增 `io.github.lbkones.pure.crypto` 加解密工具，覆盖对称加密、RSA、签名、摘要、HMAC 和密钥派生，并提供可选的 Bouncy Castle 国密支持。
+- `ej-base` 为常见启动失败提供原因和处理建议。[独立 Nacos 配置客户端](ej-modules/ej-spring-cloud/ej-spring-cloud-pure-nacos/readme.md) 支持 Java 8，启动时可重试加载缺失的配置。
 
 ### 变更
 
-- 3.0.0 基于 Java 17、Spring Boot 4.2.0 和 Spring Framework 7.1。同步 HTTP 改为 `RestClient`，JSON、XML、缓存和 RPC 改用 Jackson 3。JPA 由 Hibernate 识别内置方言。
+- 3.0 系列基于 Java 17、Spring Boot 4.2.0 和 Spring Framework 7.1。同步 HTTP 改为 `RestClient`，JSON、XML、缓存和 RPC 改用 Jackson 3。JPA 由 Hibernate 识别内置方言。
 - [ej-storage](ej-modules/ej-storage/README.md) 支持本地、NFS 和多种 S3 兼容存储并用，保留 EasyMinio，新增托管文件、元信息表与固定地址。
 - [Sauth](ej-modules/ej-sauth/OAUTH2.md) 新增单点登录、应用工作台、授权码与令牌内省。管理页支持应用图标、客户端密钥及组织、授权和用户查询调试。
-
 - 公共工具按职责归入 `io.github.lbkones.pure` 的子包。集合工具使用 `collection`，Bean 拷贝、反射和类型转换使用 `bean`，字符串工具使用 `text`，日期工具使用 `time`。
 - 扩展 `DateUtil`、`LocalDateTimeUtil`、`BeanUtil`、`ReflectUtil`、`SpringUtil` 和 `SystemUtil` 的常用 API。`ServiceLoaderUtil` 按服务类型和类加载器缓存 SPI 发现结果，每次加载返回独立的列表。
 - 仓库源码和生成模板改用 `ej-pure` 工具，字符串常量统一使用 `SP`。补齐 Java 源文件和 Java 生成模板的 Apache 2.0 版权声明。
 - Commons Lang 由 BOM 和 Starter 父 POM 统一管理为 `3.21.0`，升级时移除 `3.18.0` 覆盖。
+
+### 修复
+
+- `ej-db-access` 在未引入 PostgreSQL 驱动时也能记录其他数据库的 SQL，Mapper 代理使用实际接口名记录日志。
+- 独立 Nacos 配置客户端保留启动时的连接配置，刷新失败时回滚属性变更。
 
 ### 移除
 
